@@ -48,6 +48,10 @@ namespace Gonogo.ContractConfiguratorUplink.Tests
         {
         }
 
+        public void RequestSample()
+        {
+        }
+
         public void AddSampler(ISnapshotSampler sampler) => Samplers.Add(sampler);
 
         public void SetAvailability(Availability availability) => Availability = availability;
