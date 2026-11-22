@@ -11,14 +11,14 @@ using Sitrep.Contract;
 namespace Gonogo.MechJebUplink
 {
     /// <summary>
-    /// The MechJeb2 remote-autopilot bridge Uplink. COMMAND-ONLY: it
-    /// exposes exactly the three commands the pre-existing MechJeb client
-    /// widget already dispatches (<c>mechjeb.engageAscentAutopilot</c>,
-    /// <c>mechjeb.executeNextNode</c>, <c>mechjeb.landAtTarget</c>). No
-    /// channels: MechJeb readouts are derivable client-side (see the
-    /// widget's own doc comment), so this Uplink declares
-    /// <c>Manifest.Channels</c> empty, mirroring <c>Gonogo.KSP.FlightOpsUplink</c>'s
-    /// command-only shape.
+    /// The MechJeb2 remote-autopilot bridge Uplink. It exposes the three
+    /// commands the MechJeb client widget dispatches
+    /// (<c>mechjeb.engageAscentAutopilot</c>, <c>mechjeb.executeNextNode</c>,
+    /// <c>mechjeb.landAtTarget</c>), and one channel, <c>mechjeb.editorAscent</c>:
+    /// MechJeb's ascent settings for the craft in the vehicle editor, read from
+    /// MechJeb's own settings files. MechJeb's readouts are derivable
+    /// client-side (see the widget's own doc comment), so there is no other
+    /// channel.
     ///
     /// <para><b>Every MechJeb2 call runs on the KSP main thread</b>: the
     /// active-vessel/computer-module reads and the <c>Users.Add</c>/
@@ -164,9 +164,17 @@ namespace Gonogo.MechJebUplink
                 Url = ClientSource.Url,
                 DevPath = string.IsNullOrEmpty(ClientSource.DevPath) ? null : ClientSource.DevPath,
             },
-            // Command-only: see the class doc comment. MechJeb readouts are
-            // derivable client-side, so there is nothing to publish.
-            Channels = new List<ChannelDeclaration>(),
+            Channels = new List<ChannelDeclaration>
+            {
+                new ChannelDeclaration
+                {
+                    Topic = MechJebChannels.EditorAscentTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
+                },
+            },
             Commands = new List<CommandDeclaration>
             {
                 // All three are Delayed: engaging a remote autopilot is a

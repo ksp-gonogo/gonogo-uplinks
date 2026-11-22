@@ -20,12 +20,14 @@ namespace GonogoMechJebUplink.Tests
     public class MechJebUplinkTests
     {
         [Fact]
-        public void Manifest_DeclaresExactlyTheThreeDelayedCommands_NoChannels()
+        public void Manifest_DeclaresTheThreeDelayedCommands_AndTheEditorAscentChannel()
         {
             var uplink = new MechJebUplink();
 
             Assert.Equal("mechjeb", uplink.Manifest.Id);
-            Assert.Empty(uplink.Manifest.Channels);
+            var channel = Assert.Single(uplink.Manifest.Channels);
+            Assert.Equal(MechJebChannels.EditorAscentTopic, channel.Topic);
+            Assert.Equal(DelayRole.TrueNow, channel.Delay);
 
             var commands = uplink.Manifest.Commands;
             Assert.Equal(3, commands.Count);

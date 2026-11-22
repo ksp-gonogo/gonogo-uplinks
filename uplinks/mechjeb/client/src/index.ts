@@ -36,3 +36,11 @@ import "./MechJeb/index.js";
 // the emitted `dist/index.d.ts` and the augmentation would not cross the package
 // boundary.
 export { UPLINK_COMMAND_IDS } from "./commands.js";
+
+// The Topic this Uplink publishes, re-exported for the same reason.
+export { MECHJEB_EDITOR_ASCENT_TOPIC } from "./topics.js";
+
+// The Flight Plan step and the pilot that flies it in predicted runs. Bare
+// imports: both register as a side effect of loading.
+import "./ascentStep.js";
+import "./ascentPilot.js";

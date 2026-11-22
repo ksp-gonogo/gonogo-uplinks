@@ -34,3 +34,86 @@ export interface MechJebAscentArgs
 export interface MechJebNoArgs
 {
 }
+/**
+* MechJeb's ascent settings for the craft in the vehicle editor, as the
+* craft's MechJeb will hold them at launch: the global settings overlaid by
+* the file MechJeb keeps for a craft of that name. Published on
+* `mechjeb.editorAscent` while a craft is in the editor and MechJeb is
+* installed. Useful for predicting the flight the way MechJeb's ascent
+* autopilot will fly it.
+*
+* Each figure is the one MechJeb saved, in the unit it saves it in. A craft
+* whose name has no file of its own reads the global settings, which is what
+* MechJeb flies it with. The target orbit of an ascent is not here: it is
+* chosen at launch, not kept per craft.
+*/
+export interface MechJebEditorAscent
+{
+	/** The MechJeb version that wrote the settings, such as `2.15.4.0`. */
+	mechJebVersion?: string | null;
+	/**
+	* The craft name the settings file was read for, or empty when the global
+	* settings were used.
+	*/
+	craftName?: string | null;
+	/**
+	* The ascent guidance the craft flies, lower case: `classic` or another
+	* MechJeb has.
+	*/
+	guidance?: string | null;
+	/**
+	* True when MechJeb sets the turn from the body's air, false when it follows
+	* the fixed turn below.
+	*/
+	autoPath: boolean;
+	/** The share of the air's depth at which an automatic turn starts. */
+	autoTurnPercent: Value<"ratio">;
+	/** The factor an automatic turn's start speed comes from, as its cube over 64. */
+	autoTurnSpeedFactor: Value<"ratio">;
+	/** The height a fixed turn starts at. */
+	turnStartAltitude: Value<"m">;
+	/** The speed a fixed turn starts at. */
+	turnStartVelocity: Value<"m/s">;
+	/** The height a fixed turn ends at. */
+	turnEndAltitude: Value<"m">;
+	/** The pitch above the horizon at the end of the turn. */
+	turnEndAngle: Value<"°">;
+	/** The exponent of the pitch curve between the start and the end of the turn. */
+	turnShapeExponent: Value<"ratio">;
+	/** True when the turn is corrected for the flight path angle error. */
+	correctiveSteering: boolean;
+	/** The gain of that correction. */
+	correctiveSteeringGain: Value<"ratio">;
+	/** True when angle of attack is limited by dynamic pressure times angle. */
+	limitQaEnabled: boolean;
+	/**
+	* The most dynamic pressure times angle of attack, in pascal radians, the
+	* craft is steered to.
+	*/
+	limitQa: Value<"1">;
+	/**
+	* True when angle of attack is limited to the figure below, which applies when
+	* the dynamic pressure limit is off.
+	*/
+	limitAoA: boolean;
+	/** The most angle of attack allowed in thick air. */
+	maxAoA: Value<"°">;
+	/** The dynamic pressure under which that limit widens as the air thins. */
+	aoaLimitFadeoutPressure: Value<"kPa">;
+	/**
+	* True when the ascent ends at the edge of the air with no circularisation
+	* burn.
+	*/
+	skipCircularization: boolean;
+	/** True when MechJeb stages on its own during the ascent. */
+	autostage: boolean;
+	/** Seconds MechJeb waits before it stages. */
+	autostagePreDelay: Value<"s">;
+	/**
+	* Seconds MechJeb waits after a stage that fires a decoupler before it stages
+	* again.
+	*/
+	autostagePostDelay: Value<"s">;
+	/** The stage number MechJeb stops staging at. */
+	autostageLimit: Value<"count">;
+}

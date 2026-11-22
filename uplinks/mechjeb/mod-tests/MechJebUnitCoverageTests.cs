@@ -52,17 +52,18 @@ namespace GonogoMechJebUplink.Tests
                 "Units.Kilometres");
 
         /// <summary>
-        /// Both types are reached by the sweep, and nothing else is. Cheap here,
-        /// where the set is two flat DTOs, and the reason it is still worth
-        /// asserting is that <see cref="EveryScalarWirePropertyDeclaresAUnit"/>
-        /// passes vacuously on a type that quietly loses
-        /// <c>[SitrepContract]</c>.
+        /// Each of the three types is reached by the sweep, and nothing else is.
+        /// Cheap here, where the set is two flat command-arg DTOs and the editor
+        /// settings payload, and the reason it is still worth asserting is that
+        /// <see cref="EveryScalarWirePropertyDeclaresAUnit"/> passes vacuously on
+        /// a type that quietly loses <c>[SitrepContract]</c>.
         /// </summary>
         [Fact]
-        public void TheContractTypesAreExactlyTheTwoCommandArgShapes() =>
+        public void TheContractTypesAreExactlyTheTwoCommandArgShapesAndTheEditorSettings() =>
             UnitCoverageAssertion.AssertContractTypesAreExactly(
                 typeof(MechJebAscentArgs).Assembly,
                 nameof(MechJebAscentArgs),
-                nameof(MechJebNoArgs));
+                nameof(MechJebNoArgs),
+                nameof(MechJebEditorAscent));
     }
 }

@@ -65,6 +65,7 @@ public static class MechJebRtConfig
         {
             typeof(MechJebAscentArgs),
             typeof(MechJebNoArgs),
+            typeof(MechJebEditorAscent),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

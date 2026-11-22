@@ -12,6 +12,7 @@
 // live-game build.
 
 using System;
+using System.IO;
 using MuMech;
 using Sitrep.Contract;
 using UnityEngine;
@@ -72,6 +73,13 @@ namespace Gonogo.MechJebUplink
                 return;
             }
 
+            _editorAscentPublisher = host.Publisher(MechJebChannels.EditorAscentTopic);
+            _editorAscent = new MechJebEditorAscentSource(
+                Path.Combine(KSPUtil.ApplicationRootPath, "GameData/MechJeb2/Plugins/PluginData/MechJeb2"),
+                typeof(MechJebCore).Assembly.GetName().Version.ToString(),
+                GuidanceName);
+            host.AddSampledSource(CaptureEditorAscent, HandleEditorAscent, MechJebChannels.EditorAscentTopic);
+
             _controller = new MechJebController();
             host.AddCommandHandler<MechJebAscentArgs, CommandResult>(
                 MechJebChannels.EngageAscentAutopilotCommand,
@@ -82,6 +90,36 @@ namespace Gonogo.MechJebUplink
             host.AddCommandHandler<MechJebNoArgs, CommandResult>(
                 MechJebChannels.LandAtTargetCommand,
                 args => RunOnMainThread(() => _controller!.LandAtTarget(args)));
+        }
+
+        private IChannelPublisher? _editorAscentPublisher;
+        private MechJebEditorAscentSource? _editorAscent;
+
+        /// <summary>The name MechJeb gives the ascent guidance a settings file holds, lower case.</summary>
+        private static string GuidanceName(int type) =>
+            Enum.IsDefined(typeof(AscentType), type)
+                ? ((AscentType)type).ToString().ToLowerInvariant()
+                : "unknown";
+
+        /// <summary>MAIN-THREAD capture: the settings for the craft in the vehicle editor, or nothing outside it.</summary>
+        private object? CaptureEditorAscent(KspSnapshot? snapshot)
+        {
+            if (snapshot == null || _editorAscent == null) return null;
+            var name = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship?.shipName : null;
+            var settings = _editorAscent.Capture(name);
+            return settings == null ? null : new EditorAscentCapture { Ut = snapshot.Ut, Settings = settings };
+        }
+
+        /// <summary>COURIER-THREAD handle: publish the settings at the capture's UT. No KSP access.</summary>
+        private void HandleEditorAscent(object? captured)
+        {
+            if (captured is EditorAscentCapture c) _editorAscentPublisher?.Publish(c.Settings, c.Ut);
+        }
+
+        private sealed class EditorAscentCapture
+        {
+            public double Ut;
+            public MechJebEditorAscent Settings = new MechJebEditorAscent();
         }
 
         private void BindRealAddon(MainThreadDispatcher dispatcher)

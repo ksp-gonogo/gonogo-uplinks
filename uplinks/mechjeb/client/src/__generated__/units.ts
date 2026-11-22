@@ -90,6 +90,31 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "MechJebAscentArgs": {
     targetAltitudeKm: "km",
   },
+  "MechJebEditorAscent": {
+    aoaLimitFadeoutPressure: "kPa",
+    autoPath: "flag",
+    autoTurnPercent: "ratio",
+    autoTurnSpeedFactor: "ratio",
+    autostage: "flag",
+    autostageLimit: "count",
+    autostagePostDelay: "s",
+    autostagePreDelay: "s",
+    correctiveSteering: "flag",
+    correctiveSteeringGain: "ratio",
+    craftName: "text",
+    guidance: "enum",
+    limitAoA: "flag",
+    limitQa: "1",
+    limitQaEnabled: "flag",
+    maxAoA: "°",
+    mechJebVersion: "text",
+    skipCircularization: "flag",
+    turnEndAltitude: "m",
+    turnEndAngle: "°",
+    turnShapeExponent: "ratio",
+    turnStartAltitude: "m",
+    turnStartVelocity: "m/s",
+  },
 };
 
 /**
@@ -97,6 +122,31 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  * fields, which is what a consumer indexes into.
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "mechjeb.editorAscent": {
+    aoaLimitFadeoutPressure: "kPa",
+    autoPath: "flag",
+    autoTurnPercent: "ratio",
+    autoTurnSpeedFactor: "ratio",
+    autostage: "flag",
+    autostageLimit: "count",
+    autostagePostDelay: "s",
+    autostagePreDelay: "s",
+    correctiveSteering: "flag",
+    correctiveSteeringGain: "ratio",
+    craftName: "text",
+    guidance: "enum",
+    limitAoA: "flag",
+    limitQa: "1",
+    limitQaEnabled: "flag",
+    maxAoA: "°",
+    mechJebVersion: "text",
+    skipCircularization: "flag",
+    turnEndAltitude: "m",
+    turnEndAngle: "°",
+    turnShapeExponent: "ratio",
+    turnStartAltitude: "m",
+    turnStartVelocity: "m/s",
+  },
 };
 
 /**
@@ -143,10 +193,16 @@ export type EnumsByField = Readonly<Record<string, string | null>>;
 
 /** Keyed by the generated interface name in ./contract.ts. */
 export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
+  "MechJebEditorAscent": {
+    guidance: null,
+  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_ENUMS: Readonly<Record<string, EnumsByField>> = {
+  "mechjeb.editorAscent": {
+    guidance: null,
+  },
 };
 
 /**

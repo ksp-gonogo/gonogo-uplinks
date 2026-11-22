@@ -1,14 +1,18 @@
 namespace Gonogo.MechJebUplink
 {
     /// <summary>
-    /// The three <c>mechjeb.*</c> command topic string constants, in one
-    /// place (mirrors <c>GonogoKosUplink</c>'s <c>KosChannels.cs</c>). This
-    /// Uplink is command-only, see <c>MechJebUplink.cs</c>'s class doc
-    /// comment, so there are no channel topics to declare here, only the core
-    /// one its commands name as their Subject.
+    /// The <c>mechjeb.*</c> command and topic string constants, in one place
+    /// (mirrors <c>GonogoKosUplink</c>'s <c>KosChannels.cs</c>), and the core
+    /// topic its commands name as their Subject.
     /// </summary>
     public static class MechJebChannels
     {
+        /// <summary>
+        /// MechJeb's ascent settings for the craft in the vehicle editor
+        /// (<see cref="MechJebEditorAscent"/>). Must match the topic on its contract type.
+        /// </summary>
+        public const string EditorAscentTopic = "mechjeb.editorAscent";
+
         /// <summary>Engage the ascent autopilot to a target altitude (<see cref="MechJebAscentArgs"/>).</summary>
         public const string EngageAscentAutopilotCommand = "mechjeb.engageAscentAutopilot";
 

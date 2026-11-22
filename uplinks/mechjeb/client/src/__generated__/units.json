@@ -49,10 +49,59 @@
   "types": {
     "MechJebAscentArgs": {
       "targetAltitudeKm": "km"
+    },
+    "MechJebEditorAscent": {
+      "aoaLimitFadeoutPressure": "kPa",
+      "autoPath": "flag",
+      "autoTurnPercent": "ratio",
+      "autoTurnSpeedFactor": "ratio",
+      "autostage": "flag",
+      "autostageLimit": "count",
+      "autostagePostDelay": "s",
+      "autostagePreDelay": "s",
+      "correctiveSteering": "flag",
+      "correctiveSteeringGain": "ratio",
+      "craftName": "text",
+      "guidance": "enum",
+      "limitAoA": "flag",
+      "limitQa": "1",
+      "limitQaEnabled": "flag",
+      "maxAoA": "°",
+      "mechJebVersion": "text",
+      "skipCircularization": "flag",
+      "turnEndAltitude": "m",
+      "turnEndAngle": "°",
+      "turnShapeExponent": "ratio",
+      "turnStartAltitude": "m",
+      "turnStartVelocity": "m/s"
     }
   },
   "topics": {
-
+    "mechjeb.editorAscent": {
+      "aoaLimitFadeoutPressure": "kPa",
+      "autoPath": "flag",
+      "autoTurnPercent": "ratio",
+      "autoTurnSpeedFactor": "ratio",
+      "autostage": "flag",
+      "autostageLimit": "count",
+      "autostagePostDelay": "s",
+      "autostagePreDelay": "s",
+      "correctiveSteering": "flag",
+      "correctiveSteeringGain": "ratio",
+      "craftName": "text",
+      "guidance": "enum",
+      "limitAoA": "flag",
+      "limitQa": "1",
+      "limitQaEnabled": "flag",
+      "maxAoA": "°",
+      "mechJebVersion": "text",
+      "skipCircularization": "flag",
+      "turnEndAltitude": "m",
+      "turnEndAngle": "°",
+      "turnShapeExponent": "ratio",
+      "turnStartAltitude": "m",
+      "turnStartVelocity": "m/s"
+    }
   },
   "typeShapes": {
 
@@ -61,10 +110,14 @@
 
   },
   "typeEnums": {
-
+    "MechJebEditorAscent": {
+      "guidance": null
+    }
   },
   "topicEnums": {
-
+    "mechjeb.editorAscent": {
+      "guidance": null
+    }
   },
   "enumMembers": {
 

@@ -23,6 +23,10 @@ namespace GonogoMechJebUplink.Tests
         {
         }
 
+        public void RequestSample()
+        {
+        }
+
 
         public void SetPathBreakSource(Func<KspSnapshot?, double, IReadOnlyList<PathBreak>?> computeOnMainThread) { }
         public IDisposable RegisterDelayModifier(double factor, string reason) => throw NotExpected();
