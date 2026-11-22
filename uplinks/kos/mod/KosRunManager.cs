@@ -225,7 +225,7 @@ namespace Gonogo.KosUplink
         /// since kOS reports errors from the operator's own typed commands the
         /// same way.
         /// </summary>
-        public void Fail(int coreId, string message)
+        public void Fail(int coreId, string message, List<KosTraceFrame>? trace = null)
         {
             string? requestId;
             (int logged, int dropped) log;
@@ -239,7 +239,7 @@ namespace Gonogo.KosUplink
                 _idlePolls.Remove(coreId);
                 log = TakeLog(coreId);
             }
-            _publish?.Invoke(coreId, new KosRunResult { CoreId = coreId, RequestId = requestId, Error = message, Logged = log.logged, Dropped = log.dropped });
+            _publish?.Invoke(coreId, new KosRunResult { CoreId = coreId, RequestId = requestId, Error = message, Logged = log.logged, Dropped = log.dropped, Trace = trace ?? new List<KosTraceFrame>() });
         }
 
         /// <summary>

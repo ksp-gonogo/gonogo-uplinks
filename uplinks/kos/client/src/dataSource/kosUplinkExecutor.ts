@@ -92,6 +92,8 @@ export const LOG_GRACE_MS = 10_000;
 interface QueuedRun {
   script: string;
   args: KosScriptArg[];
+  /** The script's text, saved on the CPU's own drive at `script` before it runs. */
+  text?: string;
   listeners?: KosRunListeners;
   /** Set for a file command, which the game answers without typing anything. */
   file?: KosFileCall;
@@ -141,9 +143,10 @@ class KosUplinkCpuQueue {
     script: string,
     args: KosScriptArg[],
     listeners?: KosRunListeners,
+    text?: string,
   ): Promise<KosData> {
     return new Promise<KosData>((resolve, reject) => {
-      this.queue.push({ script, args, listeners, resolve, reject });
+      this.queue.push({ script, args, listeners, text, resolve, reject });
       this.drain();
     });
   }
@@ -239,6 +242,7 @@ class KosUplinkCpuQueue {
             path: next.script,
             args: next.args,
             copyToLocal: false,
+            ...(next.text === undefined ? {} : { text: next.text }),
           } satisfies KosRunArgs)
         : this.client.dispatch(next.file.command, {
             coreId: this.coreId,
@@ -321,7 +325,7 @@ class KosUplinkCpuQueue {
     } else if (payload.error != null) {
       // kOS stopped the script on an error: KosScriptError so callers can
       // tell a script fault from a transport error.
-      call.reject(new KosScriptError(payload.error));
+      call.reject(new KosScriptError(payload.error, payload.trace ?? []));
     } else if (payload.ended === true) {
       // The program finished without handing anything back: a finished run
       // with nothing to report, not a fault.
@@ -458,6 +462,7 @@ export class KosUplinkExecutor {
     script: string,
     args: KosScriptArg[],
     listeners?: KosRunListeners,
+    text?: string,
   ): Promise<KosData> {
     this.adoptClient(client);
     return this.resolveCoreId(cpu).then((coreId) => {
@@ -466,7 +471,7 @@ export class KosUplinkExecutor {
           `kos.run: no known CPU with tagname "${cpu}", waiting on kos.processors, or the tagname is wrong`,
         );
       }
-      return this.getOrCreateQueue(coreId).enqueue(script, args, listeners);
+      return this.getOrCreateQueue(coreId).enqueue(script, args, listeners, text);
     });
   }
 

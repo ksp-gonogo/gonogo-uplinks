@@ -2,6 +2,7 @@
 // licence/linkage rationale.
 
 using System.Collections.Generic;
+using Sitrep.Contract;
 
 namespace Gonogo.KosUplink
 {
@@ -29,7 +30,8 @@ namespace Gonogo.KosUplink
         /// the run that printed neither, where both are null.
         /// </summary>
         public static Dictionary<string, object?> Build(
-            int coreId, string requestId, Dictionary<string, object?>? fields, string? error, bool ended = false, int logged = 0, int dropped = 0) =>
+            int coreId, string requestId, Dictionary<string, object?>? fields, string? error, bool ended = false, int logged = 0, int dropped = 0,
+            IReadOnlyList<KosTraceFrame>? trace = null) =>
             new Dictionary<string, object?>
             {
                 ["coreId"] = coreId,
@@ -39,7 +41,25 @@ namespace Gonogo.KosUplink
                 ["ended"] = ended,
                 ["logged"] = logged,
                 ["dropped"] = dropped,
+                ["trace"] = trace == null ? null : TraceOf(trace),
             };
+
+        private static List<Dictionary<string, object?>> TraceOf(IReadOnlyList<KosTraceFrame> trace)
+        {
+            var frames = new List<Dictionary<string, object?>>();
+            foreach (var f in trace)
+            {
+                frames.Add(new Dictionary<string, object?>
+                {
+                    ["path"] = f.Path,
+                    ["line"] = f.Line,
+                    ["column"] = f.Column,
+                    ["rev"] = f.Rev,
+                    ["savedDuringRun"] = f.SavedDuringRun,
+                });
+            }
+            return frames;
+        }
 
         /// <summary>The wire shape of one <see cref="Sitrep.Contract.KosLogEntry"/>.</summary>
         public static Dictionary<string, object?> BuildLog(int coreId, string requestId, int seq, object? value) =>

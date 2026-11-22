@@ -1,3 +1,5 @@
+import type { KosTraceFrame } from "../__generated__/contract.js";
+
 /**
  * Marker subclass: an error kOS stopped the running kerboscript on (a
  * runtime error such as an undefined variable, or a compile error in the
@@ -7,9 +9,15 @@
  */
 export class KosScriptError extends Error {
   readonly isScriptError = true;
-  constructor(message: string) {
+  /**
+   * Where the script was when kOS stopped it: one frame per level of the call,
+   * the failing line first. Empty when kOS could not say.
+   */
+  readonly trace: readonly KosTraceFrame[];
+  constructor(message: string, trace: readonly KosTraceFrame[] = []) {
     super(message);
     this.name = "KosScriptError";
+    this.trace = trace;
   }
 }
 

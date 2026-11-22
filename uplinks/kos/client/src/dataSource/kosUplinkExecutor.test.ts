@@ -90,7 +90,7 @@ describe("KosUplinkExecutor", () => {
     const executor = new KosUplinkExecutor();
 
     primeProcessors(executor, client, transport, [
-      { coreId: 7, tag: "datastream", hasBooted: true, processorMode: "READY" },
+      { coreId: 7, tag: "datastream", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const pending = executor.run(client, "datastream", "0:/foo.ks", []);
 
@@ -123,7 +123,7 @@ describe("KosUplinkExecutor", () => {
     const executor = new KosUplinkExecutor();
 
     primeProcessors(executor, client, transport, [
-      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const pending = executor.run(client, "cpu-a", "0:/foo.ks", []);
     await waitFor(() => commands.length === 1);
@@ -154,7 +154,7 @@ describe("KosUplinkExecutor", () => {
     const executor = new KosUplinkExecutor();
 
     primeProcessors(executor, client, transport, [
-      { coreId: 5, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 5, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const pending = executor.run(client, "cpu-a", "0:/foo.ks", []);
     await waitFor(() => commands.length === 1);
@@ -188,7 +188,7 @@ describe("KosUplinkExecutor", () => {
     const executor = new KosUplinkExecutor();
 
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const first = executor.run(client, "cpu-a", "0:/a.ks", []);
     await waitFor(() => commands.length === 1);
@@ -228,8 +228,8 @@ describe("KosUplinkExecutor", () => {
     const executor = new KosUplinkExecutor();
 
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
-      { coreId: 2, tag: "cpu-b", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
+      { coreId: 2, tag: "cpu-b", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const a = executor.run(client, "cpu-a", "0:/a.ks", []);
     const b = executor.run(client, "cpu-b", "0:/b.ks", []);
@@ -263,7 +263,7 @@ describe("KosUplinkExecutor", () => {
     const { transport, client } = makeClient();
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     transport.setCommandHandler(() => ({ success: false, errorCode: "range" }));
 
@@ -282,7 +282,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
@@ -315,7 +315,7 @@ describe("KosUplinkExecutor", () => {
     const { transport, client } = makeClient();
     const executor = new KosUplinkExecutor({ timeoutMs: 1000 });
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
@@ -330,7 +330,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 6, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 6, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const pending = executor.run(client, "cpu-a", "0:/quiet.ks", []);
     await waitFor(() => commands.length === 1);
@@ -356,7 +356,7 @@ describe("KosUplinkExecutor", () => {
     });
     const executor = new KosUplinkExecutor({ timeoutMs: 1000 });
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
@@ -383,7 +383,7 @@ describe("KosUplinkExecutor", () => {
     });
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 2, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 2, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
     await waitFor(() => sentCommands(sent, "kos.run").length === 1);
@@ -407,7 +407,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor({ timeoutMs: 30_000 });
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     transport.emit("comms.delay", { oneWaySeconds: 20 });
 
@@ -441,7 +441,7 @@ describe("KosUplinkExecutor", () => {
     const { transport, client } = makeClient();
     const executor = new KosUplinkExecutor({ timeoutMs: 30_000 });
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     transport.emit("comms.delay", { oneWaySeconds: 20 });
 
@@ -456,7 +456,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
@@ -500,7 +500,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const first = executor.run(client, "cpu-a", "0:/a.ks", []);
@@ -518,7 +518,7 @@ describe("KosUplinkExecutor", () => {
     const commands1 = captureDispatches(t1);
     const executor = new KosUplinkExecutor({ cpuWaitMs: 0 });
     primeProcessors(executor, c1, t1, [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const stale = executor.run(c1, "cpu-a", "0:/a.ks", []);
@@ -544,7 +544,7 @@ describe("KosUplinkExecutor", () => {
     // the CPU list and retry: this is the realistic case (a caller races
     // the processors channel right after a reconnect, then succeeds).
     t2.emit("kos.processors", [
-      { coreId: 9, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 9, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ] satisfies KosProcessorInfo[]);
     const fresh = executor.run(c2, "cpu-a", "0:/c.ks", []);
     await waitFor(() => commands2.length === 1);
@@ -566,7 +566,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const abort = new AbortController();
@@ -595,7 +595,7 @@ describe("KosUplinkExecutor", () => {
     const commands = captureDispatches(transport);
     const executor = new KosUplinkExecutor();
     primeProcessors(executor, client, transport, [
-      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     const first = executor.run(client, "cpu-a", "0:/x.ks", []);
@@ -629,7 +629,7 @@ describe("KosUplinkExecutor", () => {
     expect(commands).toHaveLength(0);
 
     transport.emit("kos.processors", [
-      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+      { coreId: 1, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
     await waitFor(() => commands.length === 1);
     expect(commands[0].args.coreId).toBe(1);
@@ -651,7 +651,7 @@ describe("KosUplinkExecutor", () => {
 
     const pending = executor.run(client, "cpu-a", "0:/a.ks", []);
     transport.emit("kos.processors", [
-      { coreId: 2, tag: "cpu-b", hasBooted: true, processorMode: "READY" },
+      { coreId: 2, tag: "cpu-b", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
     ]);
 
     await expect(pending).rejects.toThrow(/no known CPU with tagname "cpu-a"/);
