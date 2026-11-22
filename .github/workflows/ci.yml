@@ -95,6 +95,11 @@ jobs:
       # the client never fetched. Plants a violation and fails as BLIND if unseen.
       - if: inputs.scope != 'legs'
         run: node tooling/check-client-source.mjs
+      # Does any Uplink build a pilot module by hand, with its own esbuild run or
+      # a committed string, instead of declaring it for `uplink-tools bundle`.
+      # Plants a violation of each and fails as BLIND if unseen.
+      - if: inputs.scope != 'legs'
+        run: node tooling/check-pilot-build.mjs
       # Is any assistant working-notes or tool-config file tracked. The
       # repo is public. Plants a violation and fails as BLIND if unseen.
       - if: inputs.scope != 'legs'
