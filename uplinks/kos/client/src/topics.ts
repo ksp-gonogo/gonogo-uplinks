@@ -42,7 +42,12 @@ import {
   registerTopicUnits,
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { KosProcessorInfo } from "./__generated__/contract.js";
+import type {
+  KosEditorPower,
+  KosLoadoutCpu,
+  KosProcessorInfo,
+  KosVesselPower,
+} from "./__generated__/contract.js";
 import { GENERATED_COLLECTION_TOPIC_IDS } from "./__generated__/topic-map.js";
 import {
   GENERATED_ENUM_MEMBERS,
@@ -63,19 +68,31 @@ import {
  */
 export const KOS_PROCESSORS_TOPIC = "kos.processors";
 
+/** The charge each processor on the editor craft and on the active vessel draws. Must match `KosChannels.EditorPowerTopic` and `KosChannels.VesselPowerTopic`. */
+export const KOS_EDITOR_POWER_TOPIC = "kos.editor.power";
+export const KOS_VESSEL_POWER_TOPIC = "kos.vessel.power";
+
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kos.processors": KosProcessorInfo[];
+    "kos.loadout": KosLoadoutCpu[];
+    "kos.editor.power": KosEditorPower;
+    "kos.vessel.power": KosVesselPower;
   }
 }
 
 registerUplinkTopic(KOS_PROCESSORS_TOPIC);
+registerUplinkTopic(KOS_EDITOR_POWER_TOPIC);
+registerUplinkTopic(KOS_VESSEL_POWER_TOPIC);
 
 // One terminal channel per CPU; matches `KosChannels.TerminalPrefix` in the mod.
 registerDynamicTopicPrefix("kos.terminal.");
 
 // One log channel per CPU; matches `KosChannels.LogPrefix` in the mod.
 registerDynamicTopicPrefix("kos.log.");
+
+// One topic per open editor, held and never published on; matches `KosChannels.DocHerePrefix` in the mod.
+registerDynamicTopicPrefix("kos.doc.here.");
 
 // The unit map below describes one CPU, not the list, so a field path under
 // `kos.processors` names no value of the Topic's own.

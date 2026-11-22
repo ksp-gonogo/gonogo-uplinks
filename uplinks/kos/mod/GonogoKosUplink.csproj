@@ -111,4 +111,15 @@
     <ProjectReference Include="..\mod-contract\GonogoKosUplink.Contract.csproj" />
   </ItemGroup>
 
+  <!-- GonogoKosUplink.Sim: built first and carried inside this assembly as a
+       resource, never as a file KSP loads. See that project's header comment. -->
+  <ItemGroup>
+    <ProjectReference Include="..\mod-sim\GonogoKosUplink.Sim.csproj" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="EmbedKosSim" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResources">
+    <ItemGroup>
+      <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\mod-sim\bin\$(Configuration)\GonogoKosUplink.Sim.dll" LogicalName="GonogoKosUplink.Sim.dll" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -7,17 +7,18 @@ namespace Gonogo.KosUplink;
 /// <summary>
 /// This Uplink's own codegen configuration: mirrors
 /// <c>Sitrep.Contract.RtConfig.Configure</c>'s shape exactly, scoped to just
-/// this assembly's ten wire types, and reuses
+/// this assembly's thirteen wire types, and reuses
 /// <c>RtConfig.ApplyUnitValueTypes</c> the same way every Uplink's own
 /// <c>Configure</c> does. Deliberately names no sibling Uplink: doing so would
 /// trip that Uplink's own frontend uplink-boundary token.
 ///
-/// <para><b>One Topic-tagged root out of ten types.</b> Only
+/// <para><b>Three Topic-tagged roots out of thirteen types.</b>
 /// <see cref="KosProcessorInfo"/> carries <c>[SitrepTopic]</c>
-/// (<c>kos.processors</c>, <c>isArray</c>), so <c>EmitTopicMap</c> is wired
-/// below but names exactly one entry. The other nine are the payloads of
-/// dynamic channels and commands, which by construction cannot carry a static
-/// <c>[SitrepTopic]</c> name.
+/// (<c>kos.processors</c>, <c>isArray</c>), and <see cref="KosEditorPower"/>
+/// and <see cref="KosVesselPower"/> carry <c>kos.editor.power</c> and
+/// <c>kos.vessel.power</c>. <see cref="KosProcessorDraw"/> is their row. The
+/// other nine are the payloads of dynamic channels and commands, which by
+/// construction cannot carry a static <c>[SitrepTopic]</c> name.
 /// <list type="bullet">
 /// <item><see cref="KosTerminalFrame"/> rides
 /// <c>kos.terminal.&lt;coreId&gt;</c> and <see cref="KosRunResult"/> rides
@@ -84,8 +85,11 @@ public static class KosRtConfig
         // registered with rtcli may have its properties retyped.
         var wireTypes = new[]
         {
-            // kos.processors: the CPU discovery channel, the one [SitrepTopic]
+            // kos.processors (the CPU discovery channel) and the two power channels: the [SitrepTopic] types
             typeof(KosProcessorInfo),
+            typeof(KosEditorPower),
+            typeof(KosVesselPower),
+            typeof(KosProcessorDraw),
             // kos.terminal.<coreId> interactive terminal, downlink frame + command args
             typeof(KosTerminalFrame),
             typeof(KosTerminalOpenArgs),
@@ -104,6 +108,34 @@ public static class KosRtConfig
             typeof(KosFilesWriteArgs),
             typeof(KosFilesDeleteArgs),
             typeof(KosFilesRenameArgs),
+            typeof(KosFilesHashesArgs),
+            typeof(KosTraceFrame),
+            // kos.archive.*: the Archive itself, no CPU, every save a revision
+            typeof(KosArchiveEntry),
+            typeof(KosArchiveReadArgs),
+            typeof(KosArchiveWriteArgs),
+            typeof(KosArchiveDeleteArgs),
+            typeof(KosArchiveRenameArgs),
+            typeof(KosArchiveMkdirArgs),
+            typeof(KosArchiveRevisionsArgs),
+            typeof(KosArchiveResult),
+            typeof(KosArchiveChange),
+            // kos.doc.*: the shared text of a file open in a Script Editor
+            typeof(KosDocOpenArgs),
+            typeof(KosDocPushArgs),
+            typeof(KosDocCursorArgs),
+            typeof(KosDocSaveArgs),
+            typeof(KosDocCloseArgs),
+            typeof(KosDocPeer),
+            typeof(KosDocRegion),
+            typeof(KosDocEvent),
+            // kos.sim: the player's kOS flying a predicted run of the craft in the editor
+            typeof(KosSimArgs),
+            typeof(KosSimResult),
+            // kos.loadout: the CPUs of a craft being built and the files each takes at launch
+            typeof(KosLoadoutCpu),
+            typeof(KosLoadoutFileArgs),
+            typeof(KosLoadoutBootArgs),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

@@ -87,14 +87,132 @@ export type UnitsByField = Readonly<Record<string, SitrepUnit>>;
  * payload shapes that no Topic names directly.
  */
 export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "KosArchiveChange": {
+    by: "text",
+    hash: "id",
+    newPath: "text",
+    op: "text",
+    path: "text",
+    rev: "n/a",
+    ut: "ut",
+  },
+  "KosArchiveDeleteArgs": {
+    by: "text",
+    expectedHash: "id",
+    path: "text",
+    requestId: "id",
+  },
+  "KosArchiveEntry": {
+    hash: "id",
+    isDir: "flag",
+    path: "text",
+    rev: "n/a",
+    size: "n/a",
+  },
+  "KosArchiveMkdirArgs": {
+    by: "text",
+    path: "text",
+    requestId: "id",
+  },
+  "KosArchiveReadArgs": {
+    path: "text",
+    requestId: "id",
+    rev: "n/a",
+  },
+  "KosArchiveRenameArgs": {
+    by: "text",
+    expectedHash: "id",
+    newPath: "text",
+    path: "text",
+    requestId: "id",
+  },
+  "KosArchiveResult": {
+    error: "text",
+    requestId: "id",
+  },
+  "KosArchiveRevisionsArgs": {
+    path: "text",
+    requestId: "id",
+  },
+  "KosArchiveWriteArgs": {
+    by: "text",
+    expectedHash: "id",
+    path: "text",
+    requestId: "id",
+    text: "text",
+  },
   "KosCancelArgs": {
     coreId: "id",
+    requestId: "id",
+  },
+  "KosDocCloseArgs": {
+    clientId: "id",
+    path: "text",
+  },
+  "KosDocCursorArgs": {
+    anchor: "n/a",
+    clientId: "id",
+    head: "n/a",
+    name: "text",
+    path: "text",
+    version: "n/a",
+  },
+  "KosDocEvent": {
+    baseRev: "n/a",
+    by: "text",
+    changes: "text",
+    clientId: "id",
+    editedBy: "text",
+    hash: "id",
+    kind: "text",
+    newPath: "text",
+    path: "text",
+    requestId: "id",
+    rev: "n/a",
+    savedVersion: "n/a",
+    text: "text",
+    ut: "ut",
+    version: "n/a",
+  },
+  "KosDocOpenArgs": {
+    clientId: "id",
+    name: "text",
+    path: "text",
+    requestId: "id",
+  },
+  "KosDocPeer": {
+    anchor: "n/a",
+    clientId: "id",
+    head: "n/a",
+    name: "text",
+    version: "n/a",
+  },
+  "KosDocPushArgs": {
+    changes: "text",
+    clientId: "id",
+    name: "text",
+    path: "text",
+    version: "n/a",
+  },
+  "KosDocRegion": {
+    clash: "flag",
+    from: "n/a",
+    to: "n/a",
+  },
+  "KosDocSaveArgs": {
+    by: "text",
+    path: "text",
     requestId: "id",
   },
   "KosFilesDeleteArgs": {
     coreId: "id",
     expectedHash: "id",
     path: "text",
+    requestId: "id",
+    volume: "text",
+  },
+  "KosFilesHashesArgs": {
+    coreId: "id",
     requestId: "id",
     volume: "text",
   },
@@ -130,15 +248,39 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     coreId: "id",
     leaseToken: "id",
   },
+  "KosLoadoutBootArgs": {
+    partId: "id",
+    path: "text",
+  },
+  "KosLoadoutCpu": {
+    bootFile: "text",
+    capacity: "n/a",
+    files: "text",
+    part: "text",
+    partId: "id",
+    tag: "text",
+  },
+  "KosLoadoutFileArgs": {
+    on: "flag",
+    partId: "id",
+    path: "text",
+  },
   "KosLogEntry": {
     coreId: "id",
     requestId: "id",
     seq: "n/a",
   },
+  "KosProcessorDraw": {
+    on: "flag",
+    partId: "id",
+    rate: "units/s",
+  },
   "KosProcessorInfo": {
     bootFilePath: "text",
     coreId: "id",
     hasBooted: "flag",
+    missingAtLaunch: "text",
+    noRoomAtLaunch: "text",
     partName: "text",
     processorMode: "text",
     tag: "text",
@@ -148,6 +290,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     coreId: "id",
     path: "text",
     requestId: "id",
+    text: "text",
   },
   "KosRunResult": {
     coreId: "id",
@@ -155,6 +298,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     ended: "flag",
     error: "text",
     logged: "n/a",
+    requestId: "id",
+  },
+  "KosSimArgs": {
+    body: "text",
+    requestId: "id",
+  },
+  "KosSimResult": {
+    body: "text",
     requestId: "id",
   },
   "KosTerminalCloseArgs": {
@@ -176,6 +327,13 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     leaseToken: "id",
     rows: "count",
   },
+  "KosTraceFrame": {
+    column: "n/a",
+    line: "n/a",
+    path: "text",
+    rev: "n/a",
+    savedDuringRun: "n/a",
+  },
 };
 
 /**
@@ -183,13 +341,64 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  * fields, which is what a consumer indexes into.
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "kos.archive.changed": {
+    by: "text",
+    hash: "id",
+    newPath: "text",
+    op: "text",
+    path: "text",
+    rev: "n/a",
+    ut: "ut",
+  },
+  "kos.archive.files": {
+    hash: "id",
+    isDir: "flag",
+    path: "text",
+    rev: "n/a",
+    size: "n/a",
+  },
+  "kos.archive.result": {
+    error: "text",
+    requestId: "id",
+  },
+  "kos.doc": {
+    baseRev: "n/a",
+    by: "text",
+    changes: "text",
+    clientId: "id",
+    editedBy: "text",
+    hash: "id",
+    kind: "text",
+    newPath: "text",
+    path: "text",
+    requestId: "id",
+    rev: "n/a",
+    savedVersion: "n/a",
+    text: "text",
+    ut: "ut",
+    version: "n/a",
+  },
+  "kos.loadout": {
+    bootFile: "text",
+    capacity: "n/a",
+    files: "text",
+    part: "text",
+    partId: "id",
+    tag: "text",
+  },
   "kos.processors": {
     bootFilePath: "text",
     coreId: "id",
     hasBooted: "flag",
+    missingAtLaunch: "text",
+    noRoomAtLaunch: "text",
     partName: "text",
     processorMode: "text",
     tag: "text",
+  },
+  "kos.sim.result": {
+    body: "text",
+    requestId: "id",
   },
 };
 
@@ -222,10 +431,33 @@ export type ShapesByField = Readonly<Record<string, string>>;
  * sample reaches an `agent` under it.
  */
 export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "KosDocEvent": {
+    peers: "KosDocPeer[]",
+    regions: "KosDocRegion[]",
+  },
+  "KosEditorPower": {
+    processors: "KosProcessorDraw[]",
+  },
+  "KosRunResult": {
+    trace: "KosTraceFrame[]",
+  },
+  "KosVesselPower": {
+    processors: "KosProcessorDraw[]",
+  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "kos.doc": {
+    peers: "KosDocPeer[]",
+    regions: "KosDocRegion[]",
+  },
+  "kos.editor.power": {
+    processors: "KosProcessorDraw[]",
+  },
+  "kos.vessel.power": {
+    processors: "KosProcessorDraw[]",
+  },
 };
 
 /**

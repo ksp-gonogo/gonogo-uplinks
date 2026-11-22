@@ -40,11 +40,23 @@ namespace GonogoKosUplink.Tests
         }
 
         [Fact]
+        public void LaunchOutcomesTravelAsLists_EmptyWhenNoneAreGiven()
+        {
+            var none = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", null);
+            Assert.Equal(new string[0], none["noRoomAtLaunch"]);
+            Assert.Equal(new string[0], none["missingAtLaunch"]);
+
+            var some = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", null, new[] { "big.ks" }, new[] { "gone.ks" });
+            Assert.Equal(new[] { "big.ks" }, some["noRoomAtLaunch"]);
+            Assert.Equal(new[] { "gone.ks" }, some["missingAtLaunch"]);
+        }
+
+        [Fact]
         public void EmitsExactlyTheContractsFieldSet()
         {
             var entry = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", "Probe Core");
 
-            var expected = new[] { "coreId", "tag", "hasBooted", "bootFilePath", "processorMode", "partName" };
+            var expected = new[] { "coreId", "tag", "hasBooted", "bootFilePath", "processorMode", "partName", "noRoomAtLaunch", "missingAtLaunch" };
             Assert.Equal(expected.Length, entry.Count);
             foreach (var key in expected)
             {

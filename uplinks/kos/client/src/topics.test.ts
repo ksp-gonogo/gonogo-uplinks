@@ -73,7 +73,7 @@ describe("kos.processors Topic (relocated out of Sitrep.Contract)", () => {
           // field, which is how the contract types it.
           bootFilePath: undefined,
           hasBooted: true,
-          processorMode: "READY",
+          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
           partName: "Probe Core",
         },
       ] satisfies KosProcessorInfo[],
@@ -115,7 +115,7 @@ describe("registerTopicUnits: the Topic-keyed half", () => {
   it("restores unitsForTopic for the relocated Topic", () => {
     const units = unitsForTopic(KOS_PROCESSORS_TOPIC);
 
-    // The six the C# declares, which came out of the SDK's own generated map
+    // The eight the C# declares, which came out of the SDK's own generated map
     // before the relocation and out of this Uplink's generated map after it.
     expect(units).toEqual({
       bootFilePath: "text",
@@ -123,6 +123,8 @@ describe("registerTopicUnits: the Topic-keyed half", () => {
       hasBooted: "flag",
       partName: "text",
       processorMode: "text",
+      noRoomAtLaunch: "text",
+      missingAtLaunch: "text",
       tag: "text",
     });
   });

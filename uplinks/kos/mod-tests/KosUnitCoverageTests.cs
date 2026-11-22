@@ -60,7 +60,15 @@ namespace GonogoKosUplink.Tests
                 nameof(KosTerminalCloseArgs),
                 nameof(KosRunArgs), nameof(KosRunResult), nameof(KosCancelArgs), nameof(KosLogEntry),
                 nameof(KosFilesListArgs), nameof(KosFilesReadArgs), nameof(KosFilesWriteArgs),
-                nameof(KosFilesDeleteArgs), nameof(KosFilesRenameArgs));
+                nameof(KosFilesDeleteArgs), nameof(KosFilesRenameArgs), nameof(KosFilesHashesArgs), nameof(KosTraceFrame),
+                nameof(KosArchiveEntry), nameof(KosArchiveReadArgs), nameof(KosArchiveWriteArgs),
+                nameof(KosArchiveDeleteArgs), nameof(KosArchiveRenameArgs), nameof(KosArchiveMkdirArgs),
+                nameof(KosArchiveRevisionsArgs), nameof(KosArchiveResult), nameof(KosArchiveChange),
+                nameof(KosDocOpenArgs), nameof(KosDocPushArgs), nameof(KosDocCursorArgs),
+                nameof(KosDocSaveArgs), nameof(KosDocCloseArgs), nameof(KosDocPeer), nameof(KosDocEvent),
+                nameof(KosDocRegion), nameof(KosLoadoutCpu), nameof(KosLoadoutFileArgs), nameof(KosLoadoutBootArgs),
+                nameof(KosSimArgs), nameof(KosSimResult),
+                nameof(KosEditorPower), nameof(KosVesselPower), nameof(KosProcessorDraw));
 
         /// <summary>
         /// <see cref="KosRunResult.Fields"/> and <see cref="KosRunArgs.Args"/> are

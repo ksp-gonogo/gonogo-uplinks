@@ -11,11 +11,14 @@ import { describe, expect, it } from "vitest";
 // this test verifies actually took effect in the emitted file, not just in the
 // C# call site.
 //
-// This slice declares no quantity at all: every unit is a non-quantity token
-// (id / text / flag / count) or sits on an inbound-only "...Args" type that
-// ApplyUnitValueTypes deliberately skips. So the import must point at core and
-// no property may use it; a Value<> appearing here is a new quantity, and the
-// assertions below say where to record it.
+// This slice declares two quantities: the game time on an Archive change and on
+// a shared-text event, and a processor's draw on kos.editor.power and
+// kos.vessel.power, in units of charge per second. Every other unit is a
+// non-quantity token (id / text / flag / count) or sits on an inbound-only
+// "...Args" type that ApplyUnitValueTypes deliberately skips. So the import must
+// point at core and only those properties may use it; any other Value<>
+// appearing here is a new quantity, and the assertions below say where to
+// record it.
 
 const generatedContractPath = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -25,13 +28,23 @@ const generatedContractPath = join(
 const source = () => readFileSync(generatedContractPath, "utf8");
 
 describe("generated contract.ts: Value usage resolves to core", () => {
-  it("imports Value from @ksp-gonogo/sitrep-sdk and retypes no property", () => {
+  it("imports Value from @ksp-gonogo/sitrep-sdk and retypes only a processor's draw", () => {
     const src = source();
 
     expect(src).toMatch(
       /import\s*\{\s*Value,\s*Vec3Of\s*\}\s*from\s*['"]@ksp-gonogo\/sitrep-sdk['"]/,
     );
-    expect(src.replace(/^import.*$/m, "")).not.toMatch(/\b(Value|Vec3Of)</);
+    /* The quantities this slice carries: the game time an Archive change or a
+       shared-text save happened at, and a processor's draw. */
+    const uses = [...src.replace(/^import.*$/m, "").matchAll(/^\s*(\w+)\??:\s*(?:Value|Vec3Of)<"([\w/]+)">.*$/gm)].map(
+      (m) => `${m[1]}:${m[2]}`,
+    );
+    expect([...uses].sort()).toEqual(["rate:units/s", "ut:ut", "ut:ut"]);
+    for (const name of ["KosArchiveChange", "KosDocEvent"]) {
+      const start = src.indexOf(`export interface ${name}\n`);
+      const body = src.slice(start, src.indexOf("\n}", start));
+      expect(body, `${name} carries its game time as a Value`).toMatch(/ut\?:\s*Value<"ut"> \| null;/);
+    }
   });
 
   // The other side of the accounting, asserted rather than left as prose,
@@ -42,10 +55,8 @@ describe("generated contract.ts: Value usage resolves to core", () => {
   // though all six DO declare a unit.
   it("leaves the non-quantity tokens bare on the one Topic payload", () => {
     const src = source();
-    const processorInfo = src.slice(
-      src.indexOf("export interface KosProcessorInfo"),
-      src.indexOf("export interface KosFilesListArgs"),
-    );
+    const start = src.indexOf("export interface KosProcessorInfo");
+    const processorInfo = src.slice(start, src.indexOf("\n}", start));
 
     expect(processorInfo).toMatch(/coreId:\s*number;/);
     /* The one nullable field of the six, and the union is the point of it: the

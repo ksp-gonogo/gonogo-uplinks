@@ -1,0 +1,228 @@
+using System.Collections.Generic;
+
+namespace Gonogo.KosUplink.Sim
+{
+    /// <summary>
+    /// The predicted craft at one physics tick, as the scripts read it. Distances
+    /// in metres, speeds in m/s, mass in tonnes, thrust in kN, pressure in kPa,
+    /// angles in degrees.
+    /// </summary>
+    public sealed class CraftState
+    {
+        /// <summary>Seconds since the run began.</summary>
+        public double T;
+        public string Body = "Kerbin";
+        public double BodyMu;
+        public double BodyRadius;
+        /// <summary>Seconds the body takes to turn once, or null for one that does not turn.</summary>
+        public double? RotationPeriod;
+        public double Altitude;
+        public double Apoapsis;
+        public double Periapsis;
+        public double? TimeToApoapsis;
+        public double? TimeToPeriapsis;
+        public double VerticalSpeed;
+        public double SurfaceSpeed;
+        public double OrbitalSpeed;
+        public double Latitude;
+        public double Longitude;
+        public double Mass;
+        public double AvailableThrust;
+        public double Pressure;
+        public double DynamicPressure;
+        public double Heading;
+        public double Pitch;
+        /// <summary>The next stage to fire is this number minus one.</summary>
+        public int Stage;
+        /// <summary>Units of each propellant the lit engines can still draw, by resource name.</summary>
+        public Dictionary<string, double> StageResources = new();
+        /// <summary>kOS's STATUS words: PRELAUNCH, FLYING, SUB_ORBITAL or ORBITING.</summary>
+        public string Status = "PRELAUNCH";
+        /// <summary>The action groups that are on, by number, as the plan has switched them.</summary>
+        public HashSet<int> ActionGroups = new();
+        /// <summary>A program the plan starts on a CPU at this tick, as a player typing RUNPATH in its terminal.</summary>
+        public ProgramStart? Start;
+        /// <summary>The craft's place and velocity about the body's centre, and its velocity through the air, on the prediction's axes (z toward the north pole).</summary>
+        public Vec Position;
+        public Vec Velocity;
+        public Vec SurfaceVelocity;
+        /// <summary>The target the plan has picked, or null before it picks one.</summary>
+        public TargetState? Target;
+        /// <summary>The plan's manoeuvre nodes still to fly, soonest first.</summary>
+        public List<NodeState> Nodes = new();
+    }
+
+    /// <summary>The plan's picked target: its name, whether it is a craft, its place and velocity from the craft, and its own orbit.</summary>
+    public sealed class TargetState
+    {
+        public string Name = "";
+        /// <summary>True for another craft, false for a body.</summary>
+        public bool Vessel;
+        public Vec Position;
+        public Vec Velocity;
+        /// <summary>Its orbit about its own body, or null for the star and an orbit that does not close.</summary>
+        public OrbitState? Orbit;
+    }
+
+    /// <summary>A manoeuvre node: when it is, in the run's seconds, and the Δv still to burn there, as a vector on the prediction's axes and along the craft's orbit.</summary>
+    public sealed class NodeState
+    {
+        public string Id = "";
+        public double At;
+        public Vec BurnVector;
+        public double Prograde;
+        public double Normal;
+        public double Radial;
+    }
+
+    /// <summary>An orbit in the game's terms: metres, degrees and seconds, apoapsis and periapsis as heights above its body.</summary>
+    public sealed class OrbitState
+    {
+        public string Body = "";
+        public double SemiMajorAxis;
+        public double Eccentricity;
+        public double Inclination;
+        public double Lan;
+        public double ArgumentOfPeriapsis;
+        public double Apoapsis;
+        public double Periapsis;
+        public double Period;
+    }
+
+    /// <summary>A vector on the prediction's axes.</summary>
+    public readonly struct Vec
+    {
+        public readonly double X, Y, Z;
+        public Vec(double x, double y, double z) { X = x; Y = y; Z = z; }
+        public double Length => System.Math.Sqrt(X * X + Y * Y + Z * Z);
+        public static Vec operator +(Vec a, Vec b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vec operator -(Vec a, Vec b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vec operator -(Vec a) => new(-a.X, -a.Y, -a.Z);
+        public static Vec operator *(Vec a, double k) => new(a.X * k, a.Y * k, a.Z * k);
+        public static double Dot(Vec a, Vec b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        public static Vec Cross(Vec a, Vec b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+        public Vec Normalized => Length > 0 ? this * (1 / Length) : this;
+
+        /// <summary>Degrees between two vectors.</summary>
+        public static double Angle(Vec a, Vec b)
+        {
+            var n = a.Length * b.Length;
+            return n == 0 ? 0 : System.Math.Acos(System.Math.Max(-1, System.Math.Min(1, Dot(a, b) / n))) * 180 / System.Math.PI;
+        }
+    }
+
+    /// <summary>A program run on a CPU from its terminal: the CPU's name tag, the file and its parameters.</summary>
+    public sealed class ProgramStart
+    {
+        public string Cpu = "";
+        public string File = "";
+        public List<object> Args = new();
+    }
+
+    /// <summary>Where a script steers the craft: a compass heading and pitch, or along the craft's path.</summary>
+    public sealed class Steering
+    {
+        /// <summary>"heading", "prograde", "retrograde" or "direction".</summary>
+        public string Kind = "heading";
+        /// <summary>For "direction": the way to point, on the prediction's axes.</summary>
+        public Vec Vector;
+        /// <summary>For prograde and retrograde: "orbit" or "surface".</summary>
+        public string Frame = "orbit";
+        public double Heading;
+        public double Pitch;
+
+        public bool Near(Steering? other, double degrees)
+        {
+            if (other == null || other.Kind != Kind || other.Frame != Frame)
+            {
+                return false;
+            }
+            if (Kind == "direction")
+            {
+                return Vec.Angle(Vector, other.Vector) <= degrees;
+            }
+            if (Kind != "heading")
+            {
+                return true;
+            }
+            var turn = System.Math.Abs(((other.Heading - Heading) % 360 + 540) % 360 - 180);
+            return turn <= degrees && System.Math.Abs(other.Pitch - Pitch) <= degrees;
+        }
+    }
+
+    /// <summary>
+    /// What the craft's scripts do with it at one tick. Throttle and steering
+    /// carry over from tick to tick; a stage, the parachutes and an action group
+    /// happen once, at the tick they are asked.
+    /// </summary>
+    public sealed class CraftCommand
+    {
+        public double Throttle;
+        public Steering? Steering;
+        /// <summary>True while a script has the throttle locked; otherwise the plan's own pilot has it.</summary>
+        public bool HoldsThrottle;
+        /// <summary>True while a script has the steering locked.</summary>
+        public bool HoldsSteering;
+        public int Stage;
+        public bool Parachutes;
+        public List<int> ActionGroups = new();
+
+        /// <summary>True when this command differs from <paramref name="held"/> by more than the tolerances, or asks anything that happens once.</summary>
+        public bool Departs(CraftCommand held, double throttleTolerance, double steeringDegrees)
+        {
+            if (Stage > 0 || Parachutes || ActionGroups.Count > 0)
+            {
+                return true;
+            }
+            if (HoldsThrottle != held.HoldsThrottle || HoldsSteering != held.HoldsSteering)
+            {
+                return true;
+            }
+            if (HoldsThrottle && System.Math.Abs(Throttle - held.Throttle) > throttleTolerance)
+            {
+                return true;
+            }
+            return HoldsSteering && Steering != null && !Steering.Near(held.Steering, steeringDegrees);
+        }
+
+        /// <summary>The part of this command that carries over to the ticks after it.</summary>
+        public CraftCommand Carried() => new()
+        {
+            Throttle = Throttle,
+            Steering = Steering,
+            HoldsThrottle = HoldsThrottle,
+            HoldsSteering = HoldsSteering,
+        };
+    }
+
+    /// <summary>
+    /// Something a script did, at the tick it did it: a stage, a lock taken or
+    /// released, a PRINT, a program starting or ending, a stop.
+    /// </summary>
+    public sealed class SimEvent
+    {
+        public double T;
+        /// <summary>"stage", "lock", "unlock", "print", "start", "end", "idle", "waits", "error", "conflict" or "note".</summary>
+        public string Kind = "";
+        /// <summary>For an error: true when it is a value the prediction does not carry, rather than a fault in the script the game would also stop on.</summary>
+        public bool Gap;
+        public string Text = "";
+        /// <summary>The name tag of the CPU it happened on.</summary>
+        public string Cpu = "";
+        /// <summary>The file and line running when it happened, where kOS knows them.</summary>
+        public string File = "";
+        public int Line;
+    }
+
+    /// <summary>One kOS CPU on the craft as it leaves the editor: its name tag, its boot file and the files on its drive.</summary>
+    public sealed class CpuSetup
+    {
+        public string Tag = "";
+        /// <summary>The path of the boot file on the CPU's drive, or null for a CPU that boots to its terminal.</summary>
+        public string? Boot;
+        /// <summary>The drive's size in bytes.</summary>
+        public int Capacity = 10_000;
+        /// <summary>The files copied onto the drive at launch, by path, with their text.</summary>
+        public Dictionary<string, string> Files = new();
+    }
+}

@@ -46,14 +46,29 @@
 // declared and handled without a tag would be dispatchable and absent here.
 
 import type {
+  KosArchiveDeleteArgs,
+  KosArchiveMkdirArgs,
+  KosArchiveReadArgs,
+  KosArchiveRenameArgs,
+  KosArchiveRevisionsArgs,
+  KosArchiveWriteArgs,
   KosCancelArgs,
+  KosDocCloseArgs,
+  KosDocCursorArgs,
+  KosDocOpenArgs,
+  KosDocPushArgs,
+  KosDocSaveArgs,
   KosFilesDeleteArgs,
+  KosFilesHashesArgs,
   KosFilesListArgs,
   KosFilesReadArgs,
   KosFilesRenameArgs,
   KosFilesWriteArgs,
   KosKeystrokeArgs,
+  KosLoadoutBootArgs,
+  KosLoadoutFileArgs,
   KosRunArgs,
+  KosSimArgs,
   KosTerminalCloseArgs,
   KosTerminalOpenArgs,
   KosTerminalResizeArgs,
@@ -63,28 +78,58 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 
 export interface GeneratedCommandArgsMap {
+  "kos.archive.delete": KosArchiveDeleteArgs;
+  "kos.archive.mkdir": KosArchiveMkdirArgs;
+  "kos.archive.read": KosArchiveReadArgs;
+  "kos.archive.rename": KosArchiveRenameArgs;
+  "kos.archive.revisions": KosArchiveRevisionsArgs;
+  "kos.archive.write": KosArchiveWriteArgs;
   "kos.cancel": KosCancelArgs;
+  "kos.doc.close": KosDocCloseArgs;
+  "kos.doc.cursor": KosDocCursorArgs;
+  "kos.doc.open": KosDocOpenArgs;
+  "kos.doc.push": KosDocPushArgs;
+  "kos.doc.save": KosDocSaveArgs;
   "kos.files.delete": KosFilesDeleteArgs;
+  "kos.files.hashes": KosFilesHashesArgs;
   "kos.files.list": KosFilesListArgs;
   "kos.files.read": KosFilesReadArgs;
   "kos.files.rename": KosFilesRenameArgs;
   "kos.files.write": KosFilesWriteArgs;
   "kos.keystroke": KosKeystrokeArgs;
+  "kos.loadout.boot": KosLoadoutBootArgs;
+  "kos.loadout.file": KosLoadoutFileArgs;
   "kos.run": KosRunArgs;
+  "kos.sim": KosSimArgs;
   "kos.terminal.close": KosTerminalCloseArgs;
   "kos.terminal.open": KosTerminalOpenArgs;
   "kos.terminal.resize": KosTerminalResizeArgs;
 }
 
 export interface GeneratedCommandReplyMap {
+  "kos.archive.delete": CommandResult;
+  "kos.archive.mkdir": CommandResult;
+  "kos.archive.read": CommandResult;
+  "kos.archive.rename": CommandResult;
+  "kos.archive.revisions": CommandResult;
+  "kos.archive.write": CommandResult;
   "kos.cancel": CommandResult;
+  "kos.doc.close": CommandResult;
+  "kos.doc.cursor": CommandResult;
+  "kos.doc.open": CommandResult;
+  "kos.doc.push": CommandResult;
+  "kos.doc.save": CommandResult;
   "kos.files.delete": CommandResult;
+  "kos.files.hashes": CommandResult;
   "kos.files.list": CommandResult;
   "kos.files.read": CommandResult;
   "kos.files.rename": CommandResult;
   "kos.files.write": CommandResult;
   "kos.keystroke": CommandResult;
+  "kos.loadout.boot": CommandResult;
+  "kos.loadout.file": CommandResult;
   "kos.run": CommandResult;
+  "kos.sim": CommandResult;
   "kos.terminal.close": CommandResult;
   "kos.terminal.open": CommandResult;
   "kos.terminal.resize": CommandResult;
@@ -101,14 +146,29 @@ export interface GeneratedCommandReplyMap {
  * its declared shape, unit hydration first among them, reads this.
  */
 export const GENERATED_COMMAND_REPLY_TYPES = {
+  "kos.archive.delete": "CommandResult",
+  "kos.archive.mkdir": "CommandResult",
+  "kos.archive.read": "CommandResult",
+  "kos.archive.rename": "CommandResult",
+  "kos.archive.revisions": "CommandResult",
+  "kos.archive.write": "CommandResult",
   "kos.cancel": "CommandResult",
+  "kos.doc.close": "CommandResult",
+  "kos.doc.cursor": "CommandResult",
+  "kos.doc.open": "CommandResult",
+  "kos.doc.push": "CommandResult",
+  "kos.doc.save": "CommandResult",
   "kos.files.delete": "CommandResult",
+  "kos.files.hashes": "CommandResult",
   "kos.files.list": "CommandResult",
   "kos.files.read": "CommandResult",
   "kos.files.rename": "CommandResult",
   "kos.files.write": "CommandResult",
   "kos.keystroke": "CommandResult",
+  "kos.loadout.boot": "CommandResult",
+  "kos.loadout.file": "CommandResult",
   "kos.run": "CommandResult",
+  "kos.sim": "CommandResult",
   "kos.terminal.close": "CommandResult",
   "kos.terminal.open": "CommandResult",
   "kos.terminal.resize": "CommandResult",
@@ -160,28 +220,58 @@ export interface GeneratedCommandRail {
  * an in-flight queue entry would be a fiction about the operator's own order.
  */
 export const GENERATED_COMMAND_RAIL = {
+  "kos.archive.delete": { replies: true, delayed: true },
+  "kos.archive.mkdir": { replies: true, delayed: true },
+  "kos.archive.read": { replies: true, delayed: true },
+  "kos.archive.rename": { replies: true, delayed: true },
+  "kos.archive.revisions": { replies: true, delayed: true },
+  "kos.archive.write": { replies: true, delayed: true },
   "kos.cancel": { replies: true, delayed: true },
+  "kos.doc.close": { replies: true, delayed: true },
+  "kos.doc.cursor": { replies: true, delayed: true },
+  "kos.doc.open": { replies: true, delayed: true },
+  "kos.doc.push": { replies: true, delayed: true },
+  "kos.doc.save": { replies: true, delayed: true },
   "kos.files.delete": { replies: true, delayed: true },
+  "kos.files.hashes": { replies: true, delayed: true },
   "kos.files.list": { replies: true, delayed: true },
   "kos.files.read": { replies: true, delayed: true },
   "kos.files.rename": { replies: true, delayed: true },
   "kos.files.write": { replies: true, delayed: true },
   "kos.keystroke": { replies: true, delayed: true },
+  "kos.loadout.boot": { replies: true, delayed: true },
+  "kos.loadout.file": { replies: true, delayed: true },
   "kos.run": { replies: true, delayed: true },
+  "kos.sim": { replies: true, delayed: true },
   "kos.terminal.close": { replies: true, delayed: true },
   "kos.terminal.open": { replies: true, delayed: true },
   "kos.terminal.resize": { replies: true, delayed: true },
 } as const satisfies Record<string, GeneratedCommandRail>;
 
 export const GENERATED_COMMAND_IDS = [
+  "kos.archive.delete",
+  "kos.archive.mkdir",
+  "kos.archive.read",
+  "kos.archive.rename",
+  "kos.archive.revisions",
+  "kos.archive.write",
   "kos.cancel",
+  "kos.doc.close",
+  "kos.doc.cursor",
+  "kos.doc.open",
+  "kos.doc.push",
+  "kos.doc.save",
   "kos.files.delete",
+  "kos.files.hashes",
   "kos.files.list",
   "kos.files.read",
   "kos.files.rename",
   "kos.files.write",
   "kos.keystroke",
+  "kos.loadout.boot",
+  "kos.loadout.file",
   "kos.run",
+  "kos.sim",
   "kos.terminal.close",
   "kos.terminal.open",
   "kos.terminal.resize",

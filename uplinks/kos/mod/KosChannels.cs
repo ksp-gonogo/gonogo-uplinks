@@ -15,6 +15,12 @@ namespace Gonogo.KosUplink
         /// <summary>Static channel: the list of live CPUs (was the telnet menu-scrape). Payload = <c>List&lt;KosProcessorInfo&gt;</c>.</summary>
         public const string ProcessorsTopic = "kos.processors";
 
+        /// <summary>Static channel: the charge each kOS processor on the craft in the vehicle editor draws. Payload = <c>KosEditorPower</c>.</summary>
+        public const string EditorPowerTopic = "kos.editor.power";
+
+        /// <summary>Static channel: the charge each kOS processor on the active vessel draws. Payload = <c>KosVesselPower</c>.</summary>
+        public const string VesselPowerTopic = "kos.vessel.power";
+
         /// <summary>
         /// Dynamic namespace prefix for the interactive terminal screen
         /// downlink: <c>kos.terminal.&lt;coreId&gt;</c>
@@ -91,6 +97,9 @@ namespace Gonogo.KosUplink
         /// <summary>Command: delete one file, compare-and-set on its hash (<see cref="Sitrep.Contract.KosFilesDeleteArgs"/>); the answer rides <see cref="RunPrefix"/>.</summary>
         public const string FilesDeleteCommand = "kos.files.delete";
 
+        /// <summary>Command: every file on a CPU volume at every depth, with its content hash (<see cref="Sitrep.Contract.KosFilesHashesArgs"/>); the answer rides <see cref="RunPrefix"/>.</summary>
+        public const string FilesHashesCommand = "kos.files.hashes";
+
         /// <summary>Command: rename one file within its volume, compare-and-set on its hash (<see cref="Sitrep.Contract.KosFilesRenameArgs"/>); the answer rides <see cref="RunPrefix"/>.</summary>
         public const string FilesRenameCommand = "kos.files.rename";
 
@@ -116,5 +125,76 @@ namespace Gonogo.KosUplink
 
         /// <summary>The full log topic for one CPU: <c>kos.log.&lt;coreId&gt;</c>.</summary>
         public static string LogTopic(int coreId) => LogPrefix + RunSubTopic(coreId);
+
+        /// <summary>Static channel: every file and folder in the Archive. Payload = <c>List&lt;KosArchiveEntry&gt;</c>.</summary>
+        public const string ArchiveFilesTopic = "kos.archive.files";
+
+        /// <summary>Command: read one Archive file as it is now or as a saved revision (<see cref="Sitrep.Contract.KosArchiveReadArgs"/>).</summary>
+        public const string ArchiveReadCommand = "kos.archive.read";
+
+        /// <summary>Command: one request to the kOS flying a predicted run of the craft in the editor (<see cref="KosSimArgs"/>).</summary>
+        public const string SimCommand = "kos.sim";
+
+        /// <summary>Static channel: the answers to <see cref="SimCommand"/>. Payload = <c>KosSimResult</c>.</summary>
+        public const string SimResultTopic = "kos.sim.result";
+
+        /// <summary>Command: save one Archive file and keep it as a revision, compare-and-set on its hash (<see cref="Sitrep.Contract.KosArchiveWriteArgs"/>).</summary>
+        public const string ArchiveWriteCommand = "kos.archive.write";
+
+        /// <summary>Command: delete one Archive file, compare-and-set on its hash (<see cref="Sitrep.Contract.KosArchiveDeleteArgs"/>).</summary>
+        public const string ArchiveDeleteCommand = "kos.archive.delete";
+
+        /// <summary>Command: rename one Archive file, compare-and-set on its hash (<see cref="Sitrep.Contract.KosArchiveRenameArgs"/>).</summary>
+        public const string ArchiveRenameCommand = "kos.archive.rename";
+
+        /// <summary>Command: make a folder in the Archive (<see cref="Sitrep.Contract.KosArchiveMkdirArgs"/>).</summary>
+        public const string ArchiveMkdirCommand = "kos.archive.mkdir";
+
+        /// <summary>Command: list one Archive file's saved revisions (<see cref="Sitrep.Contract.KosArchiveRevisionsArgs"/>).</summary>
+        public const string ArchiveRevisionsCommand = "kos.archive.revisions";
+
+        /// <summary>Static channel: the answer to each <c>kos.archive.*</c> command. Payload = <see cref="Sitrep.Contract.KosArchiveResult"/>.</summary>
+        public const string ArchiveResultTopic = "kos.archive.result";
+
+        /// <summary>Static channel: each change to the Archive, for every screen. Payload = <see cref="Sitrep.Contract.KosArchiveChange"/>.</summary>
+        public const string ArchiveChangedTopic = "kos.archive.changed";
+
+        /// <summary>Command: join one Archive file's shared text (<see cref="Sitrep.Contract.KosDocOpenArgs"/>); the snapshot rides <see cref="DocTopic"/>.</summary>
+        public const string DocOpenCommand = "kos.doc.open";
+
+        /// <summary>Command: push an editor's changes to a shared text (<see cref="Sitrep.Contract.KosDocPushArgs"/>).</summary>
+        public const string DocPushCommand = "kos.doc.push";
+
+        /// <summary>Command: move an editor's cursor in a shared text (<see cref="Sitrep.Contract.KosDocCursorArgs"/>).</summary>
+        public const string DocCursorCommand = "kos.doc.cursor";
+
+        /// <summary>Command: save a shared text to the Archive (<see cref="Sitrep.Contract.KosDocSaveArgs"/>).</summary>
+        public const string DocSaveCommand = "kos.doc.save";
+
+        /// <summary>Command: leave a shared text (<see cref="Sitrep.Contract.KosDocCloseArgs"/>).</summary>
+        public const string DocCloseCommand = "kos.doc.close";
+
+        /// <summary>Static channel: every event in every shared text. Payload = <see cref="Sitrep.Contract.KosDocEvent"/>.</summary>
+        public const string DocTopic = "kos.doc";
+
+        /// <summary>
+        /// Dynamic namespace prefix: <c>kos.doc.here.&lt;clientId&gt;</c>, a
+        /// topic each Script Editor holds while it has a shared text open.
+        /// Nothing is published on it; letting go of it, as a closed tab or a
+        /// lost link does, takes the screen out of every shared text.
+        /// </summary>
+        public const string DocHerePrefix = "kos.doc.here.";
+
+        /// <summary>Static channel: the kOS CPUs of the craft being built in the VAB or SPH, with the files each takes at launch. Payload = <c>List&lt;KosLoadoutCpu&gt;</c>.</summary>
+        public const string LoadoutTopic = "kos.loadout";
+
+        /// <summary>Command: add an Archive file to the files a CPU takes at launch, or take it off (<see cref="Sitrep.Contract.KosLoadoutFileArgs"/>).</summary>
+        public const string LoadoutFileCommand = "kos.loadout.file";
+
+        /// <summary>Command: set a CPU's boot file in the VAB or SPH (<see cref="Sitrep.Contract.KosLoadoutBootArgs"/>).</summary>
+        public const string LoadoutBootCommand = "kos.loadout.boot";
+
+        /// <summary>The topic one screen holds while it has a shared text open.</summary>
+        public static string DocHereTopic(string clientId) => DocHerePrefix + clientId;
     }
 }

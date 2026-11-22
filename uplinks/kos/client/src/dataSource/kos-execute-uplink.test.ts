@@ -76,7 +76,7 @@ describe("KosDataSource.executeScript: Uplink cutover", () => {
         coreId: 4,
         tag: "datastream",
         hasBooted: true,
-        processorMode: "READY",
+        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
       },
     ] satisfies KosProcessorInfo[]);
 
@@ -149,7 +149,7 @@ describe("kos.ts module: registerUplinkHandle('kos', ...) registration", () => {
         coreId: 7,
         tag: "datastream",
         hasBooted: true,
-        processorMode: "READY",
+        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
       },
     ] satisfies KosProcessorInfo[]);
 

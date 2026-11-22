@@ -5,6 +5,229 @@
 import { Value, Vec3Of } from '@ksp-gonogo/sitrep-sdk';
 
 /**
+* One file or folder in the Archive (`0:`, the game's `Ships/Script` folder).
+* The `kos.archive.files` channel carries every one, at every depth, folders
+* before the files inside them and each folder's entries by name. It is sent
+* again whenever a file is saved, renamed, deleted or made, and every few
+* seconds while any screen listens, so a file added outside Gonogo appears
+* too. The Archive is held at mission control, so this needs no CPU, no craft
+* and no link home, and like every `kos.archive.*` channel and command it
+* reaches a ground command centre at once and one aboard a craft after that
+* centre's delay home.
+*/
+export interface KosArchiveEntry
+{
+	/** The path inside the Archive, such as `lib/launch.ks`. */
+	path: string;
+	/** True for a folder. */
+	isDir: boolean;
+	/** The file's size in bytes; null for a folder. */
+	size?: number | null;
+	/**
+	* The file's newest saved revision; null for a folder, or for a file whose
+	* name a file command refuses, such as one with a space in it.
+	*/
+	rev?: number | null;
+	/**
+	* The content hash of that revision, the value a CPU's copy is compared with;
+	* null where `KosArchiveEntry.rev` is.
+	*/
+	hash?: string | null;
+}
+/**
+* Args for the `kos.archive.read` command: asks for the text of one Archive
+* file, as it is now or as one of its saved revisions. The Archive is held at
+* mission control, so this needs no CPU, no craft and no link home. The answer
+* arrives on `kos.archive.result` with the fields `op` (`read`), `path`,
+* `text`, `hash` (the content hash `KosArchiveWriteArgs.expectedHash` takes),
+* `size` (in bytes), and the revision's `rev`, `ut`, `by` and `at` as
+* `KosArchiveRevisionsArgs` describes them.
+*
+* The path rules are those of `KosFilesReadArgs`. A file changed on disk since
+* its newest revision, by a text editor, the in-game editor or a running
+* script, is saved as a new revision with `by` null before it is answered, so
+* the text read always has a revision.
+*/
+export interface KosArchiveReadArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The file's path inside the Archive, such as `lib/launch.ks`. */
+	path: string;
+	/** The saved revision to read, or null for the file as it is now. */
+	rev?: number;
+}
+/**
+* Args for the `kos.archive.write` command: saves text as one Archive file and
+* keeps it as a new revision. Compare-and-set like `KosFilesWriteArgs`:
+* refused, with nothing written, when the file's hash is no longer
+* `KosArchiveWriteArgs.expectedHash`. On success the answer arrives on
+* `kos.archive.result` with the fields `op` (`write`), `path`, `hash`, `size`,
+* `rev`, `ut`, `by` and `at`, and the change is announced to every screen on
+* `kos.archive.changed`.
+*/
+export interface KosArchiveWriteArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The file's new text. A `\r\n` line ending is saved as `\n`. */
+	text: string;
+	/**
+	* The `hash` the last read of this file answered with, or null to create a
+	* file, which is then refused if one already has that name.
+	*/
+	expectedHash?: string;
+	/** The name of the screen saving, kept on the revision as `by`. */
+	by: string;
+}
+/**
+* Args for the `kos.archive.delete` command: deletes one Archive file,
+* compare-and-set like `KosArchiveWriteArgs`. Its saved revisions are kept, so
+* a run that used it can still show the text it ran. On success the answer
+* arrives on `kos.archive.result` with the fields `op` (`delete`) and `path`,
+* and the change is announced on `kos.archive.changed`.
+*/
+export interface KosArchiveDeleteArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The `hash` the last read of this file answered with. Required. */
+	expectedHash: string;
+	/** The name of the screen deleting, announced as `by`. */
+	by: string;
+}
+/**
+* Args for the `kos.archive.rename` command: renames or moves one Archive
+* file, compare-and-set like `KosArchiveWriteArgs`, and refused when a file
+* already has the new name. Its saved revisions move with it. On success the
+* answer arrives on `kos.archive.result` with the fields `op` (`rename`),
+* `path` (the old path), `newPath` and `hash`, and the change is announced on
+* `kos.archive.changed`.
+*/
+export interface KosArchiveRenameArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The file's current path inside the Archive. */
+	path: string;
+	/** The path the file moves to. */
+	newPath: string;
+	/** The `hash` the last read of this file answered with. Required. */
+	expectedHash: string;
+	/** The name of the screen renaming, announced as `by`. */
+	by: string;
+}
+/**
+* Args for the `kos.archive.mkdir` command: makes one folder in the Archive,
+* and any folder above it that is missing. A folder name follows the rules of
+* a file path's folders in `KosFilesReadArgs`, with no extension. On success
+* the answer arrives on `kos.archive.result` with the fields `op` (`mkdir`)
+* and `path`, and the change is announced on `kos.archive.changed`.
+*/
+export interface KosArchiveMkdirArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The folder's path inside the Archive, such as `lib/ascent`. */
+	path: string;
+	/** The name of the screen making it, announced as `by`. */
+	by: string;
+}
+/**
+* Args for the `kos.archive.revisions` command: asks for the saved revisions
+* of one Archive file, newest first. The answer arrives on
+* `kos.archive.result` with the fields `op` (`revisions`), `path` and
+* `revisions`: a JSON array of `{ rev, hash, size, ut, by, at }`.
+*
+* `rev` counts up from 1 for each path. `ut` is the game's universal time when
+* the revision was saved, in seconds, from whichever save was loaded, and null
+* when no game was loaded. `by` is the name of the screen that saved it, or
+* null when the file was changed outside Gonogo. `at` is the real time it was
+* saved, in milliseconds since 1970. The last 50 revisions of each file are
+* kept.
+*/
+export interface KosArchiveRevisionsArgs
+{
+	/**
+	* Caller-generated correlation token, echoed on the matching
+	* `KosArchiveResult`.
+	*/
+	requestId: string;
+	/** The file's path inside the Archive. */
+	path: string;
+}
+/**
+* The answer to one `kos.archive.*` command, on the `kos.archive.result`
+* channel, held at mission control with the Archive. Every screen receives
+* every answer and keeps the ones whose `KosArchiveResult.requestId` it sent.
+*
+* Exactly one of `KosArchiveResult.fields` and `KosArchiveResult.error` is
+* non-null. A refusal, such as a changed hash or a bad path, is the command's
+* own reply and publishes nothing here.
+*/
+export interface KosArchiveResult
+{
+	/** Echoes the triggering command's `RequestId`. */
+	requestId: string;
+	/**
+	* The fields each command's own args describe, keyed by name. Null on an
+	* error.
+	*/
+	fields?: { [key: string]: any } | null;
+	/**
+	* Why the command failed after it was accepted, such as a disk error. Null on
+	* success.
+	*/
+	error?: string | null;
+}
+/**
+* One change to the Archive, on the `kos.archive.changed` channel, sent to
+* every screen whether it asked or not, so each can keep its file list and
+* open files current.
+*/
+export interface KosArchiveChange
+{
+	/** What happened: `write`, `delete`, `rename` or `mkdir`. */
+	op: string;
+	/** The file or folder's path inside the Archive; for a rename, the old path. */
+	path: string;
+	/** For a rename, the new path. Null otherwise. */
+	newPath?: string | null;
+	/** For a write, the new revision's number. Null otherwise. */
+	rev?: number | null;
+	/** The file's content hash after the change. Null for a delete or a folder. */
+	hash?: string | null;
+	/**
+	* The name of the screen that made the change, or null when it was made
+	* outside Gonogo.
+	*/
+	by?: string | null;
+	/**
+	* The game's universal time of the change, in seconds, or null when no game
+	* was loaded.
+	*/
+	ut?: Value<"ut"> | null;
+}
+/**
 * One kOS CPU as it appears on the `kos.processors` channel. Every field is
 * read in-process off the public `kOSProcessor` members, never scraped from a
 * rendered terminal: `KosProcessorInfo.coreId` = `KOSCoreId` (stable-per-run),
@@ -49,6 +272,233 @@ export interface KosProcessorInfo
 	* bare "CPU <id>".
 	*/
 	partName?: string | null;
+	/**
+	* The Archive paths chosen for this CPU in the VAB or SPH that did not fit on
+	* its drive when the craft launched. Empty when every one fitted or none was
+	* chosen.
+	*/
+	noRoomAtLaunch: string[];
+	/**
+	* The Archive paths chosen for this CPU in the VAB or SPH that were not in the
+	* Archive when the craft launched, so nothing was copied for them. Empty when
+	* every one was found or none was chosen.
+	*/
+	missingAtLaunch: string[];
+}
+/**
+* Args for the `kos.doc.open` command: joins one Archive file's shared text,
+* the one live copy every screen editing that file types into. The shared text
+* is held at mission control with the Archive, so every `kos.doc.*` command
+* reaches it at once from a ground command centre and after that centre's
+* delay home from one aboard a craft. The answer is a `snapshot` `KosDocEvent`
+* on `kos.doc` whose `KosDocEvent.requestId` echoes
+* `KosDocOpenArgs.requestId`: the text and the version the editor starts from.
+* A file that does not exist yet opens as an empty text.
+*/
+export interface KosDocOpenArgs
+{
+	/** Caller-generated correlation token, echoed on the snapshot. */
+	requestId: string;
+	/** The file's path inside the Archive, such as `lib/launch.ks`. */
+	path: string;
+	/**
+	* The editor joining: a token the screen makes for each editor it opens, the
+	* same on every later command from it.
+	*/
+	clientId: string;
+	/**
+	* The name of the screen joining, shown beside its cursor on every other
+	* screen.
+	*/
+	name: string;
+}
+/**
+* Args for the `kos.doc.push` command: one editor's changes to a shared text,
+* made against `KosDocPushArgs.version`. Applied, and sent to every screen as
+* an `updates` `KosDocEvent`, only when `KosDocPushArgs.version` is the shared
+* text's current version; refused with `kos.docBehind` otherwise, after which
+* the editor applies the changes it has not seen yet, rebases its own over
+* them and pushes again.
+*/
+export interface KosDocPushArgs
+{
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The editor pushing, as it named itself on `kos.doc.open`. */
+	clientId: string;
+	/**
+	* The name of the screen pushing, kept as one of the names that edited the
+	* text since its last save.
+	*/
+	name: string;
+	/**
+	* The version of the shared text the changes were made against: how many
+	* changes it has taken since it was opened.
+	*/
+	version: number;
+	/**
+	* Each change, in order, as the JSON of a CodeMirror `ChangeSet`. Each one
+	* counts as one version.
+	*/
+	changes: string[];
+}
+/**
+* Args for the `kos.doc.cursor` command: where one editor's cursor and
+* selection are, so every other screen can draw it with the screen's name.
+* Sent to every screen as a `presence` `KosDocEvent` when it moved. An open
+* editor sends it at least every 5 s: a screen not heard from for 15 s, by
+* this or a push, is taken out of the shared text, so a closed browser leaves
+* without sending `kos.doc.close`.
+*/
+export interface KosDocCursorArgs
+{
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The editor whose cursor moved. */
+	clientId: string;
+	/**
+	* The name of the screen, so a screen taken out after going quiet is put back
+	* as it was.
+	*/
+	name: string;
+	/**
+	* The version of the shared text the positions are in. While the editor has
+	* changes the mod has not confirmed, this is the version those changes will
+	* make, so a screen that has not had them yet does not move the cursor through
+	* them twice.
+	*/
+	version: number;
+	/** The cursor, as a character offset from the start of the text. */
+	head: number;
+	/**
+	* The other end of the selection, the same as `KosDocCursorArgs.head` when
+	* nothing is selected.
+	*/
+	anchor: number;
+}
+/**
+* Args for the `kos.doc.save` command: saves the shared text to the Archive as
+* a new revision, with every screen's edits in it. Compare-and-set on the hash
+* the text was opened or last saved with, so a file changed outside Gonogo
+* since is never saved over. On success every screen hears a `saved`
+* `KosDocEvent` with the revision.
+*/
+export interface KosDocSaveArgs
+{
+	/** Caller-generated correlation token, echoed on the `saved` event. */
+	requestId: string;
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The name of the screen saving, kept on the revision. */
+	by: string;
+}
+/**
+* Args for the `kos.doc.close` command: one editor leaves a shared text. The
+* text stays open while any screen has it open or while it holds edits nobody
+* has saved.
+*/
+export interface KosDocCloseArgs
+{
+	/** The file's path inside the Archive. */
+	path: string;
+	/** The editor leaving. */
+	clientId: string;
+}
+/** One screen in a shared text, and where its cursor is. */
+export interface KosDocPeer
+{
+	/** The editor, as it named itself on `kos.doc.open`. */
+	clientId: string;
+	/** The name of its screen. */
+	name: string;
+	/** Its cursor, as a character offset in `KosDocPeer.version` of the text. */
+	head: number;
+	/** The other end of its selection. */
+	anchor: number;
+	/** The version of the text its positions are in. */
+	version: number;
+}
+/**
+* One event in a shared text, on the `kos.doc` channel, which every screen
+* hears. `KosDocEvent.kind` says which fields are set: `snapshot` (the answer
+* to an open: `KosDocEvent.requestId`, `KosDocEvent.text`,
+* `KosDocEvent.version`, `KosDocEvent.savedVersion`, `KosDocEvent.rev`,
+* `KosDocEvent.editedBy`, `KosDocEvent.peers`), `updates` (changes applied
+* from `KosDocEvent.version`: `KosDocEvent.clientId`, `KosDocEvent.by`,
+* `KosDocEvent.changes`, `KosDocEvent.editedBy`), `presence`
+* (`KosDocEvent.peers`), `saved` (`KosDocEvent.requestId`, `KosDocEvent.rev`,
+* `KosDocEvent.hash`, the `KosDocEvent.version` saved, `KosDocEvent.by`,
+* `KosDocEvent.ut`), `renamed` (`KosDocEvent.newPath`) and `outside` (an edit
+* made to the file outside Gonogo, already merged in by the `updates` before
+* it: `KosDocEvent.rev` it was kept as, `KosDocEvent.baseRev`, the
+* `KosDocEvent.version` after it, `KosDocEvent.savedVersion` and
+* `KosDocEvent.regions`). An outside edit's `updates` carry the
+* `KosDocEvent.clientId` `outside` and no `KosDocEvent.by`.
+*/
+export interface KosDocEvent
+{
+	/** `snapshot`, `updates`, `presence`, `saved`, `renamed` or `outside`. */
+	kind: string;
+	/** The file's path inside the Archive. */
+	path: string;
+	/** Echoes the open or save that caused a `snapshot` or `saved`. */
+	requestId?: string | null;
+	/** The whole shared text, on a `snapshot`. */
+	text?: string | null;
+	/**
+	* The text's version: the current one on a `snapshot`, the one the changes
+	* apply to on `updates`, the one saved on `saved`.
+	*/
+	version?: number | null;
+	/** The version last saved to the Archive, on a `snapshot`. */
+	savedVersion?: number | null;
+	/**
+	* The Archive revision the text was opened from or saved as. Null for a file
+	* not yet saved.
+	*/
+	rev?: number | null;
+	/** The content hash of the saved revision, on `saved`. */
+	hash?: string | null;
+	/**
+	* The names of the screens that have typed in the text since it was last
+	* saved, in the order they first did.
+	*/
+	editedBy?: string[] | null;
+	/** Every screen in the text and its cursor. */
+	peers?: KosDocPeer[] | null;
+	/** The editor that pushed `updates`. */
+	clientId?: string | null;
+	/** The name of the screen that pushed `updates` or saved. */
+	by?: string | null;
+	/** The changes, each as CodeMirror `ChangeSet` JSON, on `updates`. */
+	changes?: string[] | null;
+	/**
+	* The game's universal time of a save, in seconds, or null when no game was
+	* loaded.
+	*/
+	ut?: Value<"ut"> | null;
+	/** The file's new path, on `renamed`. */
+	newPath?: string | null;
+	/**
+	* On `outside`, the earlier revision the outside editor most likely started
+	* from, the one closest to what it saved; null when there was none.
+	*/
+	baseRev?: number | null;
+	/** On `outside`, the parts of the text the outside edit brought in. */
+	regions?: KosDocRegion[] | null;
+}
+/** A part of a shared text an edit made outside Gonogo brought in. */
+export interface KosDocRegion
+{
+	/** Character offset where it starts, in the text at the event's version. */
+	from: number;
+	/** Character offset where it ends. */
+	to: number;
+	/**
+	* True when the same lines were also typed in Gonogo, so both versions are
+	* there, Gonogo's first.
+	*/
+	clash: boolean;
 }
 /**
 * Args for the `kos.files.list` command: asks for the files on one of a CPU's
@@ -186,6 +636,145 @@ export interface KosFilesRenameArgs
 	expectedHash: string;
 }
 /**
+* Args for the `kos.files.hashes` command: asks for every file on one of a
+* CPU's volumes, at every depth, with each one's content hash, so a screen can
+* tell which of the Archive's files a CPU holds and whether each copy is the
+* Archive's current text. Delayed like every `kos.files.*` command. The answer
+* arrives on `kos.run.<coreId>` as a `KosRunResult` with the fields `op`
+* (`hashes`), `volume` and `files`: a JSON array of `{ path, size, hash }`,
+* where `hash` is the value `KosFilesWriteArgs.expectedHash` takes and `null`
+* for a file larger than a file command carries. The Archive is refused when
+* the craft has no link home, as `KosFilesListArgs` is.
+*/
+export interface KosFilesHashesArgs
+{
+	/** Target CPU, identified by its `KosProcessorInfo.coreId`. */
+	coreId: number;
+	/** Caller-generated correlation token, echoed on the matching `KosRunResult`. */
+	requestId: string;
+	/** The volume to list: `0:` for the Archive, `1:` for the CPU's own drive. */
+	volume: string;
+}
+/**
+* One kOS CPU on the craft being built in the VAB or SPH, with the Archive
+* files it will be given at launch and its boot file. The list holds every CPU
+* part on the craft in the editor, and is empty in every other scene. The
+* files are kept on the part, so they travel with the saved craft; when the
+* craft launches, each one is copied from the Archive onto the CPU's own drive
+* before the CPU runs its boot file. Used by a script editor to choose which
+* files each CPU carries.
+*/
+export interface KosLoadoutCpu
+{
+	/**
+	* The part's persistent id, as text: the handle the `kos.loadout.*` commands
+	* take. Stable while the craft is being built.
+	*/
+	partId: string;
+	/**
+	* The part's title, as the game names it, such as "CX-4181 Scriptable Control
+	* System".
+	*/
+	part: string;
+	/** The CPU's name tag; null when the part has none. */
+	tag?: string | null;
+	/**
+	* The CPU's boot file as an Archive path, such as `boot/launch.ks`; null when
+	* it has none.
+	*/
+	bootFile?: string | null;
+	/** The size of the CPU's drive in bytes, as chosen in the part's menu. */
+	capacity: number;
+	/**
+	* The Archive paths copied onto the drive at launch, in the order they were
+	* chosen.
+	*/
+	files: string[];
+}
+/**
+* Args for the `kos.loadout.file` command: adds one Archive file to the files
+* a CPU on the craft being built is given at launch, or takes it off. Refused
+* outside the VAB and SPH. Nothing travels to a craft, so it is not delayed;
+* the change shows on `kos.loadout` and is kept when the craft is saved or
+* launched.
+*/
+export interface KosLoadoutFileArgs
+{
+	/** The CPU part, by its `KosLoadoutCpu.partId`. */
+	partId: string;
+	/**
+	* The Archive path, such as `lib/launch.ks`, under the path rules of
+	* `kos.files.read`.
+	*/
+	path: string;
+	/** True to give the CPU the file at launch, false to take it off. */
+	on: boolean;
+}
+/**
+* Args for the `kos.loadout.boot` command: sets the boot file of a CPU on the
+* craft being built, the file kOS copies onto the drive and runs when the
+* craft launches, as the part's own "Boot File" menu does. Any Archive file
+* can be one; kOS's menu lists a file outside `boot/` as well, marked with a
+* `*`. Refused outside the VAB and SPH. Not delayed, as `KosLoadoutFileArgs`
+* is not.
+*/
+export interface KosLoadoutBootArgs
+{
+	/** The CPU part, by its `KosLoadoutCpu.partId`. */
+	partId: string;
+	/**
+	* The Archive path of the boot file, such as `boot/launch.ks`, or null for
+	* none.
+	*/
+	path?: string;
+}
+/**
+* The electric charge the kOS processors on the craft in the vehicle editor
+* draw, one row for each processor. Useful for predicting how long the craft's
+* charge lasts with its processors running.
+*
+* @category kOS
+*/
+export interface KosEditorPower
+{
+	/** Each processor on the craft, in part order. Empty for a craft with none. */
+	processors: KosProcessorDraw[];
+}
+/**
+* The electric charge the kOS processors on the active vessel draw, one row
+* for each processor. Useful for predicting how long the vessel's charge lasts
+* with its processors running.
+*
+* @category kOS
+*/
+export interface KosVesselPower
+{
+	/** Each processor on the vessel, in part order. Empty for a vessel with none. */
+	processors: KosProcessorDraw[];
+}
+/**
+* One kOS processor's draw on `kos.editor.power` or `kos.vessel.power`.
+*
+* @category kOS
+*/
+export interface KosProcessorDraw
+{
+	/**
+	* The part the processor is on, by the id the craft's own Topic gives it: the
+	* editor's part id on `kos.editor.power` and the vessel's on
+	* `kos.vessel.power`.
+	*/
+	partId: string;
+	/**
+	* The charge the processor draws while it runs at the rate its part
+	* description states: its disk's standing cost and the cost of the
+	* instructions it is rated at.
+	*/
+	rate: Value<"units/s">;
+	/** Whether the processor is switched on. One that is off draws nothing. */
+	on: boolean;
+}
+/**
 * Args for the `kos.run` command: runs the script at `KosRunArgs.path` on one
 * CPU with `KosRunArgs.args` as its parameters, the way `RUNPATH(path,
 * args...)` typed at that CPU's terminal would. The mod starts the program
@@ -228,6 +817,14 @@ export interface KosRunArgs
 	* no link home.
 	*/
 	copyToLocal: boolean;
+	/**
+	* The script's text, carried with the command. When set, it is saved on the
+	* CPU's own drive at `KosRunArgs.path`, which must then be a `1:` path, and
+	* that copy is run, so the run needs no link home when it arrives. Refused
+	* with `kos.noRoom` when the drive cannot hold it. Null runs whatever is at
+	* `KosRunArgs.path` already.
+	*/
+	text?: string;
 }
 /**
 * Result of one `kos.run` dispatch, delivered on the `kos.run.<coreId>`
@@ -286,6 +883,38 @@ export interface KosRunResult
 	logged: number;
 	/** How many `ADDONS:GONOGO:LOG` calls the run made that the rate limit dropped. */
 	dropped: number;
+	/**
+	* Where the script was when kOS stopped it, on an error result: one frame for
+	* each level of the call, the line that failed first and then each line that
+	* called it. Null on a data or ended result, and empty when kOS could not say.
+	*/
+	trace?: KosTraceFrame[] | null;
+}
+/** One level of the call a script was in when kOS stopped it on an error. */
+export interface KosTraceFrame
+{
+	/**
+	* The script's path as kOS names it, such as `0:/lib/staging.ks` or
+	* `1:/launch.ks`.
+	*/
+	path: string;
+	/** The line, counting from 1. */
+	line: number;
+	/** The column, counting from 1, or 0 when kOS did not say. */
+	column: number;
+	/**
+	* For a script on the Archive (`0:`), the saved revision that was newest when
+	* the run started on the craft, which is the text kOS read unless a later save
+	* landed before the script was loaded. Null for a script on the CPU's own
+	* drive, or when no revision was kept.
+	*/
+	rev?: number | null;
+	/**
+	* For a script on the Archive, the newest revision when the error came, when
+	* it is later than `KosTraceFrame.rev`: a save landed during the run, so kOS
+	* may have read either. Null otherwise.
+	*/
+	savedDuringRun?: number | null;
 }
 /**
 * One value a running script handed to `ADDONS:GONOGO:LOG`, delivered on the
@@ -320,6 +949,43 @@ export interface KosCancelArgs
 	coreId: number;
 	/** The `KosRunArgs.requestId` of the run to abandon. */
 	requestId: string;
+}
+/**
+* Args for the `kos.sim` command: one request to the kOS that flies a
+* predicted run of the craft in the VAB or SPH, on the player's own kOS beside
+* the game. It never reaches a craft: the simulation is held at mission
+* control, with the Archive. The answer arrives on `kos.sim.result` with the
+* same `KosSimArgs.requestId`.
+*
+* The request is JSON, by its `op`: `open` starts a simulation of the craft in
+* the editor, with every kOS CPU on it, its boot file and the files chosen for
+* it, and answers its `session`; `review` steps the session's CPUs through
+* `states` (the predicted craft at successive physics ticks) while their
+* command stands for `held`, and answers how many it `held` for, the `command`
+* at the first it did not, the `events` up to there and the CPUs `running` a
+* program; `close` ends the session.
+*/
+export interface KosSimArgs
+{
+	/** Caller-generated correlation token, echoed on the matching `KosSimResult`. */
+	requestId: string;
+	/** The request, as JSON. */
+	body: string;
+}
+/**
+* The answer to one `kos.sim` command, on the `kos.sim.result` channel. Every
+* screen receives every answer and keeps the ones whose
+* `KosSimResult.requestId` it sent.
+*/
+export interface KosSimResult
+{
+	/** Echoes the triggering command's `RequestId`. */
+	requestId: string;
+	/**
+	* The answer, as JSON. An answer with an `error` field is a request that
+	* failed.
+	*/
+	body: string;
 }
 /**
 * One frame of interactive-terminal output for a single kOS CPU, delivered on

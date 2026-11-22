@@ -75,7 +75,7 @@ const ONE_CPU: KosProcessorInfo[] = [
     tag: "lander",
     hasBooted: true,
     bootFilePath: undefined,
-    processorMode: "READY",
+    processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
   },
 ];
 
@@ -86,7 +86,7 @@ const TWO_CPUS: KosProcessorInfo[] = [
     tag: "probe",
     hasBooted: true,
     bootFilePath: undefined,
-    processorMode: "READY",
+    processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
   },
 ];
 
@@ -926,13 +926,13 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     );
     act(() =>
       fixture.emit("kos.processors", [
-        { coreId: 3, hasBooted: true, processorMode: "READY" },
-        { coreId: 12, tag: "lander", hasBooted: true, processorMode: "READY" },
+        { coreId: 3, hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
+        { coreId: 12, tag: "lander", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
         {
           coreId: 4,
           partName: "Probe Core",
           hasBooted: true,
-          processorMode: "READY",
+          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
         },
       ] satisfies KosProcessorInfo[]),
     );
@@ -958,13 +958,13 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
           coreId: 8,
           partName: "Probe Core",
           hasBooted: true,
-          processorMode: "READY",
+          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
         },
         {
           coreId: 9,
           partName: "Probe Core",
           hasBooted: true,
-          processorMode: "READY",
+          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
         },
       ] satisfies KosProcessorInfo[]),
     );
@@ -2133,7 +2133,7 @@ describe("kOS terminal: live drive listing + copy-local", () => {
         tag: undefined,
         hasBooted: true,
         bootFilePath: undefined,
-        processorMode: "READY",
+        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
       },
     ];
     const fixture = scriptListingFixture();

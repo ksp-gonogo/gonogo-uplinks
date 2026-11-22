@@ -1,0 +1,249 @@
+// GonogoKosUplink: GPLv3. See GonogoKosUplink.csproj's header comment.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+
+namespace Gonogo.KosUplink
+{
+    /// <summary>
+    /// The thread the kOS simulations of predicted runs work on, away from the
+    /// game's own. Requests are answered one at a time in the order they come,
+    /// and the thread works at most <see cref="Share"/> of the time so a long
+    /// prediction leaves the game room. It starts with the first request and
+    /// stops once it has had none for <see cref="IdleSeconds"/>.
+    /// </summary>
+    public sealed class KosSimHost : IDisposable
+    {
+        /// <summary>The share of one core the simulations may take while they work.</summary>
+        public const double Share = 0.5;
+
+        /// <summary>Seconds with no request after which the thread stops, to start again with the next.</summary>
+        public const int IdleSeconds = 30;
+
+        readonly Func<Func<string, string?>> load;
+        readonly Action<string, string> answer;
+        readonly Queue<KeyValuePair<string, string>> queue = new Queue<KeyValuePair<string, string>>();
+        readonly object gate = new object();
+        Func<string, string?>? handle;
+        Thread? thread;
+        bool stopping;
+
+        /// <param name="load">Loads the simulation and gives its request handler. Called on the thread, at its first request.</param>
+        /// <param name="answer">Sends one answer, by request id. Called on the thread.</param>
+        public KosSimHost(Func<Func<string, string?>> load, Action<string, string> answer)
+        {
+            this.load = load;
+            this.answer = answer;
+        }
+
+        /// <summary>Queues one request for the thread, starting it if it is not running.</summary>
+        public void Submit(string requestId, string body)
+        {
+            lock (gate)
+            {
+                if (stopping)
+                {
+                    return;
+                }
+                queue.Enqueue(new KeyValuePair<string, string>(requestId, body));
+                if (thread == null)
+                {
+                    thread = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Gonogo kOS simulation" };
+                    thread.Start();
+                }
+                Monitor.Pulse(gate);
+            }
+        }
+
+        void Run()
+        {
+            while (true)
+            {
+                KeyValuePair<string, string> next;
+                lock (gate)
+                {
+                    while (queue.Count == 0 && !stopping)
+                    {
+                        if (!Monitor.Wait(gate, TimeSpan.FromSeconds(IdleSeconds)) && queue.Count == 0)
+                        {
+                            thread = null;
+                            return;
+                        }
+                    }
+                    if (stopping)
+                    {
+                        thread = null;
+                        return;
+                    }
+                    next = queue.Dequeue();
+                }
+                var clock = Stopwatch.StartNew();
+                string? reply;
+                try
+                {
+                    handle ??= load();
+                    reply = handle(next.Value);
+                }
+                catch (Exception e)
+                {
+                    reply = "{\"error\":" + Quote(e.Message) + "}";
+                }
+                /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
+                if (reply != null)
+                {
+                    answer(next.Key, reply);
+                }
+                var rest = clock.Elapsed.TotalMilliseconds * (1 - Share) / Share;
+                if (rest >= 1)
+                {
+                    Thread.Sleep((int)Math.Min(rest, 1000));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether a request's own <c>op</c> field is <c>open</c>. A CPU tag, a
+        /// file name or a script saying the same is not.
+        /// </summary>
+        public static bool AsksToOpen(string body)
+        {
+            /*
+             * Walked rather than parsed: a review carries many states, and this
+             * runs on the game's thread. Anything malformed is not an open, and
+             * goes to the simulation to be answered with why.
+             */
+            var i = 0;
+            if (!Take(body, ref i, '{'))
+            {
+                return false;
+            }
+            while (true)
+            {
+                var key = ReadString(body, ref i);
+                if (key == null || !Take(body, ref i, ':'))
+                {
+                    return false;
+                }
+                if (key == "op")
+                {
+                    return ReadString(body, ref i) == "open";
+                }
+                if (!SkipValue(body, ref i))
+                {
+                    return false;
+                }
+            }
+        }
+
+        static bool Take(string s, ref int i, char c)
+        {
+            while (i < s.Length && char.IsWhiteSpace(s[i]))
+            {
+                i++;
+            }
+            if (i >= s.Length || s[i] != c)
+            {
+                return false;
+            }
+            i++;
+            return true;
+        }
+
+        /* The text between the quotes as written, escapes left in. */
+        static string? ReadString(string s, ref int i)
+        {
+            if (!Take(s, ref i, '"'))
+            {
+                return null;
+            }
+            var start = i;
+            while (i < s.Length && s[i] != '"')
+            {
+                i += s[i] == '\\' ? 2 : 1;
+            }
+            if (i >= s.Length)
+            {
+                return null;
+            }
+            return s.Substring(start, i++ - start);
+        }
+
+        /* Moves past one value and the comma after it. False when no further field follows. */
+        static bool SkipValue(string s, ref int i)
+        {
+            var depth = 0;
+            while (i < s.Length)
+            {
+                switch (s[i])
+                {
+                    case '"':
+                        if (ReadString(s, ref i) == null)
+                        {
+                            return false;
+                        }
+                        continue;
+                    case '{':
+                    case '[':
+                        depth++;
+                        break;
+                    case '}':
+                    case ']':
+                        if (depth-- == 0)
+                        {
+                            return false;
+                        }
+                        break;
+                    case ',':
+                        if (depth == 0)
+                        {
+                            i++;
+                            return true;
+                        }
+                        break;
+                }
+                i++;
+            }
+            return false;
+        }
+
+        /// <summary>A JSON string holding <paramref name="text"/>.</summary>
+        public static string Quote(string text)
+        {
+            var b = new System.Text.StringBuilder("\"");
+            foreach (var c in text)
+            {
+                switch (c)
+                {
+                    case '"': b.Append("\\\""); break;
+                    case '\\': b.Append("\\\\"); break;
+                    case '\n': b.Append("\\n"); break;
+                    case '\r': b.Append("\\r"); break;
+                    case '\t': b.Append("\\t"); break;
+                    default:
+                        if (c < ' ')
+                        {
+                            b.Append("\\u").Append(((int)c).ToString("x4"));
+                        }
+                        else
+                        {
+                            b.Append(c);
+                        }
+                        break;
+                }
+            }
+            return b.Append('"').ToString();
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                stopping = true;
+                queue.Clear();
+                Monitor.PulseAll(gate);
+            }
+        }
+    }
+}

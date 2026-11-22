@@ -294,11 +294,30 @@ namespace GonogoKosUplink.Tests.Headless
         }
     }
 
+    public class KosFileOpsHashesTests
+    {
+        [Fact]
+        public void Hashes_ListsEveryFileAtEveryDepth_WithItsHash()
+        {
+            var disk = new Harddisk(5000);
+            disk.SaveFile(VolumePath.FromString("launch.ks"), new FileContent("print 1.\n"));
+            disk.SaveFile(VolumePath.FromString("lib/staging.ks"), new FileContent("print 2.\n"));
+
+            var outcome = KosFileOps.Hashes(disk, "1:");
+
+            Assert.Equal("hashes", outcome.Fields!["op"]);
+            var json = (string)outcome.Fields["files"]!;
+            Assert.Contains("{\"path\":\"launch.ks\",\"size\":9,\"hash\":\"" + KosFileRules.Hash(System.Text.Encoding.UTF8.GetBytes("print 1.\n")) + "\"}", json);
+            Assert.Contains("\"path\":\"lib/staging.ks\"", json);
+        }
+    }
+
     /// <summary>
     /// The <c>kos.files.*</c> commands against a real kOS Archive over a
-    /// temporary folder. One class, so its tests never run beside each other:
-    /// kOS keeps the Archive's folder in a static.
+    /// temporary folder. In the Archive collection, so no test using an Archive
+    /// runs beside another: kOS keeps the Archive's folder in a static.
     /// </summary>
+    [Collection(KosArchiveCollection.Name)]
     public sealed class KosFileOpsArchiveTests : IDisposable
     {
         private const string Arc = "0:";
@@ -375,5 +394,12 @@ namespace GonogoKosUplink.Tests.Headless
             Assert.Null(KosFileOps.Delete(_archive, Arc, "b.ks", hash).Refusal);
             Assert.False(File.Exists(Path.Combine(_folder, "b.ks")));
         }
+    }
+
+    /// <summary>Every test class that makes a kOS Archive: kOS keeps its folder in a static, so they run one at a time.</summary>
+    [CollectionDefinition(Name)]
+    public sealed class KosArchiveCollection
+    {
+        public const string Name = "kOS Archive";
     }
 }

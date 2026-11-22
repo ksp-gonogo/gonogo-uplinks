@@ -224,6 +224,57 @@ namespace Gonogo.KosUplink
                     Delay = DelayRole.Delayed,
                     Requires = NeedsProcessor,
                 },
+                // The Archive and the shared texts are held at mission control:
+                // no CPU part is needed, a ground centre hears them at once, and
+                // a centre aboard a craft after its own delay home.
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.ArchiveFilesTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                },
+                ArchiveChannel(KosChannels.ArchiveResultTopic),
+                SimChannel(),
+                ArchiveChannel(KosChannels.ArchiveChangedTopic),
+                ArchiveChannel(KosChannels.DocTopic),
+                // The CPUs of a craft being built are at the space centre, as
+                // the Archive is: a centre there hears them at once. They need
+                // a researched CPU part, as kos.processors does.
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.LoadoutTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Requires = NeedsProcessor,
+                },
+                // The charge each processor draws, for Planning's prediction:
+                // the editor craft's held at home like the rest of the
+                // editor's channels, the active vessel's on the delay clock.
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.EditorPowerTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Requires = NeedsProcessor,
+                },
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.VesselPowerTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    Requires = NeedsProcessor,
+                },
                 // P2: kos.file. The kos.terminal.<coreId> screen downlink is a
                 // ReliableOrdered dynamic namespace registered in Register (like
                 // the compute feed), not a static manifest channel.
@@ -265,6 +316,29 @@ namespace Gonogo.KosUplink
                 new CommandDeclaration { Command = KosChannels.FilesWriteCommand, Subject = KosChannels.RunPrefix + "{args.CoreId}", Requires = NeedsProcessor },
                 new CommandDeclaration { Command = KosChannels.FilesDeleteCommand, Subject = KosChannels.RunPrefix + "{args.CoreId}", Requires = NeedsProcessor },
                 new CommandDeclaration { Command = KosChannels.FilesRenameCommand, Subject = KosChannels.RunPrefix + "{args.CoreId}", Requires = NeedsProcessor },
+                new CommandDeclaration { Command = KosChannels.FilesHashesCommand, Subject = KosChannels.RunPrefix + "{args.CoreId}", Requires = NeedsProcessor },
+                // kos.archive.*: the Archive itself, read and saved with no CPU,
+                // so not gated on a kOS part. Addressed to a channel held at
+                // home, as a career order is: a craft reads the Archive only
+                // when a script it runs does, so editing it sends nothing to one.
+                new CommandDeclaration { Command = KosChannels.ArchiveReadCommand, Subject = KosChannels.ArchiveResultTopic },
+                new CommandDeclaration { Command = KosChannels.SimCommand, Subject = KosChannels.SimResultTopic, Requires = NeedsProcessor },
+                new CommandDeclaration { Command = KosChannels.ArchiveWriteCommand, Subject = KosChannels.ArchiveResultTopic },
+                new CommandDeclaration { Command = KosChannels.ArchiveDeleteCommand, Subject = KosChannels.ArchiveResultTopic },
+                new CommandDeclaration { Command = KosChannels.ArchiveRenameCommand, Subject = KosChannels.ArchiveResultTopic },
+                new CommandDeclaration { Command = KosChannels.ArchiveMkdirCommand, Subject = KosChannels.ArchiveResultTopic },
+                new CommandDeclaration { Command = KosChannels.ArchiveRevisionsCommand, Subject = KosChannels.ArchiveResultTopic },
+                // kos.doc.*: the shared text of a file open in a Script Editor,
+                // held at home beside the Archive in the same way.
+                new CommandDeclaration { Command = KosChannels.DocOpenCommand, Subject = KosChannels.DocTopic },
+                new CommandDeclaration { Command = KosChannels.DocPushCommand, Subject = KosChannels.DocTopic },
+                new CommandDeclaration { Command = KosChannels.DocCursorCommand, Subject = KosChannels.DocTopic },
+                new CommandDeclaration { Command = KosChannels.DocSaveCommand, Subject = KosChannels.DocTopic },
+                new CommandDeclaration { Command = KosChannels.DocCloseCommand, Subject = KosChannels.DocTopic },
+                // kos.loadout.*: a craft being built, held at home beside the
+                // Archive, so a choice made in the editor is not delayed.
+                new CommandDeclaration { Command = KosChannels.LoadoutFileCommand, Subject = KosChannels.LoadoutTopic, Requires = NeedsProcessor },
+                new CommandDeclaration { Command = KosChannels.LoadoutBootCommand, Subject = KosChannels.LoadoutTopic, Requires = NeedsProcessor },
             },
             ErrorCodes = ErrorCodeCatalog.Of(typeof(KosErrorCodes)),
             Namespaces = new[]
@@ -272,6 +346,7 @@ namespace Gonogo.KosUplink
                 new NamespaceDeclaration { Prefix = KosChannels.TerminalPrefix, Template = TerminalNamespace() },
                 new NamespaceDeclaration { Prefix = KosChannels.RunPrefix, Template = RunNamespace() },
                 new NamespaceDeclaration { Prefix = KosChannels.LogPrefix, Template = RunNamespace() },
+                new NamespaceDeclaration { Prefix = KosChannels.DocHerePrefix, Template = HereNamespace() },
             },
         };
 
@@ -327,6 +402,33 @@ namespace Gonogo.KosUplink
         };
 
         /// <summary>kos.run.&lt;coreId&gt;, the ad-hoc RPC result; reliable-ordered because a lost result strands the caller's promise until its own timeout.</summary>
+        private static ChannelDeclaration ArchiveChannel(string topic) => new ChannelDeclaration
+        {
+            Topic = topic,
+            Kind = SampleKind.Event,
+            Delivery = Delivery.ReliableOrdered,
+            Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
+            Delay = DelayRole.Delayed,
+            HeldAtHome = true,
+        };
+
+        /// <summary>The answers of the kOS flying predicted runs: held at mission control with the Archive, and only for a career with a kOS part to put on a craft.</summary>
+        private static ChannelDeclaration SimChannel()
+        {
+            var channel = ArchiveChannel(KosChannels.SimResultTopic);
+            channel.Requires = NeedsProcessor;
+            return channel;
+        }
+
+        private static ChannelDeclaration HereNamespace() => new ChannelDeclaration
+        {
+            Kind = SampleKind.Event,
+            Delivery = Delivery.ReliableOrdered,
+            Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
+            Delay = DelayRole.Delayed,
+            HeldAtHome = true,
+        };
+
         private ChannelDeclaration RunNamespace() => new ChannelDeclaration
         {
             Kind = SampleKind.Event,
@@ -439,7 +541,7 @@ namespace Gonogo.KosUplink
                 var flattened = new List<Dictionary<string, object?>>(capture.List.Count);
                 foreach (var p in capture.List)
                 {
-                    flattened.Add(KosProcessorInfoBuilder.Build(p.CoreId, p.Tag, p.HasBooted, p.BootFilePath, p.ProcessorMode, p.PartName));
+                    flattened.Add(KosProcessorInfoBuilder.Build(p.CoreId, p.Tag, p.HasBooted, p.BootFilePath, p.ProcessorMode, p.PartName, p.NoRoomAtLaunch, p.MissingAtLaunch));
                 }
                 _processorsPublisher?.Publish(flattened, capture.Ut);
 

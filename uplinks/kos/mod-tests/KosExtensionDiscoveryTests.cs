@@ -108,21 +108,57 @@ namespace GonogoKosUplink.Tests
             Assert.Equal(DelayRole.Delayed, tagged[KosChannels.FilesListCommand]);
         }
 
+        private static bool IsArchive(string id) =>
+            id.StartsWith("kos.archive.", StringComparison.Ordinal)
+            || id == KosChannels.DocTopic
+            || id.StartsWith(KosChannels.DocTopic + ".", StringComparison.Ordinal);
+
+        private static bool NeedsProcessor(CommandRequirement[]? requires) =>
+            requires != null && requires.Any(r => r.Kind == "part-module-researched" && r.Quantity == "kOSProcessor");
+
         /// <summary>
-        /// Nothing kOS offers works without a CPU, so a career that has not
-        /// researched one sees every kOS widget locked with the node to research,
-        /// rather than an empty CPU list and commands that fail on dispatch.
+        /// Everything kOS offers on a craft works only with a CPU, so a career
+        /// that has not researched one sees those widgets locked with the node to
+        /// research, rather than an empty CPU list and commands that fail on
+        /// dispatch.
         /// </summary>
         [Fact]
-        public void EveryChannelAndCommand_NeedsAResearchedProcessor()
+        public void EveryCpuChannelAndCommand_NeedsAResearchedProcessor()
         {
             var manifest = new KosExtension().Manifest;
-            bool needsProcessor(CommandRequirement[]? requires) =>
-                requires != null && requires.Any(r => r.Kind == "part-module-researched" && r.Quantity == "kOSProcessor");
 
-            Assert.NotEmpty(manifest.Channels);
-            Assert.All(manifest.Channels, c => Assert.True(needsProcessor(c.Requires), c.Topic));
-            Assert.All(manifest.Commands, c => Assert.True(needsProcessor(c.Requires), c.Command));
+            Assert.NotEmpty(manifest.Channels.Where(c => !IsArchive(c.Topic)));
+            Assert.All(manifest.Channels.Where(c => !IsArchive(c.Topic)), c => Assert.True(NeedsProcessor(c.Requires), c.Topic));
+            Assert.All(manifest.Commands.Where(c => !IsArchive(c.Command)), c => Assert.True(NeedsProcessor(c.Requires), c.Command));
+        }
+
+        /// <summary>
+        /// The Archive and the shared texts open on it are held at mission
+        /// control, so scripts can be written before any kOS part is researched,
+        /// and each command is addressed to a channel held at home: a ground
+        /// centre reaches it at once, a centre aboard a craft after its delay
+        /// home.
+        /// </summary>
+        [Fact]
+        public void TheArchive_IsHeldAtHome_AndNeedsNoProcessor()
+        {
+            var manifest = new KosExtension().Manifest;
+            var channels = manifest.Channels.Where(c => IsArchive(c.Topic)).ToList();
+            var commands = manifest.Commands.Where(c => IsArchive(c.Command)).ToList();
+
+            Assert.Equal(new[] { KosChannels.ArchiveFilesTopic, KosChannels.ArchiveResultTopic, KosChannels.ArchiveChangedTopic, KosChannels.DocTopic }, channels.Select(c => c.Topic));
+            Assert.All(channels, c =>
+            {
+                Assert.False(NeedsProcessor(c.Requires), c.Topic);
+                Assert.True(c.HeldAtHome, c.Topic);
+                Assert.Equal(DelayRole.Delayed, c.Delay);
+            });
+            Assert.Equal(11, commands.Count);
+            Assert.All(commands, c =>
+            {
+                Assert.False(NeedsProcessor(c.Requires), c.Command);
+                Assert.Contains(c.Subject, channels.Select(ch => ch.Topic));
+            });
         }
     }
 }

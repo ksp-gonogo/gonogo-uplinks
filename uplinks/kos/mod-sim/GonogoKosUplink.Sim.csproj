@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    GonogoKosUplink.Sim: the player's own kOS engine (kOS.Safe) run against a
+    predicted craft, for Planning's predicted runs. It references kOS.Safe and
+    nothing else, so nothing in it can reach a vessel, the game or kOS.dll.
+
+    It is never a file KSP loads. GonogoKosUplink.dll carries it as an embedded
+    resource and loads it from bytes when the first simulation opens. kOS walks
+    every assembly loaded at startup for Structure subclasses and function
+    attributes, and registers what it finds into the player's own kOS; loaded
+    later, this assembly is never walked, so its stand-in Vessel, Body and
+    function types cannot clash with or be added to the live kOS.
+
+    GPL-3.0-only, as GonogoKosUplink is: it links kOS.Safe.
+  -->
+  <PropertyGroup>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>GonogoKosUplink.Sim</AssemblyName>
+    <RootNamespace>Gonogo.KosUplink.Sim</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="kOS.Safe" Private="false">
+      <HintPath>$(KspGameData)\kOS\Plugins\kOS.Safe.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

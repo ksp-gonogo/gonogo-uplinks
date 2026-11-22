@@ -1,0 +1,30 @@
+{
+  "type": "stream-data",
+  "topic": "kos.archive.result",
+  "payload": {
+    "requestId": "57b67825-f6be-4ac0-8395-9b29f7ced54a",
+    "fields": {
+      "op": "read",
+      "rev": 1,
+      "path": "rig3/lib/staging.ks",
+      "text": "// rig3: a library the run loads from the Archive. Line 4 uses a name nobody set, so kOS stops there.\nFUNCTION stage_check {\n  PARAMETER min_fuel.\n  IF STAGE:LIQUIDFUEL < min_fuel + not_set_anywhere { STAGE. }\n}\n",
+      "hash": "5634cd16d0f50f6439beeffa032dbf015e79d73ea12b1c381d7001a464675523",
+      "size": 212,
+      "ut": 132180.99013836702,
+      "by": null,
+      "at": 1794974617398
+    },
+    "error": null
+  },
+  "meta": {
+    "source": "home-command",
+    "validAt": 132272.21013831923,
+    "seq": 3503,
+    "deliveredAt": 132272.21013831923,
+    "vantage": "ground:Kerbal Space Center",
+    "active": true,
+    "staleness": 0,
+    "timelineEpoch": 1,
+    "sampleId": 323
+  }
+}

@@ -70,7 +70,7 @@ function harness() {
       coreId: CORE_ID,
       tag: CPU_TAG,
       hasBooted: true,
-      processorMode: "READY",
+      processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
     },
   ] satisfies KosProcessorInfo[]);
 

@@ -29,6 +29,8 @@ import "./uplink.js";
  * it. See `./shared/rootProvider` for why the service is keyed by screen.
  */
 import "./shared/rootProvider.js";
+/* Side-effect import: registers the processors' draw with Planning's prediction. */
+import "./predictionPower.js";
 
 // This Uplink's own wire payload types, now that it declares them rather than
 // core (relocated out of Sitrep.Contract, see ./topics.ts and
@@ -55,6 +57,10 @@ export type {
 export { UPLINK_COMMAND_IDS } from "./commands.js";
 export * from "./KosScriptRunner/index.js";
 export * from "./KosTerminal/index.js";
+export * from "./ScriptEditor/index.js";
+export * from "./CpuLoadout/index.js";
+// The kOS part of Planning: the boot files and "kOS script" steps, flown in predicted runs by the player's own kOS.
+import "./Planning/register.js";
 // Non-widget infra (defineUplinkClient/registerUplinkHandle side effects,
 // KosCpuDiscovery, the shared CpuRegistryService/Context and the result
 // types) lives in `./runtime`, split out specifically so

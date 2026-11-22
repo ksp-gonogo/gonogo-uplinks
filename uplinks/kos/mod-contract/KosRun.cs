@@ -62,6 +62,16 @@ public class KosRunArgs
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool CopyToLocal { get; set; }
+
+    /// <summary>
+    /// The script's text, carried with the command. When set, it is saved on
+    /// the CPU's own drive at <see cref="Path"/>, which must then be a
+    /// <c>1:</c> path, and that copy is run, so the run needs no link home when
+    /// it arrives. Refused with <c>kos.noRoom</c> when the drive cannot hold it.
+    /// Null runs whatever is at <see cref="Path"/> already.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Text { get; set; }
 }
 
 /// <summary>
@@ -142,6 +152,51 @@ public class KosRunResult
     /// <summary>How many <c>ADDONS:GONOGO:LOG</c> calls the run made that the rate limit dropped.</summary>
     [SitrepUnit(Units.NotApplicable)]
     public int Dropped { get; set; }
+
+    /// <summary>
+    /// Where the script was when kOS stopped it, on an error result: one frame
+    /// for each level of the call, the line that failed first and then each
+    /// line that called it. Null on a data or ended result, and empty when kOS
+    /// could not say.
+    /// </summary>
+    public List<KosTraceFrame>? Trace { get; set; }
+}
+
+/// <summary>One level of the call a script was in when kOS stopped it on an error.</summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KosTraceFrame
+{
+    /// <summary>The script's path as kOS names it, such as <c>0:/lib/staging.ks</c> or <c>1:/launch.ks</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Path { get; set; } = "";
+
+    /// <summary>The line, counting from 1.</summary>
+    [SitrepUnit(Units.NotApplicable)]
+    public int Line { get; set; }
+
+    /// <summary>The column, counting from 1, or 0 when kOS did not say.</summary>
+    [SitrepUnit(Units.NotApplicable)]
+    public int Column { get; set; }
+
+    /// <summary>
+    /// For a script on the Archive (<c>0:</c>), the saved revision that was
+    /// newest when the run started on the craft, which is the text kOS read
+    /// unless a later save landed before the script was loaded. Null for a
+    /// script on the CPU's own drive, or when no revision was kept.
+    /// </summary>
+    [SitrepUnit(Units.NotApplicable)]
+    public int? Rev { get; set; }
+
+    /// <summary>
+    /// For a script on the Archive, the newest revision when the error came,
+    /// when it is later than <see cref="Rev"/>: a save landed during the run,
+    /// so kOS may have read either. Null otherwise.
+    /// </summary>
+    [SitrepUnit(Units.NotApplicable)]
+    public int? SavedDuringRun { get; set; }
 }
 
 /// <summary>

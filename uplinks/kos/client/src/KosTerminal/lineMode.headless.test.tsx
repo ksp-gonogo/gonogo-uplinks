@@ -78,7 +78,7 @@ const ONE_CPU: KosProcessorInfo[] = [
     tag: "lander",
     hasBooted: true,
     bootFilePath: undefined,
-    processorMode: "READY",
+    processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
   },
 ];
 

@@ -2,6 +2,7 @@
 // licence/linkage rationale.
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Gonogo.KosUplink
 {
@@ -32,7 +33,7 @@ namespace Gonogo.KosUplink
         /// </summary>
         public static Dictionary<string, object?> Build(
             int coreId, string? tag, bool hasBooted, string? bootFilePath, string processorMode,
-            string? partName) =>
+            string? partName, IReadOnlyList<string>? noRoomAtLaunch = null, IReadOnlyList<string>? missingAtLaunch = null) =>
             new Dictionary<string, object?>
             {
                 ["coreId"] = coreId,
@@ -41,6 +42,8 @@ namespace Gonogo.KosUplink
                 ["bootFilePath"] = bootFilePath,
                 ["processorMode"] = processorMode ?? "",
                 ["partName"] = partName,
+                ["noRoomAtLaunch"] = (noRoomAtLaunch ?? System.Array.Empty<string>()).ToArray(),
+                ["missingAtLaunch"] = (missingAtLaunch ?? System.Array.Empty<string>()).ToArray(),
             };
     }
 }

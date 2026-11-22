@@ -33,13 +33,20 @@ import type {
   KosLogEntry,
   KosProcessorInfo,
   KosRunResult,
+  KosLoadoutCpu,
+  KosTraceFrame,
 } from "../__generated__/contract.js";
 import type { KosData, KosScriptArg } from "../shared/kos-data.js";
+import { FakeKosArchive, hashOf } from "./FakeKosArchive.js";
+import { FakeKosDoc } from "./FakeKosDoc.js";
 
 export interface FakeKosCpu {
   /** Used as the coreId on the kos.processors wire shape. */
   number: number;
   tagname: string;
+  part?: string;
+  noRoomAtLaunch?: string[];
+  missingAtLaunch?: string[];
 }
 
 export interface FakeKosInvocation {
@@ -50,7 +57,10 @@ export interface FakeKosInvocation {
 }
 
 /** What a fake script does: hand back fields, stop on an error, or finish with nothing. */
-export type FakeKosOutcome = { fields: KosData } | { error: string } | { ended: true };
+export type FakeKosOutcome =
+  | { fields: KosData }
+  | { error: string; trace?: KosTraceFrame[] }
+  | { ended: true };
 
 /** What a fake script can do while it runs: hand a value to `ADDONS:GONOGO:LOG`. */
 export interface FakeKosRunContext {
@@ -85,6 +95,14 @@ export class FakeKosUplink {
 
   readonly transport = new StubTransport();
   readonly client = createTestTelemetryClient(this.transport);
+  /** The Archive the `kos.archive.*` commands reach. */
+  readonly archive = new FakeKosArchive(this.transport);
+  /** Milliseconds a CPU's answer takes to come back: a command's crossing to the craft and its reply's back. */
+  latencyMs = 0;
+  /** Each CPU's own drive (`1:`), by coreId: path to text. */
+  readonly drives = new Map<number, Map<string, string>>();
+  /** The shared-text authority the `kos.doc.*` commands reach. */
+  readonly docs = new FakeKosDoc(this.transport, this.archive);
 
   private cpuTagByCoreId = new Map<number, string>();
   private readonly scripts = new Map<string, FakeKosScriptHandler>();
@@ -93,6 +111,7 @@ export class FakeKosUplink {
   private constructor() {
     // Dummy always-on subscriber: see the class doc comment above.
     this.client.subscribe("kos.processors", () => {});
+    this.client.subscribe("kos.loadout", () => {});
     this.transport.setCommandHandler((command, args) =>
       this.handleCommand(command, args),
     );
@@ -110,9 +129,36 @@ export class FakeKosUplink {
           tag: c.tagname,
           hasBooted: true,
           processorMode: "READY",
+          partName: c.part,
+          noRoomAtLaunch: c.noRoomAtLaunch ?? [],
+          missingAtLaunch: c.missingAtLaunch ?? [],
         }),
       ),
     );
+  }
+
+  /** The kOS CPUs of a craft being built in the VAB, as `kos.loadout` sends them; empty outside the editor. */
+  loadout: KosLoadoutCpu[] = [];
+
+  /** Puts a craft in the VAB with these CPUs, or takes it out with none. */
+  setLoadout(cpus: KosLoadoutCpu[]): void {
+    this.loadout = cpus.map((c) => ({ ...c, files: [...c.files] }));
+    this.transport.emit("kos.loadout", this.loadout);
+  }
+
+  private handleLoadout(command: string, args: Record<string, unknown>): CommandResult {
+    const cpu = this.loadout.find((c) => c.partId === args.partId);
+    if (this.loadout.length === 0) return { success: false, errorCode: "wrongState", reason: "kos.notInEditor" };
+    if (!cpu) return { success: false, errorCode: "notFound", reason: "kos.partNotFound" };
+    if (command === "kos.loadout.file" && typeof args.path === "string") {
+      cpu.files = cpu.files.filter((f) => f !== args.path);
+      if (args.on === true) cpu.files.push(args.path);
+    } else if (command === "kos.loadout.boot") {
+      const path = typeof args.path === "string" ? args.path : null;
+      cpu.bootFile = path;
+    }
+    this.setLoadout(this.loadout);
+    return { success: true };
   }
 
   registerScript(path: string, handler: FakeKosScriptHandler): void {
@@ -125,6 +171,14 @@ export class FakeKosUplink {
   }
 
   private handleCommand(command: string, rawArgs: unknown): CommandResult {
+    if (command.startsWith("kos.doc.")) {
+      return this.docs.handle(command, (rawArgs ?? {}) as Record<string, unknown>);
+    }
+    if (command.startsWith("kos.archive.")) {
+      return this.archive.handle(command, (rawArgs ?? {}) as Record<string, unknown>);
+    }
+    if (command.startsWith("kos.loadout.")) return this.handleLoadout(command, (rawArgs ?? {}) as Record<string, unknown>);
+    if (command.startsWith("kos.files.")) return this.handleFile(command, (rawArgs ?? {}) as Record<string, unknown>);
     if (command !== "kos.run") return { success: true };
     const run = asRunArgs(rawArgs);
     if (!run) return { success: false, errorCode: "notFound" };
@@ -137,6 +191,11 @@ export class FakeKosUplink {
     };
     this.invocationLog.push(invocation);
 
+    const text = (rawArgs as { text?: unknown }).text;
+    if (typeof text === "string") {
+      if (!path.startsWith("1:/")) return { success: false, errorCode: "range", reason: "kos.badPath" };
+      this.driveOf(coreId).set(path.slice(3), text);
+    }
     const handler = this.scripts.get(path);
     if (!handler) {
       return { success: false, errorCode: "notFound", reason: "kos.scriptNotFound" };
@@ -157,9 +216,75 @@ export class FakeKosUplink {
       },
     };
     void Promise.resolve(handler(invocation, context)).then((outcome) => {
-      this.respond(coreId, requestId, outcome, logged, dropped);
+      setTimeout(() => this.respond(coreId, requestId, outcome, logged, dropped), this.latencyMs);
     });
     return { success: true };
+  }
+
+  driveOf(coreId: number): Map<string, string> {
+    let drive = this.drives.get(coreId);
+    if (!drive) {
+      drive = new Map();
+      this.drives.set(coreId, drive);
+    }
+    return drive;
+  }
+
+  /** The `kos.files.*` commands against a CPU's own drive, answered on `kos.run.<coreId>` as the mod answers them. */
+  private handleFile(command: string, args: Record<string, unknown>): CommandResult {
+    const coreId = Number(args.coreId);
+    const requestId = String(args.requestId ?? "");
+    const path = String(args.path ?? "");
+    const drive = this.driveOf(coreId);
+    const answer = (fields: KosData) =>
+      setTimeout(() => this.respondFields(coreId, requestId, fields), this.latencyMs);
+    switch (command) {
+      case "kos.files.hashes":
+        answer({
+          op: "hashes",
+          volume: "1:",
+          files: JSON.stringify([...drive].map(([p, t]) => ({ path: p, size: t.length, hash: hashOf(t) }))),
+        });
+        return { success: true };
+      case "kos.files.read": {
+        const t = drive.get(path);
+        if (t === undefined) return { success: false, errorCode: "notFound", reason: "kos.fileNotFound" };
+        answer({ op: "read", volume: "1:", path, text: t, hash: hashOf(t), size: t.length });
+        return { success: true };
+      }
+      case "kos.files.write": {
+        const current = drive.get(path);
+        const expected = (args.expectedHash as string | undefined) ?? null;
+        if (expected === null ? current !== undefined : current === undefined || hashOf(current) !== expected) {
+          return { success: false, errorCode: "wrongState", reason: expected === null ? "kos.fileExists" : "kos.fileChanged" };
+        }
+        const t = String(args.text ?? "");
+        drive.set(path, t);
+        answer({ op: "write", volume: "1:", path, hash: hashOf(t), size: t.length });
+        return { success: true };
+      }
+      case "kos.files.delete": {
+        const current = drive.get(path);
+        if (current === undefined || hashOf(current) !== args.expectedHash) return { success: false, errorCode: "wrongState", reason: "kos.fileChanged" };
+        drive.delete(path);
+        answer({ op: "delete", volume: "1:", path });
+        return { success: true };
+      }
+      default:
+        return { success: true };
+    }
+  }
+
+  private respondFields(coreId: number, requestId: string, fields: KosData): void {
+    this.transport.emit(`kos.run.${coreId}`, {
+      coreId,
+      requestId,
+      fields,
+      error: null,
+      ended: false,
+      logged: 0,
+      dropped: 0,
+    } satisfies KosRunResult);
   }
 
   private respond(
@@ -174,6 +299,7 @@ export class FakeKosUplink {
       requestId,
       fields: "fields" in outcome ? outcome.fields : null,
       error: "error" in outcome ? outcome.error : null,
+      ...("error" in outcome && outcome.trace ? { trace: outcome.trace } : {}),
       ended: "ended" in outcome,
       logged,
       dropped,

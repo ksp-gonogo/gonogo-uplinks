@@ -20,20 +20,46 @@
 // the mod for `RegisterDynamicNamespace` instead.
 
 import type {
+  KosArchiveChange,
+  KosArchiveEntry,
+  KosArchiveResult,
+  KosDocEvent,
+  KosEditorPower,
+  KosLoadoutCpu,
   KosProcessorInfo,
+  KosSimResult,
+  KosVesselPower,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
+  "kos.archive.changed": KosArchiveChange;
+  "kos.archive.files": KosArchiveEntry[];
+  "kos.archive.result": KosArchiveResult;
+  "kos.doc": KosDocEvent;
+  "kos.editor.power": KosEditorPower;
+  "kos.loadout": KosLoadoutCpu[];
   "kos.processors": KosProcessorInfo[];
+  "kos.sim.result": KosSimResult;
+  "kos.vessel.power": KosVesselPower;
 }
 
 export const GENERATED_TOPIC_IDS = [
+  "kos.archive.changed",
+  "kos.archive.files",
+  "kos.archive.result",
+  "kos.doc",
+  "kos.editor.power",
+  "kos.loadout",
   "kos.processors",
+  "kos.sim.result",
+  "kos.vessel.power",
 ] as const;
 
 // The Topics whose payload is a bare JSON array of the element type, so a
 // field path under one names a field of an element and not of the Topic.
 // The `[]` above says the same to the type system, and a type is erased.
 export const GENERATED_COLLECTION_TOPIC_IDS = [
+  "kos.archive.files",
+  "kos.loadout",
   "kos.processors",
 ] as const;

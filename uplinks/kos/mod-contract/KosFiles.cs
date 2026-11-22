@@ -204,3 +204,36 @@ public class KosFilesRenameArgs
     [SitrepUnit(Units.Id)]
     public string ExpectedHash { get; set; } = "";
 }
+
+/// <summary>
+/// Args for the <c>kos.files.hashes</c> command: asks for every file on one of
+/// a CPU's volumes, at every depth, with each one's content hash, so a screen
+/// can tell which of the Archive's files a CPU holds and whether each copy is
+/// the Archive's current text. Delayed like every <c>kos.files.*</c> command.
+/// The answer arrives on <c>kos.run.&lt;coreId&gt;</c> as a
+/// <see cref="KosRunResult"/> with the fields <c>op</c> (<c>hashes</c>),
+/// <c>volume</c> and <c>files</c>: a JSON array of <c>{ path, size, hash }</c>,
+/// where <c>hash</c> is the value <see cref="KosFilesWriteArgs.ExpectedHash"/>
+/// takes and <c>null</c> for a file larger than a file command carries. The
+/// Archive is refused when the craft has no link home, as
+/// <see cref="KosFilesListArgs"/> is.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("kos.files.hashes")]
+public class KosFilesHashesArgs
+{
+    /// <summary>Target CPU, identified by its <see cref="KosProcessorInfo.CoreId"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public int CoreId { get; set; }
+
+    /// <summary>Caller-generated correlation token, echoed on the matching <see cref="KosRunResult"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string RequestId { get; set; } = "";
+
+    /// <summary>The volume to list: <c>0:</c> for the Archive, <c>1:</c> for the CPU's own drive.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Volume { get; set; } = "";
+}

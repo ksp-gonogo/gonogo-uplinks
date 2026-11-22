@@ -8,7 +8,9 @@ import type { KosProcessorInfo } from "../__generated__/contract.js";
 import type { KosData, KosScriptArg } from "../shared/kos-data.js";
 import {
   deleteAnswer,
+  hashesAnswer,
   type KosFileCall,
+  type KosFileHash,
   type KosFileDeleted,
   type KosFileRenamed,
   type KosFileText,
@@ -22,6 +24,7 @@ import { KosUplinkExecutor, type KosRunListeners } from "./kosUplinkExecutor.js"
 
 export type {
   KosFileDeleted,
+  KosFileHash,
   KosFileRenamed,
   KosFileText,
   KosFileWritten,
@@ -150,6 +153,37 @@ export class KosDataSource {
       );
     }
     return this.uplinkExecutor.run(client, cpu, script, args, listeners);
+  }
+
+  /**
+   * Run `text` on the named CPU: it is carried with the one `kos.run` command,
+   * saved on the CPU's own drive at `localPath` (a `1:` path) and run there, so
+   * the run needs no link home when it arrives. Resolves and rejects as
+   * {@link executeScript} does; a script error carries kOS's trace.
+   */
+  runText(
+    cpu: string,
+    localPath: string,
+    text: string,
+    listeners?: KosRunListeners,
+  ): Promise<KosData> {
+    KOS_DISPATCH_BUDGET.record();
+    const client = getActiveTelemetryClient();
+    if (!client) {
+      return Promise.reject(
+        new Error("kOS Uplink not connected: no telemetry stream is mounted, so runText has no transport to dispatch on."),
+      );
+    }
+    return this.uplinkExecutor.run(client, cpu, localPath, [], listeners, text);
+  }
+
+  /**
+   * Every file on `volume` of the named CPU, at every depth, with its content
+   * hash: what a screen compares with the Archive to say whether each copy is
+   * current. Queued with the CPU's other calls, and delayed like them.
+   */
+  fileHashes(cpu: string, volume: KosVolume, signal?: AbortSignal): Promise<KosFileHash[]> {
+    return this.fileCommand(cpu, { command: "kos.files.hashes", args: { volume } }, signal).then(hashesAnswer);
   }
 
   /**

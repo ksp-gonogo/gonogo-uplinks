@@ -82,6 +82,35 @@ export const KosErrorCodes = {
    * and this one named none.
    */
   HashRequired: "kos.hashRequired",
+  /**
+   * The file has no saved revision with the number a read asked for: it was
+   * never saved, or is older than the revisions kept.
+   */
+  RevisionNotFound: "kos.revisionNotFound",
+  /**
+   * The file is not open for shared editing: open it with `kos.doc.open` first.
+   */
+  DocNotOpen: "kos.docNotOpen",
+  /**
+   * The shared text has taken changes the push was not made against. Apply them,
+   * rebase, and push again.
+   */
+  DocBehind: "kos.docBehind",
+  /**
+   * A pushed change does not fit the shared text it names, so none of the push
+   * was applied.
+   */
+  BadChange: "kos.badChange",
+  /**
+   * The command chooses files for a craft being built, and the game is not in
+   * the VAB or SPH.
+   */
+  NotInEditor: "kos.notInEditor",
+  /**
+   * No kOS CPU on the craft being built has the part id named: it was removed,
+   * or the craft changed.
+   */
+  PartNotFound: "kos.partNotFound",
 } as const;
 export type KosErrorCodes = (typeof KosErrorCodes)[keyof typeof KosErrorCodes];
 
@@ -210,5 +239,53 @@ export const KOS_ERROR_CODES: readonly UplinkErrorCodeDeclaration[] = [
     origin: null,
     sentence: "a delete or rename needs the hash the file was read with",
     meaning: "A delete or rename names the hash the last read of the file answered with, and this one named none.",
+  },
+  {
+    id: "kos.revisionNotFound",
+    kind: "refusal",
+    refines: "notFound",
+    origin: null,
+    sentence: "there is no saved revision with that number",
+    meaning: "The file has no saved revision with the number a read asked for: it was never saved, or is older than the revisions kept.",
+  },
+  {
+    id: "kos.docNotOpen",
+    kind: "refusal",
+    refines: "notFound",
+    origin: null,
+    sentence: "the file is not open for shared editing",
+    meaning: "The file is not open for shared editing: open it with `kos.doc.open` first.",
+  },
+  {
+    id: "kos.docBehind",
+    kind: "refusal",
+    refines: "wrongState",
+    origin: null,
+    sentence: "the shared text has newer changes",
+    meaning: "The shared text has taken changes the push was not made against. Apply them, rebase, and push again.",
+  },
+  {
+    id: "kos.badChange",
+    kind: "refusal",
+    refines: "range",
+    origin: null,
+    sentence: "the change does not fit the shared text",
+    meaning: "A pushed change does not fit the shared text it names, so none of the push was applied.",
+  },
+  {
+    id: "kos.notInEditor",
+    kind: "refusal",
+    refines: "wrongState",
+    origin: null,
+    sentence: "files are chosen for a CPU only in the VAB or SPH",
+    meaning: "The command chooses files for a craft being built, and the game is not in the VAB or SPH.",
+  },
+  {
+    id: "kos.partNotFound",
+    kind: "refusal",
+    refines: "notFound",
+    origin: null,
+    sentence: "there is no kOS CPU with that part id on the craft",
+    meaning: "No kOS CPU on the craft being built has the part id named: it was removed, or the craft changed.",
   },
 ];

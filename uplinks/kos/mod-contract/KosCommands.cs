@@ -1,6 +1,7 @@
 #if SITREP_CODEGEN
 using Reinforced.Typings.Attributes;
 #endif
+using System.Collections.Generic;
 using Sitrep.Contract;
 
 namespace Gonogo.KosUplink;
@@ -52,4 +53,12 @@ public class KosProcessorInfo
     /// bare "CPU &lt;id&gt;".</summary>
     [SitrepUnit(Units.Text)]
     public string? PartName { get; set; }
+
+    /// <summary>The Archive paths chosen for this CPU in the VAB or SPH that did not fit on its drive when the craft launched. Empty when every one fitted or none was chosen.</summary>
+    [SitrepUnit(Units.Text)]
+    public List<string> NoRoomAtLaunch { get; set; } = new List<string>();
+
+    /// <summary>The Archive paths chosen for this CPU in the VAB or SPH that were not in the Archive when the craft launched, so nothing was copied for them. Empty when every one was found or none was chosen.</summary>
+    [SitrepUnit(Units.Text)]
+    public List<string> MissingAtLaunch { get; set; } = new List<string>();
 }

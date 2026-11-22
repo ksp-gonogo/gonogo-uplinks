@@ -104,6 +104,18 @@ namespace Gonogo.KosUplink
                 HandleProcessors,
                 KosChannels.ProcessorsTopic);
 
+            // kos.editor.power and kos.vessel.power: each processor's draw, read on the main thread.
+            var editorPower = host.Publisher(KosChannels.EditorPowerTopic);
+            host.AddSampledSource(
+                CaptureEditorPower,
+                captured => PublishPower(editorPower, captured),
+                KosChannels.EditorPowerTopic);
+            var vesselPower = host.Publisher(KosChannels.VesselPowerTopic);
+            host.AddSampledSource(
+                CaptureVesselPower,
+                captured => PublishPower(vesselPower, captured),
+                KosChannels.VesselPowerTopic);
+
             _sharedField = guard.NativeRunAvailable ? KosVersionGuard.SharedObjectsField(typeof(kOSProcessor)) : null;
             if (_sharedField == null)
             {
@@ -172,6 +184,9 @@ namespace Gonogo.KosUplink
                     terminalPoll(dt);
                     PollRuns();
                     ClearRunGlobals();
+                    PollOutside(dt);
+                    PollLoadout(dt);
+                    PollSim();
                 };
             }
 
@@ -196,7 +211,7 @@ namespace Gonogo.KosUplink
             // hardcoded case for the raw POCO.
             _runManager.SetPublisher((coreId, result) =>
                 _runSource?.Publisher(KosChannels.RunSubTopic(coreId)).Publish(
-                    KosRunResultBuilder.Build(result.CoreId, result.RequestId, result.Fields, result.Error, result.Ended, result.Logged, result.Dropped),
+                    KosRunResultBuilder.Build(result.CoreId, result.RequestId, result.Fields, result.Error, result.Ended, result.Logged, result.Dropped, result.Trace),
                     host.NowUt()));
             _logSource = host.RegisterDynamicNamespace(KosChannels.LogPrefix, RunNamespace());
             _runManager.SetLogPublisher((coreId, entry) =>
@@ -211,10 +226,213 @@ namespace Gonogo.KosUplink
             host.AddCommandHandler<KosFilesWriteArgs, CommandResult>(KosChannels.FilesWriteCommand, FilesWrite);
             host.AddCommandHandler<KosFilesDeleteArgs, CommandResult>(KosChannels.FilesDeleteCommand, FilesDelete);
             host.AddCommandHandler<KosFilesRenameArgs, CommandResult>(KosChannels.FilesRenameCommand, FilesRename);
+            host.AddCommandHandler<KosFilesHashesArgs, CommandResult>(KosChannels.FilesHashesCommand, FilesHashes);
             _filesPublish = (coreId, requestId, fields, error) =>
                 _runSource?.Publisher(KosChannels.RunSubTopic(coreId)).Publish(
                     KosRunResultBuilder.Build(coreId, requestId, fields, error),
                     host.NowUt());
+
+            var archiveResult = host.Publisher(KosChannels.ArchiveResultTopic);
+            var archiveChanged = host.Publisher(KosChannels.ArchiveChangedTopic);
+            _announce = changes =>
+            {
+                foreach (var change in changes)
+                {
+                    archiveChanged.Publish(KosArchiveWire.Change(change), host.NowUt());
+                }
+                if (changes.Count > 0)
+                {
+                    _filesStale = true;
+                }
+            };
+            var archiveFiles = host.Publisher(KosChannels.ArchiveFilesTopic);
+            _publishFiles = () =>
+            {
+                var outcome = Archive.Files();
+                _announce(outcome.Changes);
+                if (outcome.Fields != null)
+                {
+                    archiveFiles.Publish(outcome.Fields["files"], host.NowUt());
+                }
+                _sinceFilesPublished = 0;
+            };
+            _filesWanted = () => host.IsAnyTopicSubscribed(KosChannels.ArchiveFilesTopic);
+            _archivePublish = (requestId, outcome) =>
+            {
+                _announce(outcome.Changes);
+                if (outcome.Refusal == null)
+                {
+                    archiveResult.Publish(KosArchiveWire.Result(requestId, outcome.Fields, outcome.Error), host.NowUt());
+                }
+            };
+            host.AddCommandHandler<KosArchiveReadArgs, CommandResult>(KosChannels.ArchiveReadCommand, a =>
+                ArchiveCommand(a?.RequestId, () => Archive.Read(a!.Path, a.Rev)));
+            host.AddCommandHandler<KosArchiveWriteArgs, CommandResult>(KosChannels.ArchiveWriteCommand, a =>
+                ArchiveCommand(a?.RequestId, () => Archive.Write(a!.Path, a.Text, a.ExpectedHash, a.By)));
+            host.AddCommandHandler<KosArchiveDeleteArgs, CommandResult>(KosChannels.ArchiveDeleteCommand, a =>
+                ArchiveCommand(a?.RequestId, () => Archive.Delete(a!.Path, a.ExpectedHash, a.By)));
+            host.AddCommandHandler<KosArchiveRenameArgs, CommandResult>(KosChannels.ArchiveRenameCommand, a =>
+                ArchiveCommand(a?.RequestId, () =>
+                {
+                    var outcome = Archive.Rename(a!.Path, a.NewPath, a.ExpectedHash, a.By);
+                    if (outcome.Fields != null)
+                    {
+                        _docs?.Renamed(a.Path, a.NewPath);
+                    }
+                    return outcome;
+                }));
+            host.AddCommandHandler<KosArchiveMkdirArgs, CommandResult>(KosChannels.ArchiveMkdirCommand, a =>
+                ArchiveCommand(a?.RequestId, () => Archive.Mkdir(a!.Path, a.By)));
+            host.AddCommandHandler<KosArchiveRevisionsArgs, CommandResult>(KosChannels.ArchiveRevisionsCommand, a =>
+                ArchiveCommand(a?.RequestId, () => Archive.Revisions(a!.Path)));
+
+            var docPublisher = host.Publisher(KosChannels.DocTopic);
+            host.RegisterDynamicNamespace(KosChannels.DocHerePrefix, HereNamespace());
+            _docs = new KosDocAuthority(
+                e => docPublisher.Publish(e, host.NowUt()),
+                isHere: clientId => host.IsAnyTopicSubscribed(KosChannels.DocHereTopic(clientId)));
+            host.AddCommandHandler<KosDocOpenArgs, CommandResult>(KosChannels.DocOpenCommand, a =>
+                a == null || string.IsNullOrEmpty(a.RequestId)
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : KosFileRules.PathRefusal(a.Path) ?? RunOnMainThread(() => _docs.Open(a.RequestId, a.Path, a.ClientId, a.Name, ReadForDoc)));
+            host.AddCommandHandler<KosDocPushArgs, CommandResult>(KosChannels.DocPushCommand, a =>
+                a == null
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : RunOnMainThread(() => _docs.Push(a.Path, a.ClientId, a.Name, a.Version, a.Changes ?? new List<string>())));
+            host.AddCommandHandler<KosDocCursorArgs, CommandResult>(KosChannels.DocCursorCommand, a =>
+                a == null
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : RunOnMainThread(() => _docs.Cursor(a.Path, a.ClientId, a.Name, a.Version, a.Head, a.Anchor)));
+            host.AddCommandHandler<KosDocSaveArgs, CommandResult>(KosChannels.DocSaveCommand, a =>
+                a == null || string.IsNullOrEmpty(a.RequestId)
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : RunOnMainThread(() =>
+                    {
+                        // An outside edit since the last check is merged in first, so the save holds it rather than being refused over it.
+                        CheckOutside(a.Path);
+                        return _docs.Save(a.RequestId, a.Path, a.By, WriteForDoc);
+                    }));
+            RegisterLoadout(host);
+            RegisterSim(host);
+            host.AddCommandHandler<KosDocCloseArgs, CommandResult>(KosChannels.DocCloseCommand, a =>
+                a == null
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : RunOnMainThread(() => _docs.Close(a.Path, a.ClientId)));
+        }
+
+        private KosDocAuthority? _docs;
+
+        /// <summary>Seconds between checks of the open files for an edit made outside Gonogo.</summary>
+        private const double OutsideCheckSeconds = 1;
+
+        private double _sinceOutsideCheck;
+
+        /// <summary>Checks every open shared text's file for an edit made outside Gonogo, once a second. Main thread.</summary>
+        private void PollOutside(double dt)
+        {
+            _sinceFilesPublished += dt;
+            if (_publishFiles != null && _filesWanted != null && _filesWanted()
+                && (_filesStale || _sinceFilesPublished >= FilesRefreshSeconds))
+            {
+                _filesStale = false;
+                _publishFiles();
+            }
+            _sinceOutsideCheck += dt;
+            if (_docs == null || _sinceOutsideCheck < OutsideCheckSeconds)
+            {
+                return;
+            }
+            _sinceOutsideCheck = 0;
+            foreach (var path in _docs.OpenPaths())
+            {
+                CheckOutside(path);
+            }
+            _docs.ExpireQuietPeers();
+        }
+
+        /// <summary>Merges an edit made outside Gonogo into the file's open shared text, if there is one. Main thread.</summary>
+        private void CheckOutside(string path)
+        {
+            if (_docs == null || !_docs.IsOpen(path))
+            {
+                return;
+            }
+            var edit = Archive.Outside(path, _docs.BaseHashOf(path));
+            if (edit == null)
+            {
+                return;
+            }
+            _announce?.Invoke(edit.Changes);
+            _docs.ApplyOutside(path, edit);
+        }
+
+        /// <summary>Reads a file to open its shared text, announcing any outside change the read found. Main thread.</summary>
+        private KosArchiveOutcome ReadForDoc(string path)
+        {
+            var outcome = Archive.Read(path, null);
+            _announce?.Invoke(outcome.Changes);
+            return outcome;
+        }
+
+        /// <summary>Saves a shared text through the Archive service, so the save is a revision and is announced. Main thread.</summary>
+        private KosDocSaved WriteForDoc(string path, string text, string? expectedHash, string by)
+        {
+            var outcome = Archive.Write(path, text, expectedHash, by);
+            _announce?.Invoke(outcome.Changes);
+            if (outcome.Refusal != null || outcome.Error != null)
+            {
+                return new KosDocSaved(outcome.Refusal, outcome.Error, 0, "", null);
+            }
+            var f = outcome.Fields!;
+            return new KosDocSaved(null, null, (int)f["rev"]!, (string)f["hash"]!, f["ut"] as double?);
+        }
+
+        private Action<string, KosArchiveOutcome>? _archivePublish;
+
+        private Action<IReadOnlyList<KosArchiveChange>>? _announce;
+
+        private Action? _publishFiles;
+
+        private Func<bool>? _filesWanted;
+
+        /// <summary>Set when the Archive changed since the file list was last sent.</summary>
+        private bool _filesStale = true;
+
+        private double _sinceFilesPublished;
+
+        /// <summary>Seconds between file lists sent while a screen listens and nothing changed, so a file added outside Gonogo appears.</summary>
+        private const double FilesRefreshSeconds = 5;
+
+        private KosArchiveService? _archive;
+
+        /// <summary>
+        /// The Archive service, made on first use: kOS sets the Archive's folder
+        /// when it starts, which may be after this Uplink registers. Main thread.
+        /// </summary>
+        private KosArchiveService Archive => _archive ??= new KosArchiveService(
+            new kOS.Safe.Persistence.Archive(SafeHouse.ArchiveFolder),
+            new KosRevisionStore(System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "GonogoKosUplink", "PluginData", "archive-revisions")),
+            () => HighLogic.LoadedSceneIsGame ? Planetarium.GetUniversalTime() : (double?)null,
+            () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        /// <summary>
+        /// Runs one <c>kos.archive.*</c> command on the main thread. A refusal is
+        /// the command's reply; anything else is answered on
+        /// <c>kos.archive.result</c>, and every change it made or found is
+        /// announced on <c>kos.archive.changed</c>, refusal or not.
+        /// </summary>
+        private CommandResult ArchiveCommand(string? requestId, Func<KosArchiveOutcome> work)
+        {
+            if (string.IsNullOrEmpty(requestId))
+            {
+                return CommandResult.Fail(CommandErrorCode.NotFound);
+            }
+            return RunOnMainThread(() =>
+            {
+                var outcome = work();
+                _archivePublish?.Invoke(requestId!, outcome);
+                return outcome.Refusal ?? CommandResult.Ok();
+            });
         }
 
         private Action<int, string, Dictionary<string, object?>?, string?>? _filesPublish;
@@ -279,6 +497,40 @@ namespace Gonogo.KosUplink
                 }
                 return CommandResult.Ok();
             });
+        }
+
+        /// <summary>
+        /// <c>kos.files.hashes</c> command handler: every file on one of the
+        /// CPU's volumes, at every depth, with its content hash, answered on
+        /// <c>kos.run.&lt;coreId&gt;</c>. The Archive is refused as the listing
+        /// refuses it.
+        /// </summary>
+        private CommandResult FilesHashes(KosFilesHashesArgs args) =>
+            args == null || string.IsNullOrEmpty(args.RequestId)
+                ? CommandResult.Fail(CommandErrorCode.NotFound)
+                : KosFileRules.VolumeRefusal(args.Volume)
+                    ?? RunOnMainThread(() => HashesOnCpu(args.CoreId, args.RequestId, args.Volume));
+
+        private CommandResult HashesOnCpu(int coreId, string requestId, string volumeName)
+        {
+            var proc = FindProcessor(coreId);
+            if (proc == null)
+            {
+                return CommandResult.Fail(CommandErrorCode.NotFound);
+            }
+            var unreachable = KosFileListing.Refusal(volumeName, ArchiveReachable(proc));
+            if (unreachable != null)
+            {
+                return unreachable;
+            }
+            Volume? volume = volumeName == KosFileListing.ArchiveVolume ? (Volume)proc.Archive : proc.HardDisk;
+            if (volume == null)
+            {
+                return CommandResult.Fail(CommandErrorCode.NotFound, "this CPU has no drive");
+            }
+            var outcome = KosFileOps.Hashes(volume, volumeName);
+            _filesPublish?.Invoke(coreId, requestId, outcome.Fields, outcome.Error);
+            return CommandResult.Ok();
         }
 
         private CommandResult FilesRead(KosFilesReadArgs args) =>
@@ -396,6 +648,8 @@ namespace Gonogo.KosUplink
                     BootFilePath = p.BootFilePath?.ToString(),
                     ProcessorMode = p.ProcessorMode.ToString(),
                     PartName = p.part?.partInfo?.title,
+                    NoRoomAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.noRoom),
+                    MissingAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.missing),
                 });
             }
             // Published before the snapshot guard below: the routing map is
@@ -423,6 +677,95 @@ namespace Gonogo.KosUplink
                 return null;
             }
             return new ProcessorsCapture { Ut = snapshot.Ut, List = list };
+        }
+
+        /// <summary>A captured power payload and the game time it was read at, with no kOS references.</summary>
+        private sealed class PowerCapture
+        {
+            public double Ut;
+            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
+        }
+
+        /// <summary>The draw of each processor on the craft in the vehicle editor, by the editor's part id. Null outside the editor.</summary>
+        internal object? CaptureEditorPower(KspSnapshot? snapshot)
+        {
+            var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
+            if (snapshot == null || ship == null)
+            {
+                return null;
+            }
+
+            return new PowerCapture
+            {
+                Ut = snapshot.Ut,
+                Payload = KosPowerBuilder.Build(PowerRows(ship.parts, p => p.persistentId.ToString(CultureInfo.InvariantCulture))),
+            };
+        }
+
+        /// <summary>The draw of each processor on the active vessel, by the vessel's part id. Null outside flight.</summary>
+        internal object? CaptureVesselPower(KspSnapshot? snapshot)
+        {
+            var vessel = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+            if (snapshot == null || vessel == null)
+            {
+                return null;
+            }
+
+            return new PowerCapture
+            {
+                Ut = snapshot.Ut,
+                Payload = KosPowerBuilder.Build(PowerRows(vessel.parts, p => p.flightID.ToString(CultureInfo.InvariantCulture))),
+            };
+        }
+
+        private static void PublishPower(IChannelPublisher publisher, object? captured)
+        {
+            if (captured is PowerCapture capture)
+            {
+                publisher.Publish(capture.Payload, capture.Ut);
+            }
+        }
+
+        /*
+         * The rated figures are read by name, as kOS keeps them as private config
+         * fields: the draw its part description states is the disk's standing cost
+         * plus the cost of the instructions it rates the processor at.
+         */
+        private static List<Dictionary<string, object?>> PowerRows(IEnumerable<Part> parts, Func<Part, string> id)
+        {
+            var rows = new List<Dictionary<string, object?>>();
+            foreach (var part in parts)
+            {
+                if (part?.Modules == null)
+                {
+                    continue;
+                }
+
+                foreach (var processor in part.Modules.GetModules<kOSProcessor>())
+                {
+                    var rate = KosPowerBuilder.RatedDraw(
+                        Figure(processor, "diskSpace"),
+                        Figure(processor, "ECPerBytePerSecond"),
+                        Figure(processor, "ECPerInstruction"),
+                        Time.fixedDeltaTime);
+                    if (rate == null)
+                    {
+                        continue;
+                    }
+
+                    rows.Add(KosPowerBuilder.Row(id(part), rate.Value, processor.ProcessorMode.ToString() != "OFF"));
+                }
+            }
+
+            return rows;
+        }
+
+        private static double? Figure(PartModule module, string field)
+        {
+            var type = module.GetType();
+            const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+            var value = type.GetField(field, any)?.GetValue(module) ?? type.GetProperty(field, any)?.GetValue(module);
+            return value == null ? (double?)null : Convert.ToDouble(value, CultureInfo.InvariantCulture);
         }
 
         /// <summary>The most arguments a <c>kos.run</c> may pass, so the started line stays bounded.</summary>
@@ -485,6 +828,7 @@ namespace Gonogo.KosUplink
             }
 
             CaptureRunErrors(proc);
+            _runStartedMs[args.CoreId] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             object procRef = proc;
             object sharedRef = shared;
             return _runManager.ArmAndStart(
@@ -512,6 +856,23 @@ namespace Gonogo.KosUplink
             catch (Exception)
             {
                 return CommandResult.Fail(KosErrorCodes.ScriptNotFound);
+            }
+            if (args.Text != null)
+            {
+                if (!(volume is Harddisk))
+                {
+                    return CommandResult.Fail(KosErrorCodes.BadPath, "a run that carries its text must name a path on the CPU's own drive, 1:");
+                }
+                var notText = KosFileRules.BytesOf(args.Text, out var bytes);
+                if (notText != null)
+                {
+                    return notText;
+                }
+                var content = new FileContent(bytes);
+                if (!volume.IsRoomFor(path, content) || volume.SaveFile(path, content) == null)
+                {
+                    return CommandResult.Fail(KosErrorCodes.NoRoom);
+                }
             }
             if (volume is Archive && !ArchiveReachable(proc))
             {
@@ -682,7 +1043,7 @@ namespace Gonogo.KosUplink
                     {
                         if (args.Length == 1 && args[0] is Exception e)
                         {
-                            _runManager.Fail(coreId, DescribeError(e, cpu));
+                            _runManager.Fail(coreId, DescribeError(e, cpu), TraceOf(cpu, coreId));
                         }
                     }
                     catch (Exception)
@@ -713,6 +1074,32 @@ namespace Gonogo.KosUplink
             var location = ErrorLocation(cpu);
             return location == null ? message : message + " (" + location + ")";
         }
+
+        /// <summary>
+        /// Each level of the call the CPU was in when kOS stopped it, innermost
+        /// first, with the Archive revision of each Archive script. Read before
+        /// kOS unwinds the program, like <see cref="DescribeError"/>.
+        /// </summary>
+        private List<KosTraceFrame> TraceOf(object? cpu, int coreId)
+        {
+            if (!(cpu is kOS.Safe.Execution.ICpu kosCpu))
+            {
+                return new List<KosTraceFrame>();
+            }
+            try
+            {
+                var started = _runStartedMs.TryGetValue(coreId, out var at) ? at : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                return KosTraceReader.Read(kosCpu, StartLineVolume, path => Archive.RevisionAt(path, started));
+            }
+            catch (Exception)
+            {
+                // A trace kOS cannot give is an empty trace; the message still names the line it can.
+                return new List<KosTraceFrame>();
+            }
+        }
+
+        /// <summary>When each CPU's armed run started, in real time, so a trace can name the revision then current.</summary>
+        private readonly Dictionary<int, long> _runStartedMs = new Dictionary<int, long>();
 
         private static string? ErrorLocation(object? cpu)
         {

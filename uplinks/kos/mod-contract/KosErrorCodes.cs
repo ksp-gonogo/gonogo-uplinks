@@ -85,4 +85,28 @@ public static class KosErrorCodes
     /// <summary>A delete or rename names the hash the last read of the file answered with, and this one named none.</summary>
     public static readonly RefusalCode HashRequired =
         CommandErrorCode.Range.Refine("kos.hashRequired", "a delete or rename needs the hash the file was read with");
+
+    /// <summary>The file has no saved revision with the number a read asked for: it was never saved, or is older than the revisions kept.</summary>
+    public static readonly RefusalCode RevisionNotFound =
+        CommandErrorCode.NotFound.Refine("kos.revisionNotFound", "there is no saved revision with that number");
+
+    /// <summary>The file is not open for shared editing: open it with <c>kos.doc.open</c> first.</summary>
+    public static readonly RefusalCode DocNotOpen =
+        CommandErrorCode.NotFound.Refine("kos.docNotOpen", "the file is not open for shared editing");
+
+    /// <summary>The shared text has taken changes the push was not made against. Apply them, rebase, and push again.</summary>
+    public static readonly RefusalCode DocBehind =
+        CommandErrorCode.WrongState.Refine("kos.docBehind", "the shared text has newer changes");
+
+    /// <summary>A pushed change does not fit the shared text it names, so none of the push was applied.</summary>
+    public static readonly RefusalCode BadChange =
+        CommandErrorCode.Range.Refine("kos.badChange", "the change does not fit the shared text");
+
+    /// <summary>The command chooses files for a craft being built, and the game is not in the VAB or SPH.</summary>
+    public static readonly RefusalCode NotInEditor =
+        CommandErrorCode.WrongState.Refine("kos.notInEditor", "files are chosen for a CPU only in the VAB or SPH");
+
+    /// <summary>No kOS CPU on the craft being built has the part id named: it was removed, or the craft changed.</summary>
+    public static readonly RefusalCode PartNotFound =
+        CommandErrorCode.NotFound.Refine("kos.partNotFound", "there is no kOS CPU with that part id on the craft");
 }
