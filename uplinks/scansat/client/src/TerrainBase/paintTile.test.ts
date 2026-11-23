@@ -268,7 +268,7 @@ describe("paintTile: layerOpacity (restores the two-channel alpha split)", () =>
     const width = 4;
     const height = 4;
     const data = new Uint8Array(width * height);
-    const rect = tileToPixelRect(0, 0, width, height);
+    const rect = tileToPixelRect(0, 0, width, height, 0, 0, 1, 1);
     data[rect.y0 * width + rect.x0] = 128; // ~0.502 coverage alpha
     paintTile(
       ctx,
@@ -304,5 +304,83 @@ describe("paintTile: layerOpacity (restores the two-channel alpha split)", () =>
       0,
     );
     expect(calls.some((c) => c.startsWith("fillRect"))).toBe(false);
+  });
+});
+
+describe("a grid finer than one degree a cell", () => {
+  /* Kerbin's texture offset, and a canvas as wide as the base layer's. */
+  const KERBIN = { longitudeOffset: 90, latitudeOffset: 0 };
+  const W = 2048;
+  const H = 1024;
+  /* The Kerbal Space Center, a known truth: about latitude -0.10 and longitude -74.56. */
+  const KSC = { lat: -0.1, lon: -74.56 };
+  const ksc720 = {
+    iLon: Math.floor((KSC.lon + 180) * 2),
+    iLat: Math.floor((KSC.lat + 90) * 2),
+  };
+  /** Where a physical latitude and longitude land on the base layer's canvas: north up, longitude plus the body's offset. */
+  const pixelOf = (lat: number, lon: number) => ({
+    x: ((lon + KERBIN.longitudeOffset + 180) / 360) * W,
+    y: ((90 - lat) / 180) * H,
+  });
+
+  it("paints the cell that holds the Kerbal Space Center on the pixel the texture has it at", () => {
+    const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
+    const ctx = {
+      clearRect() {},
+      fillStyle: "" as string,
+      fillRect(x: number, y: number, w: number, h: number) {
+        rects.push({ x, y, w, h });
+      },
+    };
+    paintTile(
+      ctx,
+      720,
+      360,
+      KERBIN,
+      gate({ hasAnySource: false }),
+      (iLon, iLat) =>
+        iLon === ksc720.iLon && iLat === ksc720.iLat ? "255, 0, 0" : null,
+    );
+    expect(rects).toHaveLength(1);
+    const at = pixelOf(KSC.lat, KSC.lon);
+    const r = rects[0] as { x: number; y: number; w: number; h: number };
+    expect(r.x).toBeLessThanOrEqual(at.x);
+    expect(r.x + r.w).toBeGreaterThan(at.x);
+    expect(r.y).toBeLessThanOrEqual(at.y);
+    expect(r.y + r.h).toBeGreaterThan(at.y);
+    /* Half a degree of a 2048 pixel world is under 3 pixels, so a cell is tiny and cannot be a quarter of the map. */
+    expect(r.w).toBeLessThan(5);
+    expect(r.h).toBeLessThan(5);
+  });
+
+  it("puts the first and the last cell of the grid at the south-west and north-east corners of the world", () => {
+    const rect = (iLon: number, iLat: number) =>
+      tileToPixelRect(iLon, iLat, W, H, 0, 0, 720, 360);
+    const first = rect(0, 0);
+    const last = rect(719, 359);
+    expect(first.x0).toBe(0);
+    expect(first.y1).toBe(H);
+    expect(last.x1).toBe(W);
+    expect(last.y0).toBe(0);
+  });
+
+  it("looks up the coverage gate at the same place it paints", () => {
+    const gw = 2048;
+    const gh = 1024;
+    const data = new Uint8Array(gw * gh);
+    const at = pixelOf(KSC.lat, KSC.lon);
+    /* The gate holds the Kerbal Space Center's own neighbourhood and nothing else. */
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -4; dx <= 4; dx++)
+        data[(Math.floor(at.y) + dy) * gw + Math.floor(at.x) + dx] = 255;
+    const g = gate({ hasAnySource: true, data, width: gw, height: gh });
+    expect(
+      coverageAlphaForTile(ksc720.iLon, ksc720.iLat, KERBIN, g, 720, 360),
+    ).toBe(1);
+    /* A cell half a world away reads nothing. */
+    expect(
+      coverageAlphaForTile((ksc720.iLon + 360) % 720, ksc720.iLat, KERBIN, g, 720, 360),
+    ).toBe(0);
   });
 });

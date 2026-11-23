@@ -279,8 +279,8 @@ describe("BiomeBase: ground-track.base slot", () => {
     expect(
       paintFillStyles.every((s) => s.endsWith(`, ${BIOME_LAYER_OPACITY})`)),
     ).toBe(true);
-    // The 0xFF ("no biome") cell must never be painted.
-    expect(paintFillStyles.length).toBeLessThan(4);
+    // The 0xFF ("no biome") cell must never be painted: four cells, three colours. A cell that crosses the map's edge is drawn in two pieces, so colours are counted, not fills.
+    expect(new Set(paintFillStyles).size).toBeLessThan(4);
   });
 
   it("paints the colormap unconditionally when hasAnySource is false (degenerate open case)", async () => {

@@ -90,13 +90,18 @@ export function tileToPixelRect(
   maskH: number,
   longitudeOffset = 0,
   latitudeOffset = 0,
+  gridWidth = 360,
+  gridHeight = 180,
 ): TilePixelRect {
-  const physLonLo = iLon - 180;
-  const physLatLo = iLat - 90;
+  /* A cell of a grid `gridWidth` by `gridHeight` spans `360 / gridWidth` degrees of longitude and `180 / gridHeight` of latitude, from lon -180 and lat -90. */
+  const degLon = 360 / gridWidth;
+  const degLat = 180 / gridHeight;
+  const physLonLo = iLon * degLon - 180;
+  const physLatLo = iLat * degLat - 90;
   const texLonLo = wrapLon(physLonLo + longitudeOffset);
-  const texLonHi = wrapLon(physLonLo + 1 + longitudeOffset);
+  const texLonHi = wrapLon(physLonLo + degLon + longitudeOffset);
   const texLatLo = physLatLo + latitudeOffset;
-  const texLatHi = physLatLo + 1 + latitudeOffset;
+  const texLatHi = physLatLo + degLat + latitudeOffset;
 
   const y0 = Math.max(0, Math.floor(((90 - texLatHi) / 180) * maskH));
   const y1 = Math.min(maskH, Math.ceil(((90 - texLatLo) / 180) * maskH));
@@ -137,6 +142,8 @@ export function coverageAlphaForTile(
   iLat: number,
   body: BodyOffsets,
   gate: CoverageGateLike,
+  gridWidth = 360,
+  gridHeight = 180,
 ): number {
   if (!gate.hasAnySource) return 1;
   if (!gate.data || gate.width === 0 || gate.height === 0) return 1;
@@ -147,6 +154,8 @@ export function coverageAlphaForTile(
     gate.height,
     body.longitudeOffset ?? 0,
     body.latitudeOffset ?? 0,
+    gridWidth,
+    gridHeight,
   );
   const x = Math.min(gate.width - 1, Math.max(0, rect.x0));
   const y = Math.min(gate.height - 1, Math.max(0, rect.y0));
@@ -219,7 +228,7 @@ export function paintTile(
       const colour = colourAt(iLon, iLat);
       if (!colour) continue;
       const alpha = effectiveAlpha(
-        coverageAlphaForTile(iLon, iLat, body, gate),
+        coverageAlphaForTile(iLon, iLat, body, gate, gridWidth, gridHeight),
         layerOpacity,
       );
       if (alpha <= 0) continue;
@@ -230,6 +239,8 @@ export function paintTile(
         canvasH,
         body.longitudeOffset ?? 0,
         body.latitudeOffset ?? 0,
+        gridWidth,
+        gridHeight,
       );
       ctx.fillStyle = withAlpha(colour, alpha);
       ctx.fillRect(rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
