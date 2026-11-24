@@ -24,6 +24,7 @@
        split: every file in the main project compiles headlessly. -->
   <ItemGroup>
     <Compile Include="..\mod\IAgxApi.cs" />
+    <Compile Include="..\mod\Provenance.g.cs" />
     <Compile Include="..\mod\AgxReflection.cs" />
     <Compile Include="..\mod\AgxActionGroupsBackend.cs" />
     <Compile Include="..\mod\ActionGroupsExtendedUplink.cs" />

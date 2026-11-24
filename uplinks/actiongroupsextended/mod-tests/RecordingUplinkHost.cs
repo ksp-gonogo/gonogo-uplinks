@@ -37,6 +37,10 @@ namespace Gonogo.ActionGroupsExtendedUplink.Tests
         {
         }
 
+        public void RequestSample()
+        {
+        }
+
         private string[] _subscribedTopics = Array.Empty<string>();
 
         /// <summary>

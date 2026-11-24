@@ -59,6 +59,7 @@ namespace Gonogo.ActionGroupsExtendedUplink
         {
             Id = "actionGroupsExtended",
             Version = UplinkBuildVersion.Value,
+            Name = Provenance.Name,
         };
 
         /// <summary>
