@@ -128,6 +128,13 @@ namespace Gonogo.KerbalismUplink
                     untilFatal = 0.0;
                 }
 
+                // A rule whose input could not be read may or may not wait for a
+                // resource to run out, so its deadline is not known.
+                if (rule.Input == null)
+                {
+                    return null;
+                }
+
                 var untilDegenerationStarts = 0.0;
                 if (rule.Input.Length > 0)
                 {

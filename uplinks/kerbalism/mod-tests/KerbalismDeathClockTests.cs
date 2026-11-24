@@ -78,6 +78,25 @@ public class KerbalismDeathClockTests
     }
 
     [Fact]
+    public void ARuleWhoseInputCouldNotBeReadHasNoKnownDeadline()
+    {
+        // An unread input is not an empty one: the rule may be waiting for a
+        // resource to run out, so counting it down from now would claim a
+        // deadline nobody read.
+        var unread = Breathing();
+        unread.Input = null;
+
+        var deadline = KerbalismDeathClock.SoonestFatalSeconds(
+            Kerbal(("breathing", 0.0)),
+            new[] { unread },
+            null,
+            new Dictionary<string, double> { ["Oxygen"] = 100.0 },
+            new Dictionary<string, double> { ["Oxygen"] = -0.001 });
+
+        Assert.Null(deadline);
+    }
+
+    [Fact]
     public void ARuleWithNoInputIsAlreadyCountingDown()
     {
         // Radiation has no input resource, so Rule.Execute degenerates it from

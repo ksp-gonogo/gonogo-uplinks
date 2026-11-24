@@ -554,7 +554,7 @@ export interface KerbalismRuleDef
 	title?: string | null;
 	/**
 	* Consumed resource. Empty for rules modelling a pure accumulator (stress,
-	* radiation).
+	* radiation). `null` when it could not be read, which is not empty.
 	*/
 	input?: string | null;
 	/**

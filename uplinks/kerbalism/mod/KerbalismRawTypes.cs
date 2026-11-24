@@ -251,7 +251,8 @@ namespace Gonogo.KerbalismUplink
     {
         public string Name = "";
         public string? Title;
-        public string Input = "";
+        /// <summary>The resource the rule consumes: empty for a rule with none (stress, radiation), and null when the field could not be read, which is not empty.</summary>
+        public string? Input;
         public string Output = "";
         public double Rate;
         /// <summary>Seconds. The rule fires once per interval; 0 means continuous.</summary>

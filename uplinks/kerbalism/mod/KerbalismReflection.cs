@@ -1195,7 +1195,7 @@ namespace Gonogo.KerbalismUplink
                 {
                     Name = name!,
                     Title = LocalisedTitle(Field<string>(rule, t, "title")),
-                    Input = Field<string>(rule, t, "input") ?? "",
+                    Input = Field<string>(rule, t, "input"),
                     Output = Field<string>(rule, t, "output") ?? "",
                     Rate = FieldDouble(rule, t, "rate"),
                     Interval = FieldDouble(rule, t, "interval"),

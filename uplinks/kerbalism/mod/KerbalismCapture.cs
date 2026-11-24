@@ -93,9 +93,9 @@ namespace Gonogo.KerbalismUplink
             var map = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var rule in profile.Rules)
             {
-                if (rule == null || rule.Input.Length == 0 || map.ContainsKey(rule.Input)) continue;
-                var held = amount(rule.Input);
-                if (held.HasValue) map[rule.Input] = held.Value;
+                if (rule == null || string.IsNullOrEmpty(rule.Input) || map.ContainsKey(rule.Input!)) continue;
+                var held = amount(rule.Input!);
+                if (held.HasValue) map[rule.Input!] = held.Value;
             }
             return map;
         }

@@ -451,7 +451,7 @@ public class KerbalismRuleDef
     /// <summary>The rule's name as the game shows it, localised (<c>Rule.title</c>). <c>null</c> when it could not be read.</summary>
     [SitrepUnit(Units.Text)]
     public string? Title { get; set; }
-    /// <summary>Consumed resource. Empty for rules modelling a pure accumulator (stress, radiation).</summary>
+    /// <summary>Consumed resource. Empty for rules modelling a pure accumulator (stress, radiation). <c>null</c> when it could not be read, which is not empty.</summary>
     [SitrepUnit(Units.Text)]
     public string? Input { get; set; }
     /// <summary>Produced resource. Empty when the rule produces nothing; rule outputs are always dumped by Kerbalism.</summary>
