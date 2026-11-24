@@ -96,6 +96,7 @@
     "ScansatScannerRow": {
       "bestAlt": "m",
       "fov": "°",
+      "lit": "flag",
       "maxAlt": "m",
       "minAlt": "m",
       "partId": "id",

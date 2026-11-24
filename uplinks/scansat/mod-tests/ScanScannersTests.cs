@@ -25,6 +25,14 @@ namespace GonogoScansatUplink.Tests
         }
 
         [Fact]
+        public void LitIsNullByDefaultAndCarriesTheCraftLightWhenGiven()
+        {
+            Assert.Null(ScanScanners.Row("1", "A", 1, 1, 1, 2, 1, false, 1, false)["lit"]);
+            Assert.Equal(true, ScanScanners.Row("1", "A", 1, 1, 1, 2, 1, true, 1, true, true)["lit"]);
+            Assert.Equal(false, ScanScanners.Row("1", "A", 1, 1, 1, 2, 1, true, 1, true, false)["lit"]);
+        }
+
+        [Fact]
         public void RateStaysNullWhenThePartDeclaresNoCharge()
         {
             var row = ScanScanners.Row("1", "Scanner", 1, 3, 5000, 250000, 70000, false, null, false);

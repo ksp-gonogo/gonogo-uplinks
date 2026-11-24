@@ -76,6 +76,7 @@ import "./AnomalyOverlay/index.js";
 import "./FootprintOverlay/index.js";
 import "./PredictedCoverage/PredictedHeatLayer.js";
 import "./PredictedCoverage/PredictedLegend.js";
+import "./ScanBadge/index.js";
 import "./CoveragePanel/index.js";
 import "./TerrainBase/AltimetryBase.js";
 import "./TerrainBase/BiomeBase.js";

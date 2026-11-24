@@ -254,4 +254,11 @@ export interface ScansatScannerRow
 	* craft was saved with, so a craft saved with its scanners on reads `true`.
 	*/
 	scanning: boolean;
+	/**
+	* Whether the craft is in the light SCANsat checks for a scanner that needs
+	* it: false on the night side of the body while SCANsat's daylight check is
+	* on, true otherwise. `null` for a craft in the editor, which has no place in
+	* the sky.
+	*/
+	lit?: boolean | null;
 }

@@ -1,6 +1,7 @@
 import type { PlanningSlotProps } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetry } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf } from "@ksp-gonogo/ui-kit";
+import { scanSpansOf, scannersForSpans, withinScanSpans } from "../Planning/scanSpans.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { surfaceScaleOf } from "../Planning/scanModel.js";
 import {
@@ -108,14 +109,20 @@ export function PredictedHeat(
       return;
     }
     const controller = new AbortController();
+    /* A scanner claims ground only while a scan step has it on, so a plan with no scan step claims none. */
+    const spans = scanSpansOf(plan.steps);
     const runs: PredictedRun[] = plan.runs.map((run) => ({
       weight: run.weight,
-      samples: run.samples,
+      samples: withinScanSpans(run.samples, spans),
     }));
+    if (spans.length === 0) {
+      setHeats([]);
+      return () => controller.abort();
+    }
     accumulateHeatAsync(
       {
         runs,
-        scanners,
+        scanners: scannersForSpans(scanners, spans),
         body: {
           soiRadius,
           surfaceScale: surfaceScaleOf(ctx.bodyRadius, craft.homeRadius),

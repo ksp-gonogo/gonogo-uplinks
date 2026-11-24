@@ -11,7 +11,7 @@ namespace Gonogo.ScansatUplink
     /// </summary>
     public static class ScanScanners
     {
-        /// <summary>The wire dictionary for one scanner part. A zero <paramref name="types"/> mask names no scan type, so it is not a scanner and is skipped by the caller.</summary>
+        /// <summary>The wire dictionary for one scanner part, with whether the craft is in the light SCANsat checks (<c>null</c> in the editor). A zero <paramref name="types"/> mask names no scan type, so it is not a scanner and is skipped by the caller.</summary>
         public static Dictionary<string, object?> Row(
             string partId,
             string partTitle,
@@ -22,7 +22,8 @@ namespace Gonogo.ScansatUplink
             double bestAlt,
             bool requireLight,
             double? rate,
-            bool scanning)
+            bool scanning,
+            bool? lit = null)
         {
             return new Dictionary<string, object?>
             {
@@ -36,6 +37,7 @@ namespace Gonogo.ScansatUplink
                 ["requireLight"] = requireLight,
                 ["rate"] = rate,
                 ["scanning"] = scanning,
+                ["lit"] = lit,
             };
         }
 

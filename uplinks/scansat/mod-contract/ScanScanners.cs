@@ -110,4 +110,12 @@ public class ScansatScannerRow
     /// <summary>True while the scanner is switched on. In the editor it is the state the craft was saved with, so a craft saved with its scanners on reads <c>true</c>.</summary>
     [SitrepUnit(Units.Flag)]
     public bool Scanning { get; set; }
+
+    /// <summary>
+    /// Whether the craft is in the light SCANsat checks for a scanner that needs it: false on the night side of the body
+    /// while SCANsat's daylight check is on, true otherwise. <c>null</c> for a craft in the editor, which has no place
+    /// in the sky.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Lit { get; set; }
 }

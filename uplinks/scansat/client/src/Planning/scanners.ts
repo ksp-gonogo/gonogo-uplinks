@@ -11,6 +11,10 @@ export interface HeldScanner extends ScannerRow {
   partTitle: string;
   /** The charge it draws a second while switched on, in units, or `undefined` when the part declares none. */
   rate: number | undefined;
+  /** Whether the part's scanner is switched on, as the game reports it. `undefined` where the Topic does not say. */
+  scanning?: boolean;
+  /** Whether the craft is in the light SCANsat checks, as the game reports it for a craft in flight. `undefined` where the Topic does not say, as in the editor. */
+  lit?: boolean;
 }
 
 const number = (v: unknown): number => Number(v);
@@ -40,6 +44,12 @@ export function heldCraft(payload: EditorScanners | VesselScanners | undefined):
       bestAlt: number(r.bestAlt),
       requireLight: r.requireLight,
       rate: r.rate == null ? undefined : number(r.rate),
+      ...(typeof (r as { scanning?: unknown }).scanning === "boolean"
+        ? { scanning: (r as { scanning: boolean }).scanning }
+        : {}),
+      ...(typeof (r as { lit?: unknown }).lit === "boolean"
+        ? { lit: (r as { lit: boolean }).lit }
+        : {}),
     })),
   };
 }

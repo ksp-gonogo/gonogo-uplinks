@@ -1,5 +1,5 @@
-import { getPilots, getWaitEnds } from "@ksp-gonogo/sitrep-sdk/registry";
 import { wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
+import { getPilots, getWaitEnds } from "@ksp-gonogo/sitrep-sdk/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearCoverageReads } from "./coverageRead.js";
 import { SCAN_KINDS, scanMeters, scannerPower } from "./register.js";

@@ -669,7 +669,7 @@ namespace Gonogo.ScansatUplink
                 {
                     Ut = snapshot.Ut,
                     Payload = ScanScanners.Build(
-                        ScannerRows(vessel.parts, p => p.flightID.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        ScannerRows(vessel.parts, p => p.flightID.ToString(System.Globalization.CultureInfo.InvariantCulture), LitAt(vessel)),
                         DaylightCheck(),
                         Planetarium.fetch.Home.Radius),
                 };
@@ -694,7 +694,40 @@ namespace Gonogo.ScansatUplink
             }
         }
 
-        private static List<Dictionary<string, object?>> ScannerRows(IEnumerable<Part> parts, Func<Part, string> id)
+        /// <summary>
+        /// Whether the craft is in the light SCANsat checks, by SCANsat's own rule: the angle between the line from the
+        /// craft to the body's centre and the line from the star to it, past a right angle being the dark. With the
+        /// daylight check off it is always lit. <c>null</c> where the sun's place cannot be read.
+        /// </summary>
+        internal static bool? LitAt(Vessel vessel)
+        {
+            try
+            {
+                if (!DaylightCheck())
+                {
+                    return true;
+                }
+                var body = vessel.mainBody;
+                if (body == null)
+                {
+                    return null;
+                }
+                var sun = body;
+                while (sun.referenceBody != null && sun.referenceBody != sun)
+                {
+                    sun = sun.referenceBody;
+                }
+                var toCentre = body.position - vessel.GetWorldPos3D();
+                var fromSun = body.position - sun.position;
+                return Vector3d.Angle(toCentre, fromSun) <= 90.0;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static List<Dictionary<string, object?>> ScannerRows(IEnumerable<Part> parts, Func<Part, string> id, bool? lit = null)
         {
             var rows = new List<Dictionary<string, object?>>();
             foreach (var part in parts)
@@ -728,7 +761,8 @@ namespace Gonogo.ScansatUplink
                         scanner.best_alt,
                         scanner.requireLight,
                         ScanScanners.ChargeRate(inputs),
-                        IsScanning(scanner)));
+                        IsScanning(scanner),
+                        lit));
                 }
             }
             return rows;

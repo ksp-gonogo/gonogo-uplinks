@@ -136,6 +136,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "ScansatScannerRow": {
     bestAlt: "m",
     fov: "°",
+    lit: "flag",
     maxAlt: "m",
     minAlt: "m",
     partId: "id",
