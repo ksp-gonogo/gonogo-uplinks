@@ -35,6 +35,7 @@ namespace Gonogo.ContractConfiguratorUplink
         {
             Id = "contractConfigurator",
             Version = UplinkBuildVersion.Value,
+            Name = Provenance.Name,
         };
 
         public UplinkHealth Health() =>

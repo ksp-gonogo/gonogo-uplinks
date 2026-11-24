@@ -22,6 +22,7 @@
        The hook wiring and the production constructor are left out. -->
   <ItemGroup>
     <Compile Include="..\mod\ObjectiveHoldPolicy.cs" />
+    <Compile Include="..\mod\Provenance.g.cs" />
     <Compile Include="..\mod\PendingLedger.cs" />
     <Compile Include="..\mod\ObjectiveLineAccess.cs" />
     <Compile Include="..\mod\ContractConfiguratorHealth.cs" />
