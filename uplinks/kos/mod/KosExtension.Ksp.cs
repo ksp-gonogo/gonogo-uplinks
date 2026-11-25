@@ -219,6 +219,7 @@ namespace Gonogo.KosUplink
                     KosRunResultBuilder.BuildLog(entry.CoreId, entry.RequestId, entry.Seq, entry.Value),
                     host.NowUt()));
             CpuIsIdle = IsCpuIdle;
+            ObserveCoreVessels = ObserveCoreVesselsNow;
             host.AddCommandHandler<KosRunArgs, CommandResult>(KosChannels.RunCommand, Run);
             host.AddCommandHandler<KosCancelArgs, CommandResult>(KosChannels.CancelCommand, Cancel);
             host.AddCommandHandler<KosFilesListArgs, CommandResult>(KosChannels.FilesListCommand, FilesList);
@@ -621,15 +622,16 @@ namespace Gonogo.KosUplink
             return ids;
         }
 
-        /// <summary>MAIN-THREAD capture: read <c>AllInstances()</c> into a plain, KSP-handle-free list.</summary>
-        internal object? CaptureProcessors(KspSnapshot? snapshot)
+        /// <summary>
+        /// MAIN-THREAD: every CPU's core id with the vessel id its part reports,
+        /// or null when the part has none. Rebuilt whole each pass rather than
+        /// patched, so a CPU that has gone (craft unloaded, part destroyed)
+        /// leaves the map instead of keeping its topics routed at a craft that
+        /// no longer carries it.
+        /// </summary>
+        private static IEnumerable<KeyValuePair<string, string?>> ObserveCoreVesselsNow()
         {
-            var list = new List<KosProcessorInfo>();
-            // Rebuilt whole rather than patched: a CPU that has gone (craft
-            // unloaded, part destroyed) must LEAVE the map, and a map that only
-            // ever gains entries would keep routing its topics at a craft that
-            // is no longer carrying it.
-            var observedVessels = new List<KeyValuePair<string, string?>>();
+            var observed = new List<KeyValuePair<string, string?>>();
             foreach (var p in kOSProcessor.AllInstances())
             {
                 if (p == null)
@@ -637,9 +639,23 @@ namespace Gonogo.KosUplink
                     continue;
                 }
                 var vesselId = p.part?.vessel?.id;
-                observedVessels.Add(new KeyValuePair<string, string?>(
+                observed.Add(new KeyValuePair<string, string?>(
                     p.KOSCoreId.ToString(CultureInfo.InvariantCulture),
                     vesselId != null && vesselId != Guid.Empty ? vesselId.Value.ToString() : null));
+            }
+            return observed;
+        }
+
+        /// <summary>MAIN-THREAD capture: read <c>AllInstances()</c> into a plain, KSP-handle-free list.</summary>
+        internal object? CaptureProcessors(KspSnapshot? snapshot)
+        {
+            var list = new List<KosProcessorInfo>();
+            foreach (var p in kOSProcessor.AllInstances())
+            {
+                if (p == null)
+                {
+                    continue;
+                }
                 list.Add(new KosProcessorInfo
                 {
                     CoreId = p.KOSCoreId,
@@ -652,11 +668,6 @@ namespace Gonogo.KosUplink
                     MissingAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.missing),
                 });
             }
-            // Published before the snapshot guard below: the routing map is
-            // useful whether or not there is a game clock to stamp a payload
-            // with, and returning early without swapping it would leave routing
-            // reading a pass older than the one just walked.
-            Volatile.Write(ref _coreVessels, KosCoreVesselMap.Next(Volatile.Read(ref _coreVessels), observedVessels));
             // Carry the capture UT alongside the list (mirrors
             // CommsCoreUplink.CommsCapture.Ut). Publishing at the real UT (not a
             // hardcoded 0.0) keeps this Delayed channel on the same UT-indexed

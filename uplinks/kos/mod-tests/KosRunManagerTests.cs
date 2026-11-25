@@ -392,5 +392,23 @@ namespace GonogoKosUplink.Tests
 
             Assert.Single(published);
         }
+
+        [Fact]
+        public void ACompileFailureAfterTheStartWasAcknowledged_ReportsKosErrorAndLetsTheNextRunArm()
+        {
+            var mgr = new KosRunManager();
+            var published = new List<KosRunResult>();
+            mgr.SetPublisher((_, result) => published.Add(result));
+
+            var started = mgr.ArmAndStart(7, "req-1", () => null);
+            Assert.True(started.Success);
+            mgr.Fail(7, "Syntax error: unexpected '}'");
+
+            var result = Assert.Single(published);
+            Assert.Equal("req-1", result.RequestId);
+            Assert.Equal("Syntax error: unexpected '}'", result.Error);
+            Assert.False(mgr.IsArmed(7));
+            Assert.True(mgr.ArmAndStart(7, "req-2", () => null).Success);
+        }
     }
 }

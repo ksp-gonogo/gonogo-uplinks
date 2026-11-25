@@ -99,9 +99,30 @@ namespace Gonogo.KosUplink
         /// </summary>
         internal Func<int, bool>? CpuIsIdle { get; set; }
 
+        /// <summary>
+        /// Reads which craft each CPU is aboard, as core id and vessel id (null
+        /// when the part has no vessel). Main thread only. Wired to kOS in
+        /// <c>RegisterKspBindings</c>; null in headless tests that do not need it.
+        /// </summary>
+        internal Func<IEnumerable<KeyValuePair<string, string?>>>? ObserveCoreVessels { get; set; }
+
+        /// <summary>
+        /// Swaps in the routing map for one pass over the CPUs. Called from the
+        /// main-thread update on every frame, so a <c>kos.run</c> finds its CPU's
+        /// craft whether or not any client holds a <c>kos.processors</c>
+        /// subscription, which is what gates the sampled capture.
+        /// </summary>
+        internal void RefreshCoreVessels(IEnumerable<KeyValuePair<string, string?>> observed) =>
+            Volatile.Write(ref _coreVessels, KosCoreVesselMap.Next(Volatile.Read(ref _coreVessels), observed));
+
         /// <summary>Ends armed runs whose CPU has returned to its prompt without printing a block. Driven from the main-thread update.</summary>
         internal void PollRuns()
         {
+            var observe = ObserveCoreVessels;
+            if (observe != null)
+            {
+                RefreshCoreVessels(observe());
+            }
             var idle = CpuIsIdle;
             if (idle != null)
             {
@@ -354,7 +375,7 @@ namespace Gonogo.KosUplink
         /// Which craft each CPU is aboard, keyed by <c>KOSCoreId</c> as a string
         /// because that is the form a topic segment arrives in.
         ///
-        /// <para>Written whole on the main thread by <see cref="CaptureProcessors"/>
+        /// <para>Written whole on the main thread by <see cref="RefreshCoreVessels"/>
         /// and swapped in by reference; read on the Courier thread by
         /// <see cref="VesselIdForCore"/>. Never mutated in place, so a reader
         /// always sees one complete pass rather than a half-updated map, and no
@@ -365,6 +386,8 @@ namespace Gonogo.KosUplink
         /// <summary>
         /// The vessel a kOS topic's <c>coreId</c> segment belongs to, or null
         /// when the last main-thread pass did not see that CPU.
+        /// The map is refreshed every frame, never from a Courier thread, because the
+        /// kOS and Unity objects it reads are main-thread only.
         ///
         /// <para>Null routes the topic to the active craft, which is where every
         /// kOS topic sat before this existed. The alternative, handing back the
@@ -378,7 +401,7 @@ namespace Gonogo.KosUplink
         // The two per-CPU namespaces. Declared here, in the half that needs no
         // game, so the manifest lists them and the engine registers them before
         // Register runs. Each is keyed by coreId, not by craft, so routing needs
-        // the map CaptureProcessors maintains: without the resolver the coreId
+        // the map RefreshCoreVessels maintains: without the resolver the coreId
         // would be read as a vessel id and address a node nothing writes a delay for.
 
         /// <summary>
