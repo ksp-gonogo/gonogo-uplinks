@@ -88,9 +88,33 @@
       "subLongitude": "°",
       "vesselId": "id",
       "vesselName": "text"
+    },
+    "ScansatEditorScanners": {
+      "daylightCheck": "flag",
+      "homeRadius": "m"
+    },
+    "ScansatScannerRow": {
+      "bestAlt": "m",
+      "fov": "°",
+      "maxAlt": "m",
+      "minAlt": "m",
+      "partId": "id",
+      "partTitle": "text",
+      "rate": "units/s",
+      "requireLight": "flag",
+      "scanning": "flag",
+      "types": "id"
+    },
+    "ScansatVesselScanners": {
+      "daylightCheck": "flag",
+      "homeRadius": "m"
     }
   },
   "topics": {
+    "scansat.editor.scanners": {
+      "daylightCheck": "flag",
+      "homeRadius": "m"
+    },
     "scansat.scanningVessels": {
       "altitude": "m",
       "body": "text",
@@ -110,18 +134,34 @@
       "partTitle": "text",
       "rerunnable": "flag",
       "title": "text"
+    },
+    "scansat.vessel.scanners": {
+      "daylightCheck": "flag",
+      "homeRadius": "m"
     }
   },
   "typeShapes": {
     "ScanningVesselEntry": {
       "sensors": "ScanSensorEntry[]",
       "trackColor": "ScanTrackColor"
+    },
+    "ScansatEditorScanners": {
+      "scanners": "ScansatScannerRow[]"
+    },
+    "ScansatVesselScanners": {
+      "scanners": "ScansatScannerRow[]"
     }
   },
   "topicShapes": {
+    "scansat.editor.scanners": {
+      "scanners": "ScansatScannerRow[]"
+    },
     "scansat.scanningVessels": {
       "sensors": "ScanSensorEntry[]",
       "trackColor": "ScanTrackColor"
+    },
+    "scansat.vessel.scanners": {
+      "scanners": "ScansatScannerRow[]"
     }
   },
   "typeEnums": {
@@ -134,7 +174,8 @@
 
   },
   "typeStatic": {
-    "ScanSensorEntry": ["bestAlt", "fov", "maxAlt", "minAlt"]
+    "ScanSensorEntry": ["bestAlt", "fov", "maxAlt", "minAlt"],
+    "ScansatScannerRow": ["bestAlt", "fov", "maxAlt", "minAlt"]
   },
   "topicStatic": {
 

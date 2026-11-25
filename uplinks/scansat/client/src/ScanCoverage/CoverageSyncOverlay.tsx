@@ -15,11 +15,18 @@ function CoverageSyncOverlay(ctx: SlotProps<"ground-track.overlay">) {
   return null;
 }
 
+/** The same fill in Planning, where the screen answers no Topic about the game and so cannot say SCANsat is up. */
+function PlanningCoverageSync(ctx: SlotProps<"ground-track.overlay">) {
+  useScanCoverageSync(ctx.bodyName ? getBody(ctx.bodyName) : undefined, true);
+  return null;
+}
+
 registerAugment({
   id: "scansat-coverage-sync",
   augments: "ground-track.overlay",
   requires: "scansat",
   component: CoverageSyncOverlay,
+  planning: PlanningCoverageSync,
   owner: SCANSAT,
 });
 

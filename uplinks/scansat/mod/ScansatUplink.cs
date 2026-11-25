@@ -64,6 +64,8 @@ namespace Gonogo.ScansatUplink
         public const string AvailableTopic = "scansat.available";
         public const string ScanningVesselsTopic = "scansat.scanningVessels";
         public const string ScienceTopic = "scansat.science";
+        public const string EditorScannersTopic = "scansat.editor.scanners";
+        public const string VesselScannersTopic = "scansat.vessel.scanners";
 
         // Numeric SCANtype bits (matching ScanChannels.ClientScanTypes/
         // VersionGuard's own ("AltimetryLoRes", 1) assertion), not the
@@ -79,6 +81,8 @@ namespace Gonogo.ScansatUplink
         private string? _unavailableReason;
 
         private IChannelPublisher? _scienceSource;
+        private IChannelPublisher? _editorScannersSource;
+        private IChannelPublisher? _vesselScannersSource;
 
         private IDynamicChannelSource? _coverageSource;
         private IDynamicChannelSource? _maskSource;
@@ -171,6 +175,29 @@ namespace Gonogo.ScansatUplink
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
                 },
+                // The scanners on the craft in the vehicle editor, for Planning's
+                // prediction: held at home like the rest of the editor's channels.
+                new ChannelDeclaration
+                {
+                    Topic = EditorScannersTopic,
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                },
+                // The active vessel's scanners, on the delay clock like every
+                // other vessel-derived channel.
+                new ChannelDeclaration
+                {
+                    Topic = VesselScannersTopic,
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                },
             },
         };
 
@@ -221,6 +248,8 @@ namespace Gonogo.ScansatUplink
                 host.AddChannelSource(AvailableTopic, _ => false);
                 host.AddChannelSource(ScanningVesselsTopic, _ => new List<object>());
                 host.AddChannelSource(ScienceTopic, _ => new List<object>());
+                host.AddChannelSource(EditorScannersTopic, _ => ScanScanners.Build(new List<Dictionary<string, object?>>(), true, 0));
+                host.AddChannelSource(VesselScannersTopic, _ => ScanScanners.Build(new List<Dictionary<string, object?>>(), true, 0));
                 return;
             }
 
@@ -235,6 +264,19 @@ namespace Gonogo.ScansatUplink
             // part-module scan is skipped whenever no client is watching.
             _scienceSource = host.Publisher(ScienceTopic);
             host.AddSampledSource(CaptureScienceOnMain, HandleScienceOnCourier, ScienceTopic);
+
+            // The scanner parts of the editor craft and of the active vessel,
+            // read on the main thread like the science rows above.
+            _editorScannersSource = host.Publisher(EditorScannersTopic);
+            host.AddSampledSource(
+                CaptureEditorScanners,
+                captured => PublishScanners(_editorScannersSource, captured),
+                EditorScannersTopic);
+            _vesselScannersSource = host.Publisher(VesselScannersTopic);
+            host.AddSampledSource(
+                CaptureVesselScanners,
+                captured => PublishScanners(_vesselScannersSource, captured),
+                VesselScannersTopic);
 
             // Every dynamic grid namespace is Delayed, per
             // delay-architecture-resolution.md §3: "EVERYTHING scansat.* is
@@ -586,6 +628,125 @@ namespace Gonogo.ScansatUplink
                 return;
             }
             _scienceSource?.Publish(capture.Entries, capture.Ut);
+        }
+
+        /// <summary>The scanner rows of the craft in the vehicle editor, by the editor's part id. Null outside the editor.</summary>
+        internal object? CaptureEditorScanners(KspSnapshot? snapshot)
+        {
+            try
+            {
+                var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
+                if (snapshot == null || ship == null)
+                {
+                    return null;
+                }
+                return new ScannersCapture
+                {
+                    Ut = snapshot.Ut,
+                    Payload = ScanScanners.Build(
+                        ScannerRows(ship.parts, p => p.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        DaylightCheck(),
+                        Planetarium.fetch.Home.Radius),
+                };
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The scanner rows of the active vessel, by the vessel's part id. Null outside flight.</summary>
+        internal object? CaptureVesselScanners(KspSnapshot? snapshot)
+        {
+            try
+            {
+                var vessel = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+                if (snapshot == null || vessel == null)
+                {
+                    return null;
+                }
+                return new ScannersCapture
+                {
+                    Ut = snapshot.Ut,
+                    Payload = ScanScanners.Build(
+                        ScannerRows(vessel.parts, p => p.flightID.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        DaylightCheck(),
+                        Planetarium.fetch.Home.Radius),
+                };
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /* SCANsat's own setting: with it off, InDarkness is never true and a scanner that needs light takes data at night. */
+        private static bool DaylightCheck() =>
+            SCAN_Settings_Config.Instance != null
+                ? SCAN_Settings_Config.Instance.DaylightCheck
+                : throw new InvalidOperationException("SCANsat settings are not loaded");
+
+        private static void PublishScanners(IChannelPublisher? publisher, object? captured)
+        {
+            if (captured is ScannersCapture capture)
+            {
+                publisher?.Publish(capture.Payload, capture.Ut);
+            }
+        }
+
+        private static List<Dictionary<string, object?>> ScannerRows(IEnumerable<Part> parts, Func<Part, string> id)
+        {
+            var rows = new List<Dictionary<string, object?>>();
+            foreach (var part in parts)
+            {
+                if (part?.Modules == null)
+                {
+                    continue;
+                }
+                foreach (var scanner in part.Modules.GetModules<SCANsat.SCAN_PartModules.SCANsat>())
+                {
+                    if (scanner == null || scanner.sensorType == 0)
+                    {
+                        continue;
+                    }
+                    var inputs = new List<KeyValuePair<string, double>>();
+                    var declared = scanner.resHandler?.inputResources;
+                    if (declared != null)
+                    {
+                        foreach (var input in declared)
+                        {
+                            inputs.Add(new KeyValuePair<string, double>(input.name, input.rate));
+                        }
+                    }
+                    rows.Add(ScanScanners.Row(
+                        id(part),
+                        part.partInfo?.title ?? "",
+                        scanner.sensorType,
+                        scanner.fov,
+                        scanner.min_alt,
+                        scanner.max_alt,
+                        scanner.best_alt,
+                        scanner.requireLight,
+                        ScanScanners.ChargeRate(inputs),
+                        IsScanning(scanner)));
+                }
+            }
+            return rows;
+        }
+
+        /* `scanning` is a protected persistent field, so it is read by name. */
+        private static bool IsScanning(SCANsat.SCAN_PartModules.SCANsat scanner)
+        {
+            var field = typeof(SCANsat.SCAN_PartModules.SCANsat).GetField(
+                "scanning",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+            return field?.GetValue(scanner) is bool on && on;
+        }
+
+        private sealed class ScannersCapture
+        {
+            public double Ut;
+            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
         }
 
         /// <summary>

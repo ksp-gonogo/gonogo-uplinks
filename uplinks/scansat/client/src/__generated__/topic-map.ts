@@ -22,16 +22,22 @@
 import type {
   ScanScienceEntry,
   ScanningVesselEntry,
+  ScansatEditorScanners,
+  ScansatVesselScanners,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
+  "scansat.editor.scanners": ScansatEditorScanners;
   "scansat.scanningVessels": ScanningVesselEntry[];
   "scansat.science": ScanScienceEntry[];
+  "scansat.vessel.scanners": ScansatVesselScanners;
 }
 
 export const GENERATED_TOPIC_IDS = [
+  "scansat.editor.scanners",
   "scansat.scanningVessels",
   "scansat.science",
+  "scansat.vessel.scanners",
 ] as const;
 
 // The Topics whose payload is a bare JSON array of the element type, so a

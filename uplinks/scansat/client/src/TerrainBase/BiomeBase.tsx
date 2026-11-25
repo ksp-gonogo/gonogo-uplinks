@@ -22,11 +22,15 @@ import {
   type SlotProps,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect } from "react";
-import { useScanBiomeGrid } from "../ScanCoverage/useScanLayers.js";
+import {
+  useSavedBiomeGrid,
+  useScanBiomeGrid,
+} from "../ScanCoverage/useScanLayers.js";
 import { SCANSAT } from "../uplink.js";
 import {
   BASE_LAYER_CANVAS_H,
   BASE_LAYER_CANVAS_W,
+  closedWhereUnknown,
   paintTile,
 } from "./paintTile.js";
 
@@ -47,9 +51,13 @@ export function packedColourToComponents(packed: number): string {
 // enough that biome boundaries stay legible on their own.
 export const BIOME_LAYER_OPACITY = 0.6;
 
-function BiomeBase(ctx: SlotProps<"ground-track.base">) {
+function biomeLayer(
+  ctx: SlotProps<"ground-track.base">,
+  useBiomes: typeof useScanBiomeGrid,
+  closedWhereCoverageUnknown: boolean,
+) {
   const body = ctx.bodyId ? getBody(ctx.bodyId) : undefined;
-  const biomeGrid = useScanBiomeGrid(body?.name);
+  const biomeGrid = useBiomes(body?.name);
   // Per-layer toggle (spec: SCANsat layers default ON; `ground-track.actions`
   // and the settings-panel checkbox both read/write this SAME value).
   const show = ctx.augmentSettings?.[BIOME_LAYER_ID]?.show !== false;
@@ -74,7 +82,9 @@ function BiomeBase(ctx: SlotProps<"ground-track.base">) {
       biomeGrid.width,
       biomeGrid.height,
       body,
-      ctx.coverageGate,
+      closedWhereCoverageUnknown
+        ? closedWhereUnknown(ctx.coverageGate)
+        : ctx.coverageGate,
       (iLon, iLat) => {
         const idx = iLon * biomeGrid.height + iLat;
         const biomeIdx = biomeGrid.indices[idx];
@@ -97,6 +107,13 @@ function BiomeBase(ctx: SlotProps<"ground-track.base">) {
   return null;
 }
 
+const BiomeBase = (ctx: SlotProps<"ground-track.base">) =>
+  biomeLayer(ctx, useScanBiomeGrid, false);
+
+/** The same layer in Planning, painted from the save's own grid. */
+export const BiomeBasePlanning = (ctx: SlotProps<"ground-track.base">) =>
+  biomeLayer(ctx, useSavedBiomeGrid, true);
+
 registerAugment({
   id: BIOME_LAYER_ID,
   // Draws ON TOP of AltimetryBase (priority 0, the default) within the
@@ -106,6 +123,7 @@ registerAugment({
   augments: "ground-track.base",
   requires: "scansat",
   component: BiomeBase,
+  planning: BiomeBasePlanning,
   suppressesVanillaBase: true,
   settings: [
     {

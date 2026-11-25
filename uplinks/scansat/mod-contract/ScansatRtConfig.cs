@@ -92,6 +92,9 @@ public static class ScansatRtConfig
             typeof(ScanTrackColor),
             typeof(ScanScienceEntry),
             typeof(ScanAnomalyEntry),
+            typeof(ScansatEditorScanners),
+            typeof(ScansatVesselScanners),
+            typeof(ScansatScannerRow),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

@@ -154,6 +154,18 @@ export function coverageAlphaForTile(
   return byte / 255;
 }
 
+/**
+ * The gate a Planning screen paints through: the same gate where the save's
+ * coverage has been read, and one that reveals nothing where it has not, so
+ * unknown or unreadable coverage never shows terrain. The open gate of
+ * `coverageAlphaForTile` stays for the live map and for a test with no cache.
+ */
+export function closedWhereUnknown(gate: CoverageGateLike): CoverageGateLike {
+  if (gate.hasAnySource && gate.data && gate.width > 0 && gate.height > 0)
+    return gate;
+  return { data: new Uint8Array(1), hasAnySource: true, width: 1, height: 1 };
+}
+
 /** `"r, g, b"` (no wrapping `rgb(...)`) → an rgba() string at the given alpha. */
 export function withAlpha(rgbComponents: string, alpha: number): string {
   return `rgba(${rgbComponents}, ${alpha})`;

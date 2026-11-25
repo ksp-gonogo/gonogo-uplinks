@@ -17,9 +17,14 @@ import { applyScanCoverageToMask } from "./scanCoverageSync.js";
  * whole bitmap whenever it is subscribed, so each mask fills from the stream
  * on mount with nothing kept locally.
  */
-export function useScanCoverageSync(body: BodyDefinition | undefined): void {
-  const scanAvailable =
+export function useScanCoverageSync(
+  body: BodyDefinition | undefined,
+  /** True where the screen cannot say whether SCANsat is up, as in Planning, where the augment's own presence is the answer. */
+  assumeAvailable = false,
+): void {
+  const reportedAvailable =
     stillTrue(useTelemetry("scansat.available"), undefined) === true;
+  const scanAvailable = assumeAvailable || reportedAvailable;
   const cache = useCoverageMaskCache();
   const subscribe = useLateTelemetrySubscribe();
 

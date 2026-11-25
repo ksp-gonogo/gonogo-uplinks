@@ -38,6 +38,8 @@ import {
 import type {
   ScanningVesselEntry,
   ScanScienceEntry,
+  ScansatEditorScanners,
+  ScansatVesselScanners,
 } from "./__generated__/contract.js";
 import {
   GENERATED_ENUM_MEMBERS,
@@ -70,17 +72,33 @@ export const SCANSAT_SCANNING_VESSELS_TOPIC = "scansat.scanningVessels";
  */
 export const SCANSAT_SCIENCE_TOPIC = "scansat.science";
 
+/**
+ * The scanner parts of the craft in the vehicle editor. Its value must match
+ * `ScansatUplink.EditorScannersTopic` in ../ScansatUplink.cs: `topics.test.ts` asserts that.
+ */
+export const SCANSAT_EDITOR_SCANNERS_TOPIC = "scansat.editor.scanners";
+
+/**
+ * The scanner parts of the active vessel. Its value must match
+ * `ScansatUplink.VesselScannersTopic` in ../ScansatUplink.cs: `topics.test.ts` asserts that.
+ */
+export const SCANSAT_VESSEL_SCANNERS_TOPIC = "scansat.vessel.scanners";
+
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "scansat.available": boolean;
     "scansat.scanningVessels": ScanningVesselEntry[];
     "scansat.science": ScanScienceEntry[];
+    "scansat.editor.scanners": ScansatEditorScanners;
+    "scansat.vessel.scanners": ScansatVesselScanners;
   }
 }
 
 registerUplinkTopic(SCANSAT_AVAILABLE_TOPIC);
 registerUplinkTopic(SCANSAT_SCANNING_VESSELS_TOPIC);
 registerUplinkTopic(SCANSAT_SCIENCE_TOPIC);
+registerUplinkTopic(SCANSAT_EDITOR_SCANNERS_TOPIC);
+registerUplinkTopic(SCANSAT_VESSEL_SCANNERS_TOPIC);
 
 /**
  * The per-body namespaces the mod publishes under, each the matching
@@ -174,4 +192,10 @@ export type _ResolvesScansatScanningVessels = Expect<
 >;
 export type _ResolvesScansatScience = Expect<
   Equal<TopicPayload<"scansat.science">, ScanScienceEntry[]>
+>;
+export type _ResolvesScansatEditorScanners = Expect<
+  Equal<TopicPayload<"scansat.editor.scanners">, ScansatEditorScanners>
+>;
+export type _ResolvesScansatVesselScanners = Expect<
+  Equal<TopicPayload<"scansat.vessel.scanners">, ScansatVesselScanners>
 >;

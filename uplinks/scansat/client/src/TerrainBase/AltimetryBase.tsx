@@ -37,11 +37,15 @@ import {
   useProcessor,
 } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect } from "react";
-import { useScanHeightGrid } from "../ScanCoverage/useScanLayers.js";
+import {
+  useSavedHeightGrid,
+  useScanHeightGrid,
+} from "../ScanCoverage/useScanLayers.js";
 import { SCANSAT } from "../uplink.js";
 import {
   BASE_LAYER_CANVAS_H,
   BASE_LAYER_CANVAS_W,
+  closedWhereUnknown,
   paintTile,
 } from "./paintTile.js";
 
@@ -97,9 +101,13 @@ function fraction(metres: number, lo: number, hi: number): number {
 // needs a `layerOpacity` under 1 so this layer still shows through it.
 const ALTIMETRY_LAYER_OPACITY = 1;
 
-function AltimetryBase(ctx: SlotProps<"ground-track.base">) {
+function altimetryLayer(
+  ctx: SlotProps<"ground-track.base">,
+  useHeights: typeof useScanHeightGrid,
+  closedWhereCoverageUnknown: boolean,
+) {
   const body = ctx.bodyId ? getBody(ctx.bodyId) : undefined;
-  const heightGrid = useScanHeightGrid(body?.name);
+  const heightGrid = useHeights(body?.name);
   // The body catalogue is a fact, so a held reading still says whether the body has an ocean.
   const factsReading = useProcessor(CELESTIAL_FACTS);
   const facts =
@@ -131,7 +139,9 @@ function AltimetryBase(ctx: SlotProps<"ground-track.base">) {
       heightGrid.width,
       heightGrid.height,
       body,
-      ctx.coverageGate,
+      closedWhereCoverageUnknown
+        ? closedWhereUnknown(ctx.coverageGate)
+        : ctx.coverageGate,
       (iLon, iLat) => {
         const idx = iLon * heightGrid.height + iLat;
         return altimetryColour(
@@ -158,11 +168,19 @@ function AltimetryBase(ctx: SlotProps<"ground-track.base">) {
   return null;
 }
 
+const AltimetryBase = (ctx: SlotProps<"ground-track.base">) =>
+  altimetryLayer(ctx, useScanHeightGrid, false);
+
+/** The same layer in Planning, painted from the save's own grid. */
+export const AltimetryBasePlanning = (ctx: SlotProps<"ground-track.base">) =>
+  altimetryLayer(ctx, useSavedHeightGrid, true);
+
 registerAugment({
   id: ALTIMETRY_LAYER_ID,
   augments: "ground-track.base",
   requires: "scansat",
   component: AltimetryBase,
+  planning: AltimetryBasePlanning,
   suppressesVanillaBase: true,
   settings: [
     {

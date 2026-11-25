@@ -157,3 +157,101 @@ export interface ScanAnomalyEntry
 	known?: boolean | null;
 	detail?: boolean | null;
 }
+/**
+* The SCANsat scanners on the craft open in the vehicle editor, one row per
+* scanner part, switched on or not. A single object, or `null` when no editor
+* is open. Useful for predicting how much of a body a craft's scanners cover
+* along a planned orbit.
+*/
+export interface ScansatEditorScanners
+{
+	/**
+	* True while SCANsat's daylight check is on, so a scanner that needs light
+	* takes no data on the night side. When it is off every scanner takes data in
+	* the dark.
+	*/
+	daylightCheck: boolean;
+	/**
+	* The radius of the game's home body, which SCANsat divides by a body's own
+	* radius to widen the field of view on a smaller one.
+	*/
+	homeRadius: Value<"m">;
+	/**
+	* Every scanner part on the craft, in the editor's part order. Empty when it
+	* carries none.
+	*/
+	scanners: ScansatScannerRow[];
+}
+/**
+* The SCANsat scanners on the active vessel, one row per scanner part,
+* switched on or not. A single object, or `null` outside the flight scene.
+* Useful for predicting how much of a body the vessel's scanners cover along
+* its path.
+*/
+export interface ScansatVesselScanners
+{
+	/**
+	* True while SCANsat's daylight check is on, so a scanner that needs light
+	* takes no data on the night side. When it is off every scanner takes data in
+	* the dark.
+	*/
+	daylightCheck: boolean;
+	/**
+	* The radius of the game's home body, which SCANsat divides by a body's own
+	* radius to widen the field of view on a smaller one.
+	*/
+	homeRadius: Value<"m">;
+	/**
+	* Every scanner part on the vessel, in the vessel's part order. Empty when it
+	* carries none.
+	*/
+	scanners: ScansatScannerRow[];
+}
+/**
+* One SCANsat scanner part: which scan types it takes, how wide it sees and
+* between which heights, and the charge it draws while switched on. Used by
+* `ScansatEditorScanners` and `ScansatVesselScanners`.
+*/
+export interface ScansatScannerRow
+{
+	/**
+	* The part's id on `editor.parts` in the editor, or on `vessel.parts` in
+	* flight.
+	*/
+	partId: string;
+	/** The part's name as the game lists it. */
+	partTitle: string;
+	/**
+	* The scan types the part takes, as the sum of SCANsat's type bits (1
+	* low-resolution altimetry, 2 high-resolution altimetry, 4 low-resolution
+	* visual, 8 biome, 16 anomaly, 32 anomaly detail, 64 high-resolution visual,
+	* 128 low-resolution resource, 256 high-resolution resource).
+	*/
+	types: number;
+	/**
+	* The scanner's field of view at its best height, as the angle it sees either
+	* side of the point below it.
+	*/
+	fov: Value<"°">;
+	/** The lowest height above the body's datum at which the scanner takes data. */
+	minAlt: Value<"m">;
+	/** The highest height above the body's datum at which the scanner takes data. */
+	maxAlt: Value<"m">;
+	/**
+	* The height above the body's datum from which the scanner sees its full field
+	* of view. Below it the field narrows in proportion to the height.
+	*/
+	bestAlt: Value<"m">;
+	/** True for a scanner that takes no data on the night side of the body. */
+	requireLight: boolean;
+	/**
+	* The charge the scanner draws while it is switched on, whether or not it is
+	* inside its heights. `null` when the part declares none.
+	*/
+	rate?: Value<"units/s"> | null;
+	/**
+	* True while the scanner is switched on. In the editor it is the state the
+	* craft was saved with, so a craft saved with its scanners on reads `true`.
+	*/
+	scanning: boolean;
+}

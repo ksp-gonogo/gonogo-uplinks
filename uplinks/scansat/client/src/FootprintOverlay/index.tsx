@@ -29,8 +29,16 @@
 // it: zero impact on GroundTrack for non-SCANsat users.
 
 import type { SlotProps } from "@ksp-gonogo/sitrep-sdk";
-import { registerAugment, useTelemetry } from "@ksp-gonogo/sitrep-sdk";
-import { magnitudeOf, magnitudeOr } from "@ksp-gonogo/ui-kit";
+import {
+  registerAugment,
+  SettingKind,
+  useTelemetry,
+} from "@ksp-gonogo/sitrep-sdk";
+import {
+  magnitudeOf,
+  magnitudeOr,
+  useAugmentSettings,
+} from "@ksp-gonogo/ui-kit";
 import { useEffect, useRef } from "react";
 import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
 import type { SCANScanningVessel } from "../schema.js";
@@ -144,7 +152,12 @@ export function drawFootprints(
   }
 }
 
+/** The id the footprint overlay is registered under, which its layer setting is stored under. */
+export const FOOTPRINT_OVERLAY_ID = "scansat-footprint-overlay";
+
 function FootprintOverlay(ctx: SlotProps<"ground-track.overlay">) {
+  const { values } = useAugmentSettings(FOOTPRINT_OVERLAY_ID);
+  const show = values.show !== false;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const vessels = useScanningVessels();
   const held = useTelemetry("scansat.scanningVessels").state === "held";
@@ -155,7 +168,7 @@ function FootprintOverlay(ctx: SlotProps<"ground-track.overlay">) {
     const c2d = canvas.getContext("2d");
     if (!c2d) return;
     c2d.clearRect(0, 0, ctx.width, ctx.height);
-    if (!Array.isArray(vessels)) return;
+    if (!show || !Array.isArray(vessels)) return;
     drawFootprints(
       c2d,
       ctx.width,
@@ -166,6 +179,7 @@ function FootprintOverlay(ctx: SlotProps<"ground-track.overlay">) {
       held,
     );
   }, [
+    show,
     vessels,
     held,
     ctx.width,
@@ -194,10 +208,18 @@ function FootprintOverlay(ctx: SlotProps<"ground-track.overlay">) {
 }
 
 registerAugment({
-  id: "scansat-footprint-overlay",
+  id: FOOTPRINT_OVERLAY_ID,
   augments: "ground-track.overlay",
   requires: "scansat",
   component: FootprintOverlay,
+  settings: [
+    {
+      key: "show",
+      type: SettingKind.Bool,
+      label: "Show footprints",
+      default: true,
+    },
+  ],
   owner: SCANSAT,
 });
 

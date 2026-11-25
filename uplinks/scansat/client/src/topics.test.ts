@@ -19,7 +19,9 @@ import { describe, expect, it } from "vitest";
 import {
   SCANSAT_AVAILABLE_TOPIC,
   SCANSAT_SCANNING_VESSELS_TOPIC,
+  SCANSAT_EDITOR_SCANNERS_TOPIC,
   SCANSAT_SCIENCE_TOPIC,
+  SCANSAT_VESSEL_SCANNERS_TOPIC,
 } from "./topics.js";
 
 // src -> client -> GonogoScansatUplink
@@ -54,12 +56,16 @@ describe("scansat structured Topics (relocated out of Sitrep.Contract)", () => {
       csTopic("ScanningVesselsTopic"),
     );
     expect(SCANSAT_SCIENCE_TOPIC).toBe(csTopic("ScienceTopic"));
+    expect(SCANSAT_EDITOR_SCANNERS_TOPIC).toBe(csTopic("EditorScannersTopic"));
+    expect(SCANSAT_VESSEL_SCANNERS_TOPIC).toBe(csTopic("VesselScannersTopic"));
   });
 
   it("are known TopicIds once this client's topics module has loaded", () => {
     for (const topic of [
       SCANSAT_SCANNING_VESSELS_TOPIC,
       SCANSAT_SCIENCE_TOPIC,
+      SCANSAT_EDITOR_SCANNERS_TOPIC,
+      SCANSAT_VESSEL_SCANNERS_TOPIC,
     ]) {
       expect(isTopicId(topic)).toBe(true);
       expect(getAllKnownTopicIds()).toContain(topic);

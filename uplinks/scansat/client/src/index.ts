@@ -74,9 +74,12 @@ import "./Scanning/index.js";
 import "./ScienceInstruments/index.js";
 import "./AnomalyOverlay/index.js";
 import "./FootprintOverlay/index.js";
+import "./PredictedCoverage/PredictedHeatLayer.js";
+import "./PredictedCoverage/PredictedLegend.js";
 import "./CoveragePanel/index.js";
 import "./TerrainBase/AltimetryBase.js";
 import "./TerrainBase/BiomeBase.js";
 import "./ScanCoverage/CoverageSyncOverlay.js";
+import "./Planning/register.js"; // the scan steps, their end rule and the scanners' draw, for Planning's prediction
 
 registerScanCoverageSources();

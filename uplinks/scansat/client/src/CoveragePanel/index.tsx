@@ -21,6 +21,7 @@ import { NULL_DISPLAY, Unit, useWidgetScope } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { useMemo } from "react";
 import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
+import { useSavedLayer } from "../ScanCoverage/useSavedLayer.js";
 import type { SCANType } from "../schema.js";
 import { SCAN_TYPE } from "../schema.js";
 import { SCANSAT } from "../uplink.js";
@@ -39,7 +40,7 @@ const COVERAGE_TYPES: { type: SCANType; label: string }[] = [
  * scanner. Driven entirely by `scansat.coverage.<body>.<type>` and the
  * sensors on `scansat.scanningVessels` for this body.
  */
-function CoveragePanel() {
+function coveragePanel(read: CoverageRead) {
   const scanningVessels = useScanningVessels();
   // The mapped body comes from the host widget's published SCOPE, not from slot
   // props: `ground-track.sections` is the framework's universal segment now, and a
@@ -82,28 +83,51 @@ function CoveragePanel() {
           scanType={type}
           label={label}
           range={rangeByType.get(type)}
+          read={read}
         />
       ))}
     </section>
   );
 }
 
+/** Reads one scan type's coverage of a body, in percent, or `undefined` where it is not known. */
+type CoverageRead = (bodyName: string, scanType: SCANType) => number | undefined;
+
+/** The live read: a held or observed reading of the Topic, nothing otherwise. */
+const readStreamCoverage: CoverageRead = (bodyName, scanType) => {
+  // biome-ignore lint/correctness/useHookAtTopLevel: a stable function chosen per component, always the same hook order
+  const reading = useStream<number>(`scansat.coverage.${bodyName}.${scanType}`);
+  return reading.state === "observed" || reading.state === "held"
+    ? reading.value
+    : undefined;
+};
+
+/** The read in Planning: the save's own figure off the stream client, because a planning screen answers a Topic about the game as pending. */
+const readSavedCoverage: CoverageRead = (bodyName, scanType) => {
+  // biome-ignore lint/correctness/useHookAtTopLevel: a stable function chosen per component, always the same hook order
+  const saved = useSavedLayer<number>(`scansat.coverage.${bodyName}.${scanType}`);
+  return typeof saved === "number" ? saved : undefined;
+};
+
+const CoveragePanel = () => coveragePanel(readStreamCoverage);
+
+/** The same panel in Planning, reading the save's coverage. */
+const CoveragePanelPlanning = () => coveragePanel(readSavedCoverage);
+
 function CoverageRow({
   bodyName,
   scanType,
   label,
   range,
+  read,
 }: Readonly<{
   bodyName: string;
   scanType: SCANType;
   label: string;
   range: { inRange: boolean; bestRange: boolean } | undefined;
+  read: CoverageRead;
 }>) {
-  const reading = useStream<number>(`scansat.coverage.${bodyName}.${scanType}`);
-  const pct =
-    reading.state === "observed" || reading.state === "held"
-      ? reading.value
-      : undefined;
+  const pct = read(bodyName, scanType);
   // Null, not 0. "0% scanned" says this body is untouched, and it is the
   // figure an operator plans a whole mapping campaign around: read off a scan
   // type whose percentage never arrived, it sends them to fly a survey that
@@ -227,7 +251,8 @@ registerAugment({
   augments: "ground-track.sections",
   requires: "scansat",
   component: CoveragePanel,
+  planning: CoveragePanelPlanning,
   owner: SCANSAT,
 });
 
-export { CoveragePanel };
+export { CoveragePanel, CoveragePanelPlanning };

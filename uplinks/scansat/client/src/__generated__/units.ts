@@ -129,6 +129,26 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     vesselId: "id",
     vesselName: "text",
   },
+  "ScansatEditorScanners": {
+    daylightCheck: "flag",
+    homeRadius: "m",
+  },
+  "ScansatScannerRow": {
+    bestAlt: "m",
+    fov: "°",
+    maxAlt: "m",
+    minAlt: "m",
+    partId: "id",
+    partTitle: "text",
+    rate: "units/s",
+    requireLight: "flag",
+    scanning: "flag",
+    types: "id",
+  },
+  "ScansatVesselScanners": {
+    daylightCheck: "flag",
+    homeRadius: "m",
+  },
 };
 
 /**
@@ -136,6 +156,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  * fields, which is what a consumer indexes into.
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "scansat.editor.scanners": {
+    daylightCheck: "flag",
+    homeRadius: "m",
+  },
   "scansat.scanningVessels": {
     altitude: "m",
     body: "text",
@@ -155,6 +179,10 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     partTitle: "text",
     rerunnable: "flag",
     title: "text",
+  },
+  "scansat.vessel.scanners": {
+    daylightCheck: "flag",
+    homeRadius: "m",
   },
 };
 
@@ -191,13 +219,25 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     sensors: "ScanSensorEntry[]",
     trackColor: "ScanTrackColor",
   },
+  "ScansatEditorScanners": {
+    scanners: "ScansatScannerRow[]",
+  },
+  "ScansatVesselScanners": {
+    scanners: "ScansatScannerRow[]",
+  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "scansat.editor.scanners": {
+    scanners: "ScansatScannerRow[]",
+  },
   "scansat.scanningVessels": {
     sensors: "ScanSensorEntry[]",
     trackColor: "ScanTrackColor",
+  },
+  "scansat.vessel.scanners": {
+    scanners: "ScansatScannerRow[]",
   },
 };
 
@@ -225,6 +265,7 @@ export const GENERATED_TOPIC_ENUMS: Readonly<Record<string, EnumsByField>> = {
  */
 export const GENERATED_TYPE_STATICS: Readonly<Record<string, readonly string[]>> = {
   "ScanSensorEntry": ["bestAlt", "fov", "maxAlt", "minAlt"],
+  "ScansatScannerRow": ["bestAlt", "fov", "maxAlt", "minAlt"],
 };
 
 /** The same, keyed by Topic id. */

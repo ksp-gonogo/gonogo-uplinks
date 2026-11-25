@@ -1,3 +1,4 @@
+import { useSavedLayer } from "./useSavedLayer.js";
 import { useStream, useTelemetry } from "@ksp-gonogo/sitrep-sdk";
 import { useMemo } from "react";
 import type {
@@ -80,6 +81,34 @@ export function useScanBiomeGrid(
   bodyName: string | undefined,
 ): DecodedBiomes | null | undefined {
   const raw = useBodyLayer<SCANBiomeGrid | null>(
+    bodyName ? `scansat.biome.${bodyName}` : undefined,
+  );
+  return useMemo(() => {
+    if (!bodyName) return undefined;
+    if (raw == null) return raw as null | undefined;
+    return decodeBiomeGrid(raw);
+  }, [raw, bodyName]);
+}
+
+/** The save's elevation grid for the body, as a planning screen reads it. */
+export function useSavedHeightGrid(
+  bodyName: string | undefined,
+): DecodedHeights | null | undefined {
+  const raw = useSavedLayer<SCANHeightGrid | null>(
+    bodyName ? `scansat.height.${bodyName}` : undefined,
+  );
+  return useMemo(() => {
+    if (!bodyName) return undefined;
+    if (raw == null) return raw as null | undefined;
+    return decodeHeightGrid(raw);
+  }, [raw, bodyName]);
+}
+
+/** The save's biome grid for the body, as a planning screen reads it. */
+export function useSavedBiomeGrid(
+  bodyName: string | undefined,
+): DecodedBiomes | null | undefined {
+  const raw = useSavedLayer<SCANBiomeGrid | null>(
     bodyName ? `scansat.biome.${bodyName}` : undefined,
   );
   return useMemo(() => {

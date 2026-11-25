@@ -1,0 +1,60 @@
+using System.Collections.Generic;
+using Gonogo.ScansatUplink;
+using Xunit;
+
+namespace GonogoScansatUplink.Tests
+{
+    /// <summary>Shape-tests the pure scanner-row builder behind <c>scansat.editor.scanners</c> and <c>scansat.vessel.scanners</c>.</summary>
+    public class ScanScannersTests
+    {
+        [Fact]
+        public void RowEmitsTheExactWireKeys()
+        {
+            var row = ScanScanners.Row("42", "SAR Altimetry Sensor", 10, 4, 250000, 1000000, 500000, false, 1.5, true);
+
+            Assert.Equal("42", row["partId"]);
+            Assert.Equal("SAR Altimetry Sensor", row["partTitle"]);
+            Assert.Equal(10, row["types"]);
+            Assert.Equal(4d, row["fov"]);
+            Assert.Equal(250000d, row["minAlt"]);
+            Assert.Equal(1000000d, row["maxAlt"]);
+            Assert.Equal(500000d, row["bestAlt"]);
+            Assert.Equal(false, row["requireLight"]);
+            Assert.Equal(1.5, row["rate"]);
+            Assert.Equal(true, row["scanning"]);
+        }
+
+        [Fact]
+        public void RateStaysNullWhenThePartDeclaresNoCharge()
+        {
+            var row = ScanScanners.Row("1", "Scanner", 1, 3, 5000, 250000, 70000, false, null, false);
+
+            Assert.Null(row["rate"]);
+        }
+
+        [Fact]
+        public void BuildWrapsTheRowsInScanners()
+        {
+            var rows = new List<Dictionary<string, object?>> { ScanScanners.Row("1", "A", 1, 1, 1, 2, 1, false, 1, false) };
+
+            var payload = ScanScanners.Build(rows, false, 600000);
+
+            Assert.Single((List<Dictionary<string, object?>>)payload["scanners"]!);
+            Assert.Equal(false, payload["daylightCheck"]);
+            Assert.Equal(600000d, payload["homeRadius"]);
+        }
+
+        [Fact]
+        public void ChargeRateReadsTheElectricChargeInputAndNothingElse()
+        {
+            var inputs = new List<KeyValuePair<string, double>>
+            {
+                new KeyValuePair<string, double>("LiquidFuel", 9),
+                new KeyValuePair<string, double>("ElectricCharge", 1),
+            };
+
+            Assert.Equal(1d, ScanScanners.ChargeRate(inputs));
+            Assert.Null(ScanScanners.ChargeRate(new List<KeyValuePair<string, double>>()));
+        }
+    }
+}

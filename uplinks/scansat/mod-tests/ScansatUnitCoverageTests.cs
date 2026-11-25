@@ -61,7 +61,10 @@ namespace GonogoScansatUplink.Tests
                 nameof(ScanSensorEntry),
                 nameof(ScanTrackColor),
                 nameof(ScanScienceEntry),
-                nameof(ScanAnomalyEntry));
+                nameof(ScanAnomalyEntry),
+                nameof(ScansatEditorScanners),
+                nameof(ScansatVesselScanners),
+                nameof(ScansatScannerRow));
 
             // ScanningVesselEntry genuinely nests both, so the sequence-element
             // branch of RequiresUnit is exercised by real data, not just present.
