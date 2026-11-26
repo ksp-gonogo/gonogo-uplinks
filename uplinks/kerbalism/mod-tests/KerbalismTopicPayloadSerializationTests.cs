@@ -19,6 +19,7 @@ namespace GonogoKerbalismUplink.Tests
                 "KerbalismReliabilityPart",
                 "KerbalismTransmission",
                 "KerbalismEva",
+                "KerbalismEditorPlan",
                 "KerbalismDiagnostics");
         }
     }

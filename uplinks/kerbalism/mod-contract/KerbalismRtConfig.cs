@@ -128,12 +128,24 @@ public static class KerbalismRtConfig
             // kerbalism.eva + its nested per-rule survival shape
             typeof(KerbalismEva),
             typeof(KerbalismEvaRule),
+            // kerbalism.editorPlan: the crew of the craft in the editor
+            typeof(KerbalismEditorPlan),
+            typeof(KerbalismEditorProcess),
+            typeof(KerbalismEditorDevice),
+            typeof(KerbalismEditorAction),
+            typeof(KerbalismEditorExperiment),
+            typeof(KerbalismRequirement),
+            typeof(KerbalismExperimentSubject),
+            typeof(KerbalismVesselThermal),
+            typeof(KerbalismExperimentBiome),
             // kerbalism.profile: the loaded profile's own definitions, so the
             // app derives the resource graph without gonogo naming a resource
             typeof(KerbalismProfile),
             typeof(KerbalismResourceDef),
             typeof(KerbalismRuleDef),
             typeof(KerbalismProcessDef),
+            typeof(KerbalismEnvironment),
+            typeof(KerbalismBodyThermal),
             // kerbalism.features
             typeof(KerbalismFeatures),
             // kerbalism.transmission

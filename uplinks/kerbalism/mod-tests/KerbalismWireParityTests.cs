@@ -114,7 +114,24 @@ public class KerbalismWireParityTests
             ["Supplies"] = true, ["Science"] = true, ["Automation"] = true, ["Deploy"] = true,
         });
 
-        var profile = KerbalismCapture.BuildProfile(Profile());
+        var profileRaw = Profile();
+        profileRaw.Environment = new EnvironmentRaw
+        {
+            SurvivalTemperature = 295,
+            SurvivalRange = 5,
+            HomeBody = "Kerbin",
+            StarFlux = 1360,
+            StarFluxDistance = 1.36e10,
+            Bodies =
+            {
+                ["Kerbin"] = new BodyThermalRaw
+                {
+                    Albedo = 0.4, AtmosphereDepth = 70000, BodyFlux = 30, SurfaceTemperature = 288,
+                    AirAltitudes = { 0, 35000, 70000 }, AirTemperatures = { 288.15, 220, 190 },
+                },
+            },
+        };
+        var profile = KerbalismCapture.BuildProfile(profileRaw);
 
         var transmission = KerbalismCapture.BuildTransmission(new TransmissionRaw { DataRateBitsPerSecond = 144_000, Target = "DSN: KSC", ScienceTransmitted = 12.5 });
 
@@ -128,6 +145,13 @@ public class KerbalismWireParityTests
             _ => 5.0,
             _ => -0.1,
             radiation: 1e-7);
+
+        var editorPlan = KerbalismCapture.BuildEditorPlan(
+            "editor", 2, 3, new[] { new KeyValuePair<string, ProcessRaw>("1234", new ProcessRaw { Resource = "_Scrubber", Running = true, ActionLabel = "Start/Stop Scrubber", Module = "ProcessController", Ordinal = 0 }) },
+            new[] { new KeyValuePair<string, EditorDeviceRaw>("1234", new EditorDeviceRaw { Module = "Harvester", Device = "Harvester", Ordinal = 0, HarvestType = 0, MinPressure = 1.0, Deployed = true, DeployDevice = "ModuleAnimationGroup", DeployOrdinal = 0, DeployActions = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Deploy Drill", "on") }, ResearcherAboard = null, Title = "Active Shield", EcRate = 0.5, Running = true, ActionLabel = "Toggle Shield" }) },
+            new[] { new KeyValuePair<string, EditorExperimentRaw>("1234", new EditorExperimentRaw { Ordinal = 0, Title = "Magnetometer", EcRate = 0.1, State = "Running", Actions = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Start", "on") }, Situations = new List<string> { "InSpaceLow" }, Bodies = new List<string> { "Kerbin" }, Requirements = new List<(string, double?, string?)> { ("AltitudeMax", 250000.0, null) }, DataSize = 10, FullResultSeconds = 100, IsSample = false, Subjects = new List<ExperimentSubjectRaw> { new ExperimentSubjectRaw { Body = "Kerbin", Situation = "InSpaceLow", BiomeSplit = false, Remaining = 4.0, Max = 8.0 }, new ExperimentSubjectRaw { Body = "Kerbin", Situation = "SrfLanded", BiomeSplit = true, BiomeKind = "map", Biomes = new List<(string, double?, double?)> { ("Shores", 3.0, 6.0), ("Grasslands", null, null) } } } }) },
+            new EditorDrivesRaw { FileCapacity = 50, SampleCapacity = 1024, FileUnlimited = false, SampleUnlimited = false },
+            new VesselThermalRaw { SolarCrossSection = 4, BodyCrossSection = 3.5, BodyCrossSectionOrbitAverage = 3.2, SurfaceArea = 26, Emissivity = 0.9 });
 
         var diagnostics = KerbalismCapture.BuildDiagnostics(new DiagnosticsRaw
         {
@@ -182,6 +206,17 @@ public class KerbalismWireParityTests
 
             [T("KerbalismTransmission")] = transmission,
 
+            [T("KerbalismEditorPlan")] = editorPlan,
+            [T("KerbalismVesselThermal")] = ((Dictionary<string, object?>)editorPlan)["thermal"],
+
+            [T("KerbalismEditorProcess")] = Entry(((Dictionary<string, object?>)editorPlan)["processes"], 0),
+            [T("KerbalismEditorDevice")] = Entry(((Dictionary<string, object?>)editorPlan)["devices"], 0),
+            [T("KerbalismEditorExperiment")] = Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0),
+            [T("KerbalismExperimentSubject")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0))["subjects"], 0),
+            [T("KerbalismExperimentBiome")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0))["subjects"], 1))["biomes"], 0),
+            [T("KerbalismRequirement")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0))["requirements"], 0),
+            [T("KerbalismEditorAction")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["devices"], 0))["deployActions"], 0),
+
             [T("KerbalismEva")] = eva,
             [T("KerbalismEvaRule")] = Entry(eva["rules"], 0),
             [T("KerbalismResource")] = Dict(eva["resources"]).Values.First(),
@@ -196,6 +231,8 @@ public class KerbalismWireParityTests
             [T("KerbalismResourceDef")] = Dict(profile["resources"]).Values.First(),
             [T("KerbalismRuleDef")] = Entry(profile["rules"], 0),
             [T("KerbalismProcessDef")] = Entry(profile["processes"], 0),
+            [T("KerbalismEnvironment")] = profile["environment"],
+            [T("KerbalismBodyThermal")] = Dict(Dict(profile["environment"])["bodies"]).Values.First(),
 
             [T("KerbalismReliabilitySummary")] = reliabilitySummary,
             [T("KerbalismReliabilityPart")] = Entry(reliabilityParts, 0),
@@ -310,7 +347,7 @@ public class KerbalismWireParityTests
             "KerbalismSpaceWeather", "KerbalismLifeSupport", "KerbalismCrewEntry",
             "KerbalismFeatures", "KerbalismProfile", "KerbalismTransmission",
             "KerbalismReliabilitySummary", "KerbalismReliabilityPart",
-            "KerbalismEva", "KerbalismDiagnostics",
+            "KerbalismEva", "KerbalismDiagnostics", "KerbalismEditorPlan",
         }.Select(n => contract.GetType("GonogoKerbalismUplink." + n, throwOnError: true)!);
 
         var seen = new HashSet<Type>();
@@ -391,7 +428,7 @@ public class KerbalismWireParityTests
             new RuleDefRaw
             {
                 Name = "food", Input = "Food", Output = "Waste", Rate = 0.0001, Interval = 0,
-                Degeneration = 1.0e-05, FatalThreshold = 1.0, Breakdown = false,
+                Degeneration = 1.0e-05, FatalThreshold = 1.0, Breakdown = false, Ratio = 1.2,
                 Modifiers = new List<string> { "_Scrubber" },
             },
         },
@@ -403,7 +440,8 @@ public class KerbalismWireParityTests
                 Inputs = new Dictionary<string, double> { ["ElectricCharge"] = 0.025 },
                 Outputs = new Dictionary<string, double> { ["Oxygen"] = 0.001 },
                 Modifiers = new List<string> { "_Scrubber" },
-                DumpValves = new List<string> { "Waste" },
+                DumpValves = new List<string> { "", "Waste" },
+                DumpAlways = true,
             },
         },
         Supplies = new List<SupplyDefRaw> { new SupplyDefRaw { Resource = "Food", LowThreshold = 0.15 } },

@@ -338,6 +338,30 @@ public class KerbalismScienceLabExt
     public double? EffectiveRateMBps { get; set; }
 
     /// <summary>
+    /// The electric charge the lab draws while it is analysing a sample, in
+    /// electric charge per second. Drawn only while the lab is running, a sample
+    /// is there to analyse and a researcher meeting <see cref="Researcher"/> is
+    /// in the lab part. <c>null</c> when it could not be read.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? EcRate { get; set; }
+
+    /// <summary>
+    /// Whether the lab can clean experiments. <c>null</c> when it could not be
+    /// read.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Cleaner { get; set; }
+
+    /// <summary>
+    /// The researcher the lab needs, as Kerbalism's own crew requirement text
+    /// (a trait, a minimum level, or both). Empty when the lab needs no
+    /// researcher; <c>null</c> when it could not be read.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Researcher { get; set; }
+
+    /// <summary>
     /// Kerbalism's lab status: <c>DISABLED</c> | <c>NO_EC</c> | <c>NO_STORAGE</c> |
     /// <c>NO_SAMPLE</c> | <c>NO_RESEARCHER</c> | <c>RUNNING</c>. A typed reason
     /// where core's <c>StatusText</c> is a display string.

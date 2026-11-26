@@ -255,7 +255,7 @@ describe("RadiationSection", () => {
     // The level reads beside the tick, an axis annotation rather than a
     // rule across the frame.
     expect(container.querySelector("svg")?.textContent).toContain(
-      "0.500 rad/h",
+      "0.500\u00a0rad/h",
     );
     // The domain is clamped to [0, 2*threshold] on a quiet reading, so the
     // marker sits mid-frame, not crawling with the data extent.

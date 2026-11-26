@@ -28,6 +28,25 @@ namespace Gonogo.KerbalismUplink
         /// as 1.
         /// </summary>
         public Dictionary<string, double> RuleVarianceFactors = new();
+
+        /// <summary>
+        /// Rule name -> this kerbal's own consumption multiplier from Kerbalism's
+        /// <c>Rule.Variance</c> with the rule's individuality, filled like
+        /// <see cref="RuleVarianceFactors"/> for the rules that have one: an
+        /// entry missing for a rule that has individuality means the read
+        /// failed.
+        /// </summary>
+        public Dictionary<string, double> RuleIndividualityFactors = new();
+
+        /// <summary>
+        /// Rule name -> what was not found when this kerbal's factors for it were
+        /// read (the rule, the kerbal's rule data, or the game's method), so a
+        /// missing factor says why. Absent for a rule whose factors were read.
+        /// </summary>
+        public Dictionary<string, string> RuleFactorReasons = new();
+
+        /// <summary>The kerbal's experience level (<c>ProtoCrewMember.experienceLevel</c>), whole. Null when it could not be read.</summary>
+        public int? ExperienceLevel;
     }
 
     /// <summary>
@@ -41,12 +60,123 @@ namespace Gonogo.KerbalismUplink
         /// <summary>Null with no link or an empty name.</summary>
         public string? Target;
         public double? ScienceTransmitted;
+        /// <summary>The charge a second the antennas draw while sending (<c>Connection.ec</c>, already scaled by the settings' active factor). Null when unread, which is not 0.</summary>
+        public double? EcActive;
+        /// <summary>The charge a second the antennas draw whether or not anything is sent (<c>Connection.ec_idle</c>). Null when unread.</summary>
+        public double? EcIdle;
+        /// <summary>Whether the craft's link is up (<c>Connection.linked</c>). Null when unread.</summary>
+        public bool? Linked;
+        /// <summary>Whether the craft's data transmission device is on (<c>VesselData.deviceTransmit</c>). Null when unread.</summary>
+        public bool? DeviceTransmit;
+        /// <summary>The data on the craft's drives flagged to be sent, in Mit: the sum of each file's size where the drive's send flag, or the save's setting where it has none, says send. Null when a drive or a file could not be read, or the craft has no drive.</summary>
+        public double? FlaggedDataMits;
+    }
+
+    /// <summary>The comfort a craft's parts give its crew, read the way Kerbalism's own planner reads it (<c>Comforts(List&lt;Part&gt;, ...)</c>).</summary>
+    public sealed class ComfortRaw
+    {
+        /// <summary>The <c>bonus</c> of each enabled <c>Comfort</c> module on the craft: firm-ground, not-alone, call-home, exercise, panorama or plants.</summary>
+        public List<string> Bonuses = new();
+        /// <summary>Whether an enabled <c>GravityRing</c> is deployed, which gives a firm floor.</summary>
+        public bool GravityRingDeployed;
+        /// <summary>Whether the craft has an antenna, as Kerbalism's planner decides it: an enabled <c>ModuleRTAntenna</c>, or a <c>ModuleDataTransmitter</c> that is not internal when CommNet is on (any, when it is off).</summary>
+        public bool HasComms;
+    }
+
+    /// <summary>What the craft's antennas cost: the stock antennas summed the way Kerbalism's CommNet handler sums them, before the settings' two factors, and the RealAntennas antennas as RealAntennas' own handler bills them.</summary>
+    public sealed class AntennaRaw
+    {
+        /// <summary>The charge a second the non-internal antennas draw while sending: the sum of <c>DataResourceCost x DataRate</c>.</summary>
+        public double SendingDraw;
+        /// <summary>The same sum over the internal antennas, which only idle.</summary>
+        public double InternalDraw;
+        /// <summary>The charge a second every enabled RealAntennas antenna draws while idle, summed. Null when the craft carries no RealAntennas antenna.</summary>
+        public double? RealAntennasIdleDraw;
+        /// <summary>The least charge a second one enabled RealAntennas antenna adds while sending, across the craft's antennas. Null when none is enabled.</summary>
+        public double? RealAntennasSendingLeast;
+        /// <summary>The most charge a second one enabled RealAntennas antenna adds while sending, across the craft's antennas. Null when none is enabled.</summary>
+        public double? RealAntennasSendingMost;
+        /// <summary>Null when every antenna was read, and otherwise what was not, naming the member that could not be read.</summary>
+        public string? NotRead;
     }
 
     public struct RuleConstants
     {
         public double DegenPerSec;      // Profile.rules[].degeneration
         public double FatalThreshold;   // Profile.rules[].fatal_threshold
+        /// <summary>Profile.rules[].variance. Null when unread, which is not 0: 0 is the answer for a rule whose kerbals all gain alike.</summary>
+        public double? Variance;
+        /// <summary>Profile.rules[].individuality. Null when unread, which is not 0.</summary>
+        public double? Individuality;
+        /// <summary>Profile.rules[].breakdown. Null when unread, which is not false: a breakdown rule's gain is divided by the kerbal's experience resistance.</summary>
+        public bool? Breakdown;
+    }
+
+    /// <summary>A Kerbalism experiment on a craft in the editor.</summary>
+    public sealed class EditorExperimentRaw
+    {
+        public int? Ordinal;
+        public string? Title;
+        public double? EcRate;
+        public string? State;
+        public List<KeyValuePair<string, string>>? Actions;
+        public List<string>? Situations;
+        public List<string>? Bodies;
+        public List<(string Name, double? Value, string? Text)>? Requirements;
+        public double? DataSize, FullResultSeconds;
+        public bool? IsSample;
+        public List<ExperimentSubjectRaw>? Subjects;
+    }
+
+    /// <summary>One science subject of an editor experiment: a body and a situation, and either the science left in it or, for a subject split by biome, one row per biome.</summary>
+    public sealed class ExperimentSubjectRaw
+    {
+        public string Body = "";
+        public string Situation = "";
+        public bool? BiomeSplit;
+        public double? Remaining, Max;
+
+        /// <summary><c>map</c> or <c>virtual</c> for a subject split by biome.</summary>
+        public string? BiomeKind;
+
+        public List<(string Biome, double? Remaining, double? Max)>? Biomes;
+    }
+
+    /// <summary>Kerbalism's measure of a craft for its temperature in flight: its areas toward the star and the body (now and averaged over an orbit), its surface and its emissivity.</summary>
+    public sealed class VesselThermalRaw
+    {
+        public double SolarCrossSection, BodyCrossSection, SurfaceArea, Emissivity;
+        public double? BodyCrossSectionOrbitAverage;
+    }
+
+    /// <summary>The craft's drives in the editor: their summed file and sample space, and whether any is unlimited.</summary>
+    public sealed class EditorDrivesRaw
+    {
+        public double? FileCapacity, SampleCapacity;
+        public bool? FileUnlimited, SampleUnlimited;
+    }
+
+    /// <summary>A Kerbalism part module on a craft in the editor that draws charge at a set rate while on.</summary>
+    public sealed class EditorDeviceRaw
+    {
+        public string Module = "";
+        public string? Device;
+        public int? Ordinal;
+        public string? Title;
+        public double? EcRate;
+        public bool? Running;
+        public string? ActionLabel;
+        public int? HarvestType;
+        public double? MinPressure;
+        public bool? Deployed;
+        public string? DeployDevice;
+        public int? DeployOrdinal;
+        public List<KeyValuePair<string, string>>? DeployActions;
+        public bool? ResearcherAboard;
+        /// <summary>For a KerbalismScansat: the megabytes its experiment holds for a whole body (<c>ExperimentInfo.DataSize</c>). Null when unread.</summary>
+        public double? ScanDataSize;
+        /// <summary>For a KerbalismScansat: SCANsat's bit for the scan type it reads coverage by (<c>SCANsat.ScienceSensorType</c> of its experiment, else its own <c>sensorType</c>). Null when unread.</summary>
+        public int? ScanType;
     }
 
     public sealed class ProcessRaw
@@ -63,6 +193,11 @@ namespace Gonogo.KerbalismUplink
         public double FlightId;
         /// <summary>ProcessController.valve_i: which dump-valve combination is active. Null when unread; 0 is the first combination, not an absence.</summary>
         public int? ValveIndex;
+        /// <summary>The start/stop action's label in the part's menu. Null when the controller has no active action or it could not be read.</summary>
+        public string? ActionLabel;
+        /// <summary>The module's class name, and which module of that class on the part it is.</summary>
+        public string Module = "";
+        public int? Ordinal;
         /// <summary>
         /// Live Modifiers.Evaluate product over the matched profile Process's
         /// modifiers minus the capacity join token (this.Resource). Filled by
@@ -115,6 +250,7 @@ namespace Gonogo.KerbalismUplink
     public sealed class RuleDefRaw
     {
         public string Name = "";
+        public string? Title;
         public string Input = "";
         public string Output = "";
         public double Rate;
@@ -136,17 +272,30 @@ namespace Gonogo.KerbalismUplink
         /// number is the deadline for a crew, each kerbal has their own.
         /// </summary>
         public double Variance;
+        /// <summary>The accumulator level of the warning message (<c>Rule.warning_threshold</c>). Null when unread, which is not 0.</summary>
+        public double? WarningThreshold;
+        /// <summary>The accumulator level of the danger message (<c>Rule.danger_threshold</c>). Null when unread, which is not 0.</summary>
+        public double? DangerThreshold;
+        /// <summary>Per-kerbal variation of the rule's consumption rate, +/- this fraction (<c>Rule.individuality</c>). Null when unread.</summary>
+        public double? Individuality;
+        /// <summary>Whether the accumulator is a lifetime dose that does not recover (<c>Rule.lifetime</c>). Null when unread, which is not false.</summary>
+        public bool? Lifetime;
+        /// <summary>Output made per unit of input, as Kerbalism resolved it from the rule or the two resources' densities. Null when unread, which is not 0.</summary>
+        public double? Ratio;
         public List<string> Modifiers = new();
     }
 
     public sealed class ProcessDefRaw
     {
         public string Name = "";
+        public string? Title;
         public Dictionary<string, double> Inputs = new();
         public Dictionary<string, double> Outputs = new();
         /// <summary>Contains the pseudo-resource that joins to ProcessRaw.Resource.</summary>
         public List<string> Modifiers = new();
         public List<string> DumpValves = new();
+        /// <summary>True when every output of the process is thrown overboard.</summary>
+        public bool DumpAlways;
     }
 
     public sealed class SupplyDefRaw
@@ -177,6 +326,44 @@ namespace Gonogo.KerbalismUplink
         public List<SupplyDefRaw> Supplies = new();
         /// <summary>Keyed by resource name. Only the resources the profile mentions.</summary>
         public Dictionary<string, ResourceDefRaw> Resources = new();
+        /// <summary>The thermal surroundings figures, null when the game could not be asked.</summary>
+        public EnvironmentRaw? Environment;
+    }
+
+    /// <summary>Kerbalism's surroundings figures for the climate rule, as read from the game.</summary>
+    public sealed class EnvironmentRaw
+    {
+        public double? SurvivalTemperature, SurvivalRange, PoisoningThreshold, PoisoningFactor, StarFlux, StarFluxDistance, BackgroundFlux, StefanBoltzmann;
+        /// <summary>Whether the save's difficulty has stress breakdowns on (<c>PreferencesComfort.stressBreakdowns</c>). Null when it could not be read, which is not off.</summary>
+        public bool? StressBreakdowns;
+        /// <summary>The save's breakdown rate setting (<c>PreferencesComfort.stressBreakdownRate</c>). Null when it could not be read.</summary>
+        public double? StressBreakdownRate;
+        /// <summary>The save's experience resistance to stress, per level (<c>PreferencesComfort.stressExperienceBonus</c>): a breakdown rule's gain is divided by one plus the kerbal's level times it. Null when it could not be read, which is not 0.</summary>
+        public double? StressExperienceBonus;
+        /// <summary>What the antennas' sending draw is multiplied by (<c>Settings.TransmitterActiveEcFactor</c>). Null when unread.</summary>
+        public double? TransmitterActiveEcFactor;
+        /// <summary>What the antennas' idle draw is multiplied by (<c>Settings.TransmitterPassiveEcFactor</c>). Null when unread.</summary>
+        public double? TransmitterPassiveEcFactor;
+        /// <summary>Whether a file with no send flag of its own is sent (<c>PreferencesScience.transmitScience</c>). Null when unread, which is not false.</summary>
+        public bool? TransmitScience;
+        /// <summary>The save's ideal living space per kerbal in cubic metres (<c>PreferencesComfort.livingSpace</c>). Null when it could not be read.</summary>
+        public double? ComfortLivingSpace;
+        /// <summary>The comfort each factor adds, from the save (<c>PreferencesComfort.firmGround</c>, <c>notAlone</c>, <c>callHome</c>, <c>exercise</c>, <c>panorama</c>, <c>plants</c>). Each null when it could not be read.</summary>
+        public double? ComfortFirmGround, ComfortNotAlone, ComfortCallHome, ComfortExercise, ComfortPanorama, ComfortPlants;
+        /// <summary>What a rule under the <c>pressure</c> modifier is multiplied by on a craft that is not pressurised (<c>Settings.PressureFactor</c>). Null when it could not be read.</summary>
+        public double? PressureFactor;
+        public string? HomeBody;
+        public Dictionary<string, BodyThermalRaw> Bodies = new();
+    }
+
+    /// <summary>One body's thermal figures.</summary>
+    public sealed class BodyThermalRaw
+    {
+        public double? Albedo, AtmosphereDepth, BodyFlux, SurfaceTemperature, FlyingAltitudeThreshold, SpaceAltitudeThreshold;
+        public bool? Ocean;
+        /// <summary>The body's air temperature curve sampled from the ground to the top of its air, as <c>GetTemperature</c> gives it.</summary>
+        public List<double> AirAltitudes = new();
+        public List<double> AirTemperatures = new();
     }
 
     // ── Solar vantage / storms (star-agnostic) ───────────────────────────────
@@ -481,6 +668,12 @@ namespace Gonogo.KerbalismUplink
         public string PartName = "";
         public double? AnalysisRate;
         public double? EffectiveRate;
+        /// <summary>The electric charge the lab draws while it analyses, in EC/s (<c>Laboratory.ec_rate</c>). Null when it could not be read.</summary>
+        public double? EcRate;
+        /// <summary>Whether the lab can clean experiments (<c>Laboratory.cleaner</c>). Null when it could not be read.</summary>
+        public bool? Cleaner;
+        /// <summary>The lab's researcher requirement as Kerbalism's own crew spec text (<c>Laboratory.researcher</c>), empty when the lab needs none. Null when it could not be read.</summary>
+        public string? Researcher;
         /// <summary>Disabled | NO_EC | NO_STORAGE | NO_SAMPLE | NO_RESEARCHER | running. Empty when it could not be read.</summary>
         public string Status = "";
         /// <summary>Null when the field could not be read, which with an unreadable <see cref="Status"/> leaves "is it processing" unanswerable rather than answered no.</summary>

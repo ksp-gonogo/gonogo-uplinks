@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using KSP.UI;
 using GonogoKerbalismUplink;
 using Sitrep.Contract;
 
@@ -28,6 +29,7 @@ namespace Gonogo.KerbalismUplink
         private const string CrewTopic = "kerbalism.crew";
         private const string EvaTopic = "kerbalism.eva";
         private const string ProfileTopic = "kerbalism.profile";
+        private const string EditorPlanTopic = "kerbalism.editorPlan";
         private const string TransmissionTopic = "kerbalism.transmission";
         private const string ReliabilityTopic = "kerbalism.reliability";
         private const string ReliabilityPartsTopic = "kerbalism.reliabilityParts";
@@ -76,6 +78,7 @@ namespace Gonogo.KerbalismUplink
         private IChannelPublisher? _crew;
         private IChannelPublisher? _transmission;
         private IChannelPublisher? _eva;
+        private IChannelPublisher? _editorPlan;
         private IChannelPublisher? _reliability;
         private IChannelPublisher? _reliabilityParts;
         private IChannelPublisher? _diagnostics;
@@ -119,6 +122,7 @@ namespace Gonogo.KerbalismUplink
                     TrueNow(AvailableTopic, SampleKind.Discrete),
                     TrueNow(FeaturesTopic, SampleKind.Discrete),
                     Static(ProfileTopic, SampleKind.Discrete),
+                    TrueNow(EditorPlanTopic, SampleKind.Discrete),
                     Delayed(SpaceWeatherTopic, SampleKind.Continuous),
                     Delayed(LifeSupportTopic, SampleKind.Continuous),
                     Delayed(CrewTopic, SampleKind.Continuous),
@@ -188,6 +192,7 @@ namespace Gonogo.KerbalismUplink
             _crew = host.Publisher(CrewTopic);
             _transmission = host.Publisher(TransmissionTopic);
             _eva = host.Publisher(EvaTopic);
+            _editorPlan = host.Publisher(EditorPlanTopic);
             _reliability = host.Publisher(ReliabilityTopic);
             _reliabilityParts = host.Publisher(ReliabilityPartsTopic);
             _diagnostics = host.Publisher(DiagnosticsTopic);
@@ -209,6 +214,7 @@ namespace Gonogo.KerbalismUplink
                 TransmissionTopic);
 
             host.AddSampledSource(CaptureEvaOnMain, HandleEvaOnCourier, EvaTopic);
+            host.AddSampledSource(CaptureEditorPlanOnMain, HandleEditorPlanOnCourier, EditorPlanTopic);
 
             RegisterScience(host);
             RegisterIsru(host);
@@ -501,6 +507,84 @@ namespace Gonogo.KerbalismUplink
         private void HandleEvaOnCourier(object? captured)
         {
             if (captured is EvaSample sample) _eva?.Publish(sample.Payload, sample.Ut);
+        }
+
+        /// <summary>
+        /// MAIN-THREAD capture: the crew, process controllers, devices, experiments
+        /// and drives of the craft a plan is made for: the one in the editor, or in
+        /// flight the active vessel as it is now. Anywhere else, with Kerbalism
+        /// unavailable, or before the craft has been read, the sample carries no
+        /// payload, which withdraws the Topic.
+        /// </summary>
+        private object? CaptureEditorPlanOnMain(KspSnapshot? snapshot)
+        {
+            if (snapshot == null) return null;
+            if (!_k.IsAvailable)
+                return new EditorPlanSample { Ut = snapshot.Ut };
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                var vessel = FlightGlobals.ActiveVessel;
+                if (vessel == null || !vessel.loaded || vessel.parts == null || vessel.parts.Count == 0)
+                    return new EditorPlanSample { Ut = snapshot.Ut };
+                return new EditorPlanSample
+                {
+                    Ut = snapshot.Ut,
+                    Payload = KerbalismCapture.BuildEditorPlan(
+                        "flight",
+                        vessel.GetCrewCount(),
+                        vessel.GetCrewCapacity(),
+                        _k.EditorProcesses(vessel.parts, inFlight: true),
+                        _k.EditorDevices(vessel.parts, inFlight: true),
+                        _k.EditorExperiments(vessel.parts, inFlight: true),
+                        _k.EditorDrives(vessel.parts),
+                        _k.VesselThermal(vessel),
+                        _k.EditorComfort(vessel.parts)),
+                };
+            }
+            if (HighLogic.LoadedScene != GameScenes.EDITOR)
+                return new EditorPlanSample { Ut = snapshot.Ut };
+            var manifest = CrewAssignmentDialog.Instance?.GetManifest();
+            var parts = EditorLogic.fetch?.ship?.parts;
+            // Entering the editor, and reverting to it, leaves a moment with no craft read and no
+            // manifest: that is no reading, so the Topic stays withdrawn until the craft is there.
+            if (!KerbalismCapture.EditorCraftIsRead(manifest != null, parts?.Count ?? 0))
+                return new EditorPlanSample { Ut = snapshot.Ut };
+            return new EditorPlanSample
+            {
+                Ut = snapshot.Ut,
+                Payload = KerbalismCapture.BuildEditorPlan(
+                    "editor",
+                    manifest!.GetAllCrew(false).Count,
+                    manifest.GetAllCrew(true).Count,
+                    _k.EditorProcesses(parts),
+                    _k.EditorDevices(parts),
+                    _k.EditorExperiments(parts),
+                    _k.EditorDrives(parts),
+                    comfort: _k.EditorComfort(parts),
+                    antennas: _k.EditorAntennas(parts)),
+            };
+        }
+
+        /// <summary>
+        /// COURIER-THREAD handle: publish the reading, and withdraw it once on
+        /// leaving the editor or the flight so the last reading is not replayed as
+        /// current.
+        /// No KSP access.
+        /// </summary>
+        private void HandleEditorPlanOnCourier(object? captured)
+        {
+            if (captured is not EditorPlanSample sample) return;
+            if (!KerbalismCapture.ShouldPublishEditorPlan(_editorPlanLive, sample.Payload != null)) return;
+            _editorPlanLive = sample.Payload != null;
+            _editorPlan?.Publish(sample.Payload, sample.Ut);
+        }
+
+        private bool _editorPlanLive;
+
+        private sealed class EditorPlanSample
+        {
+            public double Ut;
+            public Dictionary<string, object?>? Payload;
         }
 
         private sealed class EvaSample

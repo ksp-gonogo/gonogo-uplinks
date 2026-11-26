@@ -53,15 +53,30 @@
     "°"
   ],
   "types": {
+    "KerbalismBodyThermal": {
+      "airAltitudes": "m",
+      "airTemperatures": "K",
+      "albedo": "ratio",
+      "atmosphereDepth": "m",
+      "bodyFlux": "W/m²",
+      "flyingAltitudeThreshold": "m",
+      "ocean": "flag",
+      "spaceAltitudeThreshold": "m",
+      "surfaceTemperature": "K"
+    },
     "KerbalismCrewEntry": {
       "deathClockUt": "ut",
+      "experienceLevel": "count",
       "name": "text",
       "rulesAsOfKerbalismUt": "ut",
       "trait": "text"
     },
     "KerbalismCrewRule": {
       "degenPerSec": "units/s",
+      "drawFactor": "1",
+      "factorsNotRead": "text",
       "fatalThreshold": "units",
+      "gainFactor": "1",
       "name": "text",
       "problem": "units"
     },
@@ -75,6 +90,92 @@
       "deviceId": "id",
       "on": "flag"
     },
+    "KerbalismEditorAction": {
+      "label": "text",
+      "sets": "text"
+    },
+    "KerbalismEditorDevice": {
+      "actionLabel": "text",
+      "deployDevice": "text",
+      "deployOrdinal": "count",
+      "deployed": "flag",
+      "device": "text",
+      "ecRate": "units/s",
+      "harvestType": "count",
+      "minPressure": "kPa",
+      "module": "text",
+      "ordinal": "count",
+      "partId": "text",
+      "researcherAboard": "flag",
+      "running": "flag",
+      "scanDataSize": "MB",
+      "scanType": "count",
+      "title": "text"
+    },
+    "KerbalismEditorExperiment": {
+      "bodies": "text",
+      "dataSize": "Mit",
+      "ecRate": "units/s",
+      "fullResultSeconds": "s",
+      "isSample": "flag",
+      "ordinal": "count",
+      "partId": "text",
+      "situations": "text",
+      "state": "text",
+      "title": "text"
+    },
+    "KerbalismEditorPlan": {
+      "antennaInternalDraw": "units/s",
+      "antennaSendingDraw": "units/s",
+      "antennasNotRead": "text",
+      "comfortBonuses": "text",
+      "crewCapacity": "count",
+      "crewCount": "count",
+      "driveFileCapacity": "Mit",
+      "driveFileUnlimited": "flag",
+      "driveSampleCapacity": "Mit",
+      "driveSampleUnlimited": "flag",
+      "gravityRingDeployed": "flag",
+      "hasComms": "flag",
+      "realAntennasIdleDraw": "units/s",
+      "realAntennasSendingDrawLeast": "units/s",
+      "realAntennasSendingDrawMost": "units/s",
+      "scene": "text"
+    },
+    "KerbalismEditorProcess": {
+      "actionLabel": "text",
+      "module": "text",
+      "ordinal": "count",
+      "partId": "text",
+      "resource": "text",
+      "running": "flag",
+      "valveIndex": "count"
+    },
+    "KerbalismEnvironment": {
+      "backgroundFlux": "W/m²",
+      "comfortCallHome": "ratio",
+      "comfortExercise": "ratio",
+      "comfortFirmGround": "ratio",
+      "comfortLivingSpace": "m³",
+      "comfortNotAlone": "ratio",
+      "comfortPanorama": "ratio",
+      "comfortPlants": "ratio",
+      "homeBody": "text",
+      "poisoningFactor": "1",
+      "poisoningThreshold": "ratio",
+      "pressureFactor": "1",
+      "starFlux": "W/m²",
+      "starFluxDistance": "m",
+      "stefanBoltzmann": "1",
+      "stressBreakdownRate": "1",
+      "stressBreakdowns": "flag",
+      "stressExperienceBonus": "ratio",
+      "survivalRange": "K",
+      "survivalTemperature": "K",
+      "transmitScience": "flag",
+      "transmitterActiveEcFactor": "1",
+      "transmitterPassiveEcFactor": "1"
+    },
     "KerbalismEva": {
       "name": "text",
       "radiationRadPerSecond": "rad/s"
@@ -83,6 +184,19 @@
       "fatalThreshold": "units",
       "name": "text",
       "problem": "units"
+    },
+    "KerbalismExperimentBiome": {
+      "biome": "text",
+      "scienceMax": "science",
+      "scienceRemaining": "science"
+    },
+    "KerbalismExperimentSubject": {
+      "biomeKind": "text",
+      "biomeSplit": "flag",
+      "body": "text",
+      "scienceMax": "science",
+      "scienceRemaining": "science",
+      "situation": "text"
     },
     "KerbalismFeatures": {
       "automation": "flag",
@@ -147,11 +261,13 @@
       "message": "text"
     },
     "KerbalismProcessDef": {
+      "dumpAlways": "flag",
       "dumpValves": "text",
       "inputs": "units/s",
       "modifiers": "text",
       "name": "text",
-      "outputs": "units/s"
+      "outputs": "units/s",
+      "title": "text"
     },
     "KerbalismProcessEntry": {
       "broken": "flag",
@@ -208,6 +324,11 @@
       "crewName": "text",
       "partId": "id"
     },
+    "KerbalismRequirement": {
+      "name": "text",
+      "text": "text",
+      "value": "1"
+    },
     "KerbalismResource": {
       "amount": "units",
       "capacity": "units",
@@ -223,15 +344,22 @@
     },
     "KerbalismRuleDef": {
       "breakdown": "flag",
+      "dangerThreshold": "units",
       "degeneration": "units/s",
       "fatalThreshold": "units",
+      "individuality": "1",
       "input": "text",
       "interval": "s",
+      "lifetime": "flag",
       "modifiers": "text",
       "name": "text",
       "output": "text",
       "rate": "units",
-      "ratePerSecond": "units/s"
+      "ratePerSecond": "units/s",
+      "ratio": "1",
+      "title": "text",
+      "variance": "1",
+      "warningThreshold": "units"
     },
     "KerbalismScienceBreakdownExt": {
       "percentCollectedTotal": "ratio",
@@ -272,7 +400,10 @@
     },
     "KerbalismScienceLabExt": {
       "analysisRateMBps": "MB/s",
+      "cleaner": "flag",
+      "ecRate": "units/s",
       "effectiveRateMBps": "MB/s",
+      "researcher": "text",
       "status": "id"
     },
     "KerbalismScript": {
@@ -328,16 +459,47 @@
     },
     "KerbalismTransmission": {
       "dataRate": "bit/s",
+      "deviceTransmit": "flag",
+      "ecActive": "units/s",
+      "ecIdle": "units/s",
+      "flaggedData": "Mit",
+      "linked": "flag",
       "scienceTransmitted": "science",
       "target": "text"
+    },
+    "KerbalismVesselThermal": {
+      "bodyCrossSection": "m²",
+      "bodyCrossSectionOrbitAverage": "m²",
+      "emissivity": "ratio",
+      "solarCrossSection": "m²",
+      "surfaceArea": "m²"
     }
   },
   "topics": {
     "kerbalism.crew": {
       "deathClockUt": "ut",
+      "experienceLevel": "count",
       "name": "text",
       "rulesAsOfKerbalismUt": "ut",
       "trait": "text"
+    },
+    "kerbalism.editorPlan": {
+      "antennaInternalDraw": "units/s",
+      "antennaSendingDraw": "units/s",
+      "antennasNotRead": "text",
+      "comfortBonuses": "text",
+      "crewCapacity": "count",
+      "crewCount": "count",
+      "driveFileCapacity": "Mit",
+      "driveFileUnlimited": "flag",
+      "driveSampleCapacity": "Mit",
+      "driveSampleUnlimited": "flag",
+      "gravityRingDeployed": "flag",
+      "hasComms": "flag",
+      "realAntennasIdleDraw": "units/s",
+      "realAntennasSendingDrawLeast": "units/s",
+      "realAntennasSendingDrawMost": "units/s",
+      "scene": "text"
     },
     "kerbalism.eva": {
       "name": "text",
@@ -404,6 +566,11 @@
     },
     "kerbalism.transmission": {
       "dataRate": "bit/s",
+      "deviceTransmit": "flag",
+      "ecActive": "units/s",
+      "ecIdle": "units/s",
+      "flaggedData": "Mit",
+      "linked": "flag",
       "scienceTransmitted": "science",
       "target": "text"
     }
@@ -417,9 +584,29 @@
       "log": "KerbalismLogEntry[]",
       "scripts": "KerbalismScript[]"
     },
+    "KerbalismEditorDevice": {
+      "deployActions": "KerbalismEditorAction[]"
+    },
+    "KerbalismEditorExperiment": {
+      "actions": "KerbalismEditorAction[]",
+      "requirements": "KerbalismRequirement[]",
+      "subjects": "KerbalismExperimentSubject[]"
+    },
+    "KerbalismEditorPlan": {
+      "devices": "KerbalismEditorDevice[]",
+      "experiments": "KerbalismEditorExperiment[]",
+      "processes": "KerbalismEditorProcess[]",
+      "thermal": "KerbalismVesselThermal"
+    },
+    "KerbalismEnvironment": {
+      "bodies": "*KerbalismBodyThermal"
+    },
     "KerbalismEva": {
       "resources": "*KerbalismResource",
       "rules": "KerbalismEvaRule[]"
+    },
+    "KerbalismExperimentSubject": {
+      "biomes": "KerbalismExperimentBiome[]"
     },
     "KerbalismLifeSupport": {
       "greenhouses": "KerbalismGreenhouseEntry[]",
@@ -427,6 +614,7 @@
       "processes": "KerbalismProcessEntry[]"
     },
     "KerbalismProfile": {
+      "environment": "KerbalismEnvironment",
       "processes": "KerbalismProcessDef[]",
       "resources": "*KerbalismResourceDef",
       "rules": "KerbalismRuleDef[]"
@@ -452,6 +640,12 @@
       "log": "KerbalismLogEntry[]",
       "scripts": "KerbalismScript[]"
     },
+    "kerbalism.editorPlan": {
+      "devices": "KerbalismEditorDevice[]",
+      "experiments": "KerbalismEditorExperiment[]",
+      "processes": "KerbalismEditorProcess[]",
+      "thermal": "KerbalismVesselThermal"
+    },
     "kerbalism.eva": {
       "resources": "*KerbalismResource",
       "rules": "KerbalismEvaRule[]"
@@ -462,6 +656,7 @@
       "processes": "KerbalismProcessEntry[]"
     },
     "kerbalism.profile": {
+      "environment": "KerbalismEnvironment",
       "processes": "KerbalismProcessDef[]",
       "resources": "*KerbalismResourceDef",
       "rules": "KerbalismRuleDef[]"

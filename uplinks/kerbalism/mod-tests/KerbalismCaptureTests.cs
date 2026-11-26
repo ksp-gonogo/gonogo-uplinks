@@ -7,6 +7,43 @@ using Xunit;
 
 public class KerbalismCaptureTests
 {
+    [Theory]
+    [InlineData(true, 4.0, true)]   // a selected setup: module enabled, pseudo-resource on the part
+    [InlineData(false, 4.0, false)] // a module Configure switched off
+    [InlineData(true, null, false)] // the pseudo-resource was removed with the setup
+    [InlineData(true, 0.0, false)]
+    public void An_unselected_Configure_setup_is_not_a_process_the_craft_has(bool enabled, double? capacity, bool live) =>
+        Assert.Equal(live, KerbalismCapture.ProcessSetupIsLive(enabled, capacity));
+
+    [Theory]
+    // The Mk1-3 pod's five process controllers as KerbalismConfig's Default profile gives them (a capacity of
+    // 1.67 per crew seat, three seats). The first three are base controllers on the part, running whatever
+    // Configure selects; the last two were taken off by their setups and have neither module nor resource.
+    [InlineData("_Scrubber", true, 5.01, true)]
+    [InlineData("_PressureControl", true, 5.01, true)]
+    [InlineData("_WaterRecycler", true, 5.01, true)]
+    [InlineData("_WasteProcessor", false, null, false)]
+    [InlineData("_MonopropFuelCell", false, null, false)]
+    public void A_base_process_controller_the_part_carries_is_live_with_no_setup_naming_it(
+        string resource, bool enabled, double? capacity, bool live) =>
+        Assert.Equal(live, KerbalismCapture.ProcessSetupIsLive(enabled, capacity));
+
+    [Theory]
+    [InlineData(false, 0, false)] // entering the editor: no manifest and no parts yet
+    [InlineData(true, 0, false)]  // a manifest with no craft is not a reading
+    [InlineData(false, 12, false)] // parts with no manifest is not one either
+    [InlineData(true, 12, true)]
+    public void The_editor_reading_waits_for_the_craft(bool hasManifest, int parts, bool read) =>
+        Assert.Equal(read, KerbalismCapture.EditorCraftIsRead(hasManifest, parts));
+
+    [Theory]
+    [InlineData(false, true, true)]   // a reading in the editor is published
+    [InlineData(true, true, true)]    // and kept up while it lasts
+    [InlineData(true, false, true)]   // leaving the editor withdraws it once
+    [InlineData(false, false, false)] // and nothing is said after that
+    public void The_editor_reading_is_withdrawn_once_on_leaving_the_editor(bool wasLive, bool hasReading, bool published) =>
+        Assert.Equal(published, KerbalismCapture.ShouldPublishEditorPlan(wasLive, hasReading));
+
     [Fact]
     public void BuildSpaceWeather_maps_baseline_crp_fixture()
     {
@@ -206,6 +243,43 @@ public class KerbalismCaptureTests
     }
 
     [Fact]
+    public void BuildProfile_carries_the_surroundings_figures_and_leaves_an_unread_one_null()
+    {
+        var profile = StockishProfile();
+        profile.Environment = new EnvironmentRaw
+        {
+            SurvivalTemperature = 295,
+            SurvivalRange = 5,
+            HomeBody = "Kerbin",
+            StarFlux = 1360,
+            StarFluxDistance = 1.36e10,
+            Bodies =
+            {
+                ["Kerbin"] = new BodyThermalRaw
+                {
+                    Albedo = 0.4, AtmosphereDepth = 70000, BodyFlux = 30, SurfaceTemperature = 288,
+                    AirAltitudes = { 0, 35000, 70000 }, AirTemperatures = { 288.15, 220, 190 },
+                },
+                ["Mun"] = new BodyThermalRaw { Albedo = 0.1, AtmosphereDepth = 0 },
+            },
+        };
+        var env = (Dictionary<string, object?>)KerbalismCapture.BuildProfile(profile)["environment"]!;
+        Assert.Equal(295.0, (double)env["survivalTemperature"]!, 6);
+        Assert.Equal("Kerbin", env["homeBody"]);
+        Assert.Null(env["backgroundFlux"]);
+        var bodies = (Dictionary<string, object?>)env["bodies"]!;
+        Assert.Equal(30.0, (double)((Dictionary<string, object?>)bodies["Kerbin"]!)["bodyFlux"]!, 6);
+        // A flux the game could not be asked for is null, never a zero that
+        // reads as a body that gives off no heat.
+        Assert.Null(((Dictionary<string, object?>)bodies["Mun"]!)["bodyFlux"]);
+        // The air's temperature curve rides as parallel rows, the game's own figures.
+        var kerbin = (Dictionary<string, object?>)bodies["Kerbin"]!;
+        Assert.Equal(new object[] { 288.15, 220.0, 190.0 }, (List<object>)kerbin["airTemperatures"]!);
+        Assert.Empty((List<object>)((Dictionary<string, object?>)bodies["Mun"]!)["airAltitudes"]!);
+        Assert.Null(KerbalismCapture.BuildProfile(StockishProfile())["environment"]);
+    }
+
+    [Fact]
     public void BuildProfile_leaves_a_continuous_rule_alone()
     {
         var rules = (List<object>)KerbalismCapture.BuildProfile(StockishProfile())["rules"]!;
@@ -337,6 +411,136 @@ public class KerbalismCaptureTests
         // a rule with no constant entry defaults to 0, never throws
         var stress = (Dictionary<string, object?>)rules[1];
         Assert.Equal(0.0, (double)stress["degenPerSec"]!, 12);
+    }
+
+    [Fact]
+    public void BuildCrew_carries_each_kerbals_own_factors_and_never_reads_an_unread_one_as_1()
+    {
+        var crew = new[]
+        {
+            new KerbalRulesRaw
+            {
+                Name = "Jeb",
+                ExperienceLevel = 3,
+                Rules = new() { ["stress"] = 0.1, ["eating"] = 0.2, ["radiation"] = 0.3, ["breathing"] = 0.4, ["calm"] = 0.5 },
+                // stress: the game's variance over the experience resistance, already divided
+                RuleVarianceFactors = new() { ["stress"] = 0.9, ["calm"] = 0.8 },
+                RuleIndividualityFactors = new() { ["eating"] = 1.004 },
+                RuleFactorReasons = new() { ["radiation"] = "the profile's rule radiation was not found" },
+            },
+        };
+        var constants = new Dictionary<string, RuleConstants>
+        {
+            ["stress"] = new RuleConstants { FatalThreshold = 1.0, Variance = 0.33, Individuality = 0.1, Breakdown = true },
+            ["eating"] = new RuleConstants { FatalThreshold = 1.0, Variance = 0.0, Individuality = 0.01, Breakdown = false },
+            // radiation has variance but the game's figure for this kerbal was not found
+            ["radiation"] = new RuleConstants { FatalThreshold = 50.0, Variance = 0.1, Individuality = 0.15, Breakdown = false },
+            // breathing: the profile's spread was not read at all
+            ["breathing"] = new RuleConstants { FatalThreshold = 1.0 },
+            // a breakdown rule with no variance still takes the experience resistance
+            ["calm"] = new RuleConstants { FatalThreshold = 1.0, Variance = 0.0, Individuality = 0.0, Breakdown = true },
+        };
+        var built = KerbalismCapture.BuildCrew(crew, constants);
+        var entry = (Dictionary<string, object?>)built[0];
+        Assert.Equal(3, (int)entry["experienceLevel"]!);
+        var rules = ((List<object>)entry["rules"]!)
+            .Cast<Dictionary<string, object?>>()
+            .ToDictionary(r => (string)r["name"]!);
+
+        Assert.Equal(0.9, (double)rules["stress"]["gainFactor"]!, 12);
+        // stress has individuality but no figure was read for this kerbal
+        Assert.Null(rules["stress"]["drawFactor"]);
+        // no variance and no breakdown is exactly 1; the kerbal's own draw figure carries
+        Assert.Equal(1.0, (double)rules["eating"]["gainFactor"]!, 12);
+        Assert.Equal(1.004, (double)rules["eating"]["drawFactor"]!, 12);
+        Assert.Null(rules["eating"]["factorsNotRead"]);
+        // a figure the game did not give is not known, never 1, and says why
+        Assert.Null(rules["radiation"]["gainFactor"]);
+        Assert.Null(rules["radiation"]["drawFactor"]);
+        Assert.Equal("the profile's rule radiation was not found", rules["radiation"]["factorsNotRead"]);
+        // a profile whose spread was not read is not known either, and says so
+        Assert.Null(rules["breathing"]["gainFactor"]);
+        Assert.Null(rules["breathing"]["drawFactor"]);
+        Assert.Equal("the rule's variance was not read from the profile", rules["breathing"]["factorsNotRead"]);
+        // a breakdown rule with no variance takes the game's figure, not 1
+        Assert.Equal(0.8, (double)rules["calm"]["gainFactor"]!, 12);
+    }
+
+    [Fact]
+    public void BuildEditorPlan_carries_a_scanners_megabytes_for_a_whole_body_and_its_scan_type_and_leaves_unread_ones_null()
+    {
+        var plan = KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1,
+            devices: new[]
+            {
+                new KeyValuePair<string, EditorDeviceRaw>("7", new EditorDeviceRaw { Module = "KerbalismScansat", Device = "SCANsat", Ordinal = 0, ScanDataSize = 60, ScanType = 1 }),
+                new KeyValuePair<string, EditorDeviceRaw>("8", new EditorDeviceRaw { Module = "KerbalismScansat", Device = "SCANsat", Ordinal = 0 }),
+            });
+        var devices = Assert.IsType<List<object>>(plan["devices"]);
+        var read = Assert.IsType<Dictionary<string, object?>>(devices[0]);
+        Assert.Equal(60.0, read["scanDataSize"]);
+        Assert.Equal(1, read["scanType"]);
+        var unread = Assert.IsType<Dictionary<string, object?>>(devices[1]);
+        Assert.True(unread.ContainsKey("scanDataSize"));
+        Assert.Null(unread["scanDataSize"]);
+        Assert.Null(unread["scanType"]);
+    }
+
+    [Fact]
+    public void BuildEditorPlan_carries_the_crafts_comfort_and_leaves_an_unread_one_null_not_empty()
+    {
+        var read = KerbalismCapture.BuildEditorPlan(
+            "editor", 2, 3,
+            comfort: new ComfortRaw { Bonuses = { "exercise", "panorama" }, GravityRingDeployed = true, HasComms = true });
+        Assert.Equal(new object[] { "exercise", "panorama" }, ((List<object>)read["comfortBonuses"]!).ToArray());
+        Assert.Equal(true, read["gravityRingDeployed"]);
+        Assert.Equal(true, read["hasComms"]);
+
+        var none = KerbalismCapture.BuildEditorPlan("editor", 2, 3, comfort: new ComfortRaw());
+        Assert.Empty((List<object>)none["comfortBonuses"]!);
+        Assert.Equal(false, none["gravityRingDeployed"]);
+        Assert.Equal(false, none["hasComms"]);
+
+        var unread = KerbalismCapture.BuildEditorPlan("editor", 2, 3);
+        Assert.Null(unread["comfortBonuses"]);
+        Assert.Null(unread["gravityRingDeployed"]);
+        Assert.Null(unread["hasComms"]);
+    }
+
+    [Fact]
+    public void BuildEditorPlan_carries_the_antennas_cost_and_says_why_it_is_not_given()
+    {
+        var read = KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1, antennas: new AntennaRaw { SendingDraw = 2.4, InternalDraw = 0.05 });
+        Assert.Equal(2.4, read["antennaSendingDraw"]);
+        Assert.Equal(0.05, read["antennaInternalDraw"]);
+        Assert.Null(read["antennasNotRead"]);
+
+        var none = KerbalismCapture.BuildEditorPlan("editor", 1, 1, antennas: new AntennaRaw());
+        Assert.Equal(0.0, none["antennaSendingDraw"]);
+
+        Assert.Null(none["realAntennasIdleDraw"]);
+
+        var ra = KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1, antennas: new AntennaRaw
+            {
+                RealAntennasIdleDraw = 0.03,
+                RealAntennasSendingLeast = 0.05,
+                RealAntennasSendingMost = 2.0,
+            });
+        Assert.Equal(0.03, ra["realAntennasIdleDraw"]);
+        Assert.Equal(0.05, ra["realAntennasSendingDrawLeast"]);
+        Assert.Equal(2.0, ra["realAntennasSendingDrawMost"]);
+        Assert.Null(ra["antennasNotRead"]);
+
+        var raUnread = KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1, antennas: new AntennaRaw { NotRead = "a RealAntennas antenna's RAAntenna could not be read" });
+        Assert.Equal("a RealAntennas antenna's RAAntenna could not be read", raUnread["antennasNotRead"]);
+
+        // the parts not read at all: the figures are null and say why, never 0
+        var unread = KerbalismCapture.BuildEditorPlan("editor", 1, 1);
+        Assert.Null(unread["antennaSendingDraw"]);
+        Assert.Equal("the craft's parts could not be read", unread["antennasNotRead"]);
     }
 
     [Fact]

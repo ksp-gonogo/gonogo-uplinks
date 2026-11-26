@@ -1,3 +1,4 @@
+import { fmtAmt } from "../amounts.js";
 import type { ComponentProps, Reading, Value } from "@ksp-gonogo/sitrep-sdk";
 import {
   AugmentSlot,
@@ -112,18 +113,7 @@ function fill(fraction: number | null): Value<"ratio"> | null {
   return fraction === null ? null : value("ratio", fraction);
 }
 
-/** Whole numbers drop decimals; smaller values keep enough precision to read. */
-export function fmtAmt(n: number): string {
-  if (!Number.isFinite(n)) return "0";
-  const rounded = Math.round(n);
-  // Collapse to a bare integer only when it does not ERASE a nonzero value:
-  // rounding e.g. -0.01 to "0" would hide a real (small) drain, which is
-  // exactly the rate an operator opens the ledger to read.
-  if (Math.abs(n - rounded) < 0.05 && !(rounded === 0 && n !== 0)) {
-    return String(rounded);
-  }
-  return Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2);
-}
+export { fmtAmt };
 
 /** "steady" while flat/filling; otherwise a spoken countdown, for `aria-valuetext`. */
 function formatTimeToEmpty(sec: number | null): string {

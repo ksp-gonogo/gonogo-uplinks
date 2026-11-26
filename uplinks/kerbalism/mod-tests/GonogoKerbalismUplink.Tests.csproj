@@ -32,6 +32,8 @@
        GonogoScansatUplink.Tests / GonogoRealAntennasUplink.Tests use). -->
   <ItemGroup>
     <Compile Include="..\mod\KerbalismRawTypes.cs" />
+    <Compile Include="..\mod\KerbalismSubjectCache.cs" />
+    <Compile Include="..\mod\KerbalismChangeTracker.cs" />
     <!-- Pure assembly probe, so late bootstrap loading is checkable without Unity types. -->
     <Compile Include="..\mod\KerbalismAssemblyLocator.cs" />
     <Compile Include="..\mod\KerbalismBindGate.cs" />
@@ -82,6 +84,8 @@
     <!-- The scanner start and stop decision over delegates, so each Kerbalism
          API shape is checkable without the live SCANsat bridge. -->
     <Compile Include="..\mod\KerbalismScannerSwitch.cs" />
+    <!-- A RealAntennas antenna's draw, read over any object carrying its members. -->
+    <Compile Include="..\mod\KerbalismRealAntennaDraw.cs" />
     <!-- moveToLab's destination-picking decision, pulled out of the live
          KerbalismFileActuator so it is unit-testable without a vessel; see
          that type's own doc comment. -->

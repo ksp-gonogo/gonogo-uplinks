@@ -66,4 +66,32 @@ public class KerbalismTransmissionTests
         Assert.Null(KerbalismCapture.LinkFigures(true, 0.018, "").Target);
         Assert.Null(KerbalismCapture.LinkFigures(true, 0.018, null).Target);
     }
+
+    [Fact]
+    public void The_figures_that_price_sending_reach_the_wire_and_an_unread_one_stays_null()
+    {
+        var read = KerbalismCapture.BuildTransmission(new TransmissionRaw
+        {
+            EcActive = 2.357,
+            EcIdle = 0.084,
+            Linked = true,
+            DeviceTransmit = true,
+            FlaggedDataMits = 3.5,
+        });
+        Assert.Equal(2.357, read["ecActive"]);
+        Assert.Equal(0.084, read["ecIdle"]);
+        Assert.Equal(true, read["linked"]);
+        Assert.Equal(true, read["deviceTransmit"]);
+        Assert.Equal(3.5, read["flaggedData"]);
+
+        var unread = KerbalismCapture.BuildTransmission(new TransmissionRaw());
+        foreach (var key in new[] { "ecActive", "ecIdle", "linked", "deviceTransmit", "flaggedData" })
+        {
+            Assert.True(unread.ContainsKey(key), key);
+            Assert.Null(unread[key]);
+        }
+
+        // data flagged to send that is really none stays 0, never null
+        Assert.Equal(0.0, KerbalismCapture.BuildTransmission(new TransmissionRaw { FlaggedDataMits = 0 })["flaggedData"]);
+    }
 }

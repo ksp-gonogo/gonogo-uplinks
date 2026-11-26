@@ -22,6 +22,7 @@
 import type {
   KerbalismCrewEntry,
   KerbalismDiagnostics,
+  KerbalismEditorPlan,
   KerbalismEva,
   KerbalismFeatures,
   KerbalismLifeSupport,
@@ -35,6 +36,7 @@ import type {
 export interface GeneratedTopicPayloadMap {
   "kerbalism.crew": KerbalismCrewEntry[];
   "kerbalism.diagnostics": KerbalismDiagnostics;
+  "kerbalism.editorPlan": KerbalismEditorPlan;
   "kerbalism.eva": KerbalismEva;
   "kerbalism.features": KerbalismFeatures;
   "kerbalism.lifesupport": KerbalismLifeSupport;
@@ -48,6 +50,7 @@ export interface GeneratedTopicPayloadMap {
 export const GENERATED_TOPIC_IDS = [
   "kerbalism.crew",
   "kerbalism.diagnostics",
+  "kerbalism.editorPlan",
   "kerbalism.eva",
   "kerbalism.features",
   "kerbalism.lifesupport",

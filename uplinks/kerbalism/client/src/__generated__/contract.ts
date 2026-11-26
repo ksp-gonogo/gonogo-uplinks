@@ -548,6 +548,11 @@ export interface KerbalismRuleDef
 {
 	name?: string | null;
 	/**
+	* The rule's name as the game shows it, localised (`Rule.title`). `null` when
+	* it could not be read.
+	*/
+	title?: string | null;
+	/**
 	* Consumed resource. Empty for rules modelling a pure accumulator (stress,
 	* radiation).
 	*/
@@ -570,6 +575,13 @@ export interface KerbalismRuleDef
 	*/
 	ratePerSecond?: Value<"units/s"> | null;
 	/**
+	* Output made per unit of input, as Kerbalism resolved it: the rule's own
+	* `ratio`, or the input's density over the output's. 0 when the rule has no
+	* output, `null` when the value could not be read. A rule's output is always
+	* thrown overboard, but still made.
+	*/
+	ratio?: Value<"1"> | null;
+	/**
 	* Raw `Profile.rules[].rate`, for fidelity. Not a per-second figure unless
 	* `KerbalismRuleDef.interval` is 0.
 	*/
@@ -580,8 +592,48 @@ export interface KerbalismRuleDef
 	* `KerbalismRuleDef.rate`.
 	*/
 	interval?: Value<"s"> | null;
+	/**
+	* What the rule's accumulator gains: each second for a continuous rule, and
+	* once per `KerbalismRuleDef.interval` for a rule that has one, whatever the
+	* unit label says. The accumulator reaches `KerbalismRuleDef.fatalThreshold`
+	* after `FatalThreshold / Degeneration` of those steps, with no recovery while
+	* the input is missing.
+	*/
 	degeneration?: Value<"units/s"> | null;
 	fatalThreshold?: Value<"units"> | null;
+	/**
+	* The accumulator level at which Kerbalism posts the warning message
+	* (`Profile.rules[].warning_threshold`, 0.33 where the profile does not say),
+	* in the same unit as `KerbalismRuleDef.fatalThreshold`. `null` when it could
+	* not be read, which is not 0.
+	*/
+	warningThreshold?: Value<"units"> | null;
+	/**
+	* The accumulator level at which Kerbalism posts the danger message
+	* (`Profile.rules[].danger_threshold`, 0.66 where the profile does not say),
+	* in the same unit as `KerbalismRuleDef.fatalThreshold`. `null` when it could
+	* not be read, which is not 0.
+	*/
+	dangerThreshold?: Value<"units"> | null;
+	/**
+	* How far each kerbal's accumulator rate varies from the rule's, as a fraction
+	* (`Profile.rules[].variance`): each kerbal's gain is the rule's degeneration
+	* times a factor within one plus or minus this, from their name, courage and
+	* stupidity. 0 means every kerbal gains at the rule's rate.
+	*/
+	variance?: Value<"1"> | null;
+	/**
+	* How far each kerbal's consumption rate varies from the rule's, as a fraction
+	* (`Profile.rules[].individuality`). `null` when it could not be read.
+	*/
+	individuality?: Value<"1"> | null;
+	/**
+	* When true the accumulator is a dose for the kerbal's lifetime
+	* (`Profile.rules[].lifetime`, as the radiation rule is under the lifetime
+	* radiation preference): it is not recovered over a flight. `null` when it
+	* could not be read, which is not false.
+	*/
+	lifetime?: boolean | null;
 	/**
 	* When true, reaching fatal redirects to a recoverable breakdown event instead
 	* of killing the kerbal.
@@ -601,6 +653,11 @@ export interface KerbalismRuleDef
 export interface KerbalismProcessDef
 {
 	name?: string | null;
+	/**
+	* The process's name as the game shows it, localised (`Process.title`). `null`
+	* when it could not be read.
+	*/
+	title?: string | null;
 	/** Resource name -> rate per unit of process capacity, per second. */
 	inputs?: { [key: string]: Value<"units/s"> } | null;
 	/** Resource name -> rate per unit of process capacity, per second. */
@@ -621,11 +678,453 @@ export interface KerbalismProcessDef
 	*/
 	modifiers?: string[] | null;
 	/**
-	* `dump_valve` options in the profile's own order, each an `&`-joined
-	* combination of output resources. `KerbalismProcessEntry.valveIndex` indexes
-	* into this list.
+	* Dump valve options in Kerbalism's own order, each an `&`-joined combination
+	* of output resources, the first being "nothing dumped" (empty) for a process
+	* with valves. `KerbalismProcessEntry.valveIndex` indexes into this list.
 	*/
 	dumpValves?: string[] | null;
+	/**
+	* True when every output of the process is thrown overboard whatever the
+	* valve.
+	*/
+	dumpAlways?: boolean | null;
+}
+/**
+* The figures Kerbalism works out a craft's temperature from in flight: the
+* areas it shows the star and the body below, its whole surface and how well
+* it radiates, as Kerbalism measures them from the craft's drag cubes.
+*/
+export interface KerbalismVesselThermal
+{
+	/** The area the craft shows the star. */
+	solarCrossSection: Value<"m²">;
+	/** The area the craft shows the body below, as it is now. */
+	bodyCrossSection: Value<"m²">;
+	/**
+	* The area the craft shows the body below, averaged over one orbit, which
+	* Kerbalism uses for a craft on rails. Null until Kerbalism has measured it.
+	*/
+	bodyCrossSectionOrbitAverage?: Value<"m²"> | null;
+	/** The craft's whole surface. */
+	surfaceArea: Value<"m²">;
+	/** How well the craft radiates its heat, from 0 to 1. */
+	emissivity: Value<"ratio">;
+}
+/**
+* The crew of the craft in the vehicle editor, as the crew manifest lists
+* them: how many are assigned and how many seats the craft has, with the
+* craft's process controllers. `null` outside the editor. In the editor the
+* manifest exists as soon as a craft is loaded, so the crew is read whether or
+* not the crew assignment has been opened.
+*/
+export interface KerbalismEditorPlan
+{
+	/**
+	* Where the craft is read from: `editor` for the craft in the vehicle editor,
+	* whose parts are on `editor.parts`, or `flight` for the active vessel, whose
+	* parts are on `vessel.parts`.
+	*/
+	scene?: string | null;
+	/**
+	* The craft's figures Kerbalism works out its temperature in flight from. Null
+	* in the editor, where Kerbalism's own planner uses the surroundings'
+	* temperature instead, and in flight before Kerbalism has measured the craft.
+	*/
+	thermal?: KerbalismVesselThermal | null;
+	/** Kerbals assigned to seats in the craft. */
+	crewCount?: Value<"count"> | null;
+	/** Seats the craft has. */
+	crewCapacity?: Value<"count"> | null;
+	/**
+	* The `bonus` of each enabled comfort module on the craft's parts, as
+	* Kerbalism's own planner reads them: `firm-ground`, `not-alone`, `call-home`,
+	* `exercise`, `panorama`, `plants`. `null` when the parts could not be read,
+	* which is not an empty list.
+	*/
+	comfortBonuses?: string[] | null;
+	/**
+	* Whether a gravity ring on the craft is deployed, which gives the crew a firm
+	* floor. `null` when the parts could not be read.
+	*/
+	gravityRingDeployed?: boolean | null;
+	/**
+	* Whether the craft has an antenna, as Kerbalism's planner decides it, which
+	* adds a link home to the crew's comfort. `null` when the parts could not be
+	* read.
+	*/
+	hasComms?: boolean | null;
+	/**
+	* The charge a second the craft's non-internal antennas draw while sending,
+	* before the settings' active factor: the sum of `DataResourceCost x DataRate`
+	* of each antenna that can communicate. 0 for a craft with none. `null` in
+	* flight, where the vessel's connection is read.
+	*/
+	antennaSendingDraw?: Value<"units/s"> | null;
+	/**
+	* The same sum over the craft's internal antennas, which only idle. 0 for a
+	* craft with none. `null` in flight.
+	*/
+	antennaInternalDraw?: Value<"units/s"> | null;
+	/**
+	* The charge a second the craft's enabled RealAntennas antennas draw while
+	* idle, summed: each antenna's `RAAntenna.IdlePowerDraw`, deployed or not.
+	* Taken as given, with neither of the settings' factors. 0 when no
+	* RealAntennas antenna on the craft is enabled. `null` when the craft carries
+	* no RealAntennas antenna, and in flight. Not to be read while
+	* `antennasNotRead` is set.
+	*/
+	realAntennasIdleDraw?: Value<"units/s"> | null;
+	/**
+	* The least charge a second one enabled RealAntennas antenna adds to its idle
+	* draw while sending home: `RAAntenna.PowerDrawLinear x 1e-6`, least across
+	* the craft's enabled antennas, since which one sends is chosen in flight.
+	* `null` when none is enabled, and in flight. Not to be read while
+	* `antennasNotRead` is set.
+	*/
+	realAntennasSendingDrawLeast?: Value<"units/s"> | null;
+	/** The same figure, most across the craft's enabled RealAntennas antennas. */
+	realAntennasSendingDrawMost?: Value<"units/s"> | null;
+	/**
+	* Why the antennas' draw could not be given, naming the antenna member that
+	* could not be read, or that the parts could not be read. `null` when every
+	* antenna was read.
+	*/
+	antennasNotRead?: string | null;
+	/**
+	* Each Kerbalism process controller on the craft, with whether it is set to
+	* run. Empty when the craft has none. The part is named as `editor.parts`
+	* names it.
+	*/
+	processes?: KerbalismEditorProcess[] | null;
+	/**
+	* Each Kerbalism part module on the craft that draws electric charge while it
+	* is on: an active shield (`Emitter`), a module that drains charge for another
+	* (`ECDrainViaPM`), a gravity ring, a scanner's charge (`KerbalismScansat`), a
+	* drill (`Harvester`), a greenhouse, a laboratory and landing gear as it moves
+	* (`Deploy`). Empty when the craft has none. The part is named as
+	* `editor.parts` names it.
+	*/
+	devices?: KerbalismEditorDevice[] | null;
+	/**
+	* Each Kerbalism experiment on the craft, with what it needs to run. Empty
+	* when the craft has none. The part is named as `editor.parts` names it.
+	*/
+	experiments?: KerbalismEditorExperiment[] | null;
+	/**
+	* The file space left on all the craft's drives: each drive's capacity less
+	* the files it already holds (`Drive.FileCapacityAvailable`). `null` when any
+	* drive is unlimited or a drive could not be read.
+	*/
+	driveFileCapacity?: Value<"Mit"> | null;
+	/**
+	* The sample space left on all the craft's drives: each drive's free slots at
+	* Kerbalism's slot size (`Lib.SlotsToSampleSize`). `null` when any drive is
+	* unlimited or a drive could not be read.
+	*/
+	driveSampleCapacity?: Value<"Mit"> | null;
+	/**
+	* True when a drive of the craft holds unlimited files
+	* (`effectiveDataCapacity` of -1).
+	*/
+	driveFileUnlimited?: boolean | null;
+	/**
+	* True when a drive of the craft holds unlimited samples
+	* (`effectiveSampleCapacity` of -1).
+	*/
+	driveSampleUnlimited?: boolean | null;
+}
+/**
+* One Kerbalism experiment on a part of the craft in the vehicle editor: its
+* charge, whether it is set to run, and where it may run. Part of
+* `KerbalismEditorPlan`.
+*/
+export interface KerbalismEditorExperiment
+{
+	/**
+	* The part carrying it, by its id in `editor.parts` for a plan made in the
+	* editor and in `vessel.parts` for one made in flight.
+	*/
+	partId?: string | null;
+	/**
+	* Which `Experiment` module on the part it is, from 0 in the part's module
+	* order.
+	*/
+	ordinal?: Value<"count"> | null;
+	/**
+	* The experiment's name as the game shows it. `null` when it could not be
+	* read.
+	*/
+	title?: string | null;
+	/**
+	* The electric charge it draws a second while it runs. `null` when it could
+	* not be read.
+	*/
+	ecRate?: Value<"units/s"> | null;
+	/**
+	* How it is set: `Stopped`, `Running`, `Forced` or `Broken`
+	* (`Experiment.RunningState`). `null` when it could not be read.
+	*/
+	state?: string | null;
+	/** The labels the part's menu gives the actions that start and stop it. */
+	actions?: KerbalismEditorAction[] | null;
+	/**
+	* The situations it may run in, by Kerbalism's names (`SrfLanded`,
+	* `SrfSplashed`, `FlyingLow`, `FlyingHigh`, `InSpaceLow`, `InSpaceHigh`,
+	* `Surface`, `Flying`, `Space`, `BodyGlobal`). `null` when they could not be
+	* read.
+	*/
+	situations?: string[] | null;
+	/**
+	* The bodies it may run about, by name, as its body conditions allow them.
+	* `null` when they could not be read.
+	*/
+	bodies?: string[] | null;
+	/**
+	* Its further requirements, each by Kerbalism's name for it and its value.
+	* `null` when they could not be read.
+	*/
+	requirements?: KerbalismRequirement[] | null;
+	/**
+	* The data one full result holds (`ExperimentInfo.DataSize`). `null` when it
+	* could not be read.
+	*/
+	dataSize?: Value<"Mit"> | null;
+	/**
+	* The seconds it takes to record one full result at its data rate (`DataSize /
+	* data_rate`). `null` when it could not be read.
+	*/
+	fullResultSeconds?: Value<"s"> | null;
+	/**
+	* True when it records a sample, which goes to sample slots rather than to
+	* file space. `null` when it could not be read.
+	*/
+	isSample?: boolean | null;
+	/**
+	* The science subjects it can record into, one per allowed body and situation,
+	* from Kerbalism's own `ScienceDB`. `null` when they could not be read.
+	*/
+	subjects?: KerbalismExperimentSubject[] | null;
+}
+/**
+* One science subject of a Kerbalism experiment: a body and a situation, how
+* much science the career has left to collect in it, and whether it is split
+* by biome. Part of `KerbalismEditorExperiment`.
+*/
+export interface KerbalismExperimentSubject
+{
+	/** The body, by name. */
+	body?: string | null;
+	/** The situation, by Kerbalism's name for it. */
+	situation?: string | null;
+	/**
+	* True when the experiment records a separate subject per biome in this
+	* situation (`IsBiomesRelevantForExperiment`).
+	*/
+	biomeSplit?: boolean | null;
+	/**
+	* The science the career has left to collect in the subject
+	* (`ScienceRemainingToCollect`). `null` for a subject split by biome or one
+	* that could not be read.
+	*/
+	scienceRemaining?: Value<"science"> | null;
+	/**
+	* The most science the subject gives (`ScienceMaxValue`). `null` for a subject
+	* split by biome or one that could not be read.
+	*/
+	scienceMax?: Value<"science"> | null;
+	/**
+	* Where the biome of a subject split by biome comes from: `map` for the body's
+	* biome map, `virtual` for Kerbalism's own biomes (hemispheres, radiation
+	* belts, magnetosphere, reentry and the rest), as `GetExperimentSituation`
+	* chooses. `null` for a subject that is not split by biome or could not be
+	* read.
+	*/
+	biomeKind?: string | null;
+	/**
+	* The subject of each biome the experiment can record in, for a subject split
+	* by biome. `null` otherwise or when they could not be read.
+	*/
+	biomes?: KerbalismExperimentBiome[] | null;
+}
+/**
+* One biome of a split `KerbalismExperimentSubject`: its name and how much
+* science the career has left to collect in it. A biome of the body's map is
+* named as the map names it, a virtual biome as Kerbalism does
+* (`NorthernHemisphere`, `Reentry`, `NoBiome`).
+*/
+export interface KerbalismExperimentBiome
+{
+	/** The biome's name. */
+	biome?: string | null;
+	/**
+	* The science the career has left to collect in the subject of this biome
+	* (`ScienceRemainingToCollect`). `null` when it could not be read.
+	*/
+	scienceRemaining?: Value<"science"> | null;
+	/**
+	* The most science the subject of this biome gives (`ScienceMaxValue`). `null`
+	* when it could not be read.
+	*/
+	scienceMax?: Value<"science"> | null;
+}
+/**
+* One requirement of a Kerbalism experiment: its name
+* (`ExperimentRequirements.Require`) and its value. Part of
+* `KerbalismEditorExperiment`.
+*/
+export interface KerbalismRequirement
+{
+	/** Kerbalism's name for the requirement, such as `AltitudeMax`. */
+	name?: string | null;
+	/**
+	* Its value where it is a number, in the unit Kerbalism reads it in. `null`
+	* otherwise.
+	*/
+	value?: Value<"1"> | null;
+	/** Its value where it is a name, such as a part's. `null` otherwise. */
+	text?: string | null;
+}
+/**
+* One Kerbalism part module on the craft in the vehicle editor that draws
+* electric charge at `KerbalismEditorDevice.ecRate` while it is on. Part of
+* `KerbalismEditorPlan`.
+*/
+export interface KerbalismEditorDevice
+{
+	/**
+	* The part carrying it, by its id in `editor.parts` for a plan made in the
+	* editor and in `vessel.parts` for one made in flight.
+	*/
+	partId?: string | null;
+	/**
+	* The Kerbalism module's class name: `Emitter`, `ECDrainViaPM`, `GravityRing`,
+	* `KerbalismScansat` (a scanner's charge, drawn in place of SCANsat),
+	* `Harvester`, `Greenhouse`, `Laboratory` or `Deploy` (landing gear's charge
+	* while it moves).
+	*/
+	module?: string | null;
+	/**
+	* The class name of the module that is the device: the Kerbalism module
+	* itself, the scanner module a `KerbalismScansat` draws for, or the wheel
+	* module a `Deploy` draws for. `null` when that module could not be found.
+	*/
+	device?: string | null;
+	/**
+	* Which module of `KerbalismEditorDevice.device`'s class on the part the
+	* device is, from 0 in the part's module order. `null` when it could not be
+	* found.
+	*/
+	ordinal?: Value<"count"> | null;
+	/** What the part's menu calls the device. `null` when it could not be read. */
+	title?: string | null;
+	/**
+	* The electric charge it draws a second while on, or for `Deploy` while it
+	* moves. `null` when it could not be read.
+	*/
+	ecRate?: Value<"units/s"> | null;
+	/**
+	* True when it is on: running for a shield or a drain, deployed for a gravity
+	* ring that deploys, and always for one that does not. `null` when it could
+	* not be read.
+	*/
+	running?: boolean | null;
+	/**
+	* The label the part's menu gives the action that switches it, as an action
+	* group binds it. `null` when it has no such action or the label could not be
+	* read.
+	*/
+	actionLabel?: string | null;
+	/**
+	* For a `Harvester`: what it harvests from, 0 the ground, 1 an ocean, 2 the
+	* air, 3 the space above the air, 4 an asteroid or comet (`Harvester.type`).
+	*/
+	harvestType?: Value<"count"> | null;
+	/** For a `Harvester` of the air: the least air pressure it harvests in. */
+	minPressure?: Value<"kPa"> | null;
+	/**
+	* For a `Harvester` with a deploy animation: whether it is deployed, which it
+	* must be to run. `null` when it could not be read or it has no animation.
+	*/
+	deployed?: boolean | null;
+	/**
+	* For a `Harvester` with a deploy animation: the class name of the module that
+	* deploys it.
+	*/
+	deployDevice?: string | null;
+	/**
+	* For a `Harvester` with a deploy animation: which module of
+	* `KerbalismEditorDevice.deployDevice`'s class on the part deploys it, from 0.
+	*/
+	deployOrdinal?: Value<"count"> | null;
+	/**
+	* For a `Harvester` with a deploy animation: the actions that deploy, retract
+	* and toggle it, each by the label the part's menu gives it.
+	*/
+	deployActions?: KerbalismEditorAction[] | null;
+	/**
+	* For a `Laboratory`: whether the crew seated in its part meet its researcher
+	* requirement. `null` when that could not be read.
+	*/
+	researcherAboard?: boolean | null;
+	/**
+	* For a `KerbalismScansat`: the megabytes it records for the whole of a body's
+	* coverage by its scan type, so each percent of the body newly covered is a
+	* hundredth of it (`ExperimentInfo.DataSize` of the scanner's experiment).
+	* `null` for any other device and when it could not be read, which is not 0.
+	*/
+	scanDataSize?: Value<"MB"> | null;
+	/**
+	* For a `KerbalismScansat`: SCANsat's bit for the scan type whose coverage it
+	* records by, such as 1 for low-resolution altimetry. `null` for any other
+	* device and when it could not be read.
+	*/
+	scanType?: Value<"count"> | null;
+}
+/**
+* A part action that switches a device, by the label the part's menu gives it.
+* Part of `KerbalismEditorDevice`.
+*/
+export interface KerbalismEditorAction
+{
+	/** The label the part's menu gives the action. */
+	label?: string | null;
+	/** What it does: `on`, `off` or `toggle`. */
+	sets?: string | null;
+}
+/**
+* One process controller on a part of the craft in the vehicle editor: which
+* pseudo-resource it gates on and whether it is switched on. Part of
+* `KerbalismEditorPlan`.
+*/
+export interface KerbalismEditorProcess
+{
+	/**
+	* The part carrying it, by its id in `editor.parts` for a plan made in the
+	* editor and in `vessel.parts` for one made in flight.
+	*/
+	partId?: string | null;
+	/** The pseudo-resource it gates on, which names the profile process it runs. */
+	resource?: string | null;
+	/** True when it is switched on. `null` when it could not be read. */
+	running?: boolean | null;
+	/**
+	* The dump valve it is set to, indexing the profile process's dump valves.
+	* `null` when it could not be read.
+	*/
+	valveIndex?: Value<"count"> | null;
+	/**
+	* The label the part's menu gives the action that starts and stops it, as an
+	* action group binds it. `null` when it has no such action or the label could
+	* not be read.
+	*/
+	actionLabel?: string | null;
+	/** The module's class name: `ProcessController` or `Sickbay`. */
+	module?: string | null;
+	/**
+	* Which module of `KerbalismEditorProcess.module`'s class on the part it is,
+	* from 0 in the part's module order.
+	*/
+	ordinal?: Value<"count"> | null;
 }
 /**
 * The loaded Kerbalism profile's own definitions. Static for the life of the
@@ -650,6 +1149,194 @@ export interface KerbalismProfile
 	resources?: { [key: string]: KerbalismResourceDef } | null;
 	rules?: KerbalismRuleDef[] | null;
 	processes?: KerbalismProcessDef[] | null;
+	/**
+	* The thermal surroundings figures Kerbalism's own planner works a craft's
+	* temperature from, read from the running game. Null when the game could not
+	* be asked.
+	*/
+	environment?: KerbalismEnvironment | null;
+}
+/**
+* What Kerbalism's climate rule needs of the craft's surroundings, from its
+* own `Sim` and `Settings`: the star's flux, the survival band the temperature
+* difference is measured against and each body's thermal figures. Part of
+* `KerbalismProfile`.
+*/
+export interface KerbalismEnvironment
+{
+	/**
+	* The temperature a crew survives at, K
+	* (`Settings.LifeSupportSurvivalTemperature`). A craft's temperature
+	* difference is how far its surroundings are outside the band of
+	* `KerbalismEnvironment.survivalRange` either side of it.
+	*/
+	survivalTemperature?: Value<"K"> | null;
+	/**
+	* The kelvin either side of `KerbalismEnvironment.survivalTemperature` that
+	* count as no difference (`Settings.LifeSupportSurvivalRange`).
+	*/
+	survivalRange?: Value<"K"> | null;
+	/**
+	* The share of a habitat's air capacity that its waste air must exceed before
+	* the crew are poisoned (`Settings.PoisoningThreshold`).
+	*/
+	poisoningThreshold?: Value<"ratio"> | null;
+	/**
+	* What a rule under the `poisoning` modifier is multiplied by while the waste
+	* air is at or below `KerbalismEnvironment.poisoningThreshold`; above it the
+	* multiplier is 1 (`Settings.PoisoningFactor`).
+	*/
+	poisoningFactor?: Value<"1"> | null;
+	/**
+	* Whether the save's difficulty has random stress breakdowns on
+	* (`PreferencesComfort.stressBreakdowns`: off at Easy, on from Normal). While
+	* it is off the stress rule does nothing at all. `null` when it could not be
+	* read, which is not off.
+	*/
+	stressBreakdowns?: boolean | null;
+	/**
+	* The save's breakdown rate setting
+	* (`PreferencesComfort.stressBreakdownRate`), a multiple of the rule's own
+	* chance. `null` when it could not be read.
+	*/
+	stressBreakdownRate?: Value<"1"> | null;
+	/**
+	* How much each experience level of a kerbal resists stress
+	* (`PreferencesComfort.stressExperienceBonus`, per level): the gain of a
+	* breakdown rule is divided by one plus the level times it. `null` when it
+	* could not be read, which is not 0.
+	*/
+	stressExperienceBonus?: Value<"ratio"> | null;
+	/**
+	* What the antennas' sending draw is multiplied by
+	* (`Settings.TransmitterActiveEcFactor`). `null` when it could not be read.
+	*/
+	transmitterActiveEcFactor?: Value<"1"> | null;
+	/**
+	* What the antennas' idle draw is multiplied by
+	* (`Settings.TransmitterPassiveEcFactor`). `null` when it could not be read.
+	*/
+	transmitterPassiveEcFactor?: Value<"1"> | null;
+	/**
+	* Whether a file with no send flag of its own is sent
+	* (`PreferencesScience.transmitScience`). `null` when it could not be read,
+	* which is not false.
+	*/
+	transmitScience?: boolean | null;
+	/**
+	* The save's ideal living space for each kerbal, cubic metres
+	* (`PreferencesComfort.livingSpace`): a craft whose habitable volume per
+	* kerbal is under it is cramped. `null` when it could not be read.
+	*/
+	comfortLivingSpace?: Value<"m³"> | null;
+	/**
+	* What a firm floor under the crew adds to their comfort, from 0 to 1
+	* (`PreferencesComfort.firmGround`): on the ground, or under a deployed
+	* gravity ring. `null` when it could not be read.
+	*/
+	comfortFirmGround?: Value<"ratio"> | null;
+	/**
+	* What company adds to the crew's comfort, from 0 to 1
+	* (`PreferencesComfort.notAlone`): more than one kerbal aboard. `null` when it
+	* could not be read.
+	*/
+	comfortNotAlone?: Value<"ratio"> | null;
+	/**
+	* What a link home adds to the crew's comfort, from 0 to 1
+	* (`PreferencesComfort.callHome`). `null` when it could not be read.
+	*/
+	comfortCallHome?: Value<"ratio"> | null;
+	/**
+	* What exercise equipment adds to the crew's comfort, from 0 to 1
+	* (`PreferencesComfort.exercise`). `null` when it could not be read.
+	*/
+	comfortExercise?: Value<"ratio"> | null;
+	/**
+	* What a panorama window adds to the crew's comfort, from 0 to 1
+	* (`PreferencesComfort.panorama`). `null` when it could not be read.
+	*/
+	comfortPanorama?: Value<"ratio"> | null;
+	/**
+	* What plants add to the crew's comfort, from 0 to 1
+	* (`PreferencesComfort.plants`). `null` when it could not be read.
+	*/
+	comfortPlants?: Value<"ratio"> | null;
+	/**
+	* What a rule under the `pressure` modifier is multiplied by on a craft that
+	* is not pressurised (`Settings.PressureFactor`). `null` when it could not be
+	* read.
+	*/
+	pressureFactor?: Value<"1"> | null;
+	/**
+	* The body the game calls home, where a landed craft is taken to have no
+	* temperature difference.
+	*/
+	homeBody?: string | null;
+	/**
+	* The star's flux at `KerbalismEnvironment.starFluxDistance` from its centre,
+	* W/m² (`Sim.SunData.SolarFlux`). Falls with the square of the distance.
+	*/
+	starFlux?: Value<"W/m²"> | null;
+	/**
+	* The distance from the star's centre `KerbalismEnvironment.starFlux` is given
+	* at, m: the home body's own distance.
+	*/
+	starFluxDistance?: Value<"m"> | null;
+	/** The cosmic background's flux, W/m² (`Sim.BackgroundFlux`). */
+	backgroundFlux?: Value<"W/m²"> | null;
+	/**
+	* The Stefan-Boltzmann constant the game uses, W/m²/K⁴
+	* (`PhysicsGlobals.StefanBoltzmanConstant`).
+	*/
+	stefanBoltzmann?: Value<"1"> | null;
+	/** Each body's thermal figures, keyed by body name. A star is not listed. */
+	bodies?: { [key: string]: KerbalismBodyThermal } | null;
+}
+/**
+* One body's figures for the temperature of a craft about it, from Kerbalism's
+* own `Sim.BodyFlux` and the body's definition. Part of
+* `KerbalismEnvironment`.
+*/
+export interface KerbalismBodyThermal
+{
+	/** The share of sunlight the body reflects, 0 to 1. */
+	albedo?: Value<"ratio"> | null;
+	/** The height of the body's air, m. 0 for a body with none. */
+	atmosphereDepth?: Value<"m"> | null;
+	/**
+	* The heat the body gives off at its surface, W/m² (`Sim.BodyFlux` at altitude
+	* 0), falling with the square of the distance past
+	* `KerbalismBodyThermal.atmosphereDepth`.
+	*/
+	bodyFlux?: Value<"W/m²"> | null;
+	/** The air temperature at the surface, K. Null for a body with no air. */
+	surfaceTemperature?: Value<"K"> | null;
+	/**
+	* Whether the body has an ocean, where a craft landed below 5 m under the
+	* datum counts as splashed (`CelestialBody.ocean`).
+	*/
+	ocean?: boolean | null;
+	/**
+	* The height above the datum below which a craft in the air flies low, m
+	* (`scienceValues.flyingAltitudeThreshold`).
+	*/
+	flyingAltitudeThreshold?: Value<"m"> | null;
+	/**
+	* The height above the datum above which a craft in space is high, m
+	* (`scienceValues.spaceAltitudeThreshold`).
+	*/
+	spaceAltitudeThreshold?: Value<"m"> | null;
+	/**
+	* The heights `KerbalismBodyThermal.airTemperatures` are given at, lowest
+	* first, m. Empty for a body with no air.
+	*/
+	airAltitudes?: Value<"m">[] | null;
+	/**
+	* The air temperature at each of `KerbalismBodyThermal.airAltitudes`, K, as
+	* the game's own `CelestialBody.GetTemperature` gives it: the body's
+	* temperature curve, with no time of day or latitude in it.
+	*/
+	airTemperatures?: Value<"K">[] | null;
 }
 /**
 * One active Greenhouse part's growing state, field-for-field against
@@ -818,12 +1505,40 @@ export interface KerbalismCrewRule
 	* GameData/KerbalismConfig/Profiles/Default.cfg's radiation Rule block).
 	*/
 	fatalThreshold?: Value<"units"> | null;
+	/**
+	* This kerbal's multiplier on the rule's `KerbalismCrewRule.degenPerSec`, from
+	* Kerbalism's own per-kerbal variance (their name, courage and stupidity),
+	* divided by their experience resistance for a rule that ends in a breakdown:
+	* 1 where the profile gives the rule no variance and no breakdown. `null` when
+	* the rule has variance and the kerbal's figure could not be read, which is
+	* not 1.
+	*/
+	gainFactor?: Value<"1"> | null;
+	/**
+	* This kerbal's multiplier on what the rule consumes, from the rule's
+	* individuality: 1 where the profile gives the rule none. `null` when the rule
+	* has individuality and the kerbal's figure could not be read, which is not 1.
+	*/
+	drawFactor?: Value<"1"> | null;
+	/**
+	* Why `KerbalismCrewRule.gainFactor` or `KerbalismCrewRule.drawFactor` is
+	* `null`: what the game's own figure could not be read for (the rule, the
+	* kerbal's rule data, or one of its methods), or which figure of the profile
+	* was not read. `null` when both were read.
+	*/
+	factorsNotRead?: string | null;
 }
 /** Per-kerbal survival state (dose is the rule named "radiation"). */
 export interface KerbalismCrewEntry
 {
 	name?: string | null;
 	trait?: string | null;
+	/**
+	* The kerbal's experience level, whole (`ProtoCrewMember.experienceLevel`),
+	* which divides the gain of a rule that ends in a breakdown. `null` when it
+	* could not be read.
+	*/
+	experienceLevel?: Value<"count"> | null;
 	rules?: KerbalismCrewRule[] | null;
 	/**
 	* The UT at which the soonest fatal rule kills this kerbal, derived in two
@@ -966,6 +1681,36 @@ export interface KerbalismTransmission
 	* Kerbalism's own telemetry page prints as "total science transmitted".
 	*/
 	scienceTransmitted?: Value<"science"> | null;
+	/**
+	* The charge a second the craft's antennas draw while they send
+	* (`Connection.ec`, already scaled by `TransmitterActiveEcFactor`), the figure
+	* the cost of sending data is measured against. `null` when it could not be
+	* read, which is not 0.
+	*/
+	ecActive?: Value<"units/s"> | null;
+	/**
+	* The charge a second the antennas draw whether or not anything is sent
+	* (`Connection.ec_idle`), billed every step. `null` when it could not be read.
+	*/
+	ecIdle?: Value<"units/s"> | null;
+	/**
+	* Whether the craft's link to the command centre is up. `null` when it could
+	* not be read.
+	*/
+	linked?: boolean | null;
+	/**
+	* Whether the craft's data transmission device is on: nothing is sent while it
+	* is off. `null` when it could not be read.
+	*/
+	deviceTransmit?: boolean | null;
+	/**
+	* The data on the craft's drives flagged to be sent: each file's size where
+	* its drive's send flag, or the save's `TransmitScience` where it has none,
+	* says send. While it is above 0 and the link is up the craft pays the cost of
+	* sending. `null` where the craft has no drive or a drive or file could not be
+	* read, which is not 0.
+	*/
+	flaggedData?: Value<"Mit"> | null;
 }
 /**
 * Kerbalism's reliability picture of the craft: whether it is modelling part
@@ -1351,6 +2096,22 @@ export interface KerbalismScienceLabExt
 	* views of one number and both are worth having.
 	*/
 	effectiveRateMBps?: Value<"MB/s"> | null;
+	/**
+	* The electric charge the lab draws while it is analysing a sample, in
+	* electric charge per second. Drawn only while the lab is running, a sample is
+	* there to analyse and a researcher meeting
+	* `KerbalismScienceLabExt.researcher` is in the lab part. `null` when it could
+	* not be read.
+	*/
+	ecRate?: Value<"units/s"> | null;
+	/** Whether the lab can clean experiments. `null` when it could not be read. */
+	cleaner?: boolean | null;
+	/**
+	* The researcher the lab needs, as Kerbalism's own crew requirement text (a
+	* trait, a minimum level, or both). Empty when the lab needs no researcher;
+	* `null` when it could not be read.
+	*/
+	researcher?: string | null;
 	/**
 	* Kerbalism's lab status: `DISABLED` | `NO_EC` | `NO_STORAGE` | `NO_SAMPLE` |
 	* `NO_RESEARCHER` | `RUNNING`. A typed reason where core's `StatusText` is a

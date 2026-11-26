@@ -120,6 +120,8 @@ import "./processor.js";
 // when the app pulls the package entry in.
 import "./ShipSystems/index.js";
 import "./ShipSystems/badge.js";
+import "./Planning/index.js";
+import "./Planning/figures.js";
 // Fills the Power Systems widget's sections slot with Kerbalism's electric-charge ledger.
 import "./PowerSystems/PowerFeed.js";
 // CrewStatus's per-kerbal survival: a Processor (CrewSurvival/processor.ts),
@@ -173,6 +175,7 @@ import "./ExperimentProgress/index.js";
 // VesselCatalog's per-vessel `vessel-catalog.updates` slot: Kerbalism's failed and
 // service-due parts on the active craft's row, with the repair and its kit cost.
 import "./Reliability/index.js";
+import "./predictionGaps.js";
 // ScienceData's `science-data.archive-readouts` slot: the science the craft has
 // transmitted to the command centre, off `kerbalism.transmission`.
 import "./Transmission/scienceTransmitted.js";

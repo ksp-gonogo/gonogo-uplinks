@@ -326,6 +326,9 @@ namespace Gonogo.KerbalismUplink
                         {
                             ["analysisRateMBps"] = l.AnalysisRate,
                             ["effectiveRateMBps"] = l.EffectiveRate,
+                            ["ecRate"] = l.EcRate,
+                            ["cleaner"] = l.Cleaner,
+                            ["researcher"] = l.Researcher,
                             ["status"] = l.Status,
                         },
                     },

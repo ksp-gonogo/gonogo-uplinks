@@ -448,6 +448,9 @@ public class KerbalismRuleDef
 {
     [SitrepUnit(Units.Text)]
     public string? Name { get; set; }
+    /// <summary>The rule's name as the game shows it, localised (<c>Rule.title</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Title { get; set; }
     /// <summary>Consumed resource. Empty for rules modelling a pure accumulator (stress, radiation).</summary>
     [SitrepUnit(Units.Text)]
     public string? Input { get; set; }
@@ -468,6 +471,14 @@ public class KerbalismRuleDef
     /// </summary>
     [SitrepUnit(Units.ResourceUnitsPerSecond)]
     public double? RatePerSecond { get; set; }
+    /// <summary>
+    /// Output made per unit of input, as Kerbalism resolved it: the rule's own
+    /// <c>ratio</c>, or the input's density over the output's. 0 when the rule has
+    /// no output, <c>null</c> when the value could not be read. A rule's output is
+    /// always thrown overboard, but still made.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? Ratio { get; set; }
     /// <summary>Raw <c>Profile.rules[].rate</c>, for fidelity. Not a per-second figure unless <see cref="Interval"/> is 0.</summary>
     [SitrepUnit(Units.ResourceUnits)]
     public double? Rate { get; set; }
@@ -477,10 +488,56 @@ public class KerbalismRuleDef
     /// </summary>
     [SitrepUnit(Units.Seconds)]
     public double? Interval { get; set; }
+    /// <summary>
+    /// What the rule's accumulator gains: each second for a continuous rule, and
+    /// once per <see cref="Interval"/> for a rule that has one, whatever the unit
+    /// label says. The accumulator reaches <see cref="FatalThreshold"/> after
+    /// <c>FatalThreshold / Degeneration</c> of those steps, with no recovery while
+    /// the input is missing.
+    /// </summary>
     [SitrepUnit(Units.ResourceUnitsPerSecond)]
     public double? Degeneration { get; set; }
     [SitrepUnit(Units.ResourceUnits)]
     public double? FatalThreshold { get; set; }
+    /// <summary>
+    /// The accumulator level at which Kerbalism posts the warning message
+    /// (<c>Profile.rules[].warning_threshold</c>, 0.33 where the profile does
+    /// not say), in the same unit as <see cref="FatalThreshold"/>. <c>null</c>
+    /// when it could not be read, which is not 0.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnits)]
+    public double? WarningThreshold { get; set; }
+    /// <summary>
+    /// The accumulator level at which Kerbalism posts the danger message
+    /// (<c>Profile.rules[].danger_threshold</c>, 0.66 where the profile does not
+    /// say), in the same unit as <see cref="FatalThreshold"/>. <c>null</c> when it
+    /// could not be read, which is not 0.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnits)]
+    public double? DangerThreshold { get; set; }
+    /// <summary>
+    /// How far each kerbal's accumulator rate varies from the rule's, as a
+    /// fraction (<c>Profile.rules[].variance</c>): each kerbal's gain is the rule's
+    /// degeneration times a factor within one plus or minus this, from their name,
+    /// courage and stupidity. 0 means every kerbal gains at the rule's rate.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? Variance { get; set; }
+    /// <summary>
+    /// How far each kerbal's consumption rate varies from the rule's, as a
+    /// fraction (<c>Profile.rules[].individuality</c>). <c>null</c> when it could not
+    /// be read.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? Individuality { get; set; }
+    /// <summary>
+    /// When true the accumulator is a dose for the kerbal's lifetime
+    /// (<c>Profile.rules[].lifetime</c>, as the radiation rule is under the
+    /// lifetime radiation preference): it is not recovered over a flight. <c>null</c>
+    /// when it could not be read, which is not false.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Lifetime { get; set; }
     /// <summary>When true, reaching fatal redirects to a recoverable breakdown event instead of killing the kerbal.</summary>
     [SitrepUnit(Units.Flag)]
     public bool? Breakdown { get; set; }
@@ -502,6 +559,9 @@ public class KerbalismProcessDef
 {
     [SitrepUnit(Units.Text)]
     public string? Name { get; set; }
+    /// <summary>The process's name as the game shows it, localised (<c>Process.title</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Title { get; set; }
     /// <summary>Resource name -> rate per unit of process capacity, per second.</summary>
     [SitrepUnit(Units.ResourceUnitsPerSecond)]
     public Dictionary<string, double>? Inputs { get; set; }
@@ -525,12 +585,453 @@ public class KerbalismProcessDef
     [SitrepUnit(Units.Text)]
     public List<string>? Modifiers { get; set; }
     /// <summary>
-    /// <c>dump_valve</c> options in the profile's own order, each an
-    /// <c>&amp;</c>-joined combination of output resources.
+    /// Dump valve options in Kerbalism's own order, each an
+    /// <c>&amp;</c>-joined combination of output resources, the first being
+    /// "nothing dumped" (empty) for a process with valves.
     /// <see cref="KerbalismProcessEntry.ValveIndex"/> indexes into this list.
     /// </summary>
     [SitrepUnit(Units.Text)]
     public List<string>? DumpValves { get; set; }
+
+    /// <summary>True when every output of the process is thrown overboard whatever the valve.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? DumpAlways { get; set; }
+}
+
+/// <summary>
+/// The figures Kerbalism works out a craft's temperature from in flight: the areas
+/// it shows the star and the body below, its whole surface and how well it
+/// radiates, as Kerbalism measures them from the craft's drag cubes.
+/// <internal>
+/// VesselData.VesselSolarCrossSection, VesselBodyCrossSection,
+/// VesselBodyCrossSectionOrbitAvg, VesselSurfaceArea and VesselEmissivity
+/// (VesselData.cs:520-546); Sim.TemperatureWithGeometry consumes them.
+/// </internal>
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismVesselThermal
+{
+    /// <summary>The area the craft shows the star.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double SolarCrossSection { get; set; }
+
+    /// <summary>The area the craft shows the body below, as it is now.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double BodyCrossSection { get; set; }
+
+    /// <summary>The area the craft shows the body below, averaged over one orbit, which Kerbalism uses for a craft on rails. Null until Kerbalism has measured it.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double? BodyCrossSectionOrbitAverage { get; set; }
+
+    /// <summary>The craft's whole surface.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double SurfaceArea { get; set; }
+
+    /// <summary>How well the craft radiates its heat, from 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double Emissivity { get; set; }
+}
+
+/// <summary>
+/// The crew of the craft in the vehicle editor, as the crew manifest lists
+/// them: how many are assigned and how many seats the craft has, with the
+/// craft's process controllers. <c>null</c> outside the editor. In the editor
+/// the manifest exists as soon as a craft is loaded, so the crew is read
+/// whether or not the crew assignment has been opened.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepTopic("kerbalism.editorPlan")]
+public class KerbalismEditorPlan
+{
+    /// <summary>Where the craft is read from: <c>editor</c> for the craft in the vehicle editor, whose parts are on <c>editor.parts</c>, or <c>flight</c> for the active vessel, whose parts are on <c>vessel.parts</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Scene { get; set; }
+
+    /// <summary>The craft's figures Kerbalism works out its temperature in flight from. Null in the editor, where Kerbalism's own planner uses the surroundings' temperature instead, and in flight before Kerbalism has measured the craft.</summary>
+    public KerbalismVesselThermal? Thermal { get; set; }
+
+    /// <summary>Kerbals assigned to seats in the craft.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? CrewCount { get; set; }
+
+    /// <summary>Seats the craft has.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? CrewCapacity { get; set; }
+    /// <summary>
+    /// The <c>bonus</c> of each enabled comfort module on the craft's parts, as Kerbalism's own planner reads
+    /// them: <c>firm-ground</c>, <c>not-alone</c>, <c>call-home</c>, <c>exercise</c>, <c>panorama</c>, <c>plants</c>.
+    /// <c>null</c> when the parts could not be read, which is not an empty list.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public List<string>? ComfortBonuses { get; set; }
+    /// <summary>Whether a gravity ring on the craft is deployed, which gives the crew a firm floor. <c>null</c> when the parts could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? GravityRingDeployed { get; set; }
+    /// <summary>Whether the craft has an antenna, as Kerbalism's planner decides it, which adds a link home to the crew's comfort. <c>null</c> when the parts could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? HasComms { get; set; }
+    /// <summary>The charge a second the craft's non-internal antennas draw while sending, before the settings' active factor: the sum of <c>DataResourceCost x DataRate</c> of each antenna that can communicate. 0 for a craft with none. <c>null</c> in flight, where the vessel's connection is read.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? AntennaSendingDraw { get; set; }
+    /// <summary>The same sum over the craft's internal antennas, which only idle. 0 for a craft with none. <c>null</c> in flight.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? AntennaInternalDraw { get; set; }
+    /// <summary>
+    /// The charge a second the craft's enabled RealAntennas antennas draw while idle, summed: each antenna's
+    /// <c>RAAntenna.IdlePowerDraw</c>, deployed or not. Taken as given, with neither of the settings' factors.
+    /// 0 when no RealAntennas antenna on the craft is enabled. <c>null</c> when the craft carries no
+    /// RealAntennas antenna, and in flight. Not to be read while <c>antennasNotRead</c> is set.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? RealAntennasIdleDraw { get; set; }
+    /// <summary>
+    /// The least charge a second one enabled RealAntennas antenna adds to its idle draw while sending home:
+    /// <c>RAAntenna.PowerDrawLinear x 1e-6</c>, least across the craft's enabled antennas, since which one
+    /// sends is chosen in flight. <c>null</c> when none is enabled, and in flight. Not to be read while
+    /// <c>antennasNotRead</c> is set.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? RealAntennasSendingDrawLeast { get; set; }
+    /// <summary>The same figure, most across the craft's enabled RealAntennas antennas.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? RealAntennasSendingDrawMost { get; set; }
+    /// <summary>Why the antennas' draw could not be given, naming the antenna member that could not be read, or that the parts could not be read. <c>null</c> when every antenna was read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? AntennasNotRead { get; set; }
+
+    /// <summary>
+    /// Each Kerbalism process controller on the craft, with whether it is set
+    /// to run. Empty when the craft has none. The part is named as
+    /// <c>editor.parts</c> names it.
+    /// </summary>
+    public List<KerbalismEditorProcess>? Processes { get; set; }
+
+    /// <summary>
+    /// Each Kerbalism part module on the craft that draws electric charge while
+    /// it is on: an active shield (<c>Emitter</c>), a module that drains charge
+    /// for another (<c>ECDrainViaPM</c>), a gravity ring, a scanner's charge
+    /// (<c>KerbalismScansat</c>), a drill (<c>Harvester</c>), a greenhouse, a
+    /// laboratory and landing gear as it moves (<c>Deploy</c>). Empty when the
+    /// craft has none. The part is named as <c>editor.parts</c> names it.
+    /// </summary>
+    public List<KerbalismEditorDevice>? Devices { get; set; }
+
+    /// <summary>
+    /// Each Kerbalism experiment on the craft, with what it needs to run. Empty
+    /// when the craft has none. The part is named as <c>editor.parts</c> names it.
+    /// </summary>
+    public List<KerbalismEditorExperiment>? Experiments { get; set; }
+
+    /// <summary>The file space left on all the craft's drives: each drive's capacity less the files it already holds (<c>Drive.FileCapacityAvailable</c>). <c>null</c> when any drive is unlimited or a drive could not be read.</summary>
+    [SitrepUnit(Units.Mits)]
+    public double? DriveFileCapacity { get; set; }
+
+    /// <summary>The sample space left on all the craft's drives: each drive's free slots at Kerbalism's slot size (<c>Lib.SlotsToSampleSize</c>). <c>null</c> when any drive is unlimited or a drive could not be read.</summary>
+    [SitrepUnit(Units.Mits)]
+    public double? DriveSampleCapacity { get; set; }
+
+    /// <summary>True when a drive of the craft holds unlimited files (<c>effectiveDataCapacity</c> of -1).</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? DriveFileUnlimited { get; set; }
+
+    /// <summary>True when a drive of the craft holds unlimited samples (<c>effectiveSampleCapacity</c> of -1).</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? DriveSampleUnlimited { get; set; }
+}
+
+/// <summary>
+/// One Kerbalism experiment on a part of the craft in the vehicle editor: its
+/// charge, whether it is set to run, and where it may run. Part of
+/// <see cref="KerbalismEditorPlan"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEditorExperiment
+{
+    /// <summary>The part carrying it, by its id in <c>editor.parts</c> for a plan made in the editor and in <c>vessel.parts</c> for one made in flight.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? PartId { get; set; }
+
+    /// <summary>Which <c>Experiment</c> module on the part it is, from 0 in the part's module order.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? Ordinal { get; set; }
+
+    /// <summary>The experiment's name as the game shows it. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Title { get; set; }
+
+    /// <summary>The electric charge it draws a second while it runs. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? EcRate { get; set; }
+
+    /// <summary>How it is set: <c>Stopped</c>, <c>Running</c>, <c>Forced</c> or <c>Broken</c> (<c>Experiment.RunningState</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? State { get; set; }
+
+    /// <summary>The labels the part's menu gives the actions that start and stop it.</summary>
+    public List<KerbalismEditorAction>? Actions { get; set; }
+
+    /// <summary>The situations it may run in, by Kerbalism's names (<c>SrfLanded</c>, <c>SrfSplashed</c>, <c>FlyingLow</c>, <c>FlyingHigh</c>, <c>InSpaceLow</c>, <c>InSpaceHigh</c>, <c>Surface</c>, <c>Flying</c>, <c>Space</c>, <c>BodyGlobal</c>). <c>null</c> when they could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public List<string>? Situations { get; set; }
+
+    /// <summary>The bodies it may run about, by name, as its body conditions allow them. <c>null</c> when they could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public List<string>? Bodies { get; set; }
+
+    /// <summary>Its further requirements, each by Kerbalism's name for it and its value. <c>null</c> when they could not be read.</summary>
+    public List<KerbalismRequirement>? Requirements { get; set; }
+
+    /// <summary>The data one full result holds (<c>ExperimentInfo.DataSize</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Mits)]
+    public double? DataSize { get; set; }
+
+    /// <summary>The seconds it takes to record one full result at its data rate (<c>DataSize / data_rate</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? FullResultSeconds { get; set; }
+
+    /// <summary>True when it records a sample, which goes to sample slots rather than to file space. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? IsSample { get; set; }
+
+    /// <summary>The science subjects it can record into, one per allowed body and situation, from Kerbalism's own <c>ScienceDB</c>. <c>null</c> when they could not be read.</summary>
+    public List<KerbalismExperimentSubject>? Subjects { get; set; }
+}
+
+/// <summary>
+/// One science subject of a Kerbalism experiment: a body and a situation, how
+/// much science the career has left to collect in it, and whether it is
+/// split by biome. Part of <see cref="KerbalismEditorExperiment"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismExperimentSubject
+{
+    /// <summary>The body, by name.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Body { get; set; }
+
+    /// <summary>The situation, by Kerbalism's name for it.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Situation { get; set; }
+
+    /// <summary>True when the experiment records a separate subject per biome in this situation (<c>IsBiomesRelevantForExperiment</c>).</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? BiomeSplit { get; set; }
+
+    /// <summary>The science the career has left to collect in the subject (<c>ScienceRemainingToCollect</c>). <c>null</c> for a subject split by biome or one that could not be read.</summary>
+    [SitrepUnit(Units.Science)]
+    public double? ScienceRemaining { get; set; }
+
+    /// <summary>The most science the subject gives (<c>ScienceMaxValue</c>). <c>null</c> for a subject split by biome or one that could not be read.</summary>
+    [SitrepUnit(Units.Science)]
+    public double? ScienceMax { get; set; }
+
+    /// <summary>
+    /// Where the biome of a subject split by biome comes from: <c>map</c> for the body's biome map,
+    /// <c>virtual</c> for Kerbalism's own biomes (hemispheres, radiation belts, magnetosphere, reentry
+    /// and the rest), as <c>GetExperimentSituation</c> chooses. <c>null</c> for a subject that is not
+    /// split by biome or could not be read.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? BiomeKind { get; set; }
+
+    /// <summary>The subject of each biome the experiment can record in, for a subject split by biome. <c>null</c> otherwise or when they could not be read.</summary>
+    public List<KerbalismExperimentBiome>? Biomes { get; set; }
+}
+
+/// <summary>
+/// One biome of a split <see cref="KerbalismExperimentSubject"/>: its name and how much science
+/// the career has left to collect in it. A biome of the body's map is named as the map names it,
+/// a virtual biome as Kerbalism does (<c>NorthernHemisphere</c>, <c>Reentry</c>, <c>NoBiome</c>).
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismExperimentBiome
+{
+    /// <summary>The biome's name.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Biome { get; set; }
+
+    /// <summary>The science the career has left to collect in the subject of this biome (<c>ScienceRemainingToCollect</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Science)]
+    public double? ScienceRemaining { get; set; }
+
+    /// <summary>The most science the subject of this biome gives (<c>ScienceMaxValue</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Science)]
+    public double? ScienceMax { get; set; }
+}
+
+/// <summary>
+/// One requirement of a Kerbalism experiment: its name (<c>ExperimentRequirements.Require</c>)
+/// and its value. Part of <see cref="KerbalismEditorExperiment"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismRequirement
+{
+    /// <summary>Kerbalism's name for the requirement, such as <c>AltitudeMax</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Name { get; set; }
+
+    /// <summary>Its value where it is a number, in the unit Kerbalism reads it in. <c>null</c> otherwise.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? Value { get; set; }
+
+    /// <summary>Its value where it is a name, such as a part's. <c>null</c> otherwise.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Text { get; set; }
+}
+
+/// <summary>
+/// One Kerbalism part module on the craft in the vehicle editor that draws
+/// electric charge at <see cref="EcRate"/> while it is on. Part of
+/// <see cref="KerbalismEditorPlan"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEditorDevice
+{
+    /// <summary>The part carrying it, by its id in <c>editor.parts</c> for a plan made in the editor and in <c>vessel.parts</c> for one made in flight.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? PartId { get; set; }
+
+    /// <summary>The Kerbalism module's class name: <c>Emitter</c>, <c>ECDrainViaPM</c>, <c>GravityRing</c>, <c>KerbalismScansat</c> (a scanner's charge, drawn in place of SCANsat), <c>Harvester</c>, <c>Greenhouse</c>, <c>Laboratory</c> or <c>Deploy</c> (landing gear's charge while it moves).</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Module { get; set; }
+
+    /// <summary>The class name of the module that is the device: the Kerbalism module itself, the scanner module a <c>KerbalismScansat</c> draws for, or the wheel module a <c>Deploy</c> draws for. <c>null</c> when that module could not be found.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Device { get; set; }
+
+    /// <summary>Which module of <see cref="Device"/>'s class on the part the device is, from 0 in the part's module order. <c>null</c> when it could not be found.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? Ordinal { get; set; }
+
+    /// <summary>What the part's menu calls the device. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Title { get; set; }
+
+    /// <summary>The electric charge it draws a second while on, or for <c>Deploy</c> while it moves. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? EcRate { get; set; }
+
+    /// <summary>True when it is on: running for a shield or a drain, deployed for a gravity ring that deploys, and always for one that does not. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Running { get; set; }
+
+    /// <summary>The label the part's menu gives the action that switches it, as an action group binds it. <c>null</c> when it has no such action or the label could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? ActionLabel { get; set; }
+
+    /// <summary>For a <c>Harvester</c>: what it harvests from, 0 the ground, 1 an ocean, 2 the air, 3 the space above the air, 4 an asteroid or comet (<c>Harvester.type</c>).</summary>
+    [SitrepUnit(Units.Count)]
+    public int? HarvestType { get; set; }
+
+    /// <summary>For a <c>Harvester</c> of the air: the least air pressure it harvests in.</summary>
+    [SitrepUnit(Units.Kilopascals)]
+    public double? MinPressure { get; set; }
+
+    /// <summary>For a <c>Harvester</c> with a deploy animation: whether it is deployed, which it must be to run. <c>null</c> when it could not be read or it has no animation.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Deployed { get; set; }
+
+    /// <summary>For a <c>Harvester</c> with a deploy animation: the class name of the module that deploys it.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? DeployDevice { get; set; }
+
+    /// <summary>For a <c>Harvester</c> with a deploy animation: which module of <see cref="DeployDevice"/>'s class on the part deploys it, from 0.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? DeployOrdinal { get; set; }
+
+    /// <summary>For a <c>Harvester</c> with a deploy animation: the actions that deploy, retract and toggle it, each by the label the part's menu gives it.</summary>
+    public List<KerbalismEditorAction>? DeployActions { get; set; }
+
+    /// <summary>For a <c>Laboratory</c>: whether the crew seated in its part meet its researcher requirement. <c>null</c> when that could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? ResearcherAboard { get; set; }
+
+    /// <summary>For a <c>KerbalismScansat</c>: the megabytes it records for the whole of a body's coverage by its scan type, so each percent of the body newly covered is a hundredth of it (<c>ExperimentInfo.DataSize</c> of the scanner's experiment). <c>null</c> for any other device and when it could not be read, which is not 0.</summary>
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
+    public double? ScanDataSize { get; set; }
+
+    /// <summary>For a <c>KerbalismScansat</c>: SCANsat's bit for the scan type whose coverage it records by, such as 1 for low-resolution altimetry. <c>null</c> for any other device and when it could not be read.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? ScanType { get; set; }
+}
+
+/// <summary>
+/// A part action that switches a device, by the label the part's menu gives it.
+/// Part of <see cref="KerbalismEditorDevice"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEditorAction
+{
+    /// <summary>The label the part's menu gives the action.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Label { get; set; }
+
+    /// <summary>What it does: <c>on</c>, <c>off</c> or <c>toggle</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Sets { get; set; }
+}
+/// <summary>
+/// One process controller on a part of the craft in the vehicle editor: which
+/// pseudo-resource it gates on and whether it is switched on. Part of
+/// <see cref="KerbalismEditorPlan"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEditorProcess
+{
+    /// <summary>The part carrying it, by its id in <c>editor.parts</c> for a plan made in the editor and in <c>vessel.parts</c> for one made in flight.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? PartId { get; set; }
+
+    /// <summary>The pseudo-resource it gates on, which names the profile process it runs.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Resource { get; set; }
+
+    /// <summary>True when it is switched on. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Running { get; set; }
+
+    /// <summary>The dump valve it is set to, indexing the profile process's dump valves. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? ValveIndex { get; set; }
+
+    /// <summary>The label the part's menu gives the action that starts and stops it, as an action group binds it. <c>null</c> when it has no such action or the label could not be read.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? ActionLabel { get; set; }
+
+    /// <summary>The module's class name: <c>ProcessController</c> or <c>Sickbay</c>.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Module { get; set; }
+
+    /// <summary>Which module of <see cref="Module"/>'s class on the part it is, from 0 in the part's module order.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? Ordinal { get; set; }
 }
 
 /// <summary>
@@ -559,6 +1060,143 @@ public class KerbalismProfile
     public Dictionary<string, KerbalismResourceDef>? Resources { get; set; }
     public List<KerbalismRuleDef>? Rules { get; set; }
     public List<KerbalismProcessDef>? Processes { get; set; }
+
+    /// <summary>
+    /// The thermal surroundings figures Kerbalism's own planner works a craft's
+    /// temperature from, read from the running game. Null when the game could
+    /// not be asked.
+    /// </summary>
+    public KerbalismEnvironment? Environment { get; set; }
+}
+
+/// <summary>
+/// What Kerbalism's climate rule needs of the craft's surroundings, from its own
+/// <c>Sim</c> and <c>Settings</c>: the star's flux, the survival band the
+/// temperature difference is measured against and each body's thermal figures.
+/// Part of <see cref="KerbalismProfile"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEnvironment
+{
+    /// <summary>The temperature a crew survives at, K (<c>Settings.LifeSupportSurvivalTemperature</c>). A craft's temperature difference is how far its surroundings are outside the band of <see cref="SurvivalRange"/> either side of it.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? SurvivalTemperature { get; set; }
+    /// <summary>The kelvin either side of <see cref="SurvivalTemperature"/> that count as no difference (<c>Settings.LifeSupportSurvivalRange</c>).</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? SurvivalRange { get; set; }
+    /// <summary>The share of a habitat's air capacity that its waste air must exceed before the crew are poisoned (<c>Settings.PoisoningThreshold</c>).</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? PoisoningThreshold { get; set; }
+    /// <summary>What a rule under the <c>poisoning</c> modifier is multiplied by while the waste air is at or below <see cref="PoisoningThreshold"/>; above it the multiplier is 1 (<c>Settings.PoisoningFactor</c>).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? PoisoningFactor { get; set; }
+    /// <summary>
+    /// Whether the save's difficulty has random stress breakdowns on
+    /// (<c>PreferencesComfort.stressBreakdowns</c>: off at Easy, on from Normal). While it is
+    /// off the stress rule does nothing at all. <c>null</c> when it could not be read, which is
+    /// not off.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? StressBreakdowns { get; set; }
+    /// <summary>The save's breakdown rate setting (<c>PreferencesComfort.stressBreakdownRate</c>), a multiple of the rule's own chance. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? StressBreakdownRate { get; set; }
+    /// <summary>How much each experience level of a kerbal resists stress (<c>PreferencesComfort.stressExperienceBonus</c>, per level): the gain of a breakdown rule is divided by one plus the level times it. <c>null</c> when it could not be read, which is not 0.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? StressExperienceBonus { get; set; }
+    /// <summary>What the antennas' sending draw is multiplied by (<c>Settings.TransmitterActiveEcFactor</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? TransmitterActiveEcFactor { get; set; }
+    /// <summary>What the antennas' idle draw is multiplied by (<c>Settings.TransmitterPassiveEcFactor</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? TransmitterPassiveEcFactor { get; set; }
+    /// <summary>Whether a file with no send flag of its own is sent (<c>PreferencesScience.transmitScience</c>). <c>null</c> when it could not be read, which is not false.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? TransmitScience { get; set; }
+    /// <summary>The save's ideal living space for each kerbal, cubic metres (<c>PreferencesComfort.livingSpace</c>): a craft whose habitable volume per kerbal is under it is cramped. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.CubicMetres)]
+    public double? ComfortLivingSpace { get; set; }
+    /// <summary>What a firm floor under the crew adds to their comfort, from 0 to 1 (<c>PreferencesComfort.firmGround</c>): on the ground, or under a deployed gravity ring. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortFirmGround { get; set; }
+    /// <summary>What company adds to the crew's comfort, from 0 to 1 (<c>PreferencesComfort.notAlone</c>): more than one kerbal aboard. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortNotAlone { get; set; }
+    /// <summary>What a link home adds to the crew's comfort, from 0 to 1 (<c>PreferencesComfort.callHome</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortCallHome { get; set; }
+    /// <summary>What exercise equipment adds to the crew's comfort, from 0 to 1 (<c>PreferencesComfort.exercise</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortExercise { get; set; }
+    /// <summary>What a panorama window adds to the crew's comfort, from 0 to 1 (<c>PreferencesComfort.panorama</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortPanorama { get; set; }
+    /// <summary>What plants add to the crew's comfort, from 0 to 1 (<c>PreferencesComfort.plants</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? ComfortPlants { get; set; }
+    /// <summary>What a rule under the <c>pressure</c> modifier is multiplied by on a craft that is not pressurised (<c>Settings.PressureFactor</c>). <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? PressureFactor { get; set; }
+    /// <summary>The body the game calls home, where a landed craft is taken to have no temperature difference.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? HomeBody { get; set; }
+    /// <summary>The star's flux at <see cref="StarFluxDistance"/> from its centre, W/m² (<c>Sim.SunData.SolarFlux</c>). Falls with the square of the distance.</summary>
+    [SitrepUnit(Units.WattsPerSquareMetre)]
+    public double? StarFlux { get; set; }
+    /// <summary>The distance from the star's centre <see cref="StarFlux"/> is given at, m: the home body's own distance.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? StarFluxDistance { get; set; }
+    /// <summary>The cosmic background's flux, W/m² (<c>Sim.BackgroundFlux</c>).</summary>
+    [SitrepUnit(Units.WattsPerSquareMetre)]
+    public double? BackgroundFlux { get; set; }
+    /// <summary>The Stefan-Boltzmann constant the game uses, W/m²/K⁴ (<c>PhysicsGlobals.StefanBoltzmanConstant</c>).</summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? StefanBoltzmann { get; set; }
+    /// <summary>Each body's thermal figures, keyed by body name. A star is not listed.</summary>
+    public Dictionary<string, KerbalismBodyThermal>? Bodies { get; set; }
+}
+
+/// <summary>
+/// One body's figures for the temperature of a craft about it, from Kerbalism's
+/// own <c>Sim.BodyFlux</c> and the body's definition. Part of
+/// <see cref="KerbalismEnvironment"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismBodyThermal
+{
+    /// <summary>The share of sunlight the body reflects, 0 to 1.</summary>
+    [SitrepUnit(Units.Ratio)]
+    public double? Albedo { get; set; }
+    /// <summary>The height of the body's air, m. 0 for a body with none.</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? AtmosphereDepth { get; set; }
+    /// <summary>The heat the body gives off at its surface, W/m² (<c>Sim.BodyFlux</c> at altitude 0), falling with the square of the distance past <see cref="AtmosphereDepth"/>.</summary>
+    [SitrepUnit(Units.WattsPerSquareMetre)]
+    public double? BodyFlux { get; set; }
+    /// <summary>The air temperature at the surface, K. Null for a body with no air.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public double? SurfaceTemperature { get; set; }
+    /// <summary>Whether the body has an ocean, where a craft landed below 5 m under the datum counts as splashed (<c>CelestialBody.ocean</c>).</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Ocean { get; set; }
+    /// <summary>The height above the datum below which a craft in the air flies low, m (<c>scienceValues.flyingAltitudeThreshold</c>).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? FlyingAltitudeThreshold { get; set; }
+    /// <summary>The height above the datum above which a craft in space is high, m (<c>scienceValues.spaceAltitudeThreshold</c>).</summary>
+    [SitrepUnit(Units.Metres)]
+    public double? SpaceAltitudeThreshold { get; set; }
+    /// <summary>The heights <see cref="AirTemperatures"/> are given at, lowest first, m. Empty for a body with no air.</summary>
+    [SitrepUnit(Units.Metres)]
+    public List<double>? AirAltitudes { get; set; }
+    /// <summary>The air temperature at each of <see cref="AirAltitudes"/>, K, as the game's own <c>CelestialBody.GetTemperature</c> gives it: the body's temperature curve, with no time of day or latitude in it.</summary>
+    [SitrepUnit(Units.Kelvin)]
+    public List<double>? AirTemperatures { get; set; }
 }
 
 /// <summary>
@@ -751,6 +1389,29 @@ public class KerbalismCrewRule
     /// </summary>
     [SitrepUnit(Units.ResourceUnits)]
     public double? FatalThreshold { get; set; }
+    /// <summary>
+    /// This kerbal's multiplier on the rule's <see cref="DegenPerSec"/>, from
+    /// Kerbalism's own per-kerbal variance (their name, courage and stupidity), divided by
+    /// their experience resistance for a rule that ends in a breakdown: 1 where the profile
+    /// gives the rule no variance and no breakdown. <c>null</c> when the rule has
+    /// variance and the kerbal's figure could not be read, which is not 1.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? GainFactor { get; set; }
+    /// <summary>
+    /// This kerbal's multiplier on what the rule consumes, from the rule's
+    /// individuality: 1 where the profile gives the rule none. <c>null</c> when the
+    /// rule has individuality and the kerbal's figure could not be read, which is not 1.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double? DrawFactor { get; set; }
+    /// <summary>
+    /// Why <see cref="GainFactor"/> or <see cref="DrawFactor"/> is <c>null</c>: what the game's own
+    /// figure could not be read for (the rule, the kerbal's rule data, or one of its methods), or
+    /// which figure of the profile was not read. <c>null</c> when both were read.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? FactorsNotRead { get; set; }
 }
 
 /// <summary>Per-kerbal survival state (dose is the rule named "radiation").</summary>
@@ -766,6 +1427,9 @@ public class KerbalismCrewEntry
     public string? Name { get; set; }
     [SitrepUnit(Units.Text)]
     public string? Trait { get; set; }
+    /// <summary>The kerbal's experience level, whole (<c>ProtoCrewMember.experienceLevel</c>), which divides the gain of a rule that ends in a breakdown. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Count)]
+    public int? ExperienceLevel { get; set; }
     public List<KerbalismCrewRule>? Rules { get; set; }
     /// <summary>
     /// The UT at which the soonest fatal rule kills this kerbal, derived in two
@@ -961,4 +1625,27 @@ public class KerbalismTransmission
     /// </summary>
     [SitrepUnit(Units.Science)]
     public double? ScienceTransmitted { get; set; }
+    /// <summary>
+    /// The charge a second the craft's antennas draw while they send
+    /// (<c>Connection.ec</c>, already scaled by <c>TransmitterActiveEcFactor</c>), the figure the cost of
+    /// sending data is measured against. <c>null</c> when it could not be read, which is not 0.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? EcActive { get; set; }
+    /// <summary>The charge a second the antennas draw whether or not anything is sent (<c>Connection.ec_idle</c>), billed every step. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? EcIdle { get; set; }
+    /// <summary>Whether the craft's link to the command centre is up. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Linked { get; set; }
+    /// <summary>Whether the craft's data transmission device is on: nothing is sent while it is off. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? DeviceTransmit { get; set; }
+    /// <summary>
+    /// The data on the craft's drives flagged to be sent: each file's size where its drive's send
+    /// flag, or the save's <c>TransmitScience</c> where it has none, says send. While it is above 0 and the link is up the
+    /// craft pays the cost of sending. <c>null</c> where the craft has no drive or a drive or file could not be read, which is not 0.
+    /// </summary>
+    [SitrepUnit(Units.Mits)]
+    public double? FlaggedData { get; set; }
 }

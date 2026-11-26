@@ -32,6 +32,7 @@ import {
 import type {
   KerbalismCrewEntry,
   KerbalismDiagnostics,
+  KerbalismEditorPlan,
   KerbalismEva,
   KerbalismFeatures,
   KerbalismLifeSupport,
@@ -78,6 +79,9 @@ export const KERBALISM_TRANSMISSION_TOPIC = "kerbalism.transmission";
 /** The suit of a kerbal who is outside: supplies, radiation and survival rules. */
 export const KERBALISM_EVA_TOPIC = "kerbalism.eva";
 
+/** The crew of the craft in the vehicle editor. */
+export const KERBALISM_EDITOR_PLAN_TOPIC = "kerbalism.editorPlan";
+
 /** The Kerbalism feature-toggle Topic. */
 export const KERBALISM_FEATURES_TOPIC = "kerbalism.features";
 
@@ -98,6 +102,7 @@ declare module "@ksp-gonogo/sitrep-sdk" {
     "kerbalism.lifesupport": KerbalismLifeSupport;
     "kerbalism.crew": KerbalismCrewEntry[];
     "kerbalism.eva": KerbalismEva;
+    "kerbalism.editorPlan": KerbalismEditorPlan;
     "kerbalism.features": KerbalismFeatures;
     "kerbalism.transmission": KerbalismTransmission;
     "kerbalism.reliability": KerbalismReliabilitySummary;
@@ -112,6 +117,7 @@ registerUplinkTopic(KERBALISM_PROFILE_TOPIC);
 registerUplinkTopic(KERBALISM_LIFESUPPORT_TOPIC);
 registerUplinkTopic(KERBALISM_CREW_TOPIC);
 registerUplinkTopic(KERBALISM_EVA_TOPIC);
+registerUplinkTopic(KERBALISM_EDITOR_PLAN_TOPIC);
 registerUplinkTopic(KERBALISM_FEATURES_TOPIC);
 registerUplinkTopic(KERBALISM_TRANSMISSION_TOPIC);
 registerUplinkTopic(KERBALISM_RELIABILITY_TOPIC);
@@ -216,6 +222,9 @@ export type _ResolvesKerbalismCrew = Expect<
 >;
 export type _ResolvesKerbalismEva = Expect<
   Equal<TopicPayload<"kerbalism.eva">, KerbalismEva>
+>;
+export type _ResolvesKerbalismEditorPlan = Expect<
+  Equal<TopicPayload<"kerbalism.editorPlan">, KerbalismEditorPlan>
 >;
 export type _ResolvesKerbalismFeatures = Expect<
   Equal<TopicPayload<"kerbalism.features">, KerbalismFeatures>

@@ -118,6 +118,7 @@ namespace GonogoKerbalismUplink.Tests
                 {
                     PartId = "300", PartName = "Mobile Processing Lab MPL-LG-2",
                     AnalysisRate = 0.0008, EffectiveRate = 0.0012,
+                    EcRate = 5.0, Cleaner = true, Researcher = "Scientist",
                     Status = "RUNNING", Running = true,
                 },
             },
@@ -253,6 +254,28 @@ namespace GonogoKerbalismUplink.Tests
             Assert.Contains("\"storedScience\":null", lab);
             Assert.Contains("\"scientistCount\":null", lab);
             Assert.Contains("\"effectiveRateMBps\":0.0012", lab);
+        }
+
+        /// <summary>
+        /// The lab's own figures from Kerbalism's <c>Laboratory</c> module ride the
+        /// bag: the charge it draws while analysing, whether it cleans, and the
+        /// researcher it needs. A figure that could not be read is null on the
+        /// wire, never zero or false.
+        /// </summary>
+        [Fact]
+        public void TheLabsChargeCleaningAndResearcherRideTheBagAndAnUnreadFigureIsNull()
+        {
+            var lab = Write("science.lab", KerbalismScienceMap.Lab(Raw()));
+            Assert.Contains("\"ecRate\":5", lab);
+            Assert.Contains("\"cleaner\":true", lab);
+            Assert.Contains("\"researcher\":\"Scientist\"", lab);
+
+            var raw = Raw();
+            raw.Labs[0].EcRate = null;
+            raw.Labs[0].Cleaner = null;
+            raw.Labs[0].Researcher = null;
+            var unread = Write("science.lab", KerbalismScienceMap.Lab(raw));
+            Assert.Contains("\"ecRate\":null,\"cleaner\":null,\"researcher\":null", unread);
         }
 
         /// <summary>

@@ -43,7 +43,6 @@ namespace Gonogo.KerbalismUplink
             internal Type? _resourceCacheType;
             internal Type? _settingsType;
             internal Type? _ruleType;
-            internal MethodInfo? _ruleVariance;
             internal MethodInfo? _dbKerbal;
             internal MethodInfo? _buildReliabilityList;
             internal MethodInfo? _dbStorm;
@@ -99,15 +98,6 @@ namespace Gonogo.KerbalismUplink
                 _resourceCacheType = FindType("KERBALISM.ResourceCache") ?? FindType("Kerbalism.ResourceCache");
                 _settingsType = FindType("KERBALISM.Settings") ?? FindType("Kerbalism.Settings");
                 _ruleType = FindType("KERBALISM.Rule") ?? FindType("Kerbalism.Rule");
-                // Rule.Variance(name, crewMember, variance) is private static. Asked
-                // rather than reimplemented because it hashes a string built from the
-                // kerbal's courage and stupidity FORMATTED, so a reimplementation
-                // would have to match Kerbalism's number formatting to land on the
-                // same multiplier, and would silently disagree if it did not.
-                _ruleVariance = _ruleType?.GetMethod(
-                    "Variance", BindingFlags.NonPublic | BindingFlags.Static, null,
-                    new[] { typeof(string), typeof(ProtoCrewMember), typeof(double) }, null);
-
                 _dbKerbal = _dbType?.GetMethod("Kerbal", BindingFlags.Public | BindingFlags.Static);
                 _buildReliabilityList = _reliabilityInfoType?.GetMethod("BuildList", BindingFlags.Public | BindingFlags.Static);
                 _dbStorm = _dbType?.GetMethod("Storm", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
@@ -366,7 +356,9 @@ namespace Gonogo.KerbalismUplink
                         }
                     }
                 }
-                yield return new KerbalRulesRaw { Name = c.name, Trait = c.trait, Rules = rules };
+                int? level = null;
+                try { level = (int)Math.Round(Convert.ToDouble(c.experienceLevel, CultureInfo.InvariantCulture)); } catch { }
+                yield return new KerbalRulesRaw { Name = c.name, Trait = c.trait, Rules = rules, ExperienceLevel = level };
             }
         }
 
@@ -408,7 +400,14 @@ namespace Gonogo.KerbalismUplink
                     double degen = 0, fatal = 0;
                     try { degen = AsDouble(t.GetField("degeneration")?.GetValue(rule)) ?? 0; } catch { }
                     try { fatal = AsDouble(t.GetField("fatal_threshold")?.GetValue(rule)) ?? 0; } catch { }
-                    result[name!] = new RuleConstants { DegenPerSec = degen, FatalThreshold = fatal };
+                    result[name!] = new RuleConstants
+                    {
+                        DegenPerSec = degen,
+                        FatalThreshold = fatal,
+                        Variance = FieldNullable(rule, t, "variance"),
+                        Individuality = FieldNullable(rule, t, "individuality"),
+                        Breakdown = Field<bool?>(rule, t, "breakdown"),
+                    };
                 }
             }
             return result;
@@ -425,22 +424,697 @@ namespace Gonogo.KerbalismUplink
             if (v?.parts == null) yield break;
             foreach (var part in v.parts)
             {
-                if (part.Modules == null) continue;
+                foreach (var raw in ProcessesOn(part, liveSetupsOnly: true))
+                {
+                    raw.FlightId = part.flightID;
+                    yield return raw;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The id a plan names a part by: in the editor its persistent id, which
+        /// <c>editor.parts</c> uses, and in flight its flight id, which
+        /// <c>vessel.parts</c> and every other flight Topic use.
+        /// </summary>
+        private static string PlanPartId(Part part, bool inFlight) =>
+            (inFlight ? part.flightID : part.persistentId).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// What the parts' antennas cost. A stock antenna is summed as Kerbalism's CommNet handler sums
+        /// them (<c>CommHandlerCommNetVessel.UpdateTransmitters</c>): each enabled transmitter that can
+        /// communicate adds <c>DataResourceCost x DataRate</c>, to the internal sum if it is an internal
+        /// antenna and to the sending sum otherwise. A RealAntennas antenna is read by
+        /// <see cref="KerbalismRealAntennaDraw.Add"/>, as RealAntennas' own handler bills it.
+        /// Null when the parts could not be read.
+        /// </summary>
+        public AntennaRaw? EditorAntennas(IEnumerable<Part>? parts)
+        {
+            if (parts == null) return null;
+            var raw = new AntennaRaw();
+            try
+            {
+                foreach (var part in parts)
+                {
+                    if (part?.Modules == null) continue;
+                    foreach (PartModule pm in part.Modules)
+                    {
+                        if (pm == null || !pm.isEnabled) continue;
+                        if (pm.GetType().Name == KerbalismRealAntennaDraw.ModuleName)
+                        {
+                            KerbalismRealAntennaDraw.Add(raw, pm);
+                            continue;
+                        }
+
+                        if (pm is not ModuleDataTransmitter transmitter || !transmitter.CanComm()) continue;
+                        var product = transmitter.DataResourceCost * (double)transmitter.DataRate;
+                        if (transmitter.antennaType == AntennaType.INTERNAL) raw.InternalDraw += product;
+                        else raw.SendingDraw += product;
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            return raw;
+        }
+
+        /// <summary>
+        /// The comfort the parts give the crew, as <c>Comforts(List&lt;Part&gt;, ...)</c> reads it:
+        /// the <c>bonus</c> of each enabled <c>Comfort</c> module, and whether an enabled
+        /// <c>GravityRing</c> is deployed. Null when the parts could not be read, which is not none.
+        /// </summary>
+        public ComfortRaw? EditorComfort(IEnumerable<Part>? parts)
+        {
+            if (parts == null) return null;
+            var comfort = new ComfortRaw();
+            try
+            {
+                foreach (var part in parts)
+                {
+                    if (part?.Modules == null) continue;
+                    foreach (PartModule pm in part.Modules)
+                    {
+                        if (pm == null || !pm.isEnabled) continue;
+                        var t = pm.GetType();
+                        if (t.Name == "Comfort")
+                        {
+                            var bonus = Field<string>(pm, t, "bonus");
+                            if (!string.IsNullOrEmpty(bonus)) comfort.Bonuses.Add(bonus!);
+                        }
+                        else if (t.Name == "GravityRing" && Field<bool?>(pm, t, "deployed") == true)
+                        {
+                            comfort.GravityRingDeployed = true;
+                        }
+                        else if (t.Name == "ModuleRTAntenna")
+                        {
+                            comfort.HasComms = true;
+                        }
+                        else if (pm is ModuleDataTransmitter transmitter)
+                        {
+                            var commNet = HighLogic.CurrentGame?.Parameters?.Difficulty?.EnableCommNet == true;
+                            if (!commNet || transmitter.antennaType != AntennaType.INTERNAL) comfort.HasComms = true;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            return comfort;
+        }
+
+        /// <summary>
+        /// The ProcessController PartModules on the parts of the craft, each with
+        /// its part's id as the parts Topic of that scene names it (see
+        /// <see cref="PlanPartId"/>), so a prediction can join a process to its part.
+        /// In flight a process's valve is read live; in the editor the editor's own
+        /// valve choice stands over it.
+        /// </summary>
+        public IEnumerable<KeyValuePair<string, ProcessRaw>> EditorProcesses(IEnumerable<Part>? parts, bool inFlight = false)
+        {
+            if (parts == null) yield break;
+            foreach (var part in parts)
+            {
+                var id = PlanPartId(part, inFlight);
+                foreach (var raw in ProcessesOn(part, liveSetupsOnly: true, withSickbays: true))
+                {
+                    // ProcessController.valve_i is the config default and is never written after load. In
+                    // the editor the PAW changes the process's own default ActiveValve, found through the
+                    // profile process whose modifiers hold the controller's resource.
+                    if (!inFlight) raw.ValveIndex = EditorValveIndex(raw.Resource) ?? raw.ValveIndex;
+                    yield return new KeyValuePair<string, ProcessRaw>(id, raw);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The dump valve the editor has selected for the profile process a controller's
+        /// pseudo-resource names: <c>Process.defaultDumpValve.ValveIndex</c>. Null when the
+        /// process or the member cannot be read, so the caller keeps the controller's own
+        /// <c>valve_i</c>.
+        /// </summary>
+        private int? EditorValveIndex(string resource)
+        {
+            if (string.IsNullOrEmpty(resource)) return null;
+            try
+            {
+                foreach (var proc in StaticList("processes"))
+                {
+                    var mods = StringList(proc, proc.GetType(), "modifiers");
+                    if (!mods.Contains(resource)) continue;
+                    var valve = proc.GetType().GetField("defaultDumpValve")?.GetValue(proc);
+                    var index = valve?.GetType().GetProperty("ValveIndex")?.GetValue(valve);
+                    return index == null ? (int?)null : Convert.ToInt32(index);
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// With <paramref name="liveSetupsOnly"/> a controller counts only while its Configure setup
+        /// is selected. Configure enables the modules of a selected setup, and ProcessController
+        /// adds its pseudo-resource to the part then and removes it otherwise; the module of an
+        /// unselected setup stays on the part with its config default for <c>running</c>, so it is
+        /// not a process the craft has.
+        /// </summary>
+        /// <summary>
+        /// <paramref name="withSickbays"/> also yields each <c>Sickbay</c>, which gates a profile
+        /// process through its pseudo-resource the way a ProcessController does (Sickbay.cs).
+        /// </summary>
+        private IEnumerable<ProcessRaw> ProcessesOn(Part part, bool liveSetupsOnly = false, bool withSickbays = false)
+        {
+            if (part?.Modules == null) yield break;
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (PartModule pm in part.Modules)
+            {
+                if (pm == null) continue;
+                var typeName = pm.GetType().Name;
+                seen.TryGetValue(typeName, out var ordinal);
+                seen[typeName] = ordinal + 1;
+                var controller = typeName.IndexOf("ProcessController", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!controller && !(withSickbays && typeName == "Sickbay")) continue;
+                if (liveSetupsOnly)
+                {
+                    var resource = MemberString(pm, "resource");
+                    double? capacity = null;
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(resource) && part.Resources.Contains(resource))
+                            capacity = part.Resources[resource].maxAmount;
+                    }
+                    catch { }
+                    if (!KerbalismCapture.ProcessSetupIsLive(pm.isEnabled, capacity)) continue;
+                }
+                yield return new ProcessRaw
+                {
+                    Resource = MemberString(pm, "resource") ?? "",
+                    Title = MemberString(pm, "title") ?? "",
+                    Capacity = MemberDouble(pm, "capacity"),
+                    Running = MemberBool(pm, "running") ?? MemberBool(pm, "toggle"),
+                    Broken = MemberBool(pm, "broken"),
+                    FlightId = 0,
+                    ValveIndex = AsIndex(MemberDouble(pm, "valve_i")),
+                    ActionLabel = StartStopLabel(pm),
+                    Module = typeName,
+                    Ordinal = ordinal,
+                };
+            }
+        }
+
+        /// <summary>
+        /// The Kerbalism modules on the craft in the editor that draw charge at a set rate while
+        /// on, each with its part's id as the parts Topic of that scene names it. A gravity ring with no deploy animation is
+        /// always on and one with an animation is on while deployed (GravityRing.cs
+        /// BackgroundUpdate); a shield and a drain are on while running (Emitter.cs,
+        /// ECDrainViaPM.cs). A <c>KerbalismScansat</c> is named by the scanner Kerbalism's own
+        /// <c>SCANsat.FindScanner</c> pairs it with, and its state is that scanner's, which the
+        /// SCANsat Uplink gives.
+        /// </summary>
+        public IEnumerable<KeyValuePair<string, EditorDeviceRaw>> EditorDevices(IEnumerable<Part>? parts, bool inFlight = false)
+        {
+            if (parts == null) yield break;
+            foreach (var part in parts)
+            {
+                if (part?.Modules == null) continue;
+                var id = PlanPartId(part, inFlight);
+                var ordinals = new Dictionary<PartModule, int>();
+                var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (PartModule m in part.Modules)
+                {
+                    if (m == null) continue;
+                    var n = m.GetType().Name;
+                    seen.TryGetValue(n, out var at);
+                    ordinals[m] = at;
+                    seen[n] = at + 1;
+                }
                 foreach (PartModule pm in part.Modules)
                 {
                     if (pm == null) continue;
-                    if (pm.GetType().Name.IndexOf("ProcessController", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    yield return new ProcessRaw
+                    var name = pm.GetType().Name;
+                    bool? on;
+                    PartModule? device = pm;
+                    if (name == "Emitter" || name == "ECDrainViaPM")
+                        on = MemberBool(pm, "running");
+                    else if (name == "GravityRing")
+                        on = string.IsNullOrEmpty(MemberString(pm, "deploy")) ? true : MemberBool(pm, "deployed");
+                    else if (name == "KerbalismScansat")
                     {
-                        Resource = MemberString(pm, "resource") ?? "",
-                        Title = MemberString(pm, "title") ?? "",
-                        Capacity = MemberDouble(pm, "capacity"),
-                        Running = MemberBool(pm, "running") ?? MemberBool(pm, "toggle"),
-                        Broken = MemberBool(pm, "broken"),
-                        FlightId = part.flightID,
-                        ValveIndex = AsIndex(MemberDouble(pm, "valve_i")),
+                        on = null;
+                        device = ScannerFor(part, pm);
+                    }
+                    else if (name == "Harvester" || name == "Laboratory")
+                        on = MemberBool(pm, "running");
+                    else if (name == "Greenhouse")
+                        on = MemberBool(pm, "active");
+                    else if (name == "Deploy" && MemberString(pm, "type") == "ModuleWheelDeployment")
+                    {
+                        device = part.Modules.Cast<PartModule>().FirstOrDefault(m => m?.GetType().Name == "ModuleWheelDeployment");
+                        on = device == null ? (bool?)null : MemberString(device, "stateString") == "Deployed";
+                    }
+                    else
+                        continue;
+                    var raw = new EditorDeviceRaw
+                    {
+                        Module = name,
+                        Device = device?.GetType().Name,
+                        Ordinal = device != null && ordinals.TryGetValue(device, out var o) ? o : (int?)null,
+                        Title = part.partInfo?.title,
+                        EcRate = name == "Deploy"
+                            ? MemberDouble(pm, "extra_Deploy")
+                            : name == "Greenhouse"
+                                ? MemberDouble(pm, "ec_rate") * (MemberDouble(pm, "ec_rate_mult") ?? 1.0)
+                                : MemberDouble(pm, "ec_rate"),
+                        Running = on,
+                        ActionLabel = name == "Deploy" ? null : StartStopLabel(pm),
                     };
+                    if (name == "Harvester")
+                    {
+                        raw.HarvestType = (int?)MemberDouble(pm, "type");
+                        raw.MinPressure = MemberDouble(pm, "min_pressure");
+                        /* Harvester.OnStart: a drill with no ModuleAnimationGroup is always deployed. */
+                        var deployer = part.Modules.Cast<PartModule>().FirstOrDefault(m => m?.GetType().Name == "ModuleAnimationGroup");
+                        if (deployer != null)
+                        {
+                            raw.Deployed = MemberBool(pm, "deployed");
+                            raw.DeployDevice = deployer.GetType().Name;
+                            raw.DeployOrdinal = ordinals.TryGetValue(deployer, out var d) ? d : (int?)null;
+                            raw.DeployActions = new List<KeyValuePair<string, string>>();
+                            foreach (var (action, sets) in new[] { ("DeployModuleAction", "on"), ("RetractModuleAction", "off"), ("ToggleModuleAction", "toggle") })
+                            {
+                                var label = ActionGuiName(deployer, action);
+                                if (label != null) raw.DeployActions.Add(new KeyValuePair<string, string>(label, sets));
+                            }
+                        }
+                    }
+                    if (name == "Laboratory")
+                        raw.ResearcherAboard = ResearcherAboard(part, MemberString(pm, "researcher") ?? "");
+                    if (name == "KerbalismScansat")
+                    {
+                        var experiment = MemberString(pm, "experimentType");
+                        raw.ScanDataSize = ScanDataSize(experiment);
+                        raw.ScanType = ScanType(pm, experiment);
+                    }
+                    yield return new KeyValuePair<string, EditorDeviceRaw>(id, raw);
                 }
+            }
+        }
+
+        /// <summary>The megabytes a scanner's experiment holds for a whole body (<c>ScienceDB.GetExperimentInfo(experimentType).DataSize</c>); null when it cannot be read.</summary>
+        private double? ScanDataSize(string? experimentType)
+        {
+            if (string.IsNullOrEmpty(experimentType)) return null;
+            try
+            {
+                var infoOf = FindType("KERBALISM.ScienceDB")?.GetMethod("GetExperimentInfo", BindingFlags.Public | BindingFlags.Static);
+                var info = infoOf?.Invoke(null, new object[] { experimentType! });
+                var size = info == null ? null : ToDouble(Member(info, "DataSize"));
+                return size is double d && !double.IsNaN(d) && !double.IsInfinity(d) && d > 0 ? d : (double?)null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>SCANsat's bit for the scan type a <c>KerbalismScansat</c> reads coverage by: Kerbalism's own <c>SCANsat.ScienceSensorType</c> of its experiment, else the module's <c>sensorType</c>, as its <c>OnStart</c> takes them; null when neither gives one.</summary>
+        private int? ScanType(PartModule kerbalismScansat, string? experimentType)
+        {
+            try
+            {
+                var of = FindType("KERBALISM.SCANsat")?.GetMethod(
+                    "ScienceSensorType", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null);
+                var named = of == null ? 0 : (int)of.Invoke(null, new object[] { experimentType ?? "" });
+                if (named != 0) return named;
+            }
+            catch
+            {
+                /* Asked of the module below. */
+            }
+            var own = (int)(MemberDouble(kerbalismScansat, "sensorType") ?? 0);
+            return own != 0 ? own : (int?)null;
+        }
+
+        /// <summary>The scanner module a <c>KerbalismScansat</c> draws for, by Kerbalism's own <c>SCANsat.FindScanner</c>; null when it cannot be asked.</summary>
+        private PartModule? ScannerFor(Part part, PartModule kerbalismScansat)
+        {
+            try
+            {
+                var find = FindType("KERBALISM.SCANsat")?.GetMethod(
+                    "FindScanner", BindingFlags.Public | BindingFlags.Static, null,
+                    new[] { typeof(Part), typeof(string), typeof(int) }, null);
+                if (find == null) return null;
+                var experiment = MemberString(kerbalismScansat, "experimentType") ?? "";
+                var sensor = (int)(MemberDouble(kerbalismScansat, "sensorType") ?? 0);
+                return find.Invoke(null, new object[] { part, experiment, sensor }) as PartModule;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /* ScienceSituation.cs: each situation's bit in an experiment's SituationMask. */
+        private static readonly (string Name, int Bit)[] Situations =
+        {
+            ("SrfLanded", 0), ("SrfSplashed", 1), ("FlyingLow", 2), ("FlyingHigh", 3), ("InSpaceLow", 4),
+            ("InSpaceHigh", 5), ("Surface", 11), ("Flying", 12), ("Space", 13), ("BodyGlobal", 14),
+        };
+
+        /// <summary>
+        /// The Kerbalism experiments on the craft in the editor, each with its part's persistent
+        /// id, read from its <c>ExperimentInfo</c> (<c>ScienceDB.GetExperimentInfo</c>): the
+        /// situations its mask allows, the bodies its conditions allow (<c>IsBodyAllowed</c>
+        /// over every body) and the requirements its own <c>requires</c> sets.
+        /// </summary>
+        public IEnumerable<KeyValuePair<string, EditorExperimentRaw>> EditorExperiments(IEnumerable<Part>? parts, bool inFlight = false)
+        {
+            if (parts == null) yield break;
+            var infoOf = FindType("KERBALISM.ScienceDB")?.GetMethod("GetExperimentInfo", BindingFlags.Public | BindingFlags.Static);
+            foreach (var part in parts)
+            {
+                if (part?.Modules == null) continue;
+                var id = PlanPartId(part, inFlight);
+                var ordinal = 0;
+                foreach (PartModule pm in part.Modules)
+                {
+                    if (pm == null || pm.GetType().Name != "Experiment") continue;
+                    var raw = new EditorExperimentRaw
+                    {
+                        Ordinal = ordinal++,
+                        EcRate = MemberDouble(pm, "ec_rate"),
+                        State = MemberEnumName(pm, "State"),
+                        Actions = new List<KeyValuePair<string, string>>(),
+                    };
+                    foreach (var (action, sets) in new[] { ("StartAction", "on"), ("StopAction", "off") })
+                    {
+                        var label = ActionGuiName(pm, action);
+                        if (label != null) raw.Actions.Add(new KeyValuePair<string, string>(label, sets));
+                    }
+                    try
+                    {
+                        var info = infoOf?.Invoke(null, new object[] { MemberString(pm, "experiment_id") ?? "" });
+                        if (info != null)
+                        {
+                            raw.Title = Member(info, "Title") as string;
+                            if (Member(info, "SituationMask") is uint mask)
+                                raw.Situations = Situations.Where(s => (mask & (1u << s.Bit)) != 0).Select(s => s.Name).ToList();
+                            var conditions = Member(info, "ExpBodyConditions");
+                            var allowed = conditions?.GetType().GetMethod("IsBodyAllowed", new[] { typeof(CelestialBody) });
+                            if (allowed != null && FlightGlobals.Bodies != null)
+                                raw.Bodies = FlightGlobals.Bodies
+                                    .Where(b => b != null && allowed.Invoke(conditions, new object[] { b }) is true)
+                                    .Select(b => b.bodyName).ToList();
+                            /* Experiment.cs builds its Requirements from its own `requires` field in OnLoad and OnStart; built here the same way where it has not yet. */
+                            var requirements = Member(pm, "Requirements")
+                                ?? (FindType("KERBALISM.ExperimentRequirements") is Type requirementsType
+                                    ? Activator.CreateInstance(requirementsType, MemberString(pm, "requires") ?? "")
+                                    : null);
+                            raw.DataSize = ToDouble(Member(info, "DataSize"));
+                            var dataRate = MemberDouble(pm, "data_rate");
+                            raw.FullResultSeconds = raw.DataSize != null && dataRate > 0 ? raw.DataSize / dataRate : null;
+                            raw.IsSample = Member(info, "IsSample") as bool?;
+                            raw.Subjects = Subjects(info, raw.Situations, raw.Bodies);
+                            if (requirements != null && Member(requirements, "Requires") is IEnumerable requires)
+                            {
+                                raw.Requirements = new List<(string, double?, string?)>();
+                                foreach (var def in requires)
+                                {
+                                    var name = Member(def, "require")?.ToString() ?? "";
+                                    var value = Member(def, "value");
+                                    raw.Requirements.Add((name, value is string ? null : ToDouble(value), value as string));
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    yield return new KeyValuePair<string, EditorExperimentRaw>(id, raw);
+                }
+            }
+        }
+
+        /// <summary>A profile title as the game shows it: Kerbalism keeps a localisation tag, which <c>Localizer.Format</c> resolves.</summary>
+        private static string? LocalisedTitle(string? title)
+        {
+            if (string.IsNullOrEmpty(title)) return null;
+            try
+            {
+                return KSP.Localization.Localizer.Format(title);
+            }
+            catch
+            {
+                return title;
+            }
+        }
+
+        /// <summary>
+        /// An experiment's science subjects, one per allowed body and situation, from Kerbalism's own
+        /// <c>ScienceDB.GetSubjectData</c>: the science left and the most it gives, or, where
+        /// <c>IsBiomesRelevantForExperiment</c> says the biome picks the subject, one row per biome. The
+        /// biomes are the experiment's own virtual biomes where <c>IsVirtualBiomesRelevantForExperiment</c>
+        /// holds, as <c>VesselSituations.GetExperimentSituation</c> prefers them, and otherwise the
+        /// attributes of the body's biome map.
+        /// </summary>
+        private readonly SubjectCache<(object Info, string Where), List<ExperimentSubjectRaw>> _subjectCache =
+            new SubjectCache<(object, string), List<ExperimentSubjectRaw>>();
+
+        /// <summary>
+        /// The subjects of an experiment, kept until a subject's state may have changed (see
+        /// <see cref="KerbalismSubjectVersion"/>), so a plan that has not changed reads nothing from
+        /// Kerbalism's science database. Read each time where the change count is not attached.
+        /// </summary>
+        private List<ExperimentSubjectRaw>? Subjects(object info, List<string>? situations, List<string>? bodies)
+        {
+            if (situations == null || bodies == null) return null;
+            if (!KerbalismSubjectVersion.TryAttach()) return ReadSubjects(info, situations, bodies);
+            return _subjectCache.Get(
+                (info, string.Join(",", bodies) + "|" + string.Join(",", situations)),
+                KerbalismSubjectVersion.Value,
+                HighLogic.CurrentGame,
+                () => ReadSubjects(info, situations, bodies));
+        }
+
+        private List<ExperimentSubjectRaw>? ReadSubjects(object info, List<string>? situations, List<string>? bodies)
+        {
+            if (situations == null || bodies == null || FlightGlobals.Bodies == null) return null;
+            try
+            {
+                var situationEnum = FindType("KERBALISM.ScienceSituation");
+                var situationType = FindType("KERBALISM.Situation");
+                var db = FindType("KERBALISM.ScienceDB");
+                var utils = FindType("KERBALISM.ScienceSituationUtils");
+                var relevant = utils?.GetMethod("IsBiomesRelevantForExperiment", BindingFlags.Public | BindingFlags.Static);
+                var virtualRelevant = utils?.GetMethod("IsVirtualBiomesRelevantForExperiment", BindingFlags.Public | BindingFlags.Static);
+                var subjectOf = db?.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .FirstOrDefault(m => m.Name == "GetSubjectData" && m.GetParameters().Length == 2);
+                if (situationEnum == null || situationType == null || subjectOf == null || relevant == null || virtualRelevant == null) return null;
+                var result = new List<ExperimentSubjectRaw>();
+                foreach (var name in bodies)
+                {
+                    var body = FlightGlobals.Bodies.FirstOrDefault(b => b?.bodyName == name);
+                    if (body == null) continue;
+                    foreach (var situation in situations)
+                    {
+                        var value = Enum.Parse(situationEnum, situation);
+                        var split = relevant.Invoke(null, new[] { value, info }) as bool?;
+                        if (split != false)
+                        {
+                            var row = new ExperimentSubjectRaw { Body = name, Situation = situation, BiomeSplit = split };
+                            if (split == true)
+                                SplitBiomes(row, info, body, value, situationType, subjectOf, virtualRelevant.Invoke(null, new[] { value, info }) as bool?);
+                            result.Add(row);
+                            continue;
+                        }
+                        var where = Activator.CreateInstance(situationType, body.flightGlobalsIndex, value, -1);
+                        var subject = subjectOf.Invoke(null, new[] { info, where });
+                        result.Add(new ExperimentSubjectRaw
+                        {
+                            Body = name,
+                            Situation = situation,
+                            BiomeSplit = false,
+                            Remaining = subject == null ? null : ToDouble(Member(subject, "ScienceRemainingToCollect")),
+                            Max = subject == null ? null : ToDouble(Member(subject, "ScienceMaxValue")),
+                        });
+                    }
+                }
+                return result;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Fills the biome rows of a subject split by biome: for each virtual biome the experiment lists, or each
+        /// attribute of the body's biome map, the subject at that biome (<c>Situation(body, situation, biomeIndex)</c>,
+        /// the index being the virtual biome's byte or the attribute's place in the map). Left empty, which reads as
+        /// not known, where the experiment's biomes or the body's map cannot be read.
+        /// </summary>
+        private void SplitBiomes(ExperimentSubjectRaw row, object info, CelestialBody body, object situation, Type situationType, MethodInfo subjectOf, bool? virtualBiomes)
+        {
+            if (virtualBiomes == null) return;
+            var rows = new List<(string, double?, double?)>();
+            void Add(string biome, int index)
+            {
+                var where = Activator.CreateInstance(situationType, body.flightGlobalsIndex, situation, index);
+                var subject = subjectOf.Invoke(null, new[] { info, where });
+                rows.Add((biome,
+                    subject == null ? null : ToDouble(Member(subject, "ScienceRemainingToCollect")),
+                    subject == null ? null : ToDouble(Member(subject, "ScienceMaxValue"))));
+            }
+            if (virtualBiomes == true)
+            {
+                if (Member(info, "VirtualBiomes") is not System.Collections.IEnumerable listed) return;
+                foreach (var biome in listed)
+                    Add(biome.ToString(), Convert.ToInt32(Convert.ToByte(biome)));
+                row.BiomeKind = "virtual";
+            }
+            else
+            {
+                var map = body.BiomeMap;
+                if (map == null || map.Attributes == null) return;
+                for (var i = 0; i < map.Attributes.Length; i++)
+                    Add(map.Attributes[i].name, i);
+                row.BiomeKind = "map";
+            }
+            row.Biomes = rows;
+        }
+
+        /// <summary>
+        /// The space left on the craft's drives (HardDrive.cs, Drive.cs): file space in Mb, and
+        /// sample space as free slots at <c>Lib.SlotsToSampleSize</c>, with -1 for unlimited.
+        /// </summary>
+        public EditorDrivesRaw EditorDrives(IEnumerable<Part>? parts)
+        {
+            var raw = new EditorDrivesRaw { FileCapacity = 0, SampleCapacity = 0, FileUnlimited = false, SampleUnlimited = false };
+            var slotSize = FindType("KERBALISM.Lib")?.GetMethod("SlotsToSampleSize", BindingFlags.Public | BindingFlags.Static);
+            foreach (var part in parts ?? Enumerable.Empty<Part>())
+            {
+                if (part?.Modules == null) continue;
+                foreach (PartModule pm in part.Modules)
+                {
+                    if (pm == null || pm.GetType().Name != "HardDrive") continue;
+                    /* HardDrive.GetDrive is the drive Kerbalism records into, with what it already holds; the effective capacities stand in for a drive not yet made, as in the editor. */
+                    object? drive = null;
+                    try { drive = pm.GetType().GetMethod("GetDrive", Type.EmptyTypes)?.Invoke(pm, null); } catch { }
+                    var files = drive != null ? MemberDouble(drive, "dataCapacity") : MemberDouble(pm, "effectiveDataCapacity");
+                    var slots = drive != null ? MemberDouble(drive, "sampleCapacity") : MemberDouble(pm, "effectiveSampleCapacity");
+                    double usedFiles = 0;
+                    double usedSlots = 0;
+                    if (drive != null)
+                    {
+                        try
+                        {
+                            usedFiles = ToDouble(drive.GetType().GetMethod("FilesSize", Type.EmptyTypes)?.Invoke(drive, null)) ?? double.NaN;
+                            usedSlots = ToDouble(drive.GetType().GetMethod("SamplesSize", Type.EmptyTypes)?.Invoke(drive, null)) ?? double.NaN;
+                        }
+                        catch
+                        {
+                            usedFiles = usedSlots = double.NaN;
+                        }
+                    }
+                    if (files == null || double.IsNaN(usedFiles)) raw.FileCapacity = null;
+                    else if (files < 0) raw.FileUnlimited = true;
+                    else if (raw.FileCapacity != null) raw.FileCapacity += Math.Max(files.Value - usedFiles, 0);
+                    if (slots == null || slotSize == null || double.IsNaN(usedSlots)) raw.SampleCapacity = null;
+                    else if (slots < 0) raw.SampleUnlimited = true;
+                    else if (raw.SampleCapacity != null)
+                        raw.SampleCapacity += ToDouble(slotSize.Invoke(null, new object[] { (int)Math.Max(slots.Value - usedSlots, 0) })) ?? 0;
+                }
+            }
+            if (raw.FileUnlimited == true) raw.FileCapacity = null;
+            if (raw.SampleUnlimited == true) raw.SampleCapacity = null;
+            return raw;
+        }
+
+        /// <summary>The label of one of a module's actions, by its method name; null when it is inactive or cannot be read.</summary>
+        /// <summary>
+        /// Kerbalism's measure of <paramref name="vessel"/> for its temperature in flight
+        /// (VesselData.VesselSolarCrossSection and its siblings), or null while
+        /// Kerbalism has not measured it: it marks an unmeasured figure -1.
+        /// </summary>
+        public VesselThermalRaw? VesselThermal(Vessel vessel)
+        {
+            if (H._dbKerbalismData == null) return null;
+            var vd = SafeInvoke(H._dbKerbalismData, null, new object[] { vessel });
+            if (vd == null) return null;
+            var solar = MemberDouble(vd, "VesselSolarCrossSection");
+            var body = MemberDouble(vd, "VesselBodyCrossSection");
+            var area = MemberDouble(vd, "VesselSurfaceArea");
+            var emissivity = MemberDouble(vd, "VesselEmissivity");
+            var average = MemberDouble(vd, "VesselBodyCrossSectionOrbitAvg");
+            if (solar is not double s || s < 0 || body is not double b || b < 0 || area is not double a || a <= 0 || emissivity is not double e)
+                return null;
+            return new VesselThermalRaw
+            {
+                SolarCrossSection = s,
+                BodyCrossSection = b,
+                SurfaceArea = a,
+                Emissivity = e,
+                BodyCrossSectionOrbitAverage = average is double avg && avg >= 0 ? avg : null,
+            };
+        }
+
+        private static string? ActionGuiName(PartModule pm, string action)
+        {
+            try
+            {
+                var a = pm.Actions?[action];
+                return a != null && a.active && !string.IsNullOrEmpty(a.guiName) ? a.guiName : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Whether the crew the editor seats in <paramref name="part"/> meet a lab's researcher
+        /// spec, by Kerbalism's own <c>CrewSpecs.Check</c> (Laboratory.cs checks the lab part's
+        /// crew); true for a lab that needs no researcher. Null when the manifest or the check
+        /// cannot be read.
+        /// </summary>
+        private bool? ResearcherAboard(Part part, string spec)
+        {
+            try
+            {
+                var specsType = FindType("KERBALISM.CrewSpecs");
+                var check = specsType?.GetMethod("Check", new[] { typeof(List<ProtoCrewMember>) });
+                var manifest = KSP.UI.CrewAssignmentDialog.Instance?.GetManifest();
+                if (specsType == null || check == null || (manifest == null && !HighLogic.LoadedSceneIsFlight)) return null;
+                /* In flight a lab reads the crew seated in its part (Laboratory.cs); in the editor that crew is the manifest's. */
+                var crew = HighLogic.LoadedSceneIsFlight
+                    ? part.protoModuleCrew?.Where(c => c != null).ToList() ?? new List<ProtoCrewMember>()
+                    : manifest?.GetPartCrewManifest(part.craftID)?.GetPartCrew()?.Where(c => c != null).ToList()
+                        ?? new List<ProtoCrewMember>();
+                var specs = Activator.CreateInstance(specsType, spec);
+                /* Laboratory.cs runs with no researcher where the spec is disabled (CrewSpecs converts to its `enabled`). */
+                if (MemberBool(specs, "enabled") == false) return true;
+                return check.Invoke(specs, new object[] { crew }) as bool?;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>A Kerbalism module's single <c>Action</c>, which toggles it; inactive on one that cannot be toggled.</summary>
+        private static string? StartStopLabel(PartModule pm)
+        {
+            try
+            {
+                var action = pm.Actions?["Action"];
+                return action != null && action.active && !string.IsNullOrEmpty(action.guiName) ? action.guiName : null;
+            }
+            catch
+            {
+                return null;
             }
         }
 
@@ -520,6 +1194,7 @@ namespace Gonogo.KerbalismUplink
                 profile.Rules.Add(new RuleDefRaw
                 {
                     Name = name!,
+                    Title = LocalisedTitle(Field<string>(rule, t, "title")),
                     Input = Field<string>(rule, t, "input") ?? "",
                     Output = Field<string>(rule, t, "output") ?? "",
                     Rate = FieldDouble(rule, t, "rate"),
@@ -527,7 +1202,12 @@ namespace Gonogo.KerbalismUplink
                     Degeneration = FieldDouble(rule, t, "degeneration"),
                     FatalThreshold = FieldDouble(rule, t, "fatal_threshold"),
                     Breakdown = Field<bool?>(rule, t, "breakdown"),
+                    Ratio = FieldNullable(rule, t, "ratio"),
                     Variance = FieldDouble(rule, t, "variance"),
+                    WarningThreshold = FieldNullable(rule, t, "warning_threshold"),
+                    DangerThreshold = FieldNullable(rule, t, "danger_threshold"),
+                    Individuality = FieldNullable(rule, t, "individuality"),
+                    Lifetime = Field<bool?>(rule, t, "lifetime"),
                     Modifiers = StringList(rule, t, "modifiers"),
                 });
             }
@@ -537,13 +1217,16 @@ namespace Gonogo.KerbalismUplink
                 var t = proc.GetType();
                 var name = Field<string>(proc, t, "name");
                 if (string.IsNullOrEmpty(name)) continue;
+                var dumpValves = DumpValves(proc, t, out var dumpAlways);
                 profile.Processes.Add(new ProcessDefRaw
                 {
                     Name = name!,
+                    Title = LocalisedTitle(Field<string>(proc, t, "title")),
                     Inputs = RateMap(proc, t, "inputs"),
                     Outputs = RateMap(proc, t, "outputs"),
                     Modifiers = StringList(proc, t, "modifiers"),
-                    DumpValves = DumpValves(proc, t),
+                    DumpValves = dumpValves,
+                    DumpAlways = dumpAlways,
                 });
             }
 
@@ -560,6 +1243,7 @@ namespace Gonogo.KerbalismUplink
             }
 
             profile.Name = ProfileName();
+            profile.Environment = Environment();
             foreach (var name in KerbalismCapture.ResourceNames(profile))
             {
                 var def = PartResourceLibrary.Instance?.GetDefinition(name);
@@ -577,6 +1261,112 @@ namespace Gonogo.KerbalismUplink
             }
             return profile;
         }
+
+        /// <summary>
+        /// The surroundings figures Kerbalism's own planner works a craft's
+        /// temperature from: its survival band from <c>Settings</c>, the star's
+        /// flux from <c>Sim.suns</c>, the cosmic background from
+        /// <c>Sim.BackgroundFlux</c> and each body's heat from
+        /// <c>Sim.BodyFlux</c>. Null when <c>Sim</c> cannot be read. A figure that
+        /// cannot be read stays null rather than becoming a zero, since a zero
+        /// flux is a real value.
+        /// </summary>
+        private EnvironmentRaw? Environment()
+        {
+            var sim = FindType("KERBALISM.Sim");
+            var settings = FindType("KERBALISM.Settings") ?? FindType("Kerbalism.Settings");
+            if (sim == null || FlightGlobals.Bodies == null) return null;
+            var env = new EnvironmentRaw();
+            const BindingFlags statics = BindingFlags.Public | BindingFlags.Static;
+            try
+            {
+                env.SurvivalTemperature = ToDouble(settings?.GetField("LifeSupportSurvivalTemperature", statics)?.GetValue(null));
+                env.SurvivalRange = ToDouble(settings?.GetField("LifeSupportSurvivalRange", statics)?.GetValue(null));
+                env.PoisoningThreshold = ToDouble(settings?.GetField("PoisoningThreshold", statics)?.GetValue(null));
+                env.PoisoningFactor = ToDouble(settings?.GetField("PoisoningFactor", statics)?.GetValue(null));
+                env.PressureFactor = ToDouble(settings?.GetField("PressureFactor", statics)?.GetValue(null));
+                env.TransmitterActiveEcFactor = ToDouble(settings?.GetField("TransmitterActiveEcFactor", statics)?.GetValue(null));
+                env.TransmitterPassiveEcFactor = ToDouble(settings?.GetField("TransmitterPassiveEcFactor", statics)?.GetValue(null));
+                var science = FindType("KERBALISM.PreferencesScience") ?? FindType("Kerbalism.PreferencesScience");
+                var scienceNow = science?.GetProperty("Instance", statics)?.GetValue(null);
+                if (scienceNow != null) env.TransmitScience = Field<bool?>(scienceNow, science!, "transmitScience");
+                var comfort = FindType("KERBALISM.PreferencesComfort") ?? FindType("Kerbalism.PreferencesComfort");
+                var comfortNow = comfort?.GetProperty("Instance", statics)?.GetValue(null);
+                if (comfortNow != null)
+                {
+                    env.StressBreakdowns = Field<bool?>(comfortNow, comfort!, "stressBreakdowns");
+                    env.StressBreakdownRate = FieldNullable(comfortNow, comfort!, "stressBreakdownRate");
+                    env.StressExperienceBonus = FieldNullable(comfortNow, comfort!, "stressExperienceBonus");
+                    env.ComfortLivingSpace = FieldNullable(comfortNow, comfort!, "livingSpace");
+                    env.ComfortFirmGround = FieldNullable(comfortNow, comfort!, "firmGround");
+                    env.ComfortNotAlone = FieldNullable(comfortNow, comfort!, "notAlone");
+                    env.ComfortCallHome = FieldNullable(comfortNow, comfort!, "callHome");
+                    env.ComfortExercise = FieldNullable(comfortNow, comfort!, "exercise");
+                    env.ComfortPanorama = FieldNullable(comfortNow, comfort!, "panorama");
+                    env.ComfortPlants = FieldNullable(comfortNow, comfort!, "plants");
+                }
+                env.BackgroundFlux = ToDouble(sim.GetMethod("BackgroundFlux", statics, null, Type.EmptyTypes, null)?.Invoke(null, null));
+                env.StefanBoltzmann = PhysicsGlobals.StefanBoltzmanConstant;
+
+                var home = FlightGlobals.GetHomeBody();
+                env.HomeBody = home?.bodyName;
+
+                var suns = (sim.GetField("suns", statics)?.GetValue(null) ?? sim.GetProperty("suns", statics)?.GetValue(null)) as IEnumerable;
+                if (suns != null && home != null)
+                {
+                    foreach (var sun in suns)
+                    {
+                        var sunBody = sun?.GetType().GetField("body")?.GetValue(sun) as CelestialBody;
+                        if (sunBody == null || !IsParentOf(sunBody, home)) continue;
+                        var distance = (sunBody.position - home.position).magnitude;
+                        var flux = sun!.GetType().GetMethod("SolarFlux", new[] { typeof(double), typeof(bool) })
+                            ?.Invoke(sun, new object[] { distance, false });
+                        env.StarFlux = ToDouble(flux);
+                        env.StarFluxDistance = distance;
+                        break;
+                    }
+                }
+
+                var bodyFlux = sim.GetMethod("BodyFlux", statics, null, new[] { typeof(CelestialBody), typeof(double) }, null);
+                foreach (var body in FlightGlobals.Bodies)
+                {
+                    if (body == null || body.referenceBody == body) continue;
+                    var thermal = new BodyThermalRaw
+                    {
+                        Albedo = body.albedo,
+                        AtmosphereDepth = body.atmosphere ? body.atmosphereDepth : 0.0,
+                        SurfaceTemperature = body.atmosphere ? body.GetTemperature(0.0) : (double?)null,
+                        Ocean = body.ocean,
+                        FlyingAltitudeThreshold = body.scienceValues?.flyingAltitudeThreshold,
+                        SpaceAltitudeThreshold = body.scienceValues?.spaceAltitudeThreshold,
+                    };
+                    try { thermal.BodyFlux = ToDouble(bodyFlux?.Invoke(null, new object[] { body, 0.0 })); } catch { }
+                    if (body.atmosphere && body.atmosphereDepth > 0.0)
+                    {
+                        /* The curve the game's own temperature reads, a hundred rows from the ground to the top of the air. */
+                        const int rows = 100;
+                        for (var i = 0; i <= rows; i++)
+                        {
+                            var height = body.atmosphereDepth * i / rows;
+                            thermal.AirAltitudes.Add(height);
+                            thermal.AirTemperatures.Add(body.GetTemperature(height));
+                        }
+                    }
+                    env.Bodies[body.bodyName] = thermal;
+                }
+            }
+            catch { return null; }
+            return env;
+        }
+
+        private static bool IsParentOf(CelestialBody star, CelestialBody body)
+        {
+            for (var b = body; b != null; b = b.referenceBody == b ? null : b.referenceBody)
+                if (b == star) return true;
+            return false;
+        }
+
+        private static double? ToDouble(object? v) => v == null ? (double?)null : Convert.ToDouble(v, CultureInfo.InvariantCulture);
 
         /// <summary>
         /// The loaded profile's name. Kerbalism stores it on Settings rather than
@@ -626,6 +1416,12 @@ namespace Gonogo.KerbalismUplink
             try { return AsDouble(t.GetField(name)?.GetValue(obj)) ?? 0; } catch { return 0; }
         }
 
+        /// <summary>A static-profile double that stays null when the field could not be read, for a figure where 0 would be a different answer.</summary>
+        private static double? FieldNullable(object obj, Type t, string name)
+        {
+            try { return AsDouble(t.GetField(name)?.GetValue(obj)); } catch { return null; }
+        }
+
         private static List<string> StringList(object obj, Type t, string name)
         {
             var result = new List<string>();
@@ -661,34 +1457,44 @@ namespace Gonogo.KerbalismUplink
         }
 
         /// <summary>
-        /// The Process's dump_valve options, in the profile's declared order, so
-        /// ProcessController.valve_i indexes into the same list. Kerbalism models
-        /// this as a DumpSpecs with a list of resource-name combinations; the shape
-        /// has moved between versions, so read defensively and degrade to empty.
+        /// The Process's <c>dump</c> specs (<c>DumpSpecs</c>): whether every output
+        /// is always thrown overboard, and the valve combinations in Kerbalism's own
+        /// order, so <c>ProcessController.valve_i</c> indexes the same list. Entry 0
+        /// of a valve-driven process is the empty combination, "nothing dumped".
+        /// Both members are private, so they are read by name and degrade to
+        /// "never dumps", which is Kerbalism's own default.
         /// </summary>
-        private static List<string> DumpValves(object obj, Type t)
+        private static List<string> DumpValves(object obj, Type t, out bool always)
         {
+            always = false;
             var result = new List<string>();
             object? specs = null;
-            try { specs = t.GetField("dump_valve")?.GetValue(obj) ?? t.GetField("dumpValve")?.GetValue(obj); }
+            try { specs = t.GetField("dump")?.GetValue(obj); }
             catch { }
             if (specs == null) return result;
 
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             var st = specs.GetType();
-            object? combos = null;
-            try { combos = st.GetField("valves")?.GetValue(specs) ?? st.GetField("combos")?.GetValue(specs); }
-            catch { }
-            if (combos is not IEnumerable items) return result;
-
-            foreach (var combo in items)
+            try
             {
-                if (combo is string s) { result.Add(s); continue; }
-                if (combo is IEnumerable names)
-                {
-                    var parts = new List<string>();
-                    foreach (var n in names) if (n is string ns) parts.Add(ns);
-                    if (parts.Count > 0) result.Add(string.Join("&", parts.ToArray()));
-                }
+                always = string.Equals(
+                    st.GetField("dumpType", any)?.GetValue(specs)?.ToString(),
+                    "AlwaysDump",
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch { }
+
+            object? valves = null;
+            try { valves = st.GetField("dumpValves", any)?.GetValue(specs); }
+            catch { }
+            if (valves is not IEnumerable combos) return result;
+
+            foreach (var combo in combos)
+            {
+                var names = new List<string>();
+                if (combo is IEnumerable items && combo is not string)
+                    foreach (var n in items) if (n is string ns) names.Add(ns);
+                result.Add(string.Join("&", names.ToArray()));
             }
             return result;
         }
@@ -1630,14 +2436,17 @@ namespace Gonogo.KerbalismUplink
         /// </summary>
         public void FillRuleVarianceFactors(Vessel v, IEnumerable<RuleDefRaw> rules, List<KerbalRulesRaw> crew)
         {
-            if (v == null || rules == null || crew == null || crew.Count == 0 || H._ruleVariance == null) return;
+            if (v == null || rules == null || crew == null || crew.Count == 0) return;
 
-            var varying = new List<RuleDefRaw>();
+            /* A rule needs the game's own figure where its gain or its draw varies by kerbal, or where it ends in a breakdown, whose gain the experience resistance divides. A flag or a spread that was not read is asked about too, since it is not known to be absent. */
+            var wanted = new List<RuleDefRaw>();
             foreach (var rule in rules)
             {
-                if (rule != null && rule.Variance > 1e-10) varying.Add(rule);
+                if (rule == null) continue;
+                if (rule.Variance > 1e-10 || rule.Breakdown != false || (rule.Individuality is double i && i > 1e-10))
+                    wanted.Add(rule);
             }
-            if (varying.Count == 0) return;
+            if (wanted.Count == 0) return;
 
             var members = v.GetVesselCrew();
             if (members == null) return;
@@ -1648,15 +2457,70 @@ namespace Gonogo.KerbalismUplink
                 if (k != null && !string.IsNullOrEmpty(k.Name)) byName[k.Name] = k;
             }
 
+            /* Kerbalism 3.44.0: Rule.Variance(ProtoCrewMember, RuleData, double) and Rule.ExperienceResistance(ProtoCrewMember) are private INSTANCE methods, and the factor is cached on the kerbal's RuleData. */
+            var instances = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var obj in StaticList("rules"))
+            {
+                var n = Field<string>(obj, obj.GetType(), "name");
+                if (!string.IsNullOrEmpty(n)) instances[n!] = obj;
+            }
+
+            var ruleDataType = FindType("KERBALISM.RuleData") ?? FindType("Kerbalism.RuleData");
+            const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+            MethodInfo? variance = null;
+            MethodInfo? resistance = null;
+            if (H._ruleType != null)
+            {
+                if (ruleDataType != null)
+                    variance = H._ruleType.GetMethod("Variance", any, null, new[] { typeof(ProtoCrewMember), ruleDataType, typeof(double) }, null);
+                resistance = H._ruleType.GetMethod("ExperienceResistance", any, null, new[] { typeof(ProtoCrewMember) }, null);
+            }
+
             foreach (var member in members)
             {
                 if (member == null || !byName.TryGetValue(member.name, out var entry)) continue;
-                foreach (var rule in varying)
+                object? kerbalData = null;
+                try { kerbalData = H._dbKerbal?.Invoke(null, new object[] { member.name }); } catch { }
+                var ruleOf = kerbalData?.GetType().GetMethod("Rule", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(string) }, null);
+
+                foreach (var rule in wanted)
                 {
-                    object? factor;
-                    try { factor = H._ruleVariance.Invoke(null, new object[] { rule.Name, member, rule.Variance }); }
-                    catch { continue; }
-                    if (AsDouble(factor) is double d) entry.RuleVarianceFactors[rule.Name] = d;
+                    string? reason = null;
+                    object? instance = null;
+                    object? data = null;
+                    if (!instances.TryGetValue(rule.Name, out instance)) reason = "the profile's rule " + rule.Name + " was not found";
+                    else if (variance == null) reason = ruleDataType == null
+                        ? "the type KERBALISM.RuleData was not found"
+                        : "Rule.Variance(ProtoCrewMember, RuleData, double) was not found";
+                    else if (kerbalData == null) reason = "KERBALISM.DB.Kerbal returned nothing for the kerbal";
+                    else if (ruleOf == null) reason = "KerbalData.Rule(string) was not found";
+                    else
+                    {
+                        try { data = ruleOf.Invoke(kerbalData, new object[] { rule.Name }); } catch { }
+                        if (data == null) reason = "KerbalData.Rule returned nothing for " + rule.Name;
+                    }
+
+                    if (reason == null && rule.Breakdown != false && resistance == null)
+                        reason = "Rule.ExperienceResistance(ProtoCrewMember) was not found";
+
+                    if (reason == null)
+                    {
+                        try
+                        {
+                            var gain = AsDouble(variance!.Invoke(instance, new object[] { member, data!, rule.Variance }));
+                            var resist = rule.Breakdown == false ? 1.0 : AsDouble(resistance!.Invoke(instance, new object[] { member }));
+                            var draw = AsDouble(variance.Invoke(instance, new object[] { member, data!, rule.Individuality ?? 0.0 }));
+                            if (gain is double g && resist is double r && r > 0.0) entry.RuleVarianceFactors[rule.Name] = g / r;
+                            else reason = "the game's figure for " + rule.Name + " was not a number";
+                            if (rule.Individuality is double && draw is double d) entry.RuleIndividualityFactors[rule.Name] = d;
+                        }
+                        catch (Exception ex)
+                        {
+                            reason = ex.GetType().Name + " asking the game for the factors of " + rule.Name;
+                        }
+                    }
+
+                    if (reason != null) entry.RuleFactorReasons[rule.Name] = reason;
                 }
             }
         }
@@ -1744,7 +2608,54 @@ namespace Gonogo.KerbalismUplink
                 DataRateBitsPerSecond = bits,
                 Target = target,
                 ScienceTransmitted = MemberDouble(vd, "scienceTransmitted"),
+                EcActive = connection == null ? null : MemberDouble(connection, "ec"),
+                EcIdle = connection == null ? null : MemberDouble(connection, "ec_idle"),
+                Linked = connection == null ? null : MemberBool(connection, "linked"),
+                DeviceTransmit = MemberBool(vd, "deviceTransmit"),
+                FlaggedDataMits = FlaggedDataMits(v),
             };
+        }
+
+        /// <summary>
+        /// The data on the craft's drives flagged to be sent, as <c>Science.GetFilesToTransmit</c>
+        /// counts it: each file's size where its drive's send flag says send, the flag falling to
+        /// the save's setting where the file has none (<c>Drive.GetFileSend</c>). Null, never 0,
+        /// where the craft has no drive or one drive or file could not be read, since a partial
+        /// sum would say less is waiting than is.
+        /// </summary>
+        private double? FlaggedDataMits(Vessel v)
+        {
+            if (v == null || !v.loaded || v.parts == null) return null;
+            double total = 0.0;
+            var drives = 0;
+            try
+            {
+                foreach (var part in v.parts)
+                {
+                    if (part?.Modules == null) continue;
+                    foreach (PartModule pm in part.Modules)
+                    {
+                        if (pm == null || pm.GetType().Name != "HardDrive") continue;
+                        var drive = Member(pm, "Drive") ?? InvokeMethod(pm, "GetDrive");
+                        if (drive == null) return null;
+                        drives++;
+                        foreach (var entry in Pairs(Member(drive, "files") as IEnumerable))
+                        {
+                            var size = MemberDouble(entry.Value, "size");
+                            var id = entry.Key != null ? MemberString(entry.Key, "Id") : null;
+                            var send = id != null ? InvokeBoolMethod(drive, "GetFileSend", id) : null;
+                            if (size == null || send == null) return null;
+                            if (send == true) total += size.Value;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            return drives == 0 ? (double?)null : total;
         }
 
         public ModifierContext? BeginModifierContext(Vessel v)
@@ -1836,6 +2747,9 @@ namespace Gonogo.KerbalismUplink
                             PartName = partName,
                             AnalysisRate = MemberDouble(pm, "analysis_rate"),
                             EffectiveRate = InvokeDoubleMethod(pm, "EffectiveRate") ?? MemberDouble(pm, "analysis_rate"),
+                            EcRate = MemberDouble(pm, "ec_rate"),
+                            Cleaner = MemberBool(pm, "cleaner"),
+                            Researcher = MemberString(pm, "researcher"),
                             Status = MemberEnumName(pm, "Status") ?? MemberString(pm, "status") ?? "",
                             Running = MemberBool(pm, "running"),
                         });

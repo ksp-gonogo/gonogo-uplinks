@@ -239,6 +239,7 @@ namespace Gonogo.KerbalismUplink
                 rules.Add(new Dictionary<string, object?>
                 {
                     ["name"] = r.Name,
+                    ["title"] = r.Title,
                     ["input"] = r.Input,
                     ["output"] = r.Output,
                     // The whole reason this field exists: a Rule with an interval
@@ -246,10 +247,16 @@ namespace Gonogo.KerbalismUplink
                     // what stops every consumer rediscovering that the hard way.
                     ["ratePerSecond"] = r.Interval > 0 ? r.Rate / r.Interval : r.Rate,
                     ["rate"] = r.Rate,
+                    ["ratio"] = r.Ratio,
                     ["interval"] = r.Interval,
                     ["degeneration"] = r.Degeneration,
                     ["fatalThreshold"] = r.FatalThreshold,
                     ["breakdown"] = r.Breakdown,
+                    ["warningThreshold"] = r.WarningThreshold,
+                    ["dangerThreshold"] = r.DangerThreshold,
+                    ["variance"] = r.Variance,
+                    ["individuality"] = r.Individuality,
+                    ["lifetime"] = r.Lifetime,
                     ["modifiers"] = new List<object>(r.Modifiers),
                 });
 
@@ -258,12 +265,14 @@ namespace Gonogo.KerbalismUplink
                 processes.Add(new Dictionary<string, object?>
                 {
                     ["name"] = p.Name,
+                    ["title"] = p.Title,
                     ["inputs"] = new Dictionary<string, object?>(
                         Cast(p.Inputs), StringComparer.Ordinal),
                     ["outputs"] = new Dictionary<string, object?>(
                         Cast(p.Outputs), StringComparer.Ordinal),
                     ["modifiers"] = new List<object>(p.Modifiers),
                     ["dumpValves"] = new List<object>(p.DumpValves),
+                    ["dumpAlways"] = p.DumpAlways,
                 });
 
             return new Dictionary<string, object?>
@@ -272,6 +281,54 @@ namespace Gonogo.KerbalismUplink
                 ["resources"] = resources,
                 ["rules"] = rules,
                 ["processes"] = processes,
+                ["environment"] = BuildEnvironment(profile.Environment),
+            };
+        }
+
+        /// <summary>The surroundings figures the climate rule needs, as the wire writes them. Null when the game could not be asked.</summary>
+        public static Dictionary<string, object?>? BuildEnvironment(EnvironmentRaw? env)
+        {
+            if (env == null) return null;
+            var bodies = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (var kv in env.Bodies)
+                bodies[kv.Key] = new Dictionary<string, object?>
+                {
+                    ["albedo"] = kv.Value.Albedo,
+                    ["atmosphereDepth"] = kv.Value.AtmosphereDepth,
+                    ["bodyFlux"] = kv.Value.BodyFlux,
+                    ["surfaceTemperature"] = kv.Value.SurfaceTemperature,
+                    ["ocean"] = kv.Value.Ocean,
+                    ["flyingAltitudeThreshold"] = kv.Value.FlyingAltitudeThreshold,
+                    ["spaceAltitudeThreshold"] = kv.Value.SpaceAltitudeThreshold,
+                    ["airAltitudes"] = new List<object>(kv.Value.AirAltitudes.ConvertAll(v => (object)v)),
+                    ["airTemperatures"] = new List<object>(kv.Value.AirTemperatures.ConvertAll(v => (object)v)),
+                };
+            return new Dictionary<string, object?>
+            {
+                ["survivalTemperature"] = env.SurvivalTemperature,
+                ["survivalRange"] = env.SurvivalRange,
+                ["poisoningThreshold"] = env.PoisoningThreshold,
+                ["poisoningFactor"] = env.PoisoningFactor,
+                ["stressBreakdowns"] = env.StressBreakdowns,
+                ["stressBreakdownRate"] = env.StressBreakdownRate,
+                ["stressExperienceBonus"] = env.StressExperienceBonus,
+                ["comfortLivingSpace"] = env.ComfortLivingSpace,
+                ["comfortFirmGround"] = env.ComfortFirmGround,
+                ["comfortNotAlone"] = env.ComfortNotAlone,
+                ["comfortCallHome"] = env.ComfortCallHome,
+                ["comfortExercise"] = env.ComfortExercise,
+                ["comfortPanorama"] = env.ComfortPanorama,
+                ["comfortPlants"] = env.ComfortPlants,
+                ["pressureFactor"] = env.PressureFactor,
+                ["transmitterActiveEcFactor"] = env.TransmitterActiveEcFactor,
+                ["transmitterPassiveEcFactor"] = env.TransmitterPassiveEcFactor,
+                ["transmitScience"] = env.TransmitScience,
+                ["homeBody"] = env.HomeBody,
+                ["starFlux"] = env.StarFlux,
+                ["starFluxDistance"] = env.StarFluxDistance,
+                ["backgroundFlux"] = env.BackgroundFlux,
+                ["stefanBoltzmann"] = env.StefanBoltzmann,
+                ["bodies"] = bodies,
             };
         }
 
@@ -285,6 +342,11 @@ namespace Gonogo.KerbalismUplink
                 ["dataRate"] = t.DataRateBitsPerSecond,
                 ["target"] = t.Target,
                 ["scienceTransmitted"] = t.ScienceTransmitted,
+                ["ecActive"] = t.EcActive,
+                ["ecIdle"] = t.EcIdle,
+                ["linked"] = t.Linked,
+                ["deviceTransmit"] = t.DeviceTransmit,
+                ["flaggedData"] = t.FlaggedDataMits,
             };
 
         /// <summary>
@@ -484,6 +546,147 @@ namespace Gonogo.KerbalismUplink
         }
 
         /// <summary>
+        /// Whether a process controller is running its process on the part: its module is
+        /// enabled and its pseudo-resource is on the part with a capacity. A controller the
+        /// part carries on its own, with no Configure setup naming it, is live on the same
+        /// terms.
+        /// </summary>
+        public static bool ProcessSetupIsLive(bool moduleEnabled, double? pseudoResourceCapacity) =>
+            moduleEnabled && pseudoResourceCapacity > 0;
+
+        /// <summary>
+        /// Whether the editor has a craft to read: its crew manifest exists and it has
+        /// at least one part. Entering the editor leaves a moment when neither does.
+        /// </summary>
+        public static bool EditorCraftIsRead(bool hasManifest, int partCount) => hasManifest && partCount > 0;
+
+        /// <summary>
+        /// Whether the editor reading is published now: while there is one, and once
+        /// more after the last, so leaving the editor withdraws the Topic.
+        /// </summary>
+        public static bool ShouldPublishEditorPlan(bool wasLive, bool hasReading) => hasReading || wasLive;
+
+        /// <summary>
+        /// The crew of the craft in the editor, kerbals assigned and seats the craft
+        /// has, both read from the crew manifest, with the craft's process
+        /// controllers.
+        /// </summary>
+        public static Dictionary<string, object?> BuildEditorPlan(
+            string? scene,
+            int? crewCount,
+            int? crewCapacity,
+            IEnumerable<KeyValuePair<string, ProcessRaw>>? processes = null,
+            IEnumerable<KeyValuePair<string, EditorDeviceRaw>>? devices = null,
+            IEnumerable<KeyValuePair<string, EditorExperimentRaw>>? experiments = null,
+            EditorDrivesRaw? drives = null,
+            VesselThermalRaw? thermal = null,
+            ComfortRaw? comfort = null,
+            AntennaRaw? antennas = null) =>
+            new(StringComparer.Ordinal)
+            {
+                ["scene"] = scene,
+                ["crewCount"] = crewCount,
+                ["crewCapacity"] = crewCapacity,
+                ["comfortBonuses"] = comfort == null ? null : new List<object>(comfort.Bonuses),
+                ["gravityRingDeployed"] = comfort?.GravityRingDeployed,
+                ["hasComms"] = comfort?.HasComms,
+                ["antennaSendingDraw"] = antennas?.SendingDraw,
+                ["antennaInternalDraw"] = antennas?.InternalDraw,
+                ["realAntennasIdleDraw"] = antennas?.RealAntennasIdleDraw,
+                ["realAntennasSendingDrawLeast"] = antennas?.RealAntennasSendingLeast,
+                ["realAntennasSendingDrawMost"] = antennas?.RealAntennasSendingMost,
+                ["antennasNotRead"] = antennas == null ? "the craft's parts could not be read" : antennas.NotRead,
+                ["processes"] = (processes ?? Enumerable.Empty<KeyValuePair<string, ProcessRaw>>())
+                    .Select(p => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["partId"] = p.Key,
+                        ["resource"] = p.Value.Resource,
+                        ["running"] = p.Value.Running,
+                        ["valveIndex"] = p.Value.ValveIndex,
+                        ["actionLabel"] = p.Value.ActionLabel,
+                        ["module"] = p.Value.Module,
+                        ["ordinal"] = p.Value.Ordinal,
+                    })
+                    .ToList(),
+                ["devices"] = (devices ?? Enumerable.Empty<KeyValuePair<string, EditorDeviceRaw>>())
+                    .Select(d => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["partId"] = d.Key,
+                        ["module"] = d.Value.Module,
+                        ["device"] = d.Value.Device,
+                        ["ordinal"] = d.Value.Ordinal,
+                        ["title"] = d.Value.Title,
+                        ["ecRate"] = d.Value.EcRate,
+                        ["running"] = d.Value.Running,
+                        ["actionLabel"] = d.Value.ActionLabel,
+                        ["harvestType"] = d.Value.HarvestType,
+                        ["minPressure"] = d.Value.MinPressure,
+                        ["deployed"] = d.Value.Deployed,
+                        ["deployDevice"] = d.Value.DeployDevice,
+                        ["deployOrdinal"] = d.Value.DeployOrdinal,
+                        ["deployActions"] = d.Value.DeployActions?
+                            .Select(a => (object)new Dictionary<string, object?>(StringComparer.Ordinal) { ["label"] = a.Key, ["sets"] = a.Value })
+                            .ToList(),
+                        ["researcherAboard"] = d.Value.ResearcherAboard,
+                        ["scanDataSize"] = d.Value.ScanDataSize,
+                        ["scanType"] = d.Value.ScanType,
+                    })
+                    .ToList(),
+                ["experiments"] = (experiments ?? Enumerable.Empty<KeyValuePair<string, EditorExperimentRaw>>())
+                    .Select(e => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["partId"] = e.Key,
+                        ["ordinal"] = e.Value.Ordinal,
+                        ["title"] = e.Value.Title,
+                        ["ecRate"] = e.Value.EcRate,
+                        ["state"] = e.Value.State,
+                        ["actions"] = e.Value.Actions?
+                            .Select(a => (object)new Dictionary<string, object?>(StringComparer.Ordinal) { ["label"] = a.Key, ["sets"] = a.Value })
+                            .ToList(),
+                        ["situations"] = e.Value.Situations?.Cast<object>().ToList(),
+                        ["bodies"] = e.Value.Bodies?.Cast<object>().ToList(),
+                        ["requirements"] = e.Value.Requirements?
+                            .Select(r => (object)new Dictionary<string, object?>(StringComparer.Ordinal) { ["name"] = r.Name, ["value"] = r.Value, ["text"] = r.Text })
+                            .ToList(),
+                        ["dataSize"] = e.Value.DataSize,
+                        ["fullResultSeconds"] = e.Value.FullResultSeconds,
+                        ["isSample"] = e.Value.IsSample,
+                        ["subjects"] = e.Value.Subjects?
+                            .Select(s => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                            {
+                                ["body"] = s.Body,
+                                ["situation"] = s.Situation,
+                                ["biomeSplit"] = s.BiomeSplit,
+                                ["scienceRemaining"] = s.Remaining,
+                                ["scienceMax"] = s.Max,
+                                ["biomeKind"] = s.BiomeKind,
+                                ["biomes"] = s.Biomes?
+                                    .Select(b => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                                    {
+                                        ["biome"] = b.Biome,
+                                        ["scienceRemaining"] = b.Remaining,
+                                        ["scienceMax"] = b.Max,
+                                    })
+                                    .ToList(),
+                            })
+                            .ToList(),
+                    })
+                    .ToList(),
+                ["driveFileCapacity"] = drives?.FileCapacity,
+                ["driveSampleCapacity"] = drives?.SampleCapacity,
+                ["driveFileUnlimited"] = drives?.FileUnlimited,
+                ["driveSampleUnlimited"] = drives?.SampleUnlimited,
+                ["thermal"] = thermal == null ? null : new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["solarCrossSection"] = thermal.SolarCrossSection,
+                    ["bodyCrossSection"] = thermal.BodyCrossSection,
+                    ["bodyCrossSectionOrbitAverage"] = thermal.BodyCrossSectionOrbitAverage,
+                    ["surfaceArea"] = thermal.SurfaceArea,
+                    ["emissivity"] = thermal.Emissivity,
+                },
+            };
+
+        /// <summary>
         /// The <c>kerbalism.eva</c> payload for one kerbal outside: each profile
         /// resource the suit has a tank for, the radiation at the kerbal and their
         /// survival rules.
@@ -548,6 +751,41 @@ namespace Gonogo.KerbalismUplink
         /// standing in the read time, which would claim a freshness nobody
         /// measured.
         /// </summary>
+        /// <summary>
+        /// A kerbal's multiplier for a rule: exactly 1 where the profile gives the
+        /// rule no spread, the kerbal's own figure where it does, and null where
+        /// the spread or the figure could not be read, which is not 1.
+        /// </summary>
+        private static double? FactorOf(double? spread, Dictionary<string, double> factors, string rule)
+        {
+            if (spread is not double s) return null;
+            if (s <= 1e-10) return 1.0;
+            return factors != null && factors.TryGetValue(rule, out var f) ? f : (double?)null;
+        }
+
+        /// <summary>
+        /// A kerbal's gain for a rule: the game's own figure (the variance over the
+        /// experience resistance) where the rule varies by kerbal or ends in a
+        /// breakdown, exactly 1 where it does neither, and null where the spread or
+        /// the breakdown flag was not read or the game's figure was not found.
+        /// </summary>
+        private static double? GainOf(RuleConstants c, KerbalRulesRaw k, string rule)
+        {
+            if (c.Variance is not double spread || c.Breakdown is null) return null;
+            if (spread <= 1e-10 && c.Breakdown == false) return 1.0;
+            return k.RuleVarianceFactors != null && k.RuleVarianceFactors.TryGetValue(rule, out var f) ? f : (double?)null;
+        }
+
+        /// <summary>Why a kerbal's gain or draw for a rule is null: what the game read did not find, or which figure of the profile was not read. Null when both factors were read.</summary>
+        private static string? FactorsNotRead(RuleConstants c, KerbalRulesRaw k, string rule)
+        {
+            if (k.RuleFactorReasons != null && k.RuleFactorReasons.TryGetValue(rule, out var why)) return why;
+            if (c.Variance is null) return "the rule's variance was not read from the profile";
+            if (c.Breakdown is null) return "the rule's breakdown flag was not read from the profile";
+            if (c.Individuality is null) return "the rule's individuality was not read from the profile";
+            return null;
+        }
+
         public static List<object> BuildCrew(
             IEnumerable<KerbalRulesRaw> crew,
             IReadOnlyDictionary<string, RuleConstants> constants,
@@ -567,6 +805,9 @@ namespace Gonogo.KerbalismUplink
                         ["problem"] = kv.Value,
                         ["degenPerSec"] = c.DegenPerSec,
                         ["fatalThreshold"] = c.FatalThreshold,
+                        ["gainFactor"] = GainOf(c, k, kv.Key),
+                        ["drawFactor"] = FactorOf(c.Individuality, k.RuleIndividualityFactors, kv.Key),
+                        ["factorsNotRead"] = FactorsNotRead(c, k, kv.Key),
                     });
                 }
                 double? deathClockSec = null;
@@ -579,6 +820,7 @@ namespace Gonogo.KerbalismUplink
                 {
                     ["name"] = k.Name,
                     ["trait"] = k.Trait,
+                    ["experienceLevel"] = k.ExperienceLevel,
                     ["rules"] = rules,
                     // The soonest FATAL rule, computed mod-side by
                     // KerbalismDeathClock because stage one needs resource
