@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -80,6 +81,34 @@ describe("ResearchQueue work rate", () => {
     expect(text).not.toContain("against now");
     expect(slider).toHaveValue("1");
     await expectNoA11yViolations(view.container);
+  });
+
+  it("follows a new head of the queue once this screen's press has had its round trip", async () => {
+    const { fixture } = mount();
+    const slider = await screen.findByRole("slider", {
+      name: "Research work rate",
+    });
+
+    fireEvent.change(slider, { target: { value: "0.9" } });
+    await waitFor(() =>
+      expect(
+        fixture.transport.sentCommands.some(
+          (c) => c.command === RP1_RESEARCH_SET_RATE_COMMAND,
+        ),
+      ).toBe(true),
+    );
+
+    act(() => {
+      fixture.wall.advanceBy(10);
+      fixture.emit(
+        "rp1.research",
+        [node({ techId: "orbitalRocketry", workRate: 0.5 })],
+        { validAt: 10, deliveredAt: 10 },
+      );
+      fixture.store.beginFrame();
+    });
+
+    await waitFor(() => expect(slider).toHaveValue("0.5"));
   });
 
   it("names what a lower rate saves in pay and costs in credit, and sends that step", async () => {

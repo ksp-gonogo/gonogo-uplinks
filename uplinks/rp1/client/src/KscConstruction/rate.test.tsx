@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -126,6 +127,34 @@ describe("KscConstruction work rate and cancel", () => {
       (c) => c.command === RP1_CONSTRUCTION_SET_RATE_COMMAND,
     );
     expect(sent?.args).toEqual({ id: ID, workRate: 1.1 });
+  });
+
+  it("lets go of this screen's press once its round trip has passed, and follows the rate RP-1 reports", async () => {
+    const { fixture } = mount();
+    const slider = await screen.findByRole("slider", {
+      name: "Work rate for Vehicle Assembly Building",
+    });
+
+    fireEvent.change(slider, { target: { value: "1.1" } });
+    await waitFor(() =>
+      expect(
+        fixture.transport.sentCommands.some(
+          (c) => c.command === RP1_CONSTRUCTION_SET_RATE_COMMAND,
+        ),
+      ).toBe(true),
+    );
+
+    // Another station stops the work ten seconds later, well past the no-delay round trip.
+    act(() => {
+      fixture.wall.advanceBy(10);
+      fixture.emit("rp1.constructions", [construction({ workRate: 0.5 })], {
+        validAt: 10,
+        deliveredAt: 10,
+      });
+      fixture.store.beginFrame();
+    });
+
+    await waitFor(() => expect(slider).toHaveValue("0.5"));
   });
 
   it("says a stopped construction draws nothing and never finishes", async () => {

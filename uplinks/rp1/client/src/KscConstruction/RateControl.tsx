@@ -4,6 +4,7 @@ import {
   type UseCommandResult,
   useUtNow,
   useValueCommand,
+  type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -100,11 +101,14 @@ export function RateControl({
 }>) {
   const received = magnitudeOf(row.workRate);
   const nowUt = useUtNow() ?? 0;
-  // This screen's newest rate, so the thumb follows a press before the centre's queue lists it.
-  const [own, setOwn] = useState<number | null>(null);
+  // This screen's newest rate and the UT it was sent at, so the thumb follows a press before the centre's queue lists it.
+  const [own, setOwn] = useState<{
+    value: number;
+    at: Value<"ut">;
+  } | null>(null);
   const rate = useValueCommand(RP1_CONSTRUCTION_SET_RATE_COMMAND, {
     received,
-    own: own === null ? null : { value: own, at: value("ut", nowUt) },
+    own,
     matches: (entry) => entry.label.startsWith(`Set ${label} to `),
   });
   const [previewed, setPreviewed] = useState<number | null>(null);
@@ -127,7 +131,12 @@ export function RateControl({
           return { id, workRate: to / STEPS_PER_UNIT };
         }, {
             label: `Set ${label} to ${percent(step)}`,
-            before: (args) => setOwn(args?.workRate ?? null),
+            before: (args) =>
+              setOwn(
+                args?.workRate == null
+                  ? null
+                  : { value: args.workRate, at: value("ut", nowUt) },
+              ),
           },
         )}
         expected={rate.expected}
