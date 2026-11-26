@@ -42,9 +42,60 @@ namespace Gonogo.ScansatUplink
 
         public const string CoveragePrefix = "scansat.coverage.";
         public const string MaskPrefix = "scansat.mask.";
+
+        /// <summary>
+        /// The coverage planes read from the save, for the scenes that have no SCANsat controller of their own (the
+        /// editor). Same sub-topics and payload as <see cref="MaskPrefix"/>, but delivered now: a save read is not
+        /// telemetry and has no signal delay, and a delayed topic never releases in a scene whose clock does not run.
+        /// </summary>
+        public const string SavedPrefix = "scansat.saved.";
         public const string HeightPrefix = "scansat.height.";
         public const string BiomePrefix = "scansat.biome.";
         public const string AnomaliesPrefix = "scansat.anomalies.";
+
+        /// <summary>
+        /// The body's elevation grid, delivered now, for Planning: the same payload as
+        /// <see cref="HeightPrefix"/> on a namespace of its own that rides no delay clock, since a delayed
+        /// topic never releases in a scene whose clock does not run (the editor). The client paints only the
+        /// cells its coverage gate holds, so nothing a craft has not scanned shows.
+        /// </summary>
+        public const string SavedHeightPrefix = "scansat.savedheight.";
+
+        /// <summary>The body's biome grid, delivered now, for Planning: see <see cref="SavedHeightPrefix"/>.</summary>
+        public const string SavedBiomePrefix = "scansat.savedbiome.";
+
+        /// <summary>
+        /// Whether a value of the namespace is a map a craft has scanned and
+        /// downlinked, a record the home command holds once it is delivered:
+        /// coverage and its mask, height and biome. Such a namespace stays the
+        /// live game's in Planning, so the Ground Track keeps its map layers
+        /// there and under signal delay. A value is still read at the active
+        /// craft's delay, and one the craft has not sent home is not in it.
+        /// </summary>
+        public static bool IsDownlinkedMap(string prefix) =>
+            prefix == CoveragePrefix
+            || prefix == MaskPrefix
+            || prefix == HeightPrefix
+            || prefix == BiomePrefix;
+
+        /// <summary>Whether a namespace is read from the save or the stock game and delivered now, for the scenes whose clock does not run.</summary>
+        public static bool IsDeliveredNow(string prefix) =>
+            prefix == SavedPrefix || prefix == SavedHeightPrefix || prefix == SavedBiomePrefix;
+
+        /// <summary>
+        /// The declaration every topic under a dynamic namespace is registered
+        /// with. Every namespace rides the delay clock except the save's own
+        /// coverage planes, which are read from the save and delivered now.
+        /// </summary>
+        public static ChannelDeclaration NamespaceTemplate(SampleKind kind, string prefix) => new ChannelDeclaration
+        {
+            Kind = kind,
+            Delivery = Delivery.LossyLatest,
+            Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+            Delay = IsDeliveredNow(prefix) ? DelayRole.TrueNow : DelayRole.Delayed,
+            KeptAtHome = IsDownlinkedMap(prefix),
+            Requires = RequiresFor(prefix),
+        };
 
         /// <summary>
         /// What the save must have researched before a namespace carries
@@ -58,10 +109,13 @@ namespace Gonogo.ScansatUplink
             {
                 case CoveragePrefix:
                 case MaskPrefix:
+                case SavedPrefix:
                     return new[] { ScanTypeGate.PerTopic() };
                 case HeightPrefix:
+                case SavedHeightPrefix:
                     return new[] { ScanTypeGate.For(1 | 2) };
                 case BiomePrefix:
+                case SavedBiomePrefix:
                     return new[] { ScanTypeGate.For(8) };
                 case AnomaliesPrefix:
                     return new[] { ScanTypeGate.For(16) };
@@ -96,8 +150,11 @@ namespace Gonogo.ScansatUplink
         public static bool BodyWatched(string bodyName, Func<string, bool> isAnyTopicSubscribed) =>
             isAnyTopicSubscribed(CoveragePrefix + bodyName + ".")
                 || isAnyTopicSubscribed(MaskPrefix + bodyName + ".")
+                || isAnyTopicSubscribed(SavedPrefix + bodyName + ".")
                 || isAnyTopicSubscribed(HeightPrefix + bodyName)
                 || isAnyTopicSubscribed(BiomePrefix + bodyName)
+                || isAnyTopicSubscribed(SavedHeightPrefix + bodyName)
+                || isAnyTopicSubscribed(SavedBiomePrefix + bodyName)
                 || isAnyTopicSubscribed(AnomaliesPrefix + bodyName);
 
         /// <summary>Sub-topic (relative to <see cref="CoveragePrefix"/>/<see cref="MaskPrefix"/>) for one (body, numeric type): <c>"&lt;body&gt;.&lt;typeBit&gt;"</c>.</summary>

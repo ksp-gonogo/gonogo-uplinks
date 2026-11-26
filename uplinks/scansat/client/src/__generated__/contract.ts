@@ -261,4 +261,30 @@ export interface ScansatScannerRow
 	* the sky.
 	*/
 	lit?: boolean | null;
+	/**
+	* The label the part's menu gives the action that starts the scanner, as the
+	* game words it for this scanner (it carries the scanner's own name). `null`
+	* where the game does not give one.
+	*/
+	startAction?: string | null;
+	/**
+	* The label of the action that stops the scanner. `null` where the game does
+	* not give one.
+	*/
+	stopAction?: string | null;
+	/**
+	* The label of the action that flips the scanner, whichever way an action
+	* group is going. `null` where the game does not give one.
+	*/
+	toggleAction?: string | null;
+	/**
+	* The label of the part-menu event that starts the scanner. `null` where the
+	* game does not give one.
+	*/
+	startEvent?: string | null;
+	/**
+	* The label of the part-menu event that stops the scanner. `null` where the
+	* game does not give one.
+	*/
+	stopEvent?: string | null;
 }

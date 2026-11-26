@@ -16,12 +16,19 @@ const heat = (): ScannerHeat => ({
   scanner,
   weak: new Float32Array(cells),
   strong: new Float32Array(cells),
+  maybe: new Float32Array(cells),
   held: new Uint8Array(cells),
   lightKnown: true,
 });
 const cell = (lon: number, lat: number) => (lon + 180) * GRID_HEIGHT + (lat + 90);
 
 describe("how strongly a cell is drawn", () => {
+  it("counts the share of runs whose steps are not known as drawn, not as none", () => {
+    const h = heat();
+    h.maybe[0] = 1;
+    expect(cellOpacity(h, 0)).toBeCloseTo(SHARE_OPACITY);
+  });
+
   it("is the share of runs that cover the cell on one scale, whatever height they fly at", () => {
     const h = heat();
     h.weak[0] = 1;

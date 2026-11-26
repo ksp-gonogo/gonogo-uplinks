@@ -19,7 +19,11 @@ import { applyScanCoverageToMask } from "./scanCoverageSync.js";
  */
 export function useScanCoverageSync(
   body: BodyDefinition | undefined,
-  /** True where the screen cannot say whether SCANsat is up, as in Planning, where the augment's own presence is the answer. */
+  /**
+   * True where the screen cannot say whether SCANsat is up, as in Planning, where the augment's own presence is the answer.
+   * Planning also reads the save's own plane (`scansat.saved`), which is delivered now: the editor's clock does not run, so
+   * the delayed `scansat.mask` never releases there.
+   */
   assumeAvailable = false,
 ): void {
   const reportedAvailable =
@@ -32,25 +36,28 @@ export function useScanCoverageSync(
     if (!scanAvailable) return;
     if (!body || !cache) return;
 
-    const unsubscribes = COVERAGE_SCAN_TYPES.map(({ type: scanType, layerId }) => {
+    const prefixes = assumeAvailable ? ["scansat.mask.", "scansat.saved."] : ["scansat.mask."];
+    const unsubscribes = COVERAGE_SCAN_TYPES.flatMap(({ type: scanType, layerId }) => {
       const mask = cache.acquire(body.id, layerId);
-      return subscribe<unknown>(`scansat.mask.${body.name}.${scanType}`, (value) => {
-        if (!value || typeof value !== "object") return;
-        const bitmap = value as Partial<SCANCoverageBitmap>;
-        if (
-          typeof bitmap.width !== "number" ||
-          typeof bitmap.height !== "number" ||
-          typeof bitmap.bits !== "string"
-        ) {
-          return;
-        }
-        const changed = applyScanCoverageToMask(
-          bitmap as SCANCoverageBitmap,
-          mask,
-          body,
-        );
-        if (changed) cache.markDirty(body.id, layerId);
-      });
+      return prefixes.map((prefix) =>
+        subscribe<unknown>(`${prefix}${body.name}.${scanType}`, (value) => {
+          if (!value || typeof value !== "object") return;
+          const bitmap = value as Partial<SCANCoverageBitmap>;
+          if (
+            typeof bitmap.width !== "number" ||
+            typeof bitmap.height !== "number" ||
+            typeof bitmap.bits !== "string"
+          ) {
+            return;
+          }
+          const changed = applyScanCoverageToMask(
+            bitmap as SCANCoverageBitmap,
+            mask,
+            body,
+          );
+          if (changed) cache.markDirty(body.id, layerId);
+        }),
+      );
     });
     return () => {
       for (const unsubscribe of unsubscribes) unsubscribe();

@@ -101,3 +101,27 @@ describe("where the plan has the craft at an instant", () => {
     expect(positionAt([], 10)).toBeUndefined();
   });
 });
+
+describe("a scanner the plan does not know the state of", () => {
+  const sensor: BadgeScanner = { minAlt: 50_000, maxAlt: 500_000, lit: true };
+
+  it("reads NOT KNOWN where no scanner is known to be on, never off and never imaging", () => {
+    expect(scanBadge([{ ...sensor, unknown: true }], 200_000)).toEqual({
+      label: SCAN_BADGE.notKnown,
+      tone: "neutral",
+    });
+  });
+
+  it("does not count it as working beside one that is", () => {
+    expect(scanBadge([sensor, { ...sensor, unknown: true }], 200_000)).toEqual({
+      label: "IMAGING 1 OF 2",
+      tone: "go",
+    });
+  });
+
+  it("is outranked by a scanner that is known to be on and has a verdict of its own", () => {
+    expect(scanBadge([{ ...sensor, scanning: false }, { ...sensor, unknown: true }], 200_000)?.label).toBe(
+      SCAN_BADGE.notKnown,
+    );
+  });
+});

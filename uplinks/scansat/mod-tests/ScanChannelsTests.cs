@@ -31,6 +31,59 @@ namespace GonogoScansatUplink.Tests
                 ScanChannels.MaskPrefix + ScanChannels.BodyTypeSubTopic("Kerbin", 256));
         }
 
+        [Theory]
+        [InlineData(ScanChannels.CoveragePrefix, true)]
+        [InlineData(ScanChannels.MaskPrefix, true)]
+        [InlineData(ScanChannels.HeightPrefix, true)]
+        [InlineData(ScanChannels.BiomePrefix, true)]
+        [InlineData(ScanChannels.SavedPrefix, false)]
+        [InlineData(ScanChannels.AnomaliesPrefix, false)]
+        public void DownlinkedMapsAreKeptAtHomeSoPlanningLeavesThemToTheLiveGame(string prefix, bool kept)
+        {
+            var template = ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, prefix);
+
+            Assert.Equal(kept, ScanChannels.IsDownlinkedMap(prefix));
+            Assert.Equal(kept, template.KeptAtHome);
+            Assert.False(template.HeldAtHome);
+        }
+
+        [Fact]
+        public void EveryNamespaceRidesTheDelayClockExceptTheSavesOwnPlanes()
+        {
+            foreach (var prefix in new[] { ScanChannels.CoveragePrefix, ScanChannels.MaskPrefix, ScanChannels.HeightPrefix, ScanChannels.BiomePrefix, ScanChannels.AnomaliesPrefix })
+                Assert.Equal(Sitrep.Contract.DelayRole.Delayed, ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, prefix).Delay);
+            Assert.Equal(Sitrep.Contract.DelayRole.TrueNow, ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, ScanChannels.SavedPrefix).Delay);
+        }
+
+        [Fact]
+        public void TheGridsPlanningReadsAreDeliveredNowWhileTheFlightGridsStayDelayedAndKeptAtHome()
+        {
+            foreach (var prefix in new[] { ScanChannels.SavedHeightPrefix, ScanChannels.SavedBiomePrefix })
+            {
+                var template = ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, prefix);
+                Assert.Equal(Sitrep.Contract.DelayRole.TrueNow, template.Delay);
+                Assert.False(template.KeptAtHome);
+                Assert.False(template.HeldAtHome);
+            }
+            Assert.Equal("scansat.savedheight.Mun", ScanChannels.SavedHeightPrefix + ScanChannels.BodySubTopic("Mun"));
+            Assert.Equal("scansat.savedbiome.Mun", ScanChannels.SavedBiomePrefix + ScanChannels.BodySubTopic("Mun"));
+            // Neither is a prefix of another namespace, so a subscription to one cannot be read as another.
+            var all = new[] { ScanChannels.CoveragePrefix, ScanChannels.MaskPrefix, ScanChannels.SavedPrefix, ScanChannels.HeightPrefix, ScanChannels.BiomePrefix, ScanChannels.AnomaliesPrefix, ScanChannels.SavedHeightPrefix, ScanChannels.SavedBiomePrefix };
+            foreach (var a in all)
+                foreach (var b in all)
+                    if (a != b) Assert.False(b.StartsWith(a), a + " must not be a prefix of " + b);
+            Assert.Equal(Sitrep.Contract.DelayRole.Delayed, ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, ScanChannels.HeightPrefix).Delay);
+            Assert.True(ScanChannels.NamespaceTemplate(Sitrep.Contract.SampleKind.Discrete, ScanChannels.HeightPrefix).KeptAtHome);
+        }
+
+        [Fact]
+        public void SubscribingToEitherPlanningGridWatchesItsBody()
+        {
+            Assert.True(ScanChannels.BodyWatched("Kerbin", t => t == ScanChannels.SavedHeightPrefix + "Kerbin"));
+            Assert.True(ScanChannels.BodyWatched("Kerbin", t => t == ScanChannels.SavedBiomePrefix + "Kerbin"));
+            Assert.False(ScanChannels.BodyWatched("Mun", t => t == ScanChannels.SavedBiomePrefix + "Kerbin"));
+        }
+
         [Fact]
         public void HeightBiomeSubTopicIsBodyOnly()
         {
@@ -54,6 +107,7 @@ namespace GonogoScansatUplink.Tests
         [Theory]
         [InlineData("scansat.coverage.Mun.8")]
         [InlineData("scansat.mask.Mun.1")]
+        [InlineData("scansat.saved.Mun.1")]
         [InlineData("scansat.height.Mun")]
         [InlineData("scansat.biome.Mun")]
         [InlineData("scansat.anomalies.Mun")]

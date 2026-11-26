@@ -1,5 +1,5 @@
 import type { PilotState, WaitEndContext } from "@ksp-gonogo/sitrep-sdk";
-import { type PlaneAnswer, type ScannerRow, scanWaitEnd } from "./scanEnd.js";
+import { type PlaneAnswer, type ScanEndScanner, scanWaitEnd } from "./scanEnd.js";
 import type { HeightAnswer } from "./terrain.js";
 
 const MU = 3_531_600_000_000;
@@ -10,7 +10,18 @@ const PERIOD = 2 * Math.PI * Math.sqrt(ORBIT ** 3 / MU);
 const SPIN = 21_600;
 const DEG = 180 / Math.PI;
 
-const SEASAT: ScannerRow = {
+const SCANNER = "device:101:SCANsat:0";
+
+/** The craft's devices as a state carries them, every scanner these tests fly on unless it says otherwise. */
+const switched = (on: boolean | undefined, id = SCANNER): NonNullable<PilotState["devices"]>[number] => ({
+  id,
+  partId: "101",
+  label: "SeaSAT",
+  ...(on === undefined ? {} : { on }),
+});
+
+const SEASAT: ScanEndScanner = {
+  device: SCANNER,
   types: 1,
   fov: 3.5,
   minAlt: 50_000,
@@ -76,6 +87,7 @@ function stateAt(t: number, effects: string[] = []): PilotState {
     latitude: Math.asin(position[2] / ORBIT) * DEG,
     longitude: Math.atan2(position[1], position[0]) * DEG - (360 * t) / SPIN,
     effects,
+    devices: [switched(true)],
   } as unknown as PilotState;
 }
 
@@ -98,7 +110,7 @@ const link = (answer: PlaneAnswer | Error = blank(), terrain: HeightAnswer | Err
 });
 
 const begin = (
-  scanners: ScannerRow[],
+  scanners: ScanEndScanner[],
   inputs: Record<string, number | string> = { body: "Kerbin", coverage: 20 },
   options: {
     sun?: [number, number, number];
@@ -123,13 +135,15 @@ async function drive(
   run: ReturnType<typeof begin>,
   limit = 20 * PERIOD,
   effectsAt: (t: number) => string[] = () => [],
+  stateOf: (t: number, effects: string[]) => PilotState = stateAt,
 ) {
   const notes: { text: string; quantity?: { magnitude: number; unit: string } }[] = [];
   let t = 0;
   while (t < limit) {
-    const answer = await run.step(stateAt(t, effectsAt(t)));
+    const answer = await run.step(stateOf(t, effectsAt(t)));
     for (const n of answer.notes ?? []) notes.push(n);
-    if (answer.cannotEnd) return { cannotEnd: answer.cannotEnd, notes };
+    if (answer.cannotEnd)
+      return { cannotEnd: answer.cannotEnd, unknown: answer.unknown, notes };
     if (answer.done) return { done: t, notes };
     t += answer.holdFor ?? 1;
   }
@@ -149,7 +163,60 @@ describe("the scan step's end rule", () => {
     );
     await run.step(stateAt(0));
     const answer = await run.step(stateAt(60));
+    expect(answer).toMatchObject({ refused: "Principia's build is not available" });
     expect(answer.cannotEnd).toBe("Principia's build is not available");
+  });
+
+  it("asks for one path an hour ahead and coasts on it while the craft stays within a metre, ending where a fresh path each stretch would", async () => {
+    const counted = (asks: { from: number; until: number }[]): WaitEndContext => ({
+      ...context(),
+      coast: async (from, until) => {
+        asks.push({ from: from.t, until });
+        return circleCoast(from, until);
+      },
+    });
+    const run = (asks: { from: number; until: number }[]) =>
+      scanWaitEnd.begin(
+        { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Kerbin", coverage: 20 } },
+        counted(asks),
+        { scanners: [SEASAT], daylightCheck: true, homeRadius: 600_000 },
+        link(),
+      );
+    /* Two metres further out on every step: off the path the last answer drew, so each stretch is asked again. */
+    const off = (t: number, effects: string[]) => {
+      const s = stateAt(t, effects);
+      const out = 1 + 2 / ORBIT;
+      return { ...s, position: s.position.map((x) => x * out) } as unknown as PilotState;
+    };
+    const shared: { from: number; until: number }[] = [];
+    const fresh: { from: number; until: number }[] = [];
+    const reused = await drive(run(shared));
+    const asked = await drive(run(fresh), undefined, undefined, off);
+    expect(reused.done).toBeDefined();
+    expect(reused.done).toBe(asked.done);
+    expect(reused.notes).toEqual(asked.notes);
+    expect(shared[0].until - shared[0].from).toBe(3_600);
+    expect(shared.length * 10).toBeLessThan(fresh.length);
+  });
+
+  it("asks again for only the stretch it needs when the provider will not go an hour ahead", async () => {
+    const asks: number[] = [];
+    const run = scanWaitEnd.begin(
+      { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Kerbin", coverage: 20 } },
+      {
+        ...context(),
+        coast: async (from, until) => {
+          asks.push(until - from.t);
+          return until - from.t > 120 ? { kind: "refused", refusal: "Too far" } : circleCoast(from, until);
+        },
+      },
+      { scanners: [SEASAT], daylightCheck: true, homeRadius: 600_000 },
+      link(),
+    );
+    await run.step(stateAt(0));
+    const answer = await run.step(stateAt(60));
+    expect(answer.refused).toBeUndefined();
+    expect(asks).toEqual([3_600, 60]);
   });
 
   it("cannot end with no provider to ask", async () => {
@@ -220,15 +287,75 @@ describe("the scan step's end rule", () => {
     expect(delayed.done as number).toBeGreaterThan((prompt.done as number) + 1.5 * PERIOD);
   });
 
+  const withDevices =
+    (devicesAt: (t: number) => PilotState["devices"]) => (t: number, effects: string[]) => ({
+      ...stateAt(t, effects),
+      devices: devicesAt(t),
+    });
+
+  it("is not met while the scanner is switched off, and asks for no path", async () => {
+    const coast = vi.fn(circleCoast);
+    const run = scanWaitEnd.begin(
+      { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Kerbin", coverage: 20 } },
+      { ...context(), coast },
+      { scanners: [SEASAT], daylightCheck: true, homeRadius: 600_000 },
+      link(),
+    );
+    const result = await drive(run, 6 * PERIOD, undefined, withDevices(() => [switched(false)]));
+    expect(result.done).toBeUndefined();
+    expect(result.cannotEnd).toBeUndefined();
+    expect(result.notes).toEqual([]);
+    expect(coast).not.toHaveBeenCalled();
+  });
+
+  it("scans from the moment a scanner is switched on", async () => {
+    const late = withDevices((t) => [switched(t >= 2 * PERIOD)]);
+    const delayed = await drive(begin([SEASAT]), 20 * PERIOD, undefined, late);
+    const prompt = await drive(begin([SEASAT]));
+    expect(delayed.done as number).toBeGreaterThan((prompt.done as number) + 1.5 * PERIOD);
+  });
+
+  it("gains nothing after a scanner is switched off", async () => {
+    const early = withDevices((t) => [switched(t < PERIOD)]);
+    const result = await drive(begin([SEASAT]), 20 * PERIOD, undefined, early);
+    expect(result.done).toBeUndefined();
+  });
+
+  it("does not count a scanner whose switch is not known or not stated as on", async () => {
+    for (const devices of [[switched(undefined)], [switched(true, "device:999:SCANsat:0")], undefined]) {
+      const result = await drive(begin([SEASAT]), 6 * PERIOD, undefined, withDevices(() => devices));
+      expect(result.done).toBeUndefined();
+    }
+  });
+
+  it("scans with the scanner that is on beside one that is off", async () => {
+    const second = { ...SEASAT, device: "device:102:SCANsat:0" };
+    const one = withDevices(() => [switched(false), switched(true, second.device)]);
+    const result = await drive(begin([SEASAT, second]), 20 * PERIOD, undefined, one);
+    expect(result.done).toBe((await drive(begin([SEASAT]))).done);
+  });
+
+  it("needs no position of the star for a scanner that needs light while it is off", async () => {
+    const needsLight = { ...SEASAT, device: "device:102:SCANsat:0", requireLight: true };
+    const run = scanWaitEnd.begin(
+      { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Kerbin", coverage: 20 } },
+      { ...context(), sunDirection: (t: number) => (Number.isInteger(t) ? [1, 0, 0] : undefined) },
+      { scanners: [SEASAT, needsLight], daylightCheck: true, homeRadius: 600_000 },
+      link(),
+    );
+    const result = await drive(run, 20 * PERIOD, undefined, withDevices(() => [switched(true), switched(false, needsLight.device)]));
+    expect(result.done).toBeDefined();
+  });
+
   it("takes data from a scanner that needs light only on the day side", async () => {
-    const needsLight: ScannerRow = { ...SEASAT, requireLight: true };
+    const needsLight: ScanEndScanner = { ...SEASAT, requireLight: true };
     const lit = await drive(begin([needsLight], undefined, { sun: [1, 0, 0] }));
     const always = await drive(begin([SEASAT]));
     expect(lit.done as number).toBeGreaterThan(always.done as number);
   });
 
   it("takes data from a scanner that needs light at night when SCANsat's daylight check is off", async () => {
-    const needsLight: ScannerRow = { ...SEASAT, requireLight: true };
+    const needsLight: ScanEndScanner = { ...SEASAT, requireLight: true };
     /* With the sun always behind the craft's side of the orbit the lit rule would starve it; the setting off lets it run as if it needed no light. */
     const checked = await drive(begin([needsLight], undefined, { sun: [-1, 0, 0] }), 8 * PERIOD);
     const unchecked = await drive(begin([needsLight], undefined, { sun: [-1, 0, 0], daylightCheck: false }), 8 * PERIOD);
@@ -237,8 +364,20 @@ describe("the scan step's end rule", () => {
     expect((checked.done as number | undefined) ?? Infinity).toBeGreaterThan(unchecked.done as number);
   });
 
+  it("does not know the end when the position of the star is not known between two asks", async () => {
+    const needsLight: ScanEndScanner = { ...SEASAT, requireLight: true };
+    const run = scanWaitEnd.begin(
+      { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Kerbin", coverage: 20 } },
+      { ...context(), sunDirection: (t: number) => (Number.isInteger(t) ? [1, 0, 0] : undefined) },
+      { scanners: [needsLight], daylightCheck: true, homeRadius: 600_000 },
+      link(),
+    );
+    const result = await drive(run);
+    expect(result).toMatchObject({ cannotEnd: "The position of the star is not known", unknown: true });
+  });
+
   it("needs no position of the star when the daylight check is off", async () => {
-    const needsLight: ScannerRow = { ...SEASAT, requireLight: true };
+    const needsLight: ScanEndScanner = { ...SEASAT, requireLight: true };
     const result = await drive(begin([needsLight], undefined, { daylightCheck: false }));
     expect(result.done).toBeDefined();
   });
@@ -256,19 +395,19 @@ describe("the scan step's end rule", () => {
   });
 
   it("takes nothing from a scanner whose heights the orbit is outside", async () => {
-    const low: ScannerRow = { ...SEASAT, minAlt: 200_000, maxAlt: 300_000 };
+    const low: ScanEndScanner = { ...SEASAT, minAlt: 200_000, maxAlt: 300_000 };
     const result = await drive(begin([low]), 3 * PERIOD);
     expect(result.done).toBeUndefined();
   });
 
   it("only counts scanners that take the step's type", async () => {
-    const other: ScannerRow = { ...SEASAT, types: 8 };
+    const other: ScanEndScanner = { ...SEASAT, types: 8 };
     const result = await drive(begin([other]));
     expect(result.cannotEnd).toBe("No low-resolution altimetry scanner on this craft");
   });
 
   it("counts a scanner that takes several types for each of them", async () => {
-    const both: ScannerRow = { ...SEASAT, types: 1 | 8 };
+    const both: ScanEndScanner = { ...SEASAT, types: 1 | 8 };
     const result = await drive(begin([both]));
     expect(result.done).toBeDefined();
   });
@@ -276,6 +415,14 @@ describe("the scan step's end rule", () => {
   it("says why it cannot end when the craft is about another body", async () => {
     const result = await drive(begin([SEASAT], { body: "Mun", coverage: 20 }));
     expect(result.cannotEnd).toBe("The craft is about Kerbin, not Mun");
+    /* A fact about the plan, so the step is judged as one that does not end. */
+    expect(result.unknown).toBeUndefined();
+  });
+
+  it("gives a scan with no scanner of its type a verdict, not an unknown", async () => {
+    const result = await drive(begin([{ ...SEASAT, types: 8 }]));
+    expect(result.cannotEnd).toBeDefined();
+    expect(result.unknown).toBeUndefined();
   });
 
   it("says why it cannot end when the save's coverage cannot be read", async () => {
@@ -283,6 +430,8 @@ describe("the scan step's end rule", () => {
       begin([SEASAT], undefined, { link: link(new Error("SCANsat has published no coverage of Kerbin")) }),
     );
     expect(result.cannotEnd).toBe("SCANsat has published no coverage of Kerbin");
+    /* A read that did not answer: the rule does not know whether the step would end. */
+    expect(result.unknown).toBe(true);
   });
 
   it("ends at the first cell the save does not hold when no coverage is asked for", async () => {
@@ -305,7 +454,7 @@ describe("the scan step's end rule", () => {
   });
 
   it("says so at once when the orbit stays outside the heights of every scanner", async () => {
-    const high: ScannerRow = { ...SEASAT, minAlt: 400_000, maxAlt: 900_000 };
+    const high: ScanEndScanner = { ...SEASAT, minAlt: 400_000, maxAlt: 900_000 };
     const result = await drive(begin([high], undefined));
     expect(result.cannotEnd).toBe(
       "The orbit of Kerbin stays outside the heights of every low-resolution altimetry scanner",
@@ -333,7 +482,7 @@ describe("the scan step over rising ground", () => {
   const PERIOD_M = 2 * Math.PI * Math.sqrt(ORBIT_R ** 3 / MUN_MU);
 
   /* The BTDT class of scanner: 1° from the ground up to 2 km. */
-  const LOW: ScannerRow = { types: 1, fov: 1, minAlt: 0, maxAlt: 2_000, bestAlt: 0, requireLight: false };
+  const LOW: ScanEndScanner = { device: SCANNER, types: 1, fov: 1, minAlt: 0, maxAlt: 2_000, bestAlt: 0, requireLight: false };
 
   const mun = (t: number): PilotState => {
     const turn = (2 * Math.PI * t) / PERIOD_M;
@@ -348,10 +497,11 @@ describe("the scan step over rising ground", () => {
       latitude: (Math.asin(position[2] / ORBIT_R) * 180) / Math.PI,
       longitude: Math.atan2(position[1], position[0]) * DEG - (360 * t) / MUN_SPIN,
       effects: [],
+      devices: [switched(true)],
     } as unknown as PilotState;
   };
 
-  const run = (terrain: HeightAnswer | Error, scanner: ScannerRow = LOW) =>
+  const run = (terrain: HeightAnswer | Error, scanner: ScanEndScanner = LOW) =>
     scanWaitEnd.begin(
       { id: "scan", kind: "scansat.scan.altimetry-low", inputs: { body: "Mun", coverage: 5 } },
       { mu: MUN_MU, radius: MUN_RADIUS, soiRadius: 2_429_559, rotationPeriod: MUN_SPIN, sunDirection: () => undefined, horizon: 72 * 3_600, coast: circleCoast },
@@ -361,7 +511,7 @@ describe("the scan step over rising ground", () => {
 
   async function finishes(
     terrain: HeightAnswer | Error,
-    scanner: ScannerRow = LOW,
+    scanner: ScanEndScanner = LOW,
   ): Promise<{ done?: number; notes: string[]; cannotEnd?: string }> {
     const r = run(terrain, scanner);
     const notes: string[] = [];
@@ -369,7 +519,8 @@ describe("the scan step over rising ground", () => {
       const answer = await r.step(mun(t));
       for (const n of answer.notes ?? []) notes.push(n.text);
       if (answer.done) return { done: t, notes };
-      if (answer.cannotEnd) return { cannotEnd: answer.cannotEnd, notes };
+      if (answer.cannotEnd)
+      return { cannotEnd: answer.cannotEnd, unknown: answer.unknown, notes };
       t += answer.holdFor ?? 1;
     }
     return { notes };

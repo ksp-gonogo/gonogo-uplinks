@@ -82,5 +82,6 @@ import "./TerrainBase/AltimetryBase.js";
 import "./TerrainBase/BiomeBase.js";
 import "./ScanCoverage/CoverageSyncOverlay.js";
 import "./Planning/register.js"; // the scan steps, their end rule and the scanners' draw, for Planning's prediction
+import "./Planning/biomeKnowledge.js"; // where the operator knows the biomes of a body, for Planning's biome-recording steps
 
 registerScanCoverageSources();

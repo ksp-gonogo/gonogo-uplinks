@@ -90,12 +90,12 @@ export function useScanBiomeGrid(
   }, [raw, bodyName]);
 }
 
-/** The save's elevation grid for the body, as a planning screen reads it. */
+/** The body's elevation grid as a planning screen reads it: the topic delivered now, which the editor needs, and the flight one. */
 export function useSavedHeightGrid(
   bodyName: string | undefined,
 ): DecodedHeights | null | undefined {
   const raw = useSavedLayer<SCANHeightGrid | null>(
-    bodyName ? `scansat.height.${bodyName}` : undefined,
+    bodyName ? [`scansat.savedheight.${bodyName}`, `scansat.height.${bodyName}`] : undefined,
   );
   return useMemo(() => {
     if (!bodyName) return undefined;
@@ -104,12 +104,12 @@ export function useSavedHeightGrid(
   }, [raw, bodyName]);
 }
 
-/** The save's biome grid for the body, as a planning screen reads it. */
+/** The body's biome grid as a planning screen reads it: the topic delivered now, which the editor needs, and the flight one. */
 export function useSavedBiomeGrid(
   bodyName: string | undefined,
 ): DecodedBiomes | null | undefined {
   const raw = useSavedLayer<SCANBiomeGrid | null>(
-    bodyName ? `scansat.biome.${bodyName}` : undefined,
+    bodyName ? [`scansat.savedbiome.${bodyName}`, `scansat.biome.${bodyName}`] : undefined,
   );
   return useMemo(() => {
     if (!bodyName) return undefined;

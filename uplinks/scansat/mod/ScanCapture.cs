@@ -44,6 +44,9 @@ namespace Gonogo.ScansatUplink
         /// </summary>
         public Dictionary<short, double?>? CoveragePercents;
 
+        /// <summary>True when <see cref="Coverage"/> is the save's own plane, read because the scene has no SCANsat controller, rather than SCANsat's live data.</summary>
+        public bool FromSave;
+
         /// <summary>
         /// True the first time this body is visited: the (expensive, ~64800-
         /// point) stock PQS height + BiomeMap grids were built on the main

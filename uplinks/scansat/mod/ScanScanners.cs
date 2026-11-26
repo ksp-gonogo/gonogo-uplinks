@@ -23,7 +23,12 @@ namespace Gonogo.ScansatUplink
             bool requireLight,
             double? rate,
             bool scanning,
-            bool? lit = null)
+            bool? lit = null,
+            string? startAction = null,
+            string? stopAction = null,
+            string? toggleAction = null,
+            string? startEvent = null,
+            string? stopEvent = null)
         {
             return new Dictionary<string, object?>
             {
@@ -38,6 +43,11 @@ namespace Gonogo.ScansatUplink
                 ["rate"] = rate,
                 ["scanning"] = scanning,
                 ["lit"] = lit,
+                ["startAction"] = startAction,
+                ["stopAction"] = stopAction,
+                ["toggleAction"] = toggleAction,
+                ["startEvent"] = startEvent,
+                ["stopEvent"] = stopEvent,
             };
         }
 
@@ -58,6 +68,13 @@ namespace Gonogo.ScansatUplink
                 ["scanners"] = new List<Dictionary<string, object?>>(rows),
             };
         }
+
+        /// <summary>
+        /// Whether a scanner reading is published now: while there is one, and
+        /// once more after the last, so leaving the scene withdraws the Topic
+        /// rather than leaving the last craft as current.
+        /// </summary>
+        public static bool ShouldPublish(bool wasLive, bool hasPayload) => hasPayload || wasLive;
 
         /// <summary>
         /// The charge a scanner draws a second from the part's declared

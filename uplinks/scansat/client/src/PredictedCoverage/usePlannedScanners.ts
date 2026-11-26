@@ -5,6 +5,7 @@ import {
   onCraftChange,
   rememberedCraft,
 } from "../Planning/scanners.js";
+import { scannerDevices } from "../Planning/deviceId.js";
 import { GRID_HEIGHT, GRID_WIDTH } from "../Planning/scanModel.js";
 import {
   type HeatScanner,
@@ -41,18 +42,21 @@ function useSavedCoverage(bodyName: string | undefined): SaveCoverage {
       const again = setTimeout(() => setRetry((n) => n + 1), 250);
       return () => clearTimeout(again);
     }
-    const stops = TYPES.map((type) =>
-      client.subscribe(`scansat.mask.${bodyName}.${type}`, (payload) => {
-        const bits = (payload as { bits?: unknown } | null)?.bits;
-        if (typeof bits !== "string") return;
-        const text = atob(bits);
-        const bytes = new Uint8Array(text.length);
-        for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-        const cells = new Uint8Array(GRID_WIDTH * GRID_HEIGHT);
-        for (let c = 0; c < cells.length; c++)
-          cells[c] = ((bytes[c >> 3] ?? 0) >> (7 - (c & 7))) & 1;
-        setHeld((was) => ({ ...was, [type]: cells }));
-      }),
+    /* The save's own plane answers where SCANsat has no controller, such as the editor, and the live mask elsewhere. */
+    const stops = TYPES.flatMap((type) =>
+      ["saved", "mask"].map((family) =>
+        client.subscribe(`scansat.${family}.${bodyName}.${type}`, (payload) => {
+          const bits = (payload as { bits?: unknown } | null)?.bits;
+          if (typeof bits !== "string") return;
+          const text = atob(bits);
+          const bytes = new Uint8Array(text.length);
+          for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+          const cells = new Uint8Array(GRID_WIDTH * GRID_HEIGHT);
+          for (let c = 0; c < cells.length; c++)
+            cells[c] = ((bytes[c >> 3] ?? 0) >> (7 - (c & 7))) & 1;
+          setHeld((was) => ({ ...was, [type]: cells }));
+        }),
+      ),
     );
     return () => {
       for (const stop of stops) stop();
@@ -72,9 +76,11 @@ export function usePlannedScanners(bodyName: string | undefined): PlannedScanner
   const craft = useSyncExternalStore(onCraftChange, rememberedCraft);
   const coverage = useSavedCoverage(bodyName);
   const scanners = useMemo<HeatScanner[]>(
-    () =>
-      (craft?.scanners ?? []).map((s) => ({
+    () => {
+      const devices = scannerDevices(craft?.scanners ?? []);
+      return (craft?.scanners ?? []).map((s, i) => ({
         id: s.partId,
+        device: devices[i],
         types: s.types,
         fov: s.fov,
         minAlt: s.minAlt,
@@ -82,7 +88,8 @@ export function usePlannedScanners(bodyName: string | undefined): PlannedScanner
         bestAlt: s.bestAlt,
         requireLight: s.requireLight,
         partTitle: s.partTitle,
-      })),
+      }));
+    },
     [craft],
   );
   return { craft, scanners, coverage };

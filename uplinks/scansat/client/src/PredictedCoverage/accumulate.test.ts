@@ -1,4 +1,5 @@
 import { GRID_HEIGHT, GRID_WIDTH, latCell, lonCell, surfaceScaleOf } from "../Planning/scanModel.js";
+import { claimedRuns } from "../Planning/scanSpans.js";
 import {
   accumulateHeat,
   accumulateHeatAsync,
@@ -117,6 +118,15 @@ describe("the daylight rule", () => {
     expect(heat?.strong[cell(150, 0)]).toBeCloseTo(1, 5);
   });
 
+  it("leaves a scanner that needs light unaccumulated when the sun's place is asked for and not known", async () => {
+    const noSun = { subsolarAt: () => undefined };
+    const [heat] = accumulateHeat(input([run(1, east(0, 50, 120_000))], [MULTISPECTRAL], noSun));
+    expect(heat?.lightKnown).toBe(false);
+    expect(heat?.strong.some((v) => v > 0)).toBe(false);
+    const [later] = (await accumulateHeatAsync(input([run(1, east(0, 50, 120_000))], [MULTISPECTRAL], noSun))) ?? [];
+    expect(later?.lightKnown).toBe(false);
+  });
+
   it("leaves a scanner that needs light unaccumulated with no sun given, and says so", () => {
     const [heat] = accumulateHeat(input([run(1, east(0, 50, 120_000))], [MULTISPECTRAL]));
     expect(heat?.lightKnown).toBe(false);
@@ -181,5 +191,48 @@ describe("the types the mod publishes a mask for", () => {
     const visualOnly: HeatScanner = { ...MULTISPECTRAL, id: "visual", types: 4 };
     const [heat] = accumulateHeat(input([run(1, east(0, 50, 120_000))], [visualOnly], { subsolarAt: SUN_OVER_GREENWICH, coverage: {} }));
     expect(heat?.held.every((v) => v === HELD.unknown)).toBe(true);
+  });
+});
+
+describe("the heat of a scanner that stops itself in the middle of a scan step", () => {
+  it("covers the cells of the stretch the device is on and none of the cells it flew over after", () => {
+    const samples = east(0, 90, 120_000);
+    const [steppedOn] = claimedRuns(
+      [
+        {
+          weight: 1,
+          samples,
+          steps: [{ id: "s", kind: "scansat.scan.altimetry-low", fromUt: 0, toUt: 1_000 }],
+          devices: [{ id: "d", label: "Radar", on: [{ fromUt: 0, toUt: 450 }] }],
+        },
+      ],
+      1,
+      "d",
+    );
+    const [heat] = accumulateHeat(input([run(1, steppedOn?.samples ?? [])], [RADAR]));
+    /* Longitude 40 is flown at ut 400, with the device on; longitude 70 at ut 700, after it stopped. */
+    expect(heat?.strong[cell(40, 0)]).toBeGreaterThan(0.9);
+    expect(heat?.strong[cell(70, 0)]).toBe(0);
+    expect(heat?.weak[cell(70, 0)]).toBe(0);
+  });
+});
+
+describe("a run whose steps are not known", () => {
+  it("is held apart from the cells the other runs claim, over the cells its track reaches", () => {
+    const [heat] = accumulateHeat(
+      input(
+        [run(0.5, east(0, 50, 120_000)), { weight: 0.5, samples: [], maybe: east(0, 50, 120_000) }],
+        [RADAR],
+      ),
+    );
+    expect(heat?.strong[cell(25, 0)]).toBeCloseTo(0.5, 5);
+    expect(heat?.maybe[cell(25, 0)]).toBeCloseTo(0.5, 5);
+    expect(heat?.maybe[cell(25, 20)]).toBe(0);
+  });
+
+  it("leaves a run that states its steps and never scans claiming nothing, with nothing unknown", () => {
+    const [heat] = accumulateHeat(input([run(1, [])], [RADAR]));
+    expect(heat?.strong.every((v) => v === 0)).toBe(true);
+    expect(heat?.maybe.every((v) => v === 0)).toBe(true);
   });
 });

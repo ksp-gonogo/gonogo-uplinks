@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using Sitrep.Contract;
@@ -17,7 +18,19 @@ namespace Gonogo.ScansatUplink
     /// </summary>
     internal sealed class ScanPublishState : IUplinkTimelineListener
     {
+        /// <summary>Real seconds within which a second late subscriber to a topic is part of the same burst and is not sent the topic again.</summary>
         public const double ReseedGraceSeconds = 5.0;
+
+        private readonly Func<double> _realSeconds;
+
+        /// <param name="realSeconds">
+        /// A clock that moves in every scene, in seconds. The reseed grace is counted on it and not on game UT, which
+        /// does not move in the editor, where a grace on UT would refuse every subscriber after the first.
+        /// </param>
+        public ScanPublishState(Func<double>? realSeconds = null)
+        {
+            _realSeconds = realSeconds ?? (() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency);
+        }
 
         private int _resetGeneration;
         private int _mainSeenGeneration;
@@ -30,7 +43,7 @@ namespace Gonogo.ScansatUplink
         private readonly Dictionary<string, byte[]> _lastPackedByBodyType = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, ulong> _lastHashByBody = new Dictionary<string, ulong>();
         private readonly Dictionary<string, ScanPublication> _lastPublishedByTopic = new Dictionary<string, ScanPublication>();
-        private readonly Dictionary<string, double> _lastReseedUtByTopic = new Dictionary<string, double>();
+        private readonly Dictionary<string, double> _lastReseedAtByTopic = new Dictionary<string, double>();
 
         // Both threads, under the gate: the Courier's last hash of each body's grid, and the reset it had applied when it took it.
         private readonly object _seenGate = new object();
@@ -98,8 +111,8 @@ namespace Gonogo.ScansatUplink
         /// <summary>
         /// COURIER THREAD: the cached publication to re-emit for a subscriber to
         /// <paramref name="fullTopic"/>, or false when nothing was published on it yet
-        /// or a re-emit already happened within <see cref="ReseedGraceSeconds"/> of
-        /// <paramref name="nowUt"/>.
+        /// or a re-emit already happened within <see cref="ReseedGraceSeconds"/> real
+        /// seconds. <paramref name="nowUt"/> is only the time the re-emit is stamped with.
         /// </summary>
         public bool TryTakeReseed(string fullTopic, double? nowUt, out ScanPublication publication, out double reseedUt)
         {
@@ -110,11 +123,12 @@ namespace Gonogo.ScansatUplink
                 return false;
             }
             reseedUt = nowUt ?? publication.Ut;
-            if (_lastReseedUtByTopic.TryGetValue(fullTopic, out var last) && reseedUt - last < ReseedGraceSeconds)
+            var at = _realSeconds();
+            if (_lastReseedAtByTopic.TryGetValue(fullTopic, out var last) && at - last < ReseedGraceSeconds)
             {
                 return false;
             }
-            _lastReseedUtByTopic[fullTopic] = reseedUt;
+            _lastReseedAtByTopic[fullTopic] = at;
             return true;
         }
 
@@ -122,9 +136,12 @@ namespace Gonogo.ScansatUplink
         {
             ScanChannelKind.Coverage => ScanChannels.CoveragePrefix,
             ScanChannelKind.Mask => ScanChannels.MaskPrefix,
+            ScanChannelKind.SavedMask => ScanChannels.SavedPrefix,
             ScanChannelKind.Height => ScanChannels.HeightPrefix,
             ScanChannelKind.Biome => ScanChannels.BiomePrefix,
             ScanChannelKind.Anomalies => ScanChannels.AnomaliesPrefix,
+            ScanChannelKind.SavedHeight => ScanChannels.SavedHeightPrefix,
+            ScanChannelKind.SavedBiome => ScanChannels.SavedBiomePrefix,
             _ => "",
         }) + subTopic;
 
@@ -155,7 +172,7 @@ namespace Gonogo.ScansatUplink
             _lastPackedByBodyType.Clear();
             _lastHashByBody.Clear();
             _lastPublishedByTopic.Clear();
-            _lastReseedUtByTopic.Clear();
+            _lastReseedAtByTopic.Clear();
         }
     }
 }

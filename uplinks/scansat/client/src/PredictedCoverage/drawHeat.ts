@@ -29,7 +29,7 @@ const HATCH_BOOST = 1.6;
 
 /** How strongly one cell of a scanner's heat is drawn, from 0 to 1: the share of runs that cover it, less where the save already holds it. */
 export function cellOpacity(heat: ScannerHeat, cell: number): number {
-  const base = ((heat.weak[cell] ?? 0) + (heat.strong[cell] ?? 0)) * SHARE_OPACITY;
+  const base = ((heat.weak[cell] ?? 0) + (heat.strong[cell] ?? 0) + (heat.maybe[cell] ?? 0)) * SHARE_OPACITY;
   return heat.held[cell] === HELD.yes ? base * HELD_KEEPS : base;
 }
 
@@ -104,7 +104,7 @@ export function drawHeat(
       const x = below.x;
       const y = Math.min(below.y, above.y);
       const span = Math.abs(above.y - below.y);
-      const unknown = heat.held[c] === HELD.unknown;
+      const unknown = heat.held[c] === HELD.unknown || (heat.maybe[c] ?? 0) > 0;
       const first = Math.ceil(-(x + cellWidth) / repeatWidth);
       const last = Math.ceil((width - x) / repeatWidth) - 1;
       const top = snap(y);

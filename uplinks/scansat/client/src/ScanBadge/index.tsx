@@ -14,7 +14,8 @@ import {
   onCraftChange,
   rememberedCraft,
 } from "../Planning/scanners.js";
-import { scanSpanAt, scanSpansOf } from "../Planning/scanSpans.js";
+import { scannerDevices } from "../Planning/deviceId.js";
+import { deviceStateAt, scanSpanAt, scanSpansOf } from "../Planning/scanSpans.js";
 import { inLight } from "../PredictedCoverage/accumulate.js";
 import { SCANSAT } from "../uplink.js";
 import { type BadgeScanner, lightFor, positionAt, scanBadge } from "./rule.js";
@@ -73,17 +74,22 @@ function show(
   altitude: number | undefined,
   litNow: boolean | undefined,
   scanType?: number,
+  /** What the plan says of each scanner's device at the cursor, in the craft's order of scanners. Absent outside Planning. */
+  states?: readonly (ReturnType<typeof deviceStateAt>)[],
   held?: Reading<unknown>,
 ) {
   const daylightCheck = craft?.daylightCheck ?? true;
   const scanners: BadgeScanner[] = (craft?.scanners ?? [])
-    .filter((s) => scanType === undefined || (s.types & scanType) !== 0)
-    .map((s) => {
+    .map((s, i) => ({ s, state: states?.[i] }))
+    .filter(({ s }) => scanType === undefined || (s.types & scanType) !== 0)
+    .map(({ s, state }) => {
     const lit = lightFor(s.requireLight, daylightCheck, litNow ?? (live ? s.lit : undefined));
     return {
       minAlt: s.minAlt,
       maxAlt: s.maxAlt,
       ...(live && s.scanning !== undefined ? { scanning: s.scanning } : {}),
+      ...(state === "off" ? { scanning: false } : {}),
+      ...(state === "unknown" ? { unknown: true as const } : {}),
       ...(lit !== undefined ? { lit } : {}),
     };
   });
@@ -104,7 +110,7 @@ function show(
  */
 export function ScanBadge() {
   const { liveCraft, live, altitude, held } = useScanBadgeInputs();
-  return show(liveCraft, live, altitude, undefined, undefined, held);
+  return show(liveCraft, live, altitude, undefined, undefined, undefined, held);
 }
 
 /**
@@ -119,15 +125,23 @@ export function ScanBadgePlanning({ plan }: PlanningSlotProps<"ground-track.acti
   const reading = flight.altitudeAsl.reckoning;
   let litNow: boolean | undefined;
   let scanning: ReturnType<typeof scanSpanAt>;
+  let states: (ReturnType<typeof deviceStateAt>)[] | undefined;
   if (reading.status === "available") {
     const ut = Number(magnitudeOf(reading.atUt) ?? Number.NaN);
     scanning = scanSpanAt(scanSpansOf(plan.steps), ut);
+    /* The plan's heaviest run has each scanner on, off or not known at the cursor. */
+    const main = plan.runs.reduce<(typeof plan.runs)[number] | undefined>(
+      (best, run) => (!best || run.weight > best.weight ? run : best),
+      undefined,
+    );
+    const ids = scannerDevices(craft?.scanners ?? []);
+    states = ids.map((id) => deviceStateAt(main?.devices, id, ut));
     const there = positionAt(plan.runs, ut);
     const sun = plan.subsolarAt(ut);
     if (there && sun) litNow = inLight(there.latitude, there.longitude, sun);
   }
   if (!scanning) return null;
-  return show(craft, live, altitude, litNow, scanning.bit, held);
+  return show(craft, live, altitude, litNow, scanning.bit, states, held);
 }
 
 registerAugment({

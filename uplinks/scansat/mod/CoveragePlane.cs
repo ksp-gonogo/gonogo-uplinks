@@ -40,6 +40,21 @@ namespace Gonogo.ScansatUplink
         }
 
         /// <summary>
+        /// Whether the cell holding (<paramref name="longitude"/>, <paramref name="latitude"/>) in degrees has the bit,
+        /// by the grid's own layout: one cell a degree, longitude from -180 and latitude from -90.
+        /// </summary>
+        public static bool IsCovered(short[,] snapshot, double longitude, double latitude, int scanType)
+        {
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            int width = snapshot.GetLength(0);
+            int height = snapshot.GetLength(1);
+            int ilon = (int)Math.Floor(longitude + 180.0) % width;
+            if (ilon < 0) ilon += width;
+            int ilat = Math.Min(height - 1, Math.Max(0, (int)Math.Floor(latitude + 90.0)));
+            return (snapshot[ilon, ilat] & scanType) != 0;
+        }
+
+        /// <summary>
         /// True when the packed planes differ (either direction, bits set
         /// or cleared, per the R7 keyframe-on-change model that must
         /// represent shrink/reset/quickload, spec §2.3 step 3/§2.3

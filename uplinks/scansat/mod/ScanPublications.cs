@@ -8,9 +8,12 @@ namespace Gonogo.ScansatUplink
     {
         Coverage,
         Mask,
+        SavedMask,
         Height,
         Biome,
         Anomalies,
+        SavedHeight,
+        SavedBiome,
     }
 
     /// <summary>One "publish this payload to this sub-topic under this namespace at this UT" instruction.</summary>
@@ -72,27 +75,44 @@ namespace Gonogo.ScansatUplink
                 // sea level is not a terrain reading.
                 if (cap.HeightGrid.HasValue)
                 {
-                    publications.Add(new ScanPublication(
-                        ScanChannelKind.Height,
-                        ScanChannels.BodySubTopic(cap.BodyName),
-                        ScanGrids.BuildHeightPayload(ScanGrids.Width, ScanGrids.Height, cap.HeightGrid.Value),
-                        cap.Ut));
+                    var heightPayload = ScanGrids.BuildHeightPayload(ScanGrids.Width, ScanGrids.Height, cap.HeightGrid.Value);
+                    publications.Add(new ScanPublication(ScanChannelKind.Height, ScanChannels.BodySubTopic(cap.BodyName), heightPayload, cap.Ut));
+                    // The same grid on the topic that is delivered now, for Planning in a scene with no running clock.
+                    publications.Add(new ScanPublication(ScanChannelKind.SavedHeight, ScanChannels.BodySubTopic(cap.BodyName), heightPayload, cap.Ut));
                 }
 
-                publications.Add(new ScanPublication(
-                    ScanChannelKind.Biome,
-                    ScanChannels.BodySubTopic(cap.BodyName),
-                    ScanGrids.BuildBiomePayload(
-                        ScanGrids.Width,
-                        ScanGrids.Height,
-                        cap.BiomeEntries ?? new List<object?>(),
-                        cap.BiomeIndices ?? Array.Empty<byte>()),
-                    cap.Ut));
+                var biomePayload = ScanGrids.BuildBiomePayload(
+                    ScanGrids.Width,
+                    ScanGrids.Height,
+                    cap.BiomeEntries ?? new List<object?>(),
+                    cap.BiomeIndices ?? Array.Empty<byte>());
+                publications.Add(new ScanPublication(ScanChannelKind.Biome, ScanChannels.BodySubTopic(cap.BodyName), biomePayload, cap.Ut));
+                publications.Add(new ScanPublication(ScanChannelKind.SavedBiome, ScanChannels.BodySubTopic(cap.BodyName), biomePayload, cap.Ut));
             }
 
             if (cap.Coverage == null || cap.CoveragePercents == null)
             {
                 return publications; // no SCANdata for this body yet, no coverage/mask.
+            }
+
+            if (cap.FromSave)
+            {
+                // The save's own plane, for a scene with no SCANsat controller: the mask alone, on its own namespace.
+                if (!(lastHashByBody.TryGetValue(cap.BodyName + "|saved", out var seenSaved)
+                    && seenSaved == CoverageHash.Hash(cap.Coverage)))
+                {
+                    lastHashByBody[cap.BodyName + "|saved"] = CoverageHash.Hash(cap.Coverage);
+                    foreach (var typeBit in ScanChannels.ClientScanTypes)
+                    {
+                        var savedPacked = CoveragePlane.Pack(cap.Coverage, typeBit);
+                        publications.Add(new ScanPublication(
+                            ScanChannelKind.SavedMask,
+                            ScanChannels.BodyTypeSubTopic(cap.BodyName, typeBit),
+                            ScanGrids.BuildMaskPayload(cap.Coverage.GetLength(0), cap.Coverage.GetLength(1), typeBit, savedPacked),
+                            cap.Ut));
+                    }
+                }
+                return publications;
             }
 
             // Cheap body-level gate: skip the per-type re-pack entirely when

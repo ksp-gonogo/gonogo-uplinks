@@ -83,12 +83,17 @@ namespace Gonogo.ScansatUplink
         private IChannelPublisher? _scienceSource;
         private IChannelPublisher? _editorScannersSource;
         private IChannelPublisher? _vesselScannersSource;
+        private bool _editorScannersLive;
+        private bool _vesselScannersLive;
 
         private IDynamicChannelSource? _coverageSource;
         private IDynamicChannelSource? _maskSource;
+        private IDynamicChannelSource? _savedSource;
         private IDynamicChannelSource? _heightSource;
         private IDynamicChannelSource? _biomeSource;
         private IDynamicChannelSource? _anomaliesSource;
+        private IDynamicChannelSource? _savedHeightSource;
+        private IDynamicChannelSource? _savedBiomeSource;
 
         // Everything this Uplink remembers of what it published: the change gates,
         // the once-per-body height/biome gate and the late-subscriber reseed cache.
@@ -186,6 +191,7 @@ namespace Gonogo.ScansatUplink
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
                     HeldAtHome = true,
+                    AbsenceIsData = true,
                 },
                 // The active vessel's scanners, on the delay clock like every
                 // other vessel-derived channel.
@@ -197,6 +203,7 @@ namespace Gonogo.ScansatUplink
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
+                    AbsenceIsData = true,
                 },
             },
         };
@@ -215,7 +222,11 @@ namespace Gonogo.ScansatUplink
         /// height, biome, coverage and mask again to subscribers that survived the
         /// load or quickload.
         /// </summary>
-        public void OnTimelineReset(bool saveChanged) => _state.OnTimelineReset(saveChanged);
+        public void OnTimelineReset(bool saveChanged)
+        {
+            _state.OnTimelineReset(saveChanged);
+            _savedPlanes?.RequestForget();
+        }
 
         public void Register(IUplinkHost host)
         {
@@ -248,8 +259,8 @@ namespace Gonogo.ScansatUplink
                 host.AddChannelSource(AvailableTopic, _ => false);
                 host.AddChannelSource(ScanningVesselsTopic, _ => new List<object>());
                 host.AddChannelSource(ScienceTopic, _ => new List<object>());
-                host.AddChannelSource(EditorScannersTopic, _ => ScanScanners.Build(new List<Dictionary<string, object?>>(), true, 0));
-                host.AddChannelSource(VesselScannersTopic, _ => ScanScanners.Build(new List<Dictionary<string, object?>>(), true, 0));
+                host.AddChannelSource(EditorScannersTopic, _ => null);
+                host.AddChannelSource(VesselScannersTopic, _ => null);
                 return;
             }
 
@@ -270,12 +281,12 @@ namespace Gonogo.ScansatUplink
             _editorScannersSource = host.Publisher(EditorScannersTopic);
             host.AddSampledSource(
                 CaptureEditorScanners,
-                captured => PublishScanners(_editorScannersSource, captured),
+                captured => PublishScanners(_editorScannersSource, captured, ref _editorScannersLive),
                 EditorScannersTopic);
             _vesselScannersSource = host.Publisher(VesselScannersTopic);
             host.AddSampledSource(
                 CaptureVesselScanners,
-                captured => PublishScanners(_vesselScannersSource, captured),
+                captured => PublishScanners(_vesselScannersSource, captured, ref _vesselScannersLive),
                 VesselScannersTopic);
 
             // Every dynamic grid namespace is Delayed, per
@@ -286,19 +297,15 @@ namespace Gonogo.ScansatUplink
             // PQS/BiomeMap (SCANsat-independent): they're released under the
             // discover-by-scanning fiction alongside the delayed coverage
             // that reveals them (spec §2.2).
-            ChannelDeclaration Template(SampleKind kind, string prefix) => new ChannelDeclaration
-            {
-                Kind = kind,
-                Delivery = Delivery.LossyLatest,
-                Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
-                Delay = DelayRole.Delayed,
-                Requires = ScanChannels.RequiresFor(prefix),
-            };
+            ChannelDeclaration Template(SampleKind kind, string prefix) => ScanChannels.NamespaceTemplate(kind, prefix);
             _coverageSource = host.RegisterDynamicNamespace(ScanChannels.CoveragePrefix, Template(SampleKind.Continuous, ScanChannels.CoveragePrefix));
             _maskSource = host.RegisterDynamicNamespace(ScanChannels.MaskPrefix, Template(SampleKind.Discrete, ScanChannels.MaskPrefix));
+            _savedSource = host.RegisterDynamicNamespace(ScanChannels.SavedPrefix, Template(SampleKind.Discrete, ScanChannels.SavedPrefix));
             _heightSource = host.RegisterDynamicNamespace(ScanChannels.HeightPrefix, Template(SampleKind.Discrete, ScanChannels.HeightPrefix));
             _biomeSource = host.RegisterDynamicNamespace(ScanChannels.BiomePrefix, Template(SampleKind.Discrete, ScanChannels.BiomePrefix));
             _anomaliesSource = host.RegisterDynamicNamespace(ScanChannels.AnomaliesPrefix, Template(SampleKind.Discrete, ScanChannels.AnomaliesPrefix));
+            _savedHeightSource = host.RegisterDynamicNamespace(ScanChannels.SavedHeightPrefix, Template(SampleKind.Discrete, ScanChannels.SavedHeightPrefix));
+            _savedBiomeSource = host.RegisterDynamicNamespace(ScanChannels.SavedBiomePrefix, Template(SampleKind.Discrete, ScanChannels.SavedBiomePrefix));
 
             // Capture-on-main / handle-on-Courier (see
             // IUplinkHost.AddSampledSource): EVERY KSP/SCANsat/stock read now
@@ -320,9 +327,12 @@ namespace Gonogo.ScansatUplink
                 HandleOnCourier,
                 ScanChannels.CoveragePrefix,
                 ScanChannels.MaskPrefix,
+                ScanChannels.SavedPrefix,
                 ScanChannels.HeightPrefix,
                 ScanChannels.BiomePrefix,
-                ScanChannels.AnomaliesPrefix);
+                ScanChannels.AnomaliesPrefix,
+                ScanChannels.SavedHeightPrefix,
+                ScanChannels.SavedBiomePrefix);
 
             // Reseed a NEW subscriber with the last cached grid/scalar, re-emitted
             // at the current ut so the reveal gate releases it (see _lastPublishedByTopic).
@@ -335,6 +345,9 @@ namespace Gonogo.ScansatUplink
             _heightSource.OnSubscribed(ReseedTopic);
             _biomeSource.OnSubscribed(ReseedTopic);
             _anomaliesSource.OnSubscribed(ReseedTopic);
+            _savedSource.OnSubscribed(ReseedTopic);
+            _savedHeightSource.OnSubscribed(ReseedTopic);
+            _savedBiomeSource.OnSubscribed(ReseedTopic);
         }
 
         /// <summary>
@@ -365,9 +378,12 @@ namespace Gonogo.ScansatUplink
         {
             ScanChannelKind.Coverage => _coverageSource,
             ScanChannelKind.Mask => _maskSource,
+            ScanChannelKind.SavedMask => _savedSource,
             ScanChannelKind.Height => _heightSource,
             ScanChannelKind.Biome => _biomeSource,
             ScanChannelKind.Anomalies => _anomaliesSource,
+            ScanChannelKind.SavedHeight => _savedHeightSource,
+            ScanChannelKind.SavedBiome => _savedBiomeSource,
             _ => null,
         };
 
@@ -461,10 +477,22 @@ namespace Gonogo.ScansatUplink
             // never be retried for that body.
             if (_state.NeedsHeightBiome(bodyName))
             {
-                var heightGrid = ScanGrids.BuildHeights(ScanGrids.Width, ScanGrids.Height, (lon, lat) =>
+                // With no SCANsat controller (the editor) the tiers are read off the save's own plane.
+                var controllerMissing = SCANUtil.getData(body) == null;
+                var savedPlane = controllerMissing ? SavedPlane(bodyName) : null;
+                /*
+                 * The editor's tiers come from the save's plane. While that plane is unknown the grids are not built and
+                 * the body is left uncaptured, so they are built once it has been read: a grid built from coverage nobody
+                 * read would be published untiered, as if the save held none, and kept for the whole visit.
+                 */
+                var waitForPlane = SavedCoverage.MustWaitForPlane(controllerMissing, HighLogic.LoadedSceneIsEditor, savedPlane != null);
+                bool Covered(double lon, double lat, int bit) => savedPlane != null
+                    ? CoveragePlane.IsCovered(savedPlane, lon, lat, bit)
+                    : SCANUtil.isCovered(lon, lat, body, bit);
+                var heightGrid = waitForPlane ? null : ScanGrids.BuildHeights(ScanGrids.Width, ScanGrids.Height, (lon, lat) =>
                 {
-                    bool hiRes = SCANUtil.isCovered(lon, lat, body, AltimetryHiResBit);
-                    bool loRes = !hiRes && SCANUtil.isCovered(lon, lat, body, AltimetryLoResBit);
+                    bool hiRes = Covered(lon, lat, AltimetryHiResBit);
+                    bool loRes = !hiRes && Covered(lon, lat, AltimetryLoResBit);
                     var (sLon, sLat) = TerrainTiering.ResolveSampleCoordinate(lon, lat, hiRes, loRes);
                     return SampleElevation(body, sLon, sLat);
                 });
@@ -491,10 +519,19 @@ namespace Gonogo.ScansatUplink
             if (TryGetBodyCoverage(body, bodyName, out var coverage))
             {
                 capture.Coverage = coverage;
+                capture.FromSave = SCANUtil.getData(body) == null;
                 var percents = new Dictionary<short, double?>();
-                foreach (var typeBit in ScanChannels.ClientScanTypes)
+                /*
+                 * With no SCANsat controller (the editor) the coverage is the save's own, and SCANsat's percentage
+                 * read answers 0.0 for a body it holds no data for, so none is asked: the scalar goes out as not
+                 * known and the plane, which is read, goes out as it is.
+                 */
+                if (SCANUtil.getData(body) != null)
                 {
-                    percents[typeBit] = GetCoveragePercent(typeBit, body);
+                    foreach (var typeBit in ScanChannels.ClientScanTypes)
+                    {
+                        percents[typeBit] = GetCoveragePercent(typeBit, body);
+                    }
                 }
                 capture.CoveragePercents = percents;
                 capture.Anomalies = BuildAnomalies(body);
@@ -518,7 +555,7 @@ namespace Gonogo.ScansatUplink
             {
                 return;
             }
-            if (_coverageSource == null || _maskSource == null || _heightSource == null || _biomeSource == null || _anomaliesSource == null)
+            if (_coverageSource == null || _maskSource == null || _savedSource == null || _heightSource == null || _biomeSource == null || _anomaliesSource == null || _savedHeightSource == null || _savedBiomeSource == null)
             {
                 return; // Register hasn't wired the dynamic sources (unavailable uplink), nothing to publish.
             }
@@ -630,15 +667,19 @@ namespace Gonogo.ScansatUplink
             _scienceSource?.Publish(capture.Entries, capture.Ut);
         }
 
-        /// <summary>The scanner rows of the craft in the vehicle editor, by the editor's part id. Null outside the editor.</summary>
+        /// <summary>The scanner rows of the craft in the vehicle editor, by the editor's part id. A null payload outside the editor.</summary>
         internal object? CaptureEditorScanners(KspSnapshot? snapshot)
         {
             try
             {
-                var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
-                if (snapshot == null || ship == null)
+                if (snapshot == null)
                 {
                     return null;
+                }
+                var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
+                if (ship == null)
+                {
+                    return new ScannersCapture { Ut = snapshot.Ut, Payload = null };
                 }
                 return new ScannersCapture
                 {
@@ -655,15 +696,19 @@ namespace Gonogo.ScansatUplink
             }
         }
 
-        /// <summary>The scanner rows of the active vessel, by the vessel's part id. Null outside flight.</summary>
+        /// <summary>The scanner rows of the active vessel, by the vessel's part id. A null payload outside flight.</summary>
         internal object? CaptureVesselScanners(KspSnapshot? snapshot)
         {
             try
             {
-                var vessel = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
-                if (snapshot == null || vessel == null)
+                if (snapshot == null)
                 {
                     return null;
+                }
+                var vessel = HighLogic.LoadedSceneIsFlight ? FlightGlobals.ActiveVessel : null;
+                if (vessel == null)
+                {
+                    return new ScannersCapture { Ut = snapshot.Ut, Payload = null };
                 }
                 return new ScannersCapture
                 {
@@ -686,12 +731,14 @@ namespace Gonogo.ScansatUplink
                 ? SCAN_Settings_Config.Instance.DaylightCheck
                 : throw new InvalidOperationException("SCANsat settings are not loaded");
 
-        private static void PublishScanners(IChannelPublisher? publisher, object? captured)
+        private static void PublishScanners(IChannelPublisher? publisher, object? captured, ref bool live)
         {
-            if (captured is ScannersCapture capture)
+            if (captured is not ScannersCapture capture || !ScanScanners.ShouldPublish(live, capture.Payload != null))
             {
-                publisher?.Publish(capture.Payload, capture.Ut);
+                return;
             }
+            live = capture.Payload != null;
+            publisher?.Publish(capture.Payload, capture.Ut);
         }
 
         /// <summary>
@@ -762,7 +809,12 @@ namespace Gonogo.ScansatUplink
                         scanner.requireLight,
                         ScanScanners.ChargeRate(inputs),
                         IsScanning(scanner),
-                        lit));
+                        lit,
+                        scanner.Actions["startScanAction"]?.guiName,
+                        scanner.Actions["stopScanAction"]?.guiName,
+                        scanner.Actions["toggleScanAction"]?.guiName,
+                        scanner.Events["startScan"]?.guiName,
+                        scanner.Events["stopScan"]?.guiName));
                 }
             }
             return rows;
@@ -780,7 +832,9 @@ namespace Gonogo.ScansatUplink
         private sealed class ScannersCapture
         {
             public double Ut;
-            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
+
+            /// <summary>Null outside the scene the Topic describes, which withdraws it.</summary>
+            public Dictionary<string, object?>? Payload;
         }
 
         /// <summary>
@@ -821,11 +875,115 @@ namespace Gonogo.ScansatUplink
         /// body makes the game's collector run, which stops every thread while
         /// it does.</para>
         /// </summary>
+        /*
+         * The save's coverage of a body, for a scene that has no SCANsat controller (the editor). A plane the save gave is
+         * kept for the visit to a scene, since the save does not change while the craft is edited; a read that could not
+         * say is not kept and is asked again after a second. Unknown, with no plane, wherever the save cannot say.
+         */
+        private SavedPlaneCache? _savedPlanes;
+
+        /* One second before a read that could not say is asked again: the first visit to the editor after the game boots may ask before the scenario is readable. */
+        private const double SavedPlaneRetrySeconds = 1.0;
+
+        private short[,]? SavedPlane(string bodyName)
+        {
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return null;
+            }
+
+            _savedPlanes ??= new SavedPlaneCache(
+                ReadSavedPlane,
+                () => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency,
+                SavedPlaneRetrySeconds,
+                body => Debug.Log("[Gonogo.ScansatUplink] the save's coverage of " + body + " is not readable yet, asking again"));
+            /* A visit to the editor has its own EditorLogic and a loaded save its own Game, so each new one is read afresh. */
+            return _savedPlanes.Get(bodyName, EditorLogic.fetch, HighLogic.CurrentGame);
+        }
+
+        /// <summary>The body's plane as the save holds it, or null where the save cannot say (never an empty plane for one it could not read).</summary>
+        private short[,]? ReadSavedPlane(string bodyName)
+        {
+            short[,]? plane = null;
+            try
+            {
+                ConfigNode? scenario = null;
+                var scenarios = HighLogic.CurrentGame?.scenarios;
+                if (scenarios != null)
+                {
+                    foreach (var held in scenarios)
+                    {
+                        if (held != null && held.moduleName == "SCANcontroller")
+                        {
+                            scenario = held.GetData();
+                            break;
+                        }
+                    }
+                }
+
+                var progress = scenario?.GetNode("Progress");
+                ConfigNode? bodyNode = null;
+                if (progress != null)
+                {
+                    foreach (var node in progress.GetNodes("Body"))
+                    {
+                        if (node.GetValue("Name") == bodyName)
+                        {
+                            bodyNode = node;
+                            break;
+                        }
+                    }
+                }
+
+                bool upgraded = scenario != null
+                    && bool.TryParse(scenario.GetValue("storageUpgraded"), out var flag)
+                    && flag;
+                SavedCoverage.Resolve(
+                    scenario != null && progress != null,
+                    upgraded,
+                    bodyNode != null,
+                    bodyNode?.GetValue("Map"),
+                    DecodeSavedMap,
+                    out plane);
+            }
+            catch (Exception)
+            {
+                plane = null;
+            }
+
+            return plane;
+        }
+
+        /// <summary>SCANsat's own packed map: URL-safe base64 of a compressed, serialised byte array of 360 by 180 little-endian shorts.</summary>
+        private static short[,]? DecodeSavedMap(string blob)
+        {
+            var packed = Convert.FromBase64String(blob.Replace("-", "/").Replace("_", "="));
+            using var stream = new System.IO.MemoryStream(SCANsat.SCAN_Platform.SCAN_CLZF2.Decompress(packed), false);
+            var bytes = new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter().Deserialize(stream) as byte[];
+            if (bytes == null || bytes.Length < SavedCoverage.Longitudes * SavedCoverage.Latitudes * 2)
+            {
+                return null;
+            }
+
+            var grid = new short[SavedCoverage.Longitudes, SavedCoverage.Latitudes];
+            var at = 0;
+            for (var lon = 0; lon < SavedCoverage.Longitudes; lon++)
+            {
+                for (var lat = 0; lat < SavedCoverage.Latitudes; lat++)
+                {
+                    grid[lon, lat] = BitConverter.ToInt16(bytes, at);
+                    at += 2;
+                }
+            }
+
+            return grid;
+        }
+
         private bool TryGetBodyCoverage(CelestialBody body, string bodyName, out short[,] coverage)
         {
             coverage = null!;
             var data = SCANUtil.getData(body);
-            var live = data?.Coverage;
+            var live = data?.Coverage ?? SavedPlane(bodyName);
             if (live == null)
             {
                 return false;

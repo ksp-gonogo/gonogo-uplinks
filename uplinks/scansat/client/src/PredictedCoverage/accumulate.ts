@@ -22,11 +22,15 @@ export interface RunSample {
 export interface PredictedRun {
   weight: number;
   samples: readonly RunSample[];
+  /** Where the run may scan and its steps do not say: the samples inside a scan step the flight could not state, or the whole track of a run that states no steps. */
+  maybe?: readonly RunSample[];
 }
 
 /** One scanner of the craft: its figures, which scan types it takes in as SCANsat's bits, and a name to tell it by. */
 export interface HeatScanner extends ScannerFigures {
   id: string;
+  /** The shared device id of the scanner, for the plan's account of when it is on. */
+  device?: string;
   /** SCANsat's scan type bits this scanner contributes, such as 1 for low-resolution altimetry and 8 for biomes. */
   types: number;
   /** The part's name, for a legend. */
@@ -56,9 +60,11 @@ export interface ScannerHeat {
   weak: Float32Array;
   /** Cell by cell, the share of the runs that cover it at or above the scanner's best height at some point. */
   strong: Float32Array;
+  /** Cell by cell, the share of the runs whose steps are not known and whose track reaches the cell, which may or may not scan it. */
+  maybe: Float32Array;
   /** Cell by cell, what the save holds of it: {@link HELD}. */
   held: Uint8Array;
-  /** False when the scanner needs light and the sun's place was not given, so it was not accumulated. */
+  /** False when the scanner needs light and the sun's place was not given or not known at a step, so it was not accumulated. */
   lightKnown: boolean;
 }
 
@@ -123,18 +129,28 @@ function heldOf(scanner: HeatScanner, coverage: SaveCoverage): Uint8Array {
   return held;
 }
 
-/** A pass over one run for one scanner: the strongest each cell is covered, as 1 below the best height and 2 at or above it. */
+/**
+ * A pass over one run for one scanner: the strongest each cell is covered, as 1
+ * below the best height and 2 at or above it. False when a step needed light
+ * and the sun's place at it was not known, which leaves the pass unfinished.
+ */
 function markRun(
-  run: PredictedRun,
+  samples: readonly RunSample[],
   input: HeatInput,
   scanner: HeatScanner,
   flags: Uint8Array,
-): void {
+): boolean {
   const best = Math.min(scanner.bestAlt, input.body.soiRadius);
+  let sunKnown = true;
   const step = (ut: number, lat: number, lon: number, alt: number) => {
+    if (!sunKnown) return;
     if (scanner.requireLight && input.daylightCheck) {
       const sun = input.subsolarAt?.(ut);
-      if (!sun || !inLight(lat, lon, sun)) return;
+      if (!sun) {
+        sunKnown = false;
+        return;
+      }
+      if (!inLight(lat, lon, sun)) return;
     }
     const row = latCell(lat);
     const box: Footprint | undefined = footprintAt(
@@ -150,7 +166,6 @@ function markRun(
     });
   };
   const spacing = input.stepDegrees ?? STEP_DEGREES;
-  const { samples } = run;
   for (let i = 0; i < samples.length - 1; i++) {
     const a = samples[i] as RunSample;
     const b = samples[i + 1] as RunSample;
@@ -174,6 +189,7 @@ function markRun(
   }
   const last = samples[samples.length - 1];
   if (last) step(last.ut, last.latitude, last.longitude, last.altitude);
+  return sunKnown;
 }
 
 /** A scanner's empty heat, with what the save holds of every cell already read. */
@@ -182,6 +198,7 @@ function emptyHeat(input: HeatInput, scanner: HeatScanner): ScannerHeat {
     scanner,
     weak: new Float32Array(GRID_WIDTH * GRID_HEIGHT),
     strong: new Float32Array(GRID_WIDTH * GRID_HEIGHT),
+    maybe: new Float32Array(GRID_WIDTH * GRID_HEIGHT),
     held: heldOf(scanner, input.coverage),
     lightKnown:
       !scanner.requireLight ||
@@ -198,13 +215,49 @@ function addRun(heat: ScannerHeat, flags: Uint8Array, share: number): void {
   }
 }
 
+/** Adds one run's share to the cells it may cover, which its steps do not say. */
+function addMaybe(heat: ScannerHeat, flags: Uint8Array, share: number): void {
+  for (let c = 0; c < flags.length; c++)
+    if ((flags[c] ?? 0) > 0) heat.maybe[c] = (heat.maybe[c] ?? 0) + share;
+}
+
+/**
+ * One run's whole part in one scanner's heat: the cells it claims, and the
+ * cells it may claim. A run that meets a step with the sun's place not known
+ * empties the heat and marks its light not known.
+ */
+function takeRun(
+  heat: ScannerHeat,
+  run: PredictedRun,
+  input: HeatInput,
+  flags: Uint8Array,
+  share: number,
+): void {
+  flags.fill(0);
+  if (!markRun(run.samples, input, heat.scanner, flags)) return lightUnknown(heat);
+  addRun(heat, flags, share);
+  if (run.maybe && run.maybe.length > 0) {
+    flags.fill(0);
+    if (!markRun(run.maybe, input, heat.scanner, flags)) return lightUnknown(heat);
+    addMaybe(heat, flags, share);
+  }
+}
+
+function lightUnknown(heat: ScannerHeat): void {
+  heat.lightKnown = false;
+  heat.weak.fill(0);
+  heat.strong.fill(0);
+  heat.maybe.fill(0);
+}
+
 /**
  * The share of the plan's runs, by weight, that cover each cell of the body
  * with each scanner, at the height above the datum each run's track has: no
  * terrain is read. A run covers a cell once however often it passes over it,
  * so what a cell's value counts is how likely the plan is to cover it, not how
  * many times. A scanner that needs light is held to the sun's place; with
- * none given it is left unaccumulated and says so in `lightKnown`.
+ * none given, or none known at a step, it is left unaccumulated and says so in
+ * `lightKnown`.
  *
  * The footprints are SCANsat's own scan rule as `footprintAt` ports it. A
  * track is stepped between its samples, which is no propagation of its own.
@@ -216,9 +269,8 @@ export function accumulateHeat(input: HeatInput): ScannerHeat[] {
     if (!heat.lightKnown || total <= 0) return heat;
     const flags = new Uint8Array(GRID_WIDTH * GRID_HEIGHT);
     for (const run of input.runs) {
-      flags.fill(0);
-      markRun(run, input, scanner, flags);
-      addRun(heat, flags, run.weight / total);
+      if (!heat.lightKnown) break;
+      takeRun(heat, run, input, flags, run.weight / total);
     }
     return heat;
   });
@@ -241,9 +293,7 @@ export async function accumulateHeatAsync(
   for (const run of input.runs) {
     for (const heat of heats) {
       if (!heat.lightKnown || total <= 0) continue;
-      flags.fill(0);
-      markRun(run, input, heat.scanner, flags);
-      addRun(heat, flags, run.weight / total);
+      takeRun(heat, run, input, flags, run.weight / total);
     }
     done += 1;
     if (done % perTurn === 0) {

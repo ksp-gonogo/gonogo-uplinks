@@ -21,6 +21,7 @@
          headless-test split as GonogoKosUplink/GonogoKosUplink.Tests. -->
     <Compile Include="..\mod\CoverageHash.cs" />
     <Compile Include="..\mod\CoveragePlane.cs" />
+    <Compile Include="..\mod\SavedPlaneCache.cs" />
     <Compile Include="..\mod\GroundTrackFov.cs" />
     <Compile Include="..\mod\VersionGuard.cs" />
     <Compile Include="..\mod\ScanChannels.cs" />
@@ -29,6 +30,7 @@
     <Compile Include="..\mod\TerrainTiering.cs" />
     <Compile Include="..\mod\ScanningVessels.cs" />
     <Compile Include="..\mod\ScanScanners.cs" />
+    <Compile Include="..\mod\SavedCoverage.cs" />
     <Compile Include="..\mod\ScanScience.cs" />
     <Compile Include="..\mod\ScanAnomalies.cs" />
     <!-- F1 capture-on-main / handle-on-Courier split: the payload POCO and

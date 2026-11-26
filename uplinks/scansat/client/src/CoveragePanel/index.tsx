@@ -24,6 +24,7 @@ import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
 import { useSavedLayer } from "../ScanCoverage/useSavedLayer.js";
 import type { SCANType } from "../schema.js";
 import { SCAN_TYPE } from "../schema.js";
+import { CoverageGrid } from "../Planning/scanModel.js";
 import { SCANSAT } from "../uplink.js";
 
 const COVERAGE_TYPES: { type: SCANType; label: string }[] = [
@@ -102,10 +103,29 @@ const readStreamCoverage: CoverageRead = (bodyName, scanType) => {
     : undefined;
 };
 
-/** The read in Planning: the save's own figure off the stream client, because a planning screen answers a Topic about the game as pending. */
+/**
+ * The read in Planning: the percentage of the save's own plane (`scansat.saved`, delivered now, which is all the editor
+ * has, or the live `scansat.mask` of a flight), worked out as the scan step's card works it out; the scalar Topic where
+ * no plane has come. A planning screen answers a Topic about the game as pending, so these are read off the stream
+ * client. A type with neither is not known, never 0.
+ */
 const readSavedCoverage: CoverageRead = (bodyName, scanType) => {
   // biome-ignore lint/correctness/useHookAtTopLevel: a stable function chosen per component, always the same hook order
+  const plane = useSavedLayer<{ bits?: unknown } | null>([
+    `scansat.saved.${bodyName}.${scanType}`,
+    `scansat.mask.${bodyName}.${scanType}`,
+  ]);
+  // biome-ignore lint/correctness/useHookAtTopLevel: a stable function chosen per component, always the same hook order
   const saved = useSavedLayer<number>(`scansat.coverage.${bodyName}.${scanType}`);
+  // biome-ignore lint/correctness/useHookAtTopLevel: a stable function chosen per component, always the same hook order
+  const fromPlane = useMemo(() => {
+    if (typeof plane?.bits !== "string") return undefined;
+    const text = atob(plane.bits);
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return CoverageGrid.fromBits(bytes).percent();
+  }, [plane]);
+  if (fromPlane !== undefined) return fromPlane;
   return typeof saved === "number" ? saved : undefined;
 };
 

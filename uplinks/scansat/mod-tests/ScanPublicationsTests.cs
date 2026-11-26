@@ -68,6 +68,16 @@ namespace GonogoScansatUplink.Tests
             Assert.Single(publications, p => p.Kind == ScanChannelKind.Height && p.SubTopic == "Kerbin");
             Assert.Single(publications, p => p.Kind == ScanChannelKind.Biome && p.SubTopic == "Kerbin");
 
+            // The same two grids again on the topics that are delivered now, for Planning.
+            var height = publications.Single(p => p.Kind == ScanChannelKind.Height);
+            var savedHeight = publications.Single(p => p.Kind == ScanChannelKind.SavedHeight && p.SubTopic == "Kerbin");
+            Assert.Same(height.Payload, savedHeight.Payload);
+            var biome = publications.Single(p => p.Kind == ScanChannelKind.Biome);
+            var savedBiome = publications.Single(p => p.Kind == ScanChannelKind.SavedBiome && p.SubTopic == "Kerbin");
+            Assert.Same(biome.Payload, savedBiome.Payload);
+            Assert.Equal("scansat.savedheight.Kerbin", ScanPublishState.FullTopicFor(ScanChannelKind.SavedHeight, "Kerbin"));
+            Assert.Equal("scansat.savedbiome.Kerbin", ScanPublishState.FullTopicFor(ScanChannelKind.SavedBiome, "Kerbin"));
+
             // First keyframe: every client SCANtype's coverage + mask emits.
             var coverageTypes = publications
                 .Where(p => p.Kind == ScanChannelKind.Coverage)
@@ -83,6 +93,32 @@ namespace GonogoScansatUplink.Tests
             var loRes = publications.Single(p => p.Kind == ScanChannelKind.Coverage && p.SubTopic == "Kerbin.1");
             Assert.Equal(12.5, loRes.Payload);
             Assert.Equal(5.0, loRes.Ut);
+        }
+
+        [Fact]
+        public void ACoverageReadFromTheSaveIsPublishedAsTheSavedMaskAloneAndOnlyOnceUntilItChanges()
+        {
+            var coverage = new short[NativeCoverageWidth, NativeCoverageHeight];
+            coverage[0, 0] = 1;
+            var capture = BuildCapture(coverage, includeHeightBiome: false);
+            capture.FromSave = true;
+            capture.CoveragePercents = new Dictionary<short, double?>();
+            var lastHashByBody = new Dictionary<string, ulong>();
+            var lastPackedByBodyType = new Dictionary<string, byte[]>();
+
+            var first = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+
+            Assert.Equal(6, first.Count(p => p.Kind == ScanChannelKind.SavedMask));
+            Assert.DoesNotContain(first, p => p.Kind == ScanChannelKind.Mask || p.Kind == ScanChannelKind.Coverage);
+            Assert.Contains(first, p => p.SubTopic == "Kerbin.1");
+            Assert.Equal("scansat.saved.Kerbin.1", ScanPublishState.FullTopicFor(ScanChannelKind.SavedMask, "Kerbin.1"));
+
+            capture.Coverage![0, 0] = 1 | 8;
+            var changed = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            Assert.Equal(6, changed.Count(p => p.Kind == ScanChannelKind.SavedMask));
+
+            var same = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            Assert.Empty(same);
         }
 
         [Fact]
@@ -117,9 +153,12 @@ namespace GonogoScansatUplink.Tests
 
             var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
 
-            Assert.Equal(2, publications.Count);
+            // The grids, each on its flight topic and on the one Planning reads, and nothing else.
+            Assert.Equal(4, publications.Count);
             Assert.Contains(publications, p => p.Kind == ScanChannelKind.Height);
             Assert.Contains(publications, p => p.Kind == ScanChannelKind.Biome);
+            Assert.Contains(publications, p => p.Kind == ScanChannelKind.SavedHeight);
+            Assert.Contains(publications, p => p.Kind == ScanChannelKind.SavedBiome);
             Assert.DoesNotContain(publications, p => p.Kind == ScanChannelKind.Coverage || p.Kind == ScanChannelKind.Mask);
         }
 

@@ -53,6 +53,14 @@ export const SCAN_STEP_TYPES: readonly ScanStepType[] = [
   },
 ];
 
+/** Every scan type SCANsat keeps coverage for, by its bit, as a noun: the types a plan step waits for and the three it does not. */
+export const COVERAGE_TYPES: readonly { bit: number; noun: string }[] = [
+  ...SCAN_STEP_TYPES.map(({ bit, noun }) => ({ bit, noun })),
+  { bit: 4, noun: "low-resolution visual" },
+  { bit: 32, noun: "anomaly detail" },
+  { bit: 64, noun: "high-resolution visual" },
+].sort((x, y) => x.bit - y.bit);
+
 export const SCAN_STEP_KINDS: readonly string[] = SCAN_STEP_TYPES.map(
   (t) => t.kind,
 );

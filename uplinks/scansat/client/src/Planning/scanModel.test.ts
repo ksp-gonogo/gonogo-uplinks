@@ -119,9 +119,12 @@ describe("the coverage grid", () => {
 
   it("mirrors a box over the pole onto the far side of the globe", () => {
     const grid = new CoverageGrid();
-    /* Row 179 is the cell under the north pole; two rows above it land on rows 178 and 177 of the opposite longitudes. */
+    /* Row 179 is the cell under the north pole; the two rows above it land on rows 179 and 178 of the opposite longitude. */
     grid.mark(0, GRID_HEIGHT - 1, { down: 0, up: 2, west: 0, east: 0 });
     expect(grid.count()).toBe(3);
+    const cells: number[] = [];
+    forEachFootprintCell(0, GRID_HEIGHT - 1, { down: 0, up: 2, west: 0, east: 0 }, (i) => cells.push(i));
+    expect(cells).toEqual([0 * 180 + 179, 180 * 180 + 179, 180 * 180 + 178]);
   });
 
   it("weighs a polar cell for less than an equatorial one", () => {
@@ -171,12 +174,23 @@ describe("the cells a footprint covers", () => {
     expect(cellIndexOf(10, -1)).toBe(190 * GRID_HEIGHT + 1);
   });
 
-  it("visits what the grid marks, so a covered grid and the enumeration agree", () => {
+  it("covers a box over the date line and the pole, cell by cell", () => {
+    /*
+     * Columns 355 to 359 and 0 to 4, rows 176 to 179 on each, and the two rows past the
+     * pole on rows 179 and 178 of the column half a turn round: 40 cells and 20 more.
+     */
+    const expected = new Set<number>();
+    for (const column of [355, 356, 357, 358, 359, 0, 1, 2, 3, 4]) {
+      for (const row of [176, 177, 178, 179]) expected.add(column * 180 + row);
+      const far = (column + 180) % 360;
+      for (const row of [179, 178]) expected.add(far * 180 + row);
+    }
     const box = { down: 2, up: 3, west: 4, east: 5 };
-    const grid = new CoverageGrid();
-    grid.mark(359, GRID_HEIGHT - 2, box);
     const seen = new Set<number>();
     forEachFootprintCell(359, GRID_HEIGHT - 2, box, (i) => seen.add(i));
-    expect(seen.size).toBe(grid.count());
+    expect([...seen].sort((a, b) => a - b)).toEqual([...expected].sort((a, b) => a - b));
+    const grid = new CoverageGrid();
+    grid.mark(359, GRID_HEIGHT - 2, box);
+    expect(grid.count()).toBe(60);
   });
 });

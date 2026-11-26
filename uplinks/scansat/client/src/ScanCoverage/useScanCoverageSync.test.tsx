@@ -49,11 +49,13 @@ function bitmapWithTile(ilon: number, ilat: number): SCANCoverageBitmap {
 function Harness({
   body,
   onCache,
+  planning = false,
 }: {
   body: BodyDefinition | undefined;
   onCache: (cache: CoverageMaskCache | null) => void;
+  planning?: boolean;
 }) {
-  useScanCoverageSync(body);
+  useScanCoverageSync(body, planning);
   const cache = useCoverageMaskCache();
   useEffect(() => {
     onCache(cache);
@@ -80,11 +82,12 @@ describe("useScanCoverageSync: real TelemetryClient subscribe path (no getDataSo
     clearCoverageSources();
   });
 
-  function renderHarness(body: BodyDefinition | undefined) {
+  function renderHarness(body: BodyDefinition | undefined, planning = false) {
     const result = render(
       <TelemetryProvider client={client}>
         <CoverageMaskCacheProvider>
           <Harness
+            planning={planning}
             body={body}
             onCache={(c) => {
               cache = c;
@@ -163,5 +166,40 @@ describe("useScanCoverageSync: real TelemetryClient subscribe path (no getDataSo
     renderedTrees.length = 0; // already unmounted above, don't double-unmount in afterEach
 
     expect(transport.isSubscribed(key)).toBe(false);
+  });
+
+  it("in Planning reads the save's own plane, delivered now, and merges it like a mask", async () => {
+    renderHarness(BODY, true);
+    const saved = `scansat.saved.${BODY.name}.${SCAN_TYPE.AltimetryHiRes}`;
+    const mask = `scansat.mask.${BODY.name}.${SCAN_TYPE.AltimetryHiRes}`;
+    /* Planning cannot say SCANsat is up, so it subscribes without scansat.available and reads both planes. */
+    await waitFor(() => expect(transport.isSubscribed(saved)).toBe(true));
+    expect(transport.isSubscribed(mask)).toBe(true);
+
+    act(() => {
+      transport.emit(saved, bitmapWithTile(180, 90));
+    });
+
+    await waitFor(() => {
+      const plane = cache?.get(BODY.id, LAYER_ID);
+      expect(plane).toBeDefined();
+      if (!plane) return;
+      expect(plane.data[511 * plane.width + 1024]).toBe(255);
+    });
+  });
+
+  it("outside Planning never reads the save's plane", async () => {
+    renderHarness(BODY);
+    act(() => {
+      transport.emit("scansat.available", true);
+    });
+    await waitFor(() =>
+      expect(
+        transport.isSubscribed(`scansat.mask.${BODY.name}.${SCAN_TYPE.AltimetryHiRes}`),
+      ).toBe(true),
+    );
+    expect(
+      transport.isSubscribed(`scansat.saved.${BODY.name}.${SCAN_TYPE.AltimetryHiRes}`),
+    ).toBe(false);
   });
 });

@@ -6,6 +6,20 @@ namespace GonogoScansatUplink.Tests
     public class CoveragePlaneTests
     {
         [Fact]
+        public void IsCovered_ReadsTheCellHoldingAPointInDegrees()
+        {
+            var snapshot = new short[360, 180];
+            snapshot[0, 0] = 2;     // the south-west cell: -180 to -179 east, -90 to -89 north
+            snapshot[359, 179] = 1; // the north-east cell
+
+            Assert.True(CoveragePlane.IsCovered(snapshot, -179.5, -89.5, 2));
+            Assert.False(CoveragePlane.IsCovered(snapshot, -179.5, -89.5, 1));
+            Assert.True(CoveragePlane.IsCovered(snapshot, 179.9, 89.9, 1));
+            Assert.True(CoveragePlane.IsCovered(snapshot, 180.5, -89.5, 2)); // longitude wraps
+            Assert.False(CoveragePlane.IsCovered(snapshot, 0, 0, 3));
+        }
+
+        [Fact]
         public void Pack_SetsBitMsbFirst_IlonMajor()
         {
             var snapshot = new short[360, 180];

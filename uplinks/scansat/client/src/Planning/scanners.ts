@@ -15,6 +15,14 @@ export interface HeldScanner extends ScannerRow {
   scanning?: boolean;
   /** Whether the craft is in the light SCANsat checks, as the game reports it for a craft in flight. `undefined` where the Topic does not say, as in the editor. */
   lit?: boolean;
+  /** The labels the game gives the scanner's start, stop and toggle actions and its start and stop events, as the part words them for this scanner. Each is absent where the Topic does not give it. */
+  labels?: {
+    startAction?: string;
+    stopAction?: string;
+    toggleAction?: string;
+    startEvent?: string;
+    stopEvent?: string;
+  };
 }
 
 const number = (v: unknown): number => Number(v);
@@ -26,6 +34,21 @@ export interface HeldCraft {
   daylightCheck: boolean;
   /** The home body's radius, in metres. */
   homeRadius: number;
+}
+
+/** The labels a row gives, each only where it is a string. */
+function labelsOf(r: Row): { labels?: HeldScanner["labels"] } {
+  const given = r as unknown as Record<string, unknown>;
+  const labels: NonNullable<HeldScanner["labels"]> = {};
+  for (const key of [
+    "startAction",
+    "stopAction",
+    "toggleAction",
+    "startEvent",
+    "stopEvent",
+  ] as const)
+    if (typeof given[key] === "string") labels[key] = given[key] as string;
+  return Object.keys(labels).length > 0 ? { labels } : {};
 }
 
 /** One Topic's payload in plain numbers. */
@@ -50,6 +73,7 @@ export function heldCraft(payload: EditorScanners | VesselScanners | undefined):
       ...(typeof (r as { lit?: unknown }).lit === "boolean"
         ? { lit: (r as { lit: boolean }).lit }
         : {}),
+      ...labelsOf(r),
     })),
   };
 }

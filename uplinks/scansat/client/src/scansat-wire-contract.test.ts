@@ -71,8 +71,16 @@ describe("scansat wire contract: mod emits <-> client subscribes", () => {
         `scansat.coverage.${body}.${bit} must subscribe whole`,
       ).toEqual([coverage]);
       expect(store.resolveSubscriptionTopics(mask)).toEqual([mask]);
+      const saved = mapTopic(`scansat.saved.${body}.${bit}`) as string;
+      expect(saved).toBe(`scansat.saved.${body}.${bit}`);
+      expect(store.resolveSubscriptionTopics(saved)).toEqual([saved]);
     }
     const height = mapTopic(`scansat.height.${body}`) as string;
     expect(store.resolveSubscriptionTopics(height)).toEqual([height]);
+    for (const grid of ["savedheight", "savedbiome"]) {
+      const topic = mapTopic(`scansat.${grid}.${body}`) as string;
+      expect(topic).toBe(`scansat.${grid}.${body}`);
+      expect(store.resolveSubscriptionTopics(topic)).toEqual([topic]);
+    }
   });
 });

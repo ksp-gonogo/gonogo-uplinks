@@ -6,6 +6,8 @@ export interface BadgeScanner {
   maxAlt: number;
   /** False for a scanner that is switched off. Absent where a plan flies the craft with its scanners on. */
   scanning?: boolean;
+  /** True where the plan does not know whether the scanner is on, which is neither on nor off. */
+  unknown?: true;
   /** True where the scanner has the light it needs (a scanner that needs none is lit), false where it needs daylight and the craft is in the dark. Absent where that is not known. */
   lit?: boolean;
 }
@@ -25,6 +27,7 @@ export const SCAN_BADGE = {
   off: "SCANNERS OFF",
   noLight: "NO LIGHT",
   lightUnknown: "LIGHT UNKNOWN",
+  notKnown: "NOT KNOWN",
 } as const;
 
 /** `IMAGING 2 OF 3`: the count only where some of the working scanners are not. */
@@ -37,7 +40,9 @@ const imagingOf = (working: number, total: number): string =>
  * The verdict for the craft's scanners at a height, or `null` where the badge
  * has nothing true to say: no scanner on the craft, or no height known.
  *
- * Only a scanner that is switched on counts. Of those, one is working when the
+ * Only a scanner that is switched on counts, and one the plan does not know the
+ * state of is neither on nor off: with none known to be on it reads NOT KNOWN,
+ * and it is never counted as working. Of those on, one is working when the
  * height is inside its range and its light is known to be there. With none
  * working the badge names why: every one below its range, every one above it, a
  * mix of both, the light, or that the light of a scanner in range is not known.
@@ -48,8 +53,12 @@ export function scanBadge(
   altitude: number | undefined,
 ): ScanBadgeVerdict | null {
   if (scanners.length === 0 || altitude === undefined) return null;
-  const on = scanners.filter((s) => s.scanning !== false);
-  if (on.length === 0) return { label: SCAN_BADGE.off, tone: "neutral" };
+  const notKnown = scanners.filter((s) => s.unknown).length;
+  const on = scanners.filter((s) => s.scanning !== false && !s.unknown);
+  if (on.length === 0)
+    return notKnown > 0
+      ? { label: SCAN_BADGE.notKnown, tone: "neutral" }
+      : { label: SCAN_BADGE.off, tone: "neutral" };
 
   let working = 0;
   let below = 0;
@@ -64,7 +73,7 @@ export function scanBadge(
     else working++;
   }
   if (working > 0)
-    return { label: imagingOf(working, on.length), tone: "go" };
+    return { label: imagingOf(working, on.length + notKnown), tone: "go" };
   if (unknown > 0)
     return { label: SCAN_BADGE.lightUnknown, tone: "neutral" };
   if (dark > 0 && below === 0 && above === 0)

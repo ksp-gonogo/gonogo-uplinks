@@ -1,15 +1,15 @@
 import type { PlanningSlotProps } from "@ksp-gonogo/sitrep-sdk";
 import { useTelemetry } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf } from "@ksp-gonogo/ui-kit";
-import { scanSpansOf, scannersForSpans, withinScanSpans } from "../Planning/scanSpans.js";
+import { claimedRuns } from "../Planning/scanSpans.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { surfaceScaleOf } from "../Planning/scanModel.js";
 import {
   accumulateHeatAsync,
-  type PredictedRun,
   type ScannerHeat,
 } from "./accumulate.js";
 import { drawHeat } from "./drawHeat.js";
+import { bodyNameOf, heatDrawnOn } from "./planBody.js";
 import { usePlannedScanners } from "./usePlannedScanners.js";
 
 /** The Topic the heat reads of the game besides the plan, which the augment declares so the host subscribes to it. */
@@ -77,8 +77,8 @@ function dots(
 /**
  * The share of the plan's runs that cover each cell of the body with each of
  * the craft's scanners, drawn over the map. It draws nothing while the map shows
- * a body the plan does not fly about, which it tells by the plan's craft having
- * no place on the map.
+ * a body the plan does not fly about, which it tells by the body the plan's
+ * craft is about.
  */
 export function PredictedHeat(
   props: PlanningSlotProps<"ground-track.predicted">,
@@ -100,7 +100,17 @@ export function PredictedHeat(
       ? soi - ctx.bodyRadius
       : Number.POSITIVE_INFINITY;
   }, [bodies, ctx.bodyName, ctx.bodyRadius]);
-  const onThisBody = ctx.vesselLat !== undefined;
+  /* The plan flies about the body its craft starts about, which a held identity still states. */
+  const identity = useTelemetry("vessel.identity");
+  const planBody = bodyNameOf(
+    identity.state === "observed" || identity.state === "held"
+      ? identity.value.parentBodyIndex
+      : undefined,
+    bodies.state === "observed" || bodies.state === "held"
+      ? bodies.value.bodies
+      : undefined,
+  );
+  const onThisBody = heatDrawnOn(planBody, ctx.bodyName, plan.runs.length);
   const [heats, setHeats] = useState<ScannerHeat[]>([]);
 
   useEffect(() => {
@@ -109,31 +119,32 @@ export function PredictedHeat(
       return;
     }
     const controller = new AbortController();
-    /* A scanner claims ground only while a scan step has it on, so a plan with no scan step claims none. */
-    const spans = scanSpansOf(plan.steps);
-    const runs: PredictedRun[] = plan.runs.map((run) => ({
-      weight: run.weight,
-      samples: withinScanSpans(run.samples, spans),
-    }));
-    if (spans.length === 0) {
-      setHeats([]);
-      return () => controller.abort();
-    }
-    accumulateHeatAsync(
-      {
-        runs,
-        scanners: scannersForSpans(scanners, spans),
-        body: {
-          soiRadius,
-          surfaceScale: surfaceScaleOf(ctx.bodyRadius, craft.homeRadius),
-        },
-        subsolarAt: plan.subsolarAt,
-        daylightCheck: craft.daylightCheck,
-        coverage,
-      },
-      { signal: controller.signal },
+    const radius = ctx.bodyRadius;
+    /*
+     * Each scanner claims ground only while it is on, as each run states it: inside that run's own steps for a
+     * type the scanner takes in, and over the stretches that run has its device on. A run that never reaches
+     * such a step claims nothing, and one whose steps are not stated is drawn as not known.
+     */
+    Promise.all(
+      scanners.map((scanner) =>
+        accumulateHeatAsync(
+          {
+            runs: claimedRuns(plan.runs, scanner.types, scanner.device),
+            scanners: [scanner],
+            body: {
+              soiRadius,
+              surfaceScale: surfaceScaleOf(radius, craft.homeRadius),
+            },
+            subsolarAt: plan.subsolarAt,
+            daylightCheck: craft.daylightCheck,
+            coverage,
+          },
+          { signal: controller.signal },
+        ),
+      ),
     ).then((done) => {
-      if (done && !controller.signal.aborted) setHeats(done);
+      if (controller.signal.aborted || done.some((d) => !d)) return;
+      setHeats(done.flatMap((d) => d ?? []));
     });
     return () => controller.abort();
   }, [onThisBody, craft, scanners, coverage, plan, soiRadius, ctx.bodyRadius]);

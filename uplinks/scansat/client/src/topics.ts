@@ -104,22 +104,30 @@ registerUplinkTopic(SCANSAT_VESSEL_SCANNERS_TOPIC);
  * The per-body namespaces the mod publishes under, each the matching
  * `ScanChannels.*Prefix` in ../mod/ScanChannels.cs:
  * `scansat.coverage.<body>.<typeBit>`, `scansat.mask.<body>.<typeBit>`,
- * `scansat.height.<body>`, `scansat.biome.<body>` and
+ * `scansat.saved.<body>.<typeBit>` (the save's own plane, read where SCANsat has no controller),
+ * `scansat.height.<body>`, `scansat.biome.<body>`,
+ * `scansat.savedheight.<body>` and `scansat.savedbiome.<body>` (the same two grids delivered now, for Planning in the editor) and
  * `scansat.anomalies.<body>`. Registered so each member is subscribed as its
  * own Topic rather than as a field of a parent nobody publishes.
  */
 export const SCANSAT_DYNAMIC_PREFIXES = [
   "scansat.coverage.",
   "scansat.mask.",
+  "scansat.saved.",
   "scansat.height.",
   "scansat.biome.",
+  "scansat.savedheight.",
+  "scansat.savedbiome.",
   "scansat.anomalies.",
 ] as const;
 
 registerDynamicTopicPrefix("scansat.coverage.");
 registerDynamicTopicPrefix("scansat.mask.");
+registerDynamicTopicPrefix("scansat.saved.");
 registerDynamicTopicPrefix("scansat.height.");
 registerDynamicTopicPrefix("scansat.biome.");
+registerDynamicTopicPrefix("scansat.savedheight.");
+registerDynamicTopicPrefix("scansat.savedbiome.");
 registerDynamicTopicPrefix("scansat.anomalies.");
 
 // The runtime half. ScanningVesselEntry/ScanScienceEntry live in THIS Uplink's

@@ -39,15 +39,40 @@ function placeOn(points: CoastPoints, t: number): Vec3 {
   return [at(0), at(1), at(2)];
 }
 
+/** The velocity at run second `t` between the provider's points, the slope of the cubic {@link placeOn} draws. */
+function velocityOn(points: CoastPoints, t: number): Vec3 {
+  let hi = points.findIndex((p) => p.t >= t);
+  if (hi < 0) hi = points.length - 1;
+  if (hi === 0) return points[0].velocity;
+  const a = points[hi - 1];
+  const b = points[hi];
+  const h = b.t - a.t;
+  const u = (t - a.t) / h;
+  const u2 = u * u;
+  const at = (i: 0 | 1 | 2) =>
+    ((6 * u2 - 6 * u) * a.position[i]) / h +
+    (3 * u2 - 4 * u + 1) * a.velocity[i] +
+    ((-6 * u2 + 6 * u) * b.position[i]) / h +
+    (3 * u2 - 2 * u) * b.velocity[i];
+  return [at(0), at(1), at(2)];
+}
+
+const apart = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
 /** A scanner of the craft as the page hands it to the worker. */
 export interface ScannerRow extends ScannerFigures {
   /** The sum of the SCANsat type bits the scanner takes. */
   types: number;
 }
 
+/** A scanner of the craft with the id of the prediction's switch that turns it on and off. */
+export interface ScanEndScanner extends ScannerRow {
+  device: string;
+}
+
 /** What a run of the rule begins with: the craft's scanners. */
 export interface ScanEndSettings {
-  scanners: readonly ScannerRow[];
+  scanners: readonly ScanEndScanner[];
   /** True while SCANsat's daylight check is on. With it off a scanner that needs light takes data at night. */
   daylightCheck: boolean;
   /** The home body's radius in metres, which a body's footprint is widened against. */
@@ -72,6 +97,12 @@ const CLOSE = 5;
 /** Shares of the target, in %, under which the rule asks more often. */
 const NEAR_BELOW = 2;
 const CLOSE_BELOW = 0.5;
+/** How far ahead a path is asked for, in seconds, so the stretches the run asks about can share it. */
+const AHEAD = 3_600;
+/** How near the path a craft must be, in metres and in m/s, for the path asked earlier to stand for its coast. */
+const ON_PATH = 1;
+const ON_PATH_SPEED = 0.1;
+
 /** The most seconds between two samples along the path, and the least. */
 const SAMPLE_MOST = 20;
 const SAMPLE_LEAST = 0.25;
@@ -90,7 +121,7 @@ const decode = (text: string): Uint8Array => {
 const planes = new WeakMap<object, Map<string, Promise<CoverageGrid>>>();
 
 /** The body's coverage of the type as the save holds it, read once for each link and shared by every run that asks. */
-async function savedCoverage(
+export async function savedCoverage(
   link: NonNullable<Parameters<WaitEnd["begin"]>[3]>,
   body: string,
   type: number,
@@ -115,7 +146,7 @@ async function savedCoverage(
 const terrains = new WeakMap<object, Map<string, Promise<TerrainGrid>>>();
 
 /** The body's terrain heights, read once for each link and shared by every run that asks. */
-async function savedTerrain(
+export async function savedTerrain(
   link: NonNullable<Parameters<WaitEnd["begin"]>[3]>,
   body: string,
 ): Promise<TerrainGrid> {
@@ -135,6 +166,10 @@ async function savedTerrain(
   return held;
 }
 
+/** The scanners whose device the craft has on at this state. One that is off, not known or not stated is left out. */
+const switchedOn = <T extends ScanEndScanner>(scanners: readonly T[], s: PilotState): T[] =>
+  scanners.filter((x) => s.devices?.some((d) => d.id === x.device && d.on === true));
+
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** How fast the craft turns about the body, in radians a second. */
 const turnRate = (pos: Vec3, vel: Vec3) => {
@@ -151,8 +186,9 @@ const turnRate = (pos: Vec3, vel: Vec3) => {
  * takes the type covers a box of one-degree cells around the point below the
  * craft while the craft is inside the scanner's heights (and in daylight, for
  * a scanner that needs it), the body turns under the path, and the readout is
- * the cosine-weighted share of uncovered cells. Scanners stop taking data
- * while the craft's `"no-scan"` effect holds.
+ * the cosine-weighted share of uncovered cells. A scanner takes data only
+ * while the prediction has its device on, never while it is off or not known,
+ * and none does while the craft's `"no-scan"` effect holds.
  */
 export const scanWaitEnd: WaitEnd = {
   begin(step, context, settings, link) {
@@ -172,19 +208,49 @@ export const scanWaitEnd: WaitEnd = {
     /* The cell and box each scanner last covered, so a sample that lands on the same ones is not worked again. */
     const lastBox = new Map<number, string>();
 
-    /* Covers what the scanners see along the path from `from` to run second `to`, noting each milestone passed. */
+    /*
+     * Covers what the scanners see along the path from `from` to run second `to`, noting each
+     * milestone passed. Answers why it could not: `refused` in the provider's own words, or
+     * `unknown` when a figure the coverage needs was not known along the way.
+     */
     let terrain: TerrainGrid | undefined;
+    /*
+     * The run asks about a stretch of a few seconds at a time, and each path is a command to the
+     * provider. One path asked an hour ahead serves every stretch that starts on it, until the
+     * craft leaves it.
+     */
+    let ahead: CoastPoints | undefined;
+    const coast = async (
+      from: PilotState,
+      to: number,
+      ask: NonNullable<typeof context.coast>,
+    ): Promise<WaitEndCoast> => {
+      const end = ahead?.at(-1)?.t;
+      if (ahead && end !== undefined && ahead[0].t <= from.t && end >= to) {
+        const near =
+          apart(placeOn(ahead, from.t), from.position) <= ON_PATH &&
+          apart(velocityOn(ahead, from.t), from.velocity) <= ON_PATH_SPEED;
+        if (near) return { kind: "path", points: ahead };
+      }
+      const until = Math.max(to, Math.min(from.t + AHEAD, context.horizon));
+      let path = await ask(from, until);
+      /* A provider that will not go as far as asked may still go as far as needed. */
+      if (path.kind === "refused" && until > to) path = await ask(from, to);
+      ahead = path.kind === "path" && path.points.length > 0 ? path.points : undefined;
+      return path;
+    };
     const scan = async (
       from: PilotState,
+      active: typeof scanners,
       to: number,
       covered: CoverageGrid,
       notes: NonNullable<WaitEndAnswer["notes"]>[number][],
-    ): Promise<string | undefined> => {
-      if (!context.coast) return "No propagation provider can say where the craft goes";
-      const path = await context.coast(from, to);
-      if (path.kind === "refused") return path.refusal;
+    ): Promise<{ refused?: string; unknown?: string } | undefined> => {
+      if (!context.coast) return { refused: "No propagation provider can say where the craft goes" };
+      const path = await coast(from, to, context.coast);
+      if (path.kind === "refused") return { refused: path.refusal };
       const reached = path.points.at(-1)?.t ?? from.t;
-      if (reached < to - 1e-6) return "The propagation provider's path ends before the scan does";
+      if (reached < to - 1e-6) return { refused: "The propagation provider's path ends before the scan does" };
       const figures = {
         soiRadius: context.soiRadius,
         surfaceScale: surfaceScaleOf(context.radius, given?.homeRadius ?? 0),
@@ -194,7 +260,7 @@ export const scanWaitEnd: WaitEnd = {
         Math.max(SAMPLE_LEAST, HALF_CELL / Math.max(turnRate(from.position, from.velocity), 1e-9)),
       );
       const start = Math.atan2(from.position[1], from.position[0]);
-      const needsLight = scanners.some((x) => x.requireLight);
+      const needsLight = active.some((x) => x.requireLight);
       for (let t = from.t; t < to; ) {
         t = Math.min(to, t + h);
         const pos = placeOn(path.points, t);
@@ -209,8 +275,10 @@ export const scanWaitEnd: WaitEnd = {
         const row = latCell(lat);
         const column = lonCell(lon);
         const sun = needsLight ? context.sunDirection(t) : undefined;
+        if (needsLight && sun === undefined) return { unknown: "The position of the star is not known" };
         const lit = sun !== undefined && dot(pos, sun) >= 0;
         scanners.forEach((scanner, i) => {
+          if (!active.includes(scanner)) return;
           if (scanner.requireLight && !lit) return;
           /*
            * SCANsat scans the point under the craft at its height above the
@@ -249,7 +317,7 @@ export const scanWaitEnd: WaitEnd = {
       if (Number.isNaN(target))
         return { done: false, cannotEnd: "The scan has no coverage to reach" };
       if (!given || !(given.homeRadius > 0))
-        return { done: false, cannotEnd: "The home body's radius is not known" };
+        return { done: false, cannotEnd: "The home body's radius is not known", unknown: true };
       if (target > READOUT_CAP)
         return {
           done: false,
@@ -263,11 +331,11 @@ export const scanWaitEnd: WaitEnd = {
       if (!Number.isFinite(s.apoapsis))
         return { done: false, cannotEnd: `The orbit of ${body} is not closed` };
       if (scanners.some((x) => x.requireLight) && context.sunDirection(s.t) === undefined)
-        return { done: false, cannotEnd: "The position of the star is not known" };
+        return { done: false, cannotEnd: "The position of the star is not known", unknown: true };
       const notes: NonNullable<WaitEndAnswer["notes"]>[number][] = [];
       if (!grid) {
         if (!link)
-          return { done: false, cannotEnd: `No coverage of ${body} to start from` };
+          return { done: false, cannotEnd: `No coverage of ${body} to start from`, unknown: true };
         try {
           grid = (await savedCoverage(link, body, type.bit)).clone();
         } catch (e) {
@@ -275,6 +343,7 @@ export const scanWaitEnd: WaitEnd = {
             done: false,
             cannotEnd:
               e instanceof Error ? e.message : `No coverage of ${body} to start from`,
+            unknown: true,
           };
         }
         try {
@@ -308,10 +377,19 @@ export const scanWaitEnd: WaitEnd = {
         if (marked < 0) marked = MILESTONES.length;
         last = s;
       }
-      /* Scanners that were out of power at the start of the stretch took nothing over it. */
-      if (last && s.t > last.t && !last.effects.includes("no-scan")) {
-        const refused = await scan(last, s.t, grid, notes);
-        if (refused !== undefined) return { done: false, cannotEnd: refused, notes };
+      /* What was switched off or out of power at the start of the stretch took nothing over it. */
+      const active =
+        last && !last.effects.includes("no-scan") ? switchedOn(scanners, last) : [];
+      if (last && s.t > last.t && active.length > 0) {
+        const stopped = await scan(last, active, s.t, grid, notes);
+        if (stopped?.unknown !== undefined)
+          return { done: false, cannotEnd: stopped.unknown, unknown: true, notes };
+        const refused = stopped?.refused;
+        if (refused !== undefined) {
+          /* `refused` is the host's word that the provider would not give the path; one that does not know the field ends the run on `cannotEnd`. */
+          const answer = { done: false, refused, cannotEnd: refused, unknown: true as const, notes };
+          return answer;
+        }
       }
       const off = s.effects.includes("no-scan");
       if (last && off !== last.effects.includes("no-scan"))

@@ -122,5 +122,56 @@ namespace GonogoScansatUplink.Tests
             again.Coverage![5, 5] = 2;
             Assert.Empty(state.Compute(again));
         }
+
+        [Fact]
+        public void ASubscriberToTheSavedPlaneAfterItWasPublishedIsReseededWithIt()
+        {
+            var state = new ScanPublishState();
+            var coverage = new short[360, 180];
+            coverage[0, 0] = 1 | 8;
+            state.Compute(new ScanCapture
+            {
+                Ut = 10,
+                BodyName = "Kerbin",
+                Coverage = coverage,
+                CoveragePercents = new Dictionary<short, double?>(),
+                FromSave = true,
+            });
+
+            // Ground Track subscribes a moment after the first capture: it must be handed the plane, not wait for one that never changes.
+            Assert.True(state.TryTakeReseed("scansat.saved.Kerbin.1", 20, out var publication, out _));
+            Assert.Equal(ScanChannelKind.SavedMask, publication.Kind);
+            Assert.True(state.TryTakeReseed("scansat.saved.Kerbin.8", 20, out _, out _));
+        }
+
+        [Fact]
+        public void EveryLateSubscriberInASceneWhoseGameTimeIsFrozenIsReseededOncePerBurst()
+        {
+            var clock = 1000.0;
+            var state = new ScanPublishState(() => clock);
+            var coverage = new short[360, 180];
+            coverage[0, 0] = 1;
+            state.Compute(new ScanCapture
+            {
+                Ut = 21004.66,
+                BodyName = "Kerbin",
+                Coverage = coverage,
+                CoveragePercents = new Dictionary<short, double?>(),
+                FromSave = true,
+            });
+            const double frozenUt = 21004.66; // the editor's game time does not move
+
+            Assert.True(state.TryTakeReseed("scansat.saved.Kerbin.1", frozenUt, out _, out _));
+            // The same burst, a moment later in real time: one re-emit is enough.
+            clock += 1.0;
+            Assert.False(state.TryTakeReseed("scansat.saved.Kerbin.1", frozenUt, out _, out _));
+            // A subscriber that comes afterwards, Planning reading the plane afresh, is sent it although game time has not moved.
+            clock += ScanPublishState.ReseedGraceSeconds;
+            Assert.True(state.TryTakeReseed("scansat.saved.Kerbin.1", frozenUt, out var again, out var stamped));
+            Assert.Equal(frozenUt, stamped);
+            Assert.Equal(ScanChannelKind.SavedMask, again.Kind);
+            clock += ScanPublishState.ReseedGraceSeconds;
+            Assert.True(state.TryTakeReseed("scansat.saved.Kerbin.1", frozenUt, out _, out _));
+        }
     }
 }

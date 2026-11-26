@@ -118,4 +118,24 @@ public class ScansatScannerRow
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool? Lit { get; set; }
+
+    /// <summary>The label the part's menu gives the action that starts the scanner, as the game words it for this scanner (it carries the scanner's own name). <c>null</c> where the game does not give one.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? StartAction { get; set; }
+
+    /// <summary>The label of the action that stops the scanner. <c>null</c> where the game does not give one.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? StopAction { get; set; }
+
+    /// <summary>The label of the action that flips the scanner, whichever way an action group is going. <c>null</c> where the game does not give one.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? ToggleAction { get; set; }
+
+    /// <summary>The label of the part-menu event that starts the scanner. <c>null</c> where the game does not give one.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? StartEvent { get; set; }
+
+    /// <summary>The label of the part-menu event that stops the scanner. <c>null</c> where the game does not give one.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? StopEvent { get; set; }
 }

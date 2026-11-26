@@ -144,6 +144,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     rate: "units/s",
     requireLight: "flag",
     scanning: "flag",
+    startAction: "text",
+    startEvent: "text",
+    stopAction: "text",
+    stopEvent: "text",
+    toggleAction: "text",
     types: "id",
   },
   "ScansatVesselScanners": {
