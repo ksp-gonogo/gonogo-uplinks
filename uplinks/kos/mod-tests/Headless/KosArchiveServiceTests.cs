@@ -32,6 +32,7 @@ namespace GonogoKosUplink.Tests.Headless
             _folder = Path.Combine(_root, "Script");
             _service = new KosArchiveService(
                 new Archive(_folder),
+                _folder,
                 new KosRevisionStore(Path.Combine(_root, "revisions")),
                 () => _ut,
                 () => _ms);
@@ -160,6 +161,39 @@ namespace GonogoKosUplink.Tests.Headless
         }
 
         [Fact]
+        public void Files_DoesNotRereadAFileWhoseSizeAndTimeAreUnchanged()
+        {
+            var disk = Path.Combine(_folder, "flightlog.txt");
+            var then = DateTime.UtcNow.AddMinutes(-5);
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(disk, "alt 100\n");
+            File.SetLastWriteTimeUtc(disk, then);
+            Assert.Single(_service.Files().Changes);
+
+            File.WriteAllText(disk, "alt 200\n");
+            File.SetLastWriteTimeUtc(disk, then);
+            Assert.Empty(_service.Files().Changes);
+
+            File.SetLastWriteTimeUtc(disk, then.AddSeconds(10));
+            var change = Assert.Single(_service.Files().Changes);
+            Assert.Equal(2, change.Rev);
+        }
+
+        [Fact]
+        public void Files_KeepsNoRevisionOfAFileTooLargeToOpen()
+        {
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(Path.Combine(_folder, "big.txt"), new string('x', KosFileRules.MaxFileBytes + 1));
+
+            var outcome = _service.Files();
+
+            Assert.Empty(outcome.Changes);
+            var row = Assert.Single((List<Dictionary<string, object?>>)outcome.Fields!["files"]!);
+            Assert.Null(row["rev"]);
+            Assert.Null(row["hash"]);
+        }
+
+        [Fact]
         public void Rename_MovesTheFileAndItsRevisions()
         {
             _service.Write("a.ks", "print 1.\n", null, "Guidance");
@@ -265,5 +299,22 @@ namespace GonogoKosUplink.Tests.Headless
             Assert.Equal((3, (int?)null), _service.RevisionAt("lib/s.ks", 3500));
             Assert.Equal(((int?)null, (int?)null), _service.RevisionAt("missing.ks", 3500));
         }
+
+        [Fact]
+        public void RevisionAt_AnOutsideEditMadeBeforeTheRunButKeptAfterIt_IsTheRevisionThatRan()
+        {
+            var start = DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds();
+            _ms = start;
+            _service.Write("lib/s.ks", "print 1.\n", null, "Guidance");
+            var disk = Path.Combine(_folder, "lib", "s.ks");
+            File.WriteAllText(disk, "print 2.\n");
+            File.SetLastWriteTimeUtc(disk, DateTimeOffset.FromUnixTimeMilliseconds(start + 1000).UtcDateTime);
+
+            _ms = start + 5000;
+            var at = _service.RevisionAt("lib/s.ks", start + 2000);
+
+            Assert.Equal((2, (int?)null), at);
+        }
     }
 }
+

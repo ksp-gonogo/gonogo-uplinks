@@ -315,4 +315,57 @@ describe("KosSharedDoc", () => {
     expect(a.state.doc.toString()).toBe("// back\nPARAMETER min_fuel.\nSTAGE.\n");
     a.close();
   });
+
+  it("stops pushing typing the mod refuses outright, says so, and a save fails at once with the refusal", async () => {
+    const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");
+    await a.open();
+    let pushes = 0;
+    fake.transport.setCommandHandler((command, args) => {
+      if (command === "kos.doc.push") {
+        pushes++;
+        return { success: false, errorCode: "limitReached", reason: "kos.fileTooLarge" };
+      }
+      return fake.docs.handle(command, (args ?? {}) as Record<string, unknown>);
+    });
+    const refused: unknown[] = [];
+    a.onPushRefused((e) => refused.push(e));
+
+    a.dispatch({ changes: { from: 0, insert: "x".repeat(10) } });
+    await new Promise((r) => setTimeout(r, 300));
+
+    expect(pushes).toBe(1);
+    expect(refused).toHaveLength(1);
+    expect(Reflect.get(refused[0] as object, "reason")).toBe("kos.fileTooLarge");
+    const started = Date.now();
+    await expect(a.save()).rejects.toMatchObject({ reason: "kos.fileTooLarge" });
+    expect(Date.now() - started).toBeLessThan(1000);
+
+    a.dispatch({ changes: { from: 0, insert: "y" } });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(pushes).toBe(2);
+    a.close();
+  });
+
+  it("follows its file to a new name when another screen renames it, and keeps sharing typing there", async () => {
+    const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");
+    const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");
+    await a.open();
+    await b.open();
+    const moves: [string, string][] = [];
+    a.onRenamed((from, to) => moves.push([from, to]));
+
+    fake.docs.rename("lib/staging.ks", "lib/stage.ks");
+    await settle();
+    a.dispatch({ changes: { from: 0, insert: "// moved\n" } });
+    await settled(a);
+    await settle();
+
+    expect(moves).toEqual([["lib/staging.ks", "lib/stage.ks"]]);
+    expect(a.path).toBe("lib/stage.ks");
+    expect(fake.docs.textOf("lib/stage.ks")).toBe("// moved\nPARAMETER min_fuel.\nSTAGE.\n");
+    expect(b.state.doc.toString()).toBe("// moved\nPARAMETER min_fuel.\nSTAGE.\n");
+    a.close();
+    b.close();
+  });
 });
+

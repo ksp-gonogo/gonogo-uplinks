@@ -287,7 +287,18 @@ namespace Gonogo.KosUplink
             return hunks;
         }
 
-        /// <summary>The matching line pairs of a longest common subsequence, trimming the shared start and end first so a small edit to a large file stays cheap.</summary>
+        /// <summary>
+        /// The largest table, in cells, a common subsequence is worked out with: 4 MB.
+        /// A middle bigger than this is matched only at its shared start and end, so
+        /// a merge of it keeps both sides as a clash instead of running KSP out of memory.
+        /// </summary>
+        public const long MaxLcsCells = 1L << 20;
+
+        /// <summary>
+        /// The matching line pairs of a longest common subsequence, trimming the
+        /// shared start and end first so a small edit to a large file stays cheap.
+        /// A middle whose table would exceed <see cref="MaxLcsCells"/> has no pairs.
+        /// </summary>
         private static List<(int, int)> Lcs(string[] a, string[] b)
         {
             var start = 0;
@@ -304,6 +315,11 @@ namespace Gonogo.KosUplink
             }
             var n = endA - start;
             var m = endB - start;
+            if ((long)(n + 1) * (m + 1) > MaxLcsCells)
+            {
+                n = 0;
+                m = 0;
+            }
             var table = new int[n + 1, m + 1];
             for (var x = n - 1; x >= 0; x--)
             {

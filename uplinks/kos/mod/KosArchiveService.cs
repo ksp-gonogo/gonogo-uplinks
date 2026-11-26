@@ -37,13 +37,29 @@ namespace Gonogo.KosUplink
         private readonly object _archiveObject;
 
         private Archive ArchiveVolume => (Archive)_archiveObject;
+        private readonly string _archiveFolder;
         private readonly KosRevisionStore _revisions;
         private readonly Func<double?> _nowUt;
         private readonly Func<long> _nowMs;
 
-        public KosArchiveService(Archive archive, KosRevisionStore revisions, Func<double?> nowUt, Func<long> nowMs)
+        /// <summary>
+        /// The size and modified time each file had when a listing last read it,
+        /// so the next listing reads only the files that changed since.
+        /// </summary>
+        private readonly Dictionary<string, (long Size, long Ticks)> _listed = new Dictionary<string, (long Size, long Ticks)>(StringComparer.Ordinal);
+
+        /*
+         * A file modified this recently is read again on the next listing: a
+         * file system that keeps modified times to the second could hide a
+         * second write of the same size within it.
+         */
+        private static readonly TimeSpan SettledAfter = TimeSpan.FromSeconds(2);
+
+        /// <param name="archiveFolder">The folder on disk the Archive volume reads, the one it was made with.</param>
+        public KosArchiveService(Archive archive, string archiveFolder, KosRevisionStore revisions, Func<double?> nowUt, Func<long> nowMs)
         {
             _archiveObject = archive;
+            _archiveFolder = archiveFolder;
             _revisions = revisions;
             _nowUt = nowUt;
             _nowMs = nowMs;
@@ -305,7 +321,9 @@ namespace Gonogo.KosUplink
         /// <summary>
         /// Saves the file's text on disk as a revision with no <c>by</c> when it
         /// differs from the newest one, and answers the change to announce for
-        /// it: none when there is no file or nothing changed.
+        /// it: none when there is no file or nothing changed. The revision is
+        /// stamped with the time the file was modified, when that is known and
+        /// earlier than now, so a run that started after the edit names it.
         /// </summary>
         private List<KosArchiveChange> Adopt(string path)
         {
@@ -326,7 +344,7 @@ namespace Gonogo.KosUplink
             var newest = _revisions.Newest(path);
             if (newest == null || !string.Equals(newest.Hash, KosFileRules.Hash(bytes), StringComparison.OrdinalIgnoreCase))
             {
-                changes.Add(WriteChange(path, _revisions.Add(path, bytes, _nowUt(), null, _nowMs())));
+                changes.Add(WriteChange(path, _revisions.Add(path, bytes, _nowUt(), null, ModifiedMs(path))));
             }
             return changes;
         }
@@ -417,8 +435,52 @@ namespace Gonogo.KosUplink
             {
                 return null;
             }
-            changes.AddRange(Adopt(path));
+            var disk = DiskFile(path);
+            if (disk != null && disk.Length > KosFileRules.MaxFileBytes)
+            {
+                return null;
+            }
+            var stamp = disk == null ? ((long, long)?)null : (disk.Length, disk.LastWriteTimeUtc.Ticks);
+            if (stamp == null || !_listed.TryGetValue(path, out var seen) || seen != stamp.Value)
+            {
+                changes.AddRange(Adopt(path));
+                if (stamp != null && DateTime.UtcNow - disk!.LastWriteTimeUtc > SettledAfter)
+                {
+                    _listed[path] = stamp.Value;
+                }
+                else
+                {
+                    _listed.Remove(path);
+                }
+            }
             return _revisions.Newest(path);
+        }
+
+        /// <summary>When the file at <paramref name="path"/> was modified, in real time, and now when that is unknown or later.</summary>
+        private long ModifiedMs(string path)
+        {
+            var now = _nowMs();
+            var disk = DiskFile(path);
+            if (disk == null)
+            {
+                return now;
+            }
+            var modified = new DateTimeOffset(disk.LastWriteTimeUtc).ToUnixTimeMilliseconds();
+            return Math.Min(modified, now);
+        }
+
+        /// <summary>The file on disk behind an Archive path, or null when it cannot be found there.</summary>
+        private System.IO.FileInfo? DiskFile(string path)
+        {
+            try
+            {
+                var file = new System.IO.FileInfo(System.IO.Path.Combine(_archiveFolder, path.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+                return file.Exists ? file : null;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException || e is System.Security.SecurityException)
+            {
+                return null;
+            }
         }
 
         private static bool IsFileError(Exception e) =>

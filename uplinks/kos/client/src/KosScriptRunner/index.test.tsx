@@ -16,7 +16,7 @@ import {
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeKosUplink } from "../test/FakeKosUplink.js";
 import { kosSource } from "../dataSource/kos.js";
 import { KosScriptRunnerComponent } from "./index.js";
@@ -256,4 +256,28 @@ describe("KosScriptRunner", () => {
     await waitFor(() => expect(screen.getByText("lander")).toBeInTheDocument());
     await expectNoA11yViolations(container);
   });
+
+  it("keeps waiting on a long run past the call timeout instead of cutting it off", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { fake } = renderWidget();
+      fake.setCpus([{ number: 7, tagname: "lander" }]);
+      fake.registerScript("0:/launch.ks", () => new Promise(() => {}));
+      await waitFor(() => expect(screen.getByText("lander")).toBeInTheDocument());
+
+      fireEvent.change(screen.getByLabelText("Script path"), {
+        target: { value: "0:/launch.ks" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Run" }));
+      await waitFor(() => expect(fake.invocations()).toHaveLength(1));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(screen.queryByText(/did not respond/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

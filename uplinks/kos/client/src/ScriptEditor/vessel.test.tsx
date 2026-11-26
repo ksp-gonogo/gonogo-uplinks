@@ -80,6 +80,17 @@ describe("Script Editor with a craft", () => {
     expect(column.getAttribute("aria-description")).toBe("flight: loaded, upper: loaded");
   });
 
+  it("reads the drives again after a switch to a craft whose CPU has the same name tag", async () => {
+    const { cpus, archive } = renderWithCraft();
+    cpus.driveOf(7).set("launch.ks", archive.disk.get("launch.ks")!);
+    act(() => cpus.setCpus([{ number: 7, tagname: "flight" }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toBe("flight"));
+
+    act(() => cpus.setCpus([{ number: 12, tagname: "flight" }]));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toContain("none"));
+  });
+
   it("counts a send down from the delay, however long the widget sat idle before it", async () => {
     const { cpus } = renderWithCraft();
     cpus.latencyMs = 300;
@@ -303,5 +314,79 @@ describe("Script Editor with a craft", () => {
     expect(box.disabled).toBe(true);
     expect(within(menu).queryByRole("button", { name: "Keep the Archive's" })).toBeNull();
     expect(cpus.drives.get(7)?.has("launch.ks")).toBe(true);
+  });
+
+  it("disables sending, removing, taking and running on a CPU while a run there is unfinished", async () => {
+    const { cpus } = renderWithCraft({
+      arrange: (cpus) => cpus.driveOf(7).set("launch.ks", "PRINT \"edited in the kOS terminal\".\n"),
+    });
+    act(() => cpus.setCpus([{ number: 7, tagname: "flight" }, { number: 8, tagname: "upper" }]));
+    await userEvent.click(await screen.findByRole("button", { name: "CPUs for launch.ks" }));
+    await screen.findByRole("button", { name: "Take flight's" });
+    await userEvent.keyboard("{Escape}");
+    let end: () => void = () => {};
+    cpus.registerScript("1:/lib/staging.ks", () => new Promise((resolve) => (end = () => resolve({ ended: true }))));
+    await userEvent.click(screen.getByRole("treeitem", { name: "staging.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+    await waitFor(() => expect(cpus.invocations()).toHaveLength(1));
+
+    const why = "Run sent to flight: lib/staging.ks";
+    await userEvent.click(screen.getByRole("button", { name: "CPUs for launch.ks" }));
+    const menu = await screen.findByRole("group", { name: "CPUs for launch.ks" });
+    const [flight, upper] = within(menu).getAllByRole("checkbox") as HTMLInputElement[];
+    expect(flight!.disabled).toBe(true);
+    expect(flight!.title).toBe(why);
+    expect(upper!.disabled).toBe(false);
+    for (const name of [/Keep the Archive's/, /Take flight's/]) {
+      expect(within(menu).getByRole("button", { name }).getAttribute("aria-disabled")).toBe("true");
+    }
+    await userEvent.click(within(menu).getByRole("button", { name: /Take flight's/ }));
+    expect(cpus.transport.sentCommands.filter((c) => c.command === "kos.files.read")).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    expect((await screen.findByRole("button", { name: /Run on flight/ })).getAttribute("aria-disabled")).toBe("true");
+
+    await act(async () => end());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Run on flight/ }).getAttribute("aria-disabled")).not.toBe("true"));
+  });
+
+  it("disables a CPU's controls while a run this screen started elsewhere is unfinished", async () => {
+    const { cpus } = renderWithCraft();
+    cpus.registerScript("0:/mission.ks", () => new Promise(() => {}));
+    await screen.findByRole("button", { name: "CPUs for launch.ks" });
+    act(() => {
+      void kosSource.executeScript("flight", "0:/mission.ks", [], undefined, { untimed: true }).catch(() => {});
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "CPUs for launch.ks" }));
+    const menu = await screen.findByRole("group", { name: "CPUs for launch.ks" });
+
+    await waitFor(() => expect((within(menu).getByRole("checkbox") as HTMLInputElement).disabled).toBe(true));
+    expect((within(menu).getByRole("checkbox") as HTMLInputElement).title).toBe("Run sent to flight: 0:/mission.ks");
+  });
+
+  it("stops saying a script runs on a CPU that leaves the craft before it ends", async () => {
+    const { cpus } = renderWithCraft();
+    cpus.registerScript("1:/launch.ks", () => new Promise(() => {}));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+    await waitFor(() => expect(screen.getAllByText(/Running on flight/).length).toBeGreaterThan(0));
+
+    act(() => cpus.setCpus([{ number: 8, tagname: "upper" }]));
+
+    await waitFor(() => expect(screen.queryByText(/Running on flight/)).toBeNull());
+    expect(screen.getByText("That CPU is no longer on the craft.")).toBeTruthy();
+    expect(screen.queryByText(/Stopped on flight|Ended on flight/)).toBeNull();
+
+    act(() => cpus.setCpus([{ number: 7, tagname: "flight" }]));
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    expect((await screen.findByRole("button", { name: /Run on flight/ })).getAttribute("aria-disabled")).not.toBe("true");
   });
 });

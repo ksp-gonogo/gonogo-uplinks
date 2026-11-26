@@ -191,20 +191,29 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const activeDoc = active ? docs.get(active) : undefined;
   useDocTick(activeDoc);
 
-  const openFile = useCallback(
-    async (path: string) => {
-      setActive(path);
-      setOpen((list) => (list.includes(path) ? list : [...list, path]));
-      if (!client || docsRef.current.has(path)) return;
-      const doc = new KosSharedDoc(client, path, name, editorExtensions(saveRef, `${path}, shared with every screen`));
+  /** Joins the shared text of `path` over `link`, carrying over the unsent typing of the copy it replaces. */
+  const joinDoc = useCallback(
+    async (link: TelemetryClient, path: string, carry?: KosSharedDoc) => {
+      const doc = new KosSharedDoc(link, path, name, editorExtensions(saveRef, `${path}, shared with every screen`));
       doc.onLinkLost(presence.clear);
+      doc.onPushRefused((e) => setNotice({ tone: "warn", text: messageFor(e) }));
+      doc.onRenamed((from, to) => {
+        setDocs((m) => {
+          const next = new Map<string, KosSharedDoc>();
+          for (const [key, value] of m) next.set(key === from ? to : key, value);
+          return next;
+        });
+        setOpen((list) => list.map((p) => (p === from ? to : p)));
+        setActive((current) => (current === from ? to : current));
+      });
       setDocs((m) => new Map(m).set(path, doc));
       try {
-        await doc.open();
+        await doc.open(carry);
         setDocs((m) => new Map(m));
       } catch (e) {
         doc.close();
         setDocs((m) => {
+          if (m.get(path) !== doc) return m;
           const next = new Map(m);
           next.delete(path);
           return next;
@@ -213,8 +222,37 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
         setNotice({ tone: "warn", text: messageFor(e) });
       }
     },
-    [client, name, presence],
+    [name, presence],
   );
+
+  const openFile = useCallback(
+    async (path: string) => {
+      setActive(path);
+      setOpen((list) => (list.includes(path) ? list : [...list, path]));
+      if (!client || docsRef.current.has(path)) return;
+      await joinDoc(client, path);
+    },
+    [client, joinDoc],
+  );
+
+  /*
+   * A new link to the game (a reconnect, or the stream mounted again) leaves
+   * every open copy talking to the old one, so each is joined again over the
+   * new link, keeping what had not been sent.
+   */
+  const linkRef = useRef(client);
+  useEffect(() => {
+    // With no link at all the copies are kept, so their typing is carried to the next one.
+    if (!client || linkRef.current === client) return;
+    linkRef.current = client;
+    const previous = docsRef.current;
+    if (previous.size === 0) return;
+    setDocs(new Map());
+    for (const [path, doc] of previous) {
+      doc.close();
+      void joinDoc(client, path, doc);
+    }
+  }, [client, joinDoc]);
 
   const closeFile = (path: string) => {
     docs.get(path)?.close();
@@ -543,7 +581,6 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
             {runAnchor && active && (
               <RunMenu
                 vessel={vessel}
-                path={active}
                 fileName={baseName(active)}
                 anchor={runAnchor}
                 onClose={() => setRunAnchor(null)}

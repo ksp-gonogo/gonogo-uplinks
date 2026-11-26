@@ -184,4 +184,64 @@ describe("kos.ts module: registerUplinkHandle('kos', ...) registration", () => {
       /unknown method "bogus"/,
     );
   });
+
+  describe("an operator's run is never cut off by a timeout", () => {
+    function setUp() {
+      const transport = new StubTransport();
+      const client = createTestTelemetryClient(transport);
+      const sent: Array<{ command: string; args: GeneratedCommandArgsMap["kos.run"] }> = [];
+      transport.setCommandHandler((command, args) => {
+        recordDispatch<"kos.run">(sent, command, args);
+        return { success: true };
+      });
+      setActiveTelemetryClientForTests(client);
+      const source = makeSource();
+      source.executeScript("ascent", "0:/priming.ks", []).catch(() => {});
+      transport.emit("kos.processors", [
+        { coreId: 9, tag: "ascent", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
+      ] satisfies KosProcessorInfo[]);
+      return { transport, source, sent };
+    }
+
+    it("runText waits past the call timeout and sends no kos.cancel", async () => {
+      const { transport, source, sent } = setUp();
+      let settled = false;
+      const pending = source.runText("ascent", "1:/launch.ks", "PRINT 1.").finally(() => {
+        settled = true;
+      });
+      await waitFor(() => sent.some((c) => c.command === "kos.run"));
+      await new Promise((r) => setTimeout(r, 700));
+
+      expect(settled).toBe(false);
+      expect(sent.map((c) => c.command)).not.toContain("kos.cancel");
+
+      const run = sent.find((c) => c.command === "kos.run");
+      transport.emit("kos.run.9", {
+        coreId: 9,
+        requestId: run?.args.requestId ?? "",
+        fields: null,
+        error: null,
+        ended: true,
+        logged: 0,
+        dropped: 0,
+      } satisfies KosRunResult);
+      await expect(pending).resolves.toEqual({});
+    });
+
+    it("executeScript with untimed waits past the call timeout and sends no kos.cancel", async () => {
+      const { source, sent } = setUp();
+      let settled = false;
+      source
+        .executeScript("ascent", "0:/launch.ks", [], undefined, { untimed: true })
+        .catch(() => {})
+        .finally(() => {
+          settled = true;
+        });
+      await waitFor(() => sent.some((c) => c.command === "kos.run" && c.args.path === "0:/launch.ks"));
+      await new Promise((r) => setTimeout(r, 700));
+
+      expect(settled).toBe(false);
+      expect(sent.map((c) => c.command)).not.toContain("kos.cancel");
+    });
+  });
 });

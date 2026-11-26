@@ -192,7 +192,7 @@ function KosScriptRunnerComponent({
         onLogged: (counts) => {
           if (live()) setDropped(counts.dropped);
         },
-      })
+      }, { untimed: true })
       .then(
       (data) => {
         runningRef.current = false;

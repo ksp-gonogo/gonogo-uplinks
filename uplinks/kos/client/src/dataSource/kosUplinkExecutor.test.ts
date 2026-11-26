@@ -310,6 +310,32 @@ describe("KosUplinkExecutor", () => {
     expect(caught.message).toBe("engine flameout");
   });
 
+  it("rejects the calls of a CPU that leaves kos.processors, and leaves another CPU's run waiting", async () => {
+    const { transport, client } = makeClient();
+    const commands = captureDispatches(transport);
+    const executor = new KosUplinkExecutor();
+    primeProcessors(executor, client, transport, [
+      { coreId: 1, tag: "cpu-a" },
+      { coreId: 2, tag: "cpu-b" },
+    ] as KosProcessorInfo[]);
+    const options = { untimed: true };
+    const running = executor.run(client, "cpu-a", "0:/a.ks", [], undefined, undefined, options);
+    const queued = executor.run(client, "cpu-a", "0:/b.ks", [], undefined, undefined, options);
+    const other = vi.fn();
+    void executor.run(client, "cpu-b", "0:/c.ks", [], undefined, undefined, options).then(other, other);
+    await waitFor(() => commands.length === 2);
+    const refused = Promise.all(
+      [running, queued].map((call) => expect(call).rejects.toMatchObject({ reason: "kos.partNotFound" })),
+    );
+
+    transport.emit("kos.processors", [{ coreId: 2, tag: "cpu-b" }]);
+
+    await refused;
+    expect(commands).toHaveLength(2);
+    expect(other).not.toHaveBeenCalled();
+    executor.dispose();
+  });
+
   it("rejects after timeoutMs when no kos.run.<coreId> result ever arrives", async () => {
     vi.useFakeTimers();
     const { transport, client } = makeClient();

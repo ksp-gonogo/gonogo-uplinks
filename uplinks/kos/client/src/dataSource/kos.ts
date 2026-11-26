@@ -20,7 +20,11 @@ import {
   renameAnswer,
   writeAnswer,
 } from "./kosFiles.js";
-import { KosUplinkExecutor, type KosRunListeners } from "./kosUplinkExecutor.js";
+import {
+  KosUplinkExecutor,
+  type KosRunListeners,
+  type KosRunOptions,
+} from "./kosUplinkExecutor.js";
 
 export type {
   KosFileDeleted,
@@ -120,6 +124,25 @@ export class KosDataSource {
     return this.uplinkExecutor.onProcessorsChanged(cb);
   }
 
+  /** Subscribe to this screen's runs being sent and answered. Returns an unsubscribe. */
+  onRunsChanged(cb: () => void): () => void {
+    return this.uplinkExecutor.onRunsChanged(cb);
+  }
+
+  /** A number that moves with each change {@link onRunsChanged} announces. */
+  get runsVersion(): number {
+    return this.uplinkExecutor.runsVersion;
+  }
+
+  /**
+   * The path of the oldest run this screen has sent to the named CPU and not
+   * had answered, or undefined when there is none. Calls made after it wait
+   * behind it.
+   */
+  runningScript(cpu: string): string | undefined {
+    return this.uplinkExecutor.runningScript(cpu);
+  }
+
   /** Tear down the standing subscription and reject any in-flight dispatch. */
   disconnect(): void {
     this.uplinkExecutor.dispose();
@@ -136,12 +159,15 @@ export class KosDataSource {
    * or no telemetry stream is mounted at all (`kOS Uplink not connected`).
    * `listeners.onLog` hears each value the script hands to
    * `ADDONS:GONOGO:LOG` while it runs (see {@link KosRunListeners}).
+   * `options.untimed` waits for the run however long it takes and never
+   * cancels it (see {@link KosRunOptions}).
    */
   executeScript(
     cpu: string,
     script: string,
     args: KosScriptArg[],
     listeners?: KosRunListeners,
+    options?: KosRunOptions,
   ): Promise<KosData> {
     KOS_DISPATCH_BUDGET.record();
     const client = getActiveTelemetryClient();
@@ -152,14 +178,16 @@ export class KosDataSource {
         ),
       );
     }
-    return this.uplinkExecutor.run(client, cpu, script, args, listeners);
+    return this.uplinkExecutor.run(client, cpu, script, args, listeners, undefined, options);
   }
 
   /**
    * Run `text` on the named CPU: it is carried with the one `kos.run` command,
    * saved on the CPU's own drive at `localPath` (a `1:` path) and run there, so
    * the run needs no link home when it arrives. Resolves and rejects as
-   * {@link executeScript} does; a script error carries kOS's trace.
+   * {@link executeScript} does, except that it is untimed: the run is waited
+   * on until it ends and never cancelled for taking long. A script error
+   * carries kOS's trace.
    */
   runText(
     cpu: string,
@@ -174,7 +202,9 @@ export class KosDataSource {
         new Error("kOS Uplink not connected: no telemetry stream is mounted, so runText has no transport to dispatch on."),
       );
     }
-    return this.uplinkExecutor.run(client, cpu, localPath, [], listeners, text);
+    return this.uplinkExecutor.run(client, cpu, localPath, [], listeners, text, {
+      untimed: true,
+    });
   }
 
   /**

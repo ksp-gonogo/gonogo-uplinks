@@ -94,7 +94,24 @@ namespace Gonogo.KosUplink
             return list;
         }
 
-        public KosRevision? Newest(string path) => List(path).FirstOrDefault();
+        /// <summary>The newest kept revision of <paramref name="path"/>, reading only the metadata it needs.</summary>
+        public KosRevision? Newest(string path)
+        {
+            var folder = FolderOf(path);
+            if (!Directory.Exists(folder))
+            {
+                return null;
+            }
+            foreach (var rev in RevsIn(folder).OrderByDescending(r => r))
+            {
+                var revision = ReadMeta(folder, rev);
+                if (revision != null)
+                {
+                    return revision;
+                }
+            }
+            return null;
+        }
 
         public KosRevision? Get(string path, int rev)
         {

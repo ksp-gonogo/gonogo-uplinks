@@ -113,15 +113,21 @@ export class KosSharedDoc {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private rejoining = false;
   private readonly resetListeners = new Set<() => void>();
+  private readonly renamedListeners = new Set<(from: string, to: string) => void>();
+  private pathValue: string;
+  private readonly pushRefusedListeners = new Set<(error: unknown) => void>();
+  /** Why the mod refused this screen's typing outright; cleared when it types again. */
+  private refusal: unknown = null;
   private readonly onPageHide = () => this.close();
 
   constructor(
     private readonly client: TelemetryClient,
-    readonly path: string,
+    path: string,
     private readonly name: string,
     private readonly extensions: Extension = [],
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
   ) {
+    this.pathValue = path;
     this.unsubscribe = client.subscribe(KOS_DOC_TOPIC, (payload) => this.onEvent(payload));
     /*
      * Held for as long as this editor is open. The mod takes the screen out of the text the moment nobody holds it, which
@@ -134,6 +140,17 @@ export class KosSharedDoc {
      * any editor opens and would otherwise drop the close unsent.
      */
     globalThis.addEventListener?.("pagehide", this.onPageHide, { capture: true });
+  }
+
+  /** The Archive path of the file, which follows the file when it is renamed while open. */
+  get path(): string {
+    return this.pathValue;
+  }
+
+  /** Hears the file renamed while this text is open, after {@link path} has moved to the new name. */
+  onRenamed(listener: (from: string, to: string) => void): () => void {
+    this.renamedListeners.add(listener);
+    return () => this.renamedListeners.delete(listener);
   }
 
   /** The current text, with this screen's unconfirmed typing in it. Throws before {@link open} has resolved. */
@@ -171,15 +188,27 @@ export class KosSharedDoc {
     return this.stateValue !== null && sendableUpdates(this.stateValue).length > 0;
   }
 
-  /** Joins the shared text and resolves once this copy holds it. */
-  async open(): Promise<void> {
+  /**
+   * Joins the shared text and resolves once this copy holds it. Given the copy
+   * this one replaces, such as one bound to a link to the game that has since
+   * been replaced, its typing not yet sent is put back on top when the text did
+   * not change.
+   */
+  async open(carry?: KosSharedDoc): Promise<void> {
+    const held = carry?.stateValue ? unsent(carry.stateValue) : null;
     const requestId = safeRandomUuid();
     const snapshot = this.wait(requestId);
     this.client
       .dispatch("kos.doc.open", { requestId, path: this.path, clientId: this.clientId, name: this.name })
       .result.catch((error: unknown) => this.fail(requestId, error));
-    this.takeSnapshot(await snapshot);
-    this.heartbeat = setInterval(() => this.sendCursorNow(), HEARTBEAT_MS);
+    const event = await snapshot;
+    this.takeSnapshot(event);
+    if (held) this.putBack(held, event);
+    this.heartbeat = setInterval(() => {
+      this.sendCursorNow();
+      // Typing held while the link to the game was down goes out once it is back.
+      if (this.refusal === null) this.schedulePush();
+    }, HEARTBEAT_MS);
   }
 
   /** Hears the shared text replaced whole, after this screen rejoined it: an editor drawn over {@link state} must take the new state. */
@@ -210,9 +239,7 @@ export class KosSharedDoc {
   private async rejoin(): Promise<void> {
     if (this.rejoining || this.closed || !this.stateValue) return;
     this.rejoining = true;
-    const before = this.stateValue;
-    const pending = sendableUpdates(before);
-    const syncedText = pending.reduceRight((text, u) => u.changes.invert(text).apply(text), before.doc);
+    const held = unsent(this.stateValue);
     try {
       const requestId = safeRandomUuid();
       const snapshot = this.wait(requestId);
@@ -221,11 +248,7 @@ export class KosSharedDoc {
         .result.catch((error: unknown) => this.fail(requestId, error));
       const event = await snapshot;
       this.takeSnapshot(event);
-      if (pending.length > 0 && (event.text ?? "") === syncedText.toString()) {
-        let changes = pending[0]!.changes;
-        for (const u of pending.slice(1)) changes = changes.compose(u.changes);
-        this.stateValue = this.state.update({ changes }).state;
-      }
+      this.putBack(held, event);
       for (const listener of this.resetListeners) listener();
       this.schedulePush();
     } catch {
@@ -235,11 +258,23 @@ export class KosSharedDoc {
     }
   }
 
+  /** Puts typing not yet sent back on top of a fresh snapshot, when the snapshot is the text that typing was made on. */
+  private putBack(held: Unsent, event: KosDocEvent): void {
+    if (held.pending.length === 0 || (event.text ?? "") !== held.syncedText) return;
+    let changes = held.pending[0]!.changes;
+    for (const u of held.pending.slice(1)) changes = changes.compose(u.changes);
+    this.stateValue = this.state.update({ changes }).state;
+    this.schedulePush();
+  }
+
   /** Applies a change made on this screen and sends it to the others. */
   dispatch(spec: TransactionSpec | Transaction): void {
     const tr = "startState" in spec ? spec : this.state.update(spec);
     this.apply(tr);
-    if (tr.docChanged) this.schedulePush();
+    if (tr.docChanged) {
+      this.refusal = null;
+      this.schedulePush();
+    }
     if (tr.selection || tr.docChanged) this.sendCursor();
   }
 
@@ -319,6 +354,16 @@ export class KosSharedDoc {
     this.letGo();
   }
 
+  /**
+   * Hears the mod refuse this screen's typing for a reason trying again will
+   * not change, such as the text growing past the size a file may be. The
+   * typing stays in this copy, unsent, until the next change made here.
+   */
+  onPushRefused(listener: (error: unknown) => void): () => void {
+    this.pushRefusedListeners.add(listener);
+    return () => this.pushRefusedListeners.delete(listener);
+  }
+
   /** Hears that this screen has lost its link to the game, so it no longer knows who else is in the text. */
   onLinkLost(listener: () => void): () => void {
     this.linkLostListeners.add(listener);
@@ -363,14 +408,24 @@ export class KosSharedDoc {
         },
         (error: unknown) => {
           this.pushing = false;
-          if (reasonOf(error) === "kos.docNotOpen") {
+          const reason = reasonOf(error);
+          if (reason === "kos.docNotOpen") {
             void this.rejoin();
             return;
           }
-          // Refused as behind. The changes it missed may already have arrived
-          // while this push was out, so push again from the rebased text
-          // rather than waiting for an arrival that has been and gone.
-          this.schedulePush();
+          if (reason === "kos.docBehind") {
+            // The changes it missed may already have arrived while this push
+            // was out, so push again from the rebased text rather than waiting
+            // for an arrival that has been and gone.
+            this.schedulePush();
+            return;
+          }
+          if (LINK_DOWN_CODES.has(codeOf(error) ?? "")) {
+            this.linkLost();
+            return;
+          }
+          this.refusal = error;
+          for (const listener of this.pushRefusedListeners) listener(error);
         },
       );
   }
@@ -407,6 +462,9 @@ export class KosSharedDoc {
       const started = Date.now();
       const check = () => {
         if (!this.stateValue || sendableUpdates(this.stateValue).length === 0) return resolve();
+        if (this.refusal !== null) {
+          return reject(this.refusal instanceof Error ? this.refusal : Object.assign(new Error(`${this.path}: typing was refused`), this.refusal));
+        }
         if (Date.now() - started > this.timeoutMs) {
           return reject(new Error(`${this.path}: typing did not reach the mod in time to be saved`));
         }
@@ -421,6 +479,12 @@ export class KosSharedDoc {
     if (typeof payload !== "object" || payload === null) return;
     const event = payload as KosDocEvent;
     if (event.path !== this.path) return;
+    if (event.kind === "renamed" && event.newPath) {
+      const from = this.pathValue;
+      this.pathValue = event.newPath;
+      for (const listener of this.renamedListeners) listener(from, event.newPath);
+      return;
+    }
     if (event.requestId && this.waiters.has(event.requestId)) {
       const w = this.waiters.get(event.requestId)!;
       clearTimeout(w.timer);
@@ -518,6 +582,18 @@ export class KosSharedDoc {
     this.waiters.delete(requestId);
     w.reject(error instanceof Error ? error : new Error(String(error)));
   }
+}
+
+interface Unsent {
+  pending: readonly Update[];
+  /** The text the unsent typing was made on. */
+  syncedText: string;
+}
+
+function unsent(state: EditorState): Unsent {
+  const pending = sendableUpdates(state);
+  const syncedText = pending.reduceRight((text, u) => u.changes.invert(text).apply(text), state.doc);
+  return { pending, syncedText: syncedText.toString() };
 }
 
 /**

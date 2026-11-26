@@ -55,6 +55,15 @@ export class FakeKosDoc {
     this.docs.delete(path);
   }
 
+  /** Moves an open shared text to the file's new path and tells the screens, as the mod does when the file is renamed. */
+  rename(path: string, newPath: string): void {
+    const doc = this.docs.get(path);
+    if (!doc || this.docs.has(newPath)) return;
+    this.docs.delete(path);
+    this.docs.set(newPath, doc);
+    setTimeout(() => this.transport.emit("kos.doc", { kind: "renamed", path, newPath }), 0);
+  }
+
   textOf(path: string): string | undefined {
     return this.docs.get(path)?.text.toString();
   }

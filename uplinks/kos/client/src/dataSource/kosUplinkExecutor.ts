@@ -59,6 +59,15 @@ export interface KosRunListeners {
   onLogged?: (counts: { logged: number; dropped: number }) => void;
 }
 
+/**
+ * How a run is waited for. An `untimed` run is waited on until it ends, errors
+ * or the stream goes away, and is never cancelled for taking long: a mission
+ * script the operator started can rightly run for the whole flight.
+ */
+export interface KosRunOptions {
+  untimed?: boolean;
+}
+
 /** The log of the run most recently sent: kept after its result until every entry it announced has arrived. */
 interface LogSession {
   requestId: string;
@@ -95,6 +104,8 @@ interface QueuedRun {
   /** The script's text, saved on the CPU's own drive at `script` before it runs. */
   text?: string;
   listeners?: KosRunListeners;
+  /** Waited on with no timeout, see {@link KosRunOptions}. */
+  untimed?: boolean;
   /** Set for a file command, which the game answers without typing anything. */
   file?: KosFileCall;
   /** Aborting it drops the call, see `KosUplinkCpuQueue.cancel`. */
@@ -106,7 +117,8 @@ interface QueuedRun {
 interface InFlightRun {
   requestId: string;
   call: QueuedRun;
-  timer: ReturnType<typeof setTimeout>;
+  /** Absent for an untimed run. */
+  timer: ReturnType<typeof setTimeout> | undefined;
   /** The wait this call was given, which the timeout message reports. */
   waitMs: number;
 }
@@ -128,6 +140,7 @@ class KosUplinkCpuQueue {
     private readonly client: TelemetryClient,
     private readonly coreId: number,
     private readonly timeoutMs: () => number,
+    private readonly runsChanged: () => void,
   ) {
     this.unsubscribe = client.subscribe(`kos.run.${coreId}`, (payload) => {
       const result = asRunResult(payload);
@@ -144,11 +157,27 @@ class KosUplinkCpuQueue {
     args: KosScriptArg[],
     listeners?: KosRunListeners,
     text?: string,
+    options?: KosRunOptions,
   ): Promise<KosData> {
     return new Promise<KosData>((resolve, reject) => {
-      this.queue.push({ script, args, listeners, text, resolve, reject });
+      this.queue.push({
+        script,
+        args,
+        listeners,
+        text,
+        untimed: options?.untimed === true,
+        resolve,
+        reject,
+      });
       this.drain();
+      this.runsChanged();
     });
+  }
+
+  /** The path of the oldest run sent or waiting here, or undefined when there is none. */
+  runningScript(): string | undefined {
+    const calls = this.inFlight ? [this.inFlight.call, ...this.queue] : this.queue;
+    return calls.find((call) => call.file === undefined)?.script;
   }
 
   /** Queue a file command behind any run already waiting. */
@@ -194,17 +223,18 @@ class KosUplinkCpuQueue {
   }
 
   /** Reject every queued/in-flight call and drop the channel subscription. */
-  dispose(reason: string): void {
+  dispose(reason: Error): void {
     this.unsubscribe();
     this.unsubscribeLog();
     this.endLogSession();
     if (this.inFlight) {
       clearTimeout(this.inFlight.timer);
-      this.inFlight.call.reject(new Error(reason));
+      this.inFlight.call.reject(reason);
       this.inFlight = null;
     }
-    for (const call of this.queue) call.reject(new Error(reason));
+    for (const call of this.queue) call.reject(reason);
     this.queue = [];
+    this.runsChanged();
   }
 
   private drain(): void {
@@ -218,9 +248,11 @@ class KosUplinkCpuQueue {
     if (!next) return;
     const requestId = safeRandomUuid();
     const waitMs = this.timeoutMs();
-    const timer = setTimeout(() => {
-      this.onTimeout(requestId);
-    }, waitMs);
+    const timer = next.untimed
+      ? undefined
+      : setTimeout(() => {
+          this.onTimeout(requestId);
+        }, waitMs);
     this.inFlight = { requestId, call: next, timer, waitMs };
     this.endLogSession();
     this.logSession = next.listeners?.onLog || next.listeners?.onLogged
@@ -346,6 +378,7 @@ class KosUplinkCpuQueue {
       call.resolve(payload.fields as KosData);
     }
     this.drain();
+    this.runsChanged();
   }
 
   private onTimeout(requestId: string): void {
@@ -368,6 +401,7 @@ class KosUplinkCpuQueue {
       ),
     );
     this.drain();
+    this.runsChanged();
   }
 
   private settleFailure(requestId: string, err: Error): void {
@@ -377,6 +411,7 @@ class KosUplinkCpuQueue {
     this.inFlight = null;
     call.reject(err);
     this.drain();
+    this.runsChanged();
   }
 }
 
@@ -407,6 +442,9 @@ export class KosUplinkExecutor {
   private readonly processorsListeners = new Set<
     (procs: KosProcessorInfo[]) => void
   >();
+
+  private readonly runsListeners = new Set<() => void>();
+  private runsSeen = 0;
 
   constructor(opts: { timeoutMs?: number; cpuWaitMs?: number } = {}) {
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -450,6 +488,23 @@ export class KosUplinkExecutor {
     return () => this.processorsListeners.delete(cb);
   }
 
+  /** Subscribe to runs being sent and answered. Returns an unsubscribe. */
+  onRunsChanged(cb: () => void): () => void {
+    this.runsListeners.add(cb);
+    return () => this.runsListeners.delete(cb);
+  }
+
+  /** Counts the changes {@link onRunsChanged} has announced. */
+  get runsVersion(): number {
+    return this.runsSeen;
+  }
+
+  /** The path of the oldest unanswered run on the CPU tagged `cpu`, or undefined when there is none. */
+  runningScript(cpu: string): string | undefined {
+    const coreId = this.coreIdByTag.get(cpu);
+    return coreId === undefined ? undefined : this.queues.get(coreId)?.runningScript();
+  }
+
   /**
    * Run `script` on `cpu` (a tagname) via the `kos.run` Uplink. Rejects
    * immediately (no telnet fallback) if `cpu` doesn't resolve to a known
@@ -463,6 +518,7 @@ export class KosUplinkExecutor {
     args: KosScriptArg[],
     listeners?: KosRunListeners,
     text?: string,
+    options?: KosRunOptions,
   ): Promise<KosData> {
     this.adoptClient(client);
     return this.resolveCoreId(cpu).then((coreId) => {
@@ -471,7 +527,7 @@ export class KosUplinkExecutor {
           `kos.run: no known CPU with tagname "${cpu}", waiting on kos.processors, or the tagname is wrong`,
         );
       }
-      return this.getOrCreateQueue(coreId).enqueue(script, args, listeners, text);
+      return this.getOrCreateQueue(coreId).enqueue(script, args, listeners, text, options);
     });
   }
 
@@ -551,7 +607,7 @@ export class KosUplinkExecutor {
     this.delayUnsub = null;
     this.oneWaySeconds = null;
     for (const queue of this.queues.values()) {
-      queue.dispose("kos: Uplink executor disposed");
+      queue.dispose(new Error("kos: Uplink executor disposed"));
     }
     this.queues.clear();
     this.coreIdByTag.clear();
@@ -593,6 +649,13 @@ export class KosUplinkExecutor {
       if (p.tag) this.coreIdByTag.set(p.tag, p.coreId);
     }
     this.lastProcessors = info;
+    // A CPU no longer listed has no answer on its way, so nothing is left waiting on it.
+    const listed = new Set(info.map((p) => p.coreId));
+    for (const [coreId, queue] of this.queues) {
+      if (listed.has(coreId)) continue;
+      this.queues.delete(coreId);
+      queue.dispose(cpuGone());
+    }
     for (const cb of this.processorsListeners) cb(info);
   }
 
@@ -604,10 +667,30 @@ export class KosUplinkExecutor {
       // but keeps this method safe to call standalone.
       throw new Error("kos.run: no active telemetry client");
     }
-    const queue = new KosUplinkCpuQueue(this.client, coreId, () => this.waitMs());
+    const queue = new KosUplinkCpuQueue(
+      this.client,
+      coreId,
+      () => this.waitMs(),
+      () => {
+        this.runsSeen++;
+        for (const cb of this.runsListeners) cb();
+      },
+    );
     this.queues.set(coreId, queue);
     return queue;
   }
+}
+
+/** The refusal a call is given when its CPU leaves `kos.processors` before answering. */
+function cpuGone(): Error {
+  return Object.assign(new Error("That CPU is no longer on the craft."), { reason: CPU_GONE });
+}
+
+const CPU_GONE = "kos.partNotFound";
+
+/** True for the error of a call whose CPU left the craft before answering, which says nothing of how the call ended. */
+export function isCpuGone(error: unknown): boolean {
+  return typeof error === "object" && error !== null && Reflect.get(error, "reason") === CPU_GONE;
 }
 
 function cancelled(file: KosFileCall | undefined): Error {

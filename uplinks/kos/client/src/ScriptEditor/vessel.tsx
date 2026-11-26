@@ -7,6 +7,7 @@ import styled from "styled-components";
 import type { KosProcessorInfo, KosTraceFrame } from "../__generated__/contract.js";
 import { kosSource, type KosFileHash } from "../dataSource/kos.js";
 import type { KosArchiveClient, KosArchiveEntry } from "../dataSource/kosArchive.js";
+import { isCpuGone } from "../dataSource/kosUplinkExecutor.js";
 import { isKosScriptError } from "../shared/KosScriptError.js";
 import { messageFor } from "./messages.js";
 
@@ -77,13 +78,14 @@ function subscribeScreenRuns(listener: () => void) {
   };
 }
 
-/** Marks a run of `path` on `tag` as unfinished and returns what ends the mark, or null when one already is. */
-function claimRun(tag: string, path: string): (() => void) | null {
-  if (screenRuns.some((r) => r.tag === tag && r.path === path)) return null;
+/** Marks a run of `path` on `tag` as unfinished and returns what ends the mark. */
+function claimRun(tag: string, path: string): () => void {
   const run = { tag, path };
   publishScreenRuns([...screenRuns, run]);
   return () => publishScreenRuns(screenRuns.filter((r) => r !== run));
 }
+
+const subscribeKosRuns = (listener: () => void) => kosSource.onRunsChanged(listener);
 
 /** The CPUs on the active craft, from `kos.processors`. Empty with no craft in flight. */
 export function useVesselCpus(): VesselCpu[] {
@@ -144,23 +146,35 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
   const [pending, setPending] = useState<PendingOp[]>([]);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const nextId = useRef(1);
-  const unfinished = useSyncExternalStore(subscribeScreenRuns, () => screenRuns);
+  useSyncExternalStore(subscribeScreenRuns, () => screenRuns);
+  useSyncExternalStore(subscribeKosRuns, () => kosSource.runsVersion);
   const now = useTicking(pending.length > 0 || runs.some((r) => r.phase === "sent"));
   const delayMs = Math.max(0, (oneWay ?? 0) * 1000);
 
+  /** Counts each change of the CPUs on the craft, so a listing asked of an earlier set is dropped. */
+  const cpuSet = useRef(0);
+
   const refresh = useCallback(async (tag: string) => {
+    const asked = cpuSet.current;
     try {
       const files = await kosSource.fileHashes(tag, "1:");
-      setCopies((m) => new Map(m).set(tag, files));
+      if (asked === cpuSet.current) setCopies((m) => new Map(m).set(tag, files));
     } catch {
       // A CPU that cannot answer keeps what was last known of it.
     }
   }, []);
 
+  /*
+   * Keyed by each CPU's core as well as its tag: another craft's CPUs can
+   * carry the same tags, and their drives hold different files.
+   */
+  const cores = cpus.flatMap((c) => (c.tag ? [`${c.coreId}\t${c.tag}`] : [])).join("\n");
   const tags = cpus.flatMap((c) => (c.tag ? [c.tag] : [])).join("\n");
   useEffect(() => {
+    cpuSet.current++;
+    setCopies(new Map());
     for (const tag of tags ? tags.split("\n") : []) void refresh(tag);
-  }, [tags, refresh]);
+  }, [cores, tags, refresh]);
 
   /** The older revisions' hashes of a file, to tell a copy the Archive moved past from one changed on the craft. */
   const learnOlder = useCallback(
@@ -236,17 +250,23 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
     }
   };
 
-  /** Why a run of `path` on the CPU cannot be sent now, or undefined when it can. */
-  const runBlocked = (path: string, tag: string) =>
-    unfinished.some((r) => r.tag === tag && r.path === path) ? `Run sent to ${tag}: ${path}` : undefined;
+  /**
+   * Why nothing can be sent to the CPU now, or undefined when it can: a run
+   * from this screen is unfinished there, and anything sent would wait behind
+   * it and act when it ends.
+   */
+  const blocked = (tag: string) => {
+    const path = screenRuns.find((r) => r.tag === tag)?.path ?? kosSource.runningScript(tag)?.replace(/^1:\//, "");
+    return path === undefined ? undefined : `Run sent to ${tag}: ${path}`;
+  };
 
   /**
    * Runs the saved text of `path` on the CPU, carried with the one command.
-   * Does nothing while a run of that file on that CPU is unfinished.
+   * Does nothing while a run from this screen is unfinished on that CPU.
    */
   const run = async (path: string, tag: string, saved: () => Promise<{ text: string; rev: number | null }>) => {
+    if (blocked(tag) !== undefined) return;
     const release = claimRun(tag, path);
-    if (!release) return;
     let text: string;
     let rev: number | null;
     try {
@@ -263,6 +283,12 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
       await kosSource.runText(tag, `1:/${path}`, text);
       settle({ phase: "ended" });
     } catch (e) {
+      // Whether a CPU that left the craft finished its script is not known, so its run is not shown as ended or stopped.
+      if (isCpuGone(e)) {
+        setRuns((list) => list.filter((r) => r.id !== id));
+        onError(e);
+        return;
+      }
       settle({
         phase: "failed",
         error: isKosScriptError(e) ? e.message : messageFor(e),
@@ -281,7 +307,7 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
     for (const tag of tags ? tags.split("\n") : []) void refresh(tag);
   }, [tags, refresh]);
 
-  return { cpus, oneWay, now, stateOf, learnOlder, send, remove, take, run, runBlocked, runs, dismissRun, refreshAll };
+  return { cpus, oneWay, now, stateOf, learnOlder, send, remove, take, run, blocked, runs, dismissRun, refreshAll };
 }
 
 export type Vessel = ReturnType<typeof useVessel>;
@@ -407,6 +433,7 @@ export function CpuColumn({ entry, vessel }: { entry: KosArchiveEntry; vessel: V
               const checked = st !== null && (st.kind !== "unknown" || st.held) && st.kind !== "removing" && st.kind !== "no-room" && st.kind !== "missing";
               const unlisted = st?.kind === "unknown" && !st.held;
               const uncomparable = st?.kind === "unknown" && st.held;
+              const blocked = c.tag ? vessel.blocked(c.tag) : undefined;
               return (
                 <MenuRow key={c.coreId}>
                   <label>
@@ -416,8 +443,8 @@ export function CpuColumn({ entry, vessel }: { entry: KosArchiveEntry; vessel: V
                         if (box) box.indeterminate = unlisted;
                       }}
                       checked={checked}
-                      disabled={busy || uncomparable || !c.tag || entry.hash === null}
-                      title={!c.tag ? "Give this CPU a name tag in the game to send files to it" : undefined}
+                      disabled={busy || uncomparable || !c.tag || entry.hash === null || blocked !== undefined}
+                      title={!c.tag ? "Give this CPU a name tag in the game to send files to it" : blocked}
                       onChange={() => {
                         if (!c.tag) return;
                         void (checked ? vessel.remove(entry.path, c.tag) : vessel.send(entry.path, c.tag));
@@ -433,16 +460,16 @@ export function CpuColumn({ entry, vessel }: { entry: KosArchiveEntry; vessel: V
                       </Badge>
                     )}
                     {st?.kind === "out-of-date" && c.tag && st.older !== false && (
-                      <Button size="sm" onClick={() => void vessel.send(entry.path, c.tag!)}>
+                      <Button size="sm" disabled={blocked !== undefined} disabledReason={blocked} onClick={() => void vessel.send(entry.path, c.tag!)}>
                         {st.older ? "Update" : "Keep the Archive's"}
                       </Button>
                     )}
                     {st?.kind === "out-of-date" && c.tag && st.older === false && (
                       <>
-                        <Button size="sm" onClick={() => void vessel.send(entry.path, c.tag!)}>
+                        <Button size="sm" disabled={blocked !== undefined} disabledReason={blocked} onClick={() => void vessel.send(entry.path, c.tag!)}>
                           Keep the Archive's
                         </Button>
-                        <Button size="sm" onClick={() => void vessel.take(entry, c.tag!)}>
+                        <Button size="sm" disabled={blocked !== undefined} disabledReason={blocked} onClick={() => void vessel.take(entry, c.tag!)}>
                           {`Take ${c.tag}'s`}
                         </Button>
                       </>
@@ -461,15 +488,12 @@ export function CpuColumn({ entry, vessel }: { entry: KosArchiveEntry; vessel: V
 /** The CPUs a file can be run on, as buttons, with the delay a run crosses, opened under the Run control and right-aligned to it. */
 export function RunMenu({
   vessel,
-  path,
   fileName,
   onRun,
   onClose,
   anchor,
 }: {
   vessel: Vessel;
-  /** The Archive path of the file the menu runs. */
-  path: string;
   fileName: string;
   onRun: (tag: string) => void;
   onClose: () => void;
@@ -502,7 +526,7 @@ export function RunMenu({
           </Button>
         </MenuHead>
         {vessel.cpus.map((c) => {
-          const blocked = c.tag ? vessel.runBlocked(path, c.tag) : undefined;
+          const blocked = c.tag ? vessel.blocked(c.tag) : undefined;
           return (
             <MenuRow key={c.coreId}>
               <Button

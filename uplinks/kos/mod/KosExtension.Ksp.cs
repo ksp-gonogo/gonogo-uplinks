@@ -412,6 +412,7 @@ namespace Gonogo.KosUplink
         /// </summary>
         private KosArchiveService Archive => _archive ??= new KosArchiveService(
             new kOS.Safe.Persistence.Archive(SafeHouse.ArchiveFolder),
+            SafeHouse.ArchiveFolder,
             new KosRevisionStore(System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "GonogoKosUplink", "PluginData", "archive-revisions")),
             () => HighLogic.LoadedSceneIsGame ? Planetarium.GetUniversalTime() : (double?)null,
             () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());

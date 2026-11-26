@@ -1,9 +1,18 @@
 import { EditorView } from "@codemirror/view";
 import { dispatchAction } from "@ksp-gonogo/sitrep-sdk";
-import { act, clearActionHandlers, screen, setupStreamFixture, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
+import {
+  act,
+  clearActionHandlers,
+  createTestTelemetryClient,
+  screen,
+  StubTransport,
+  setupStreamFixture,
+  TelemetryProvider,
+  waitFor,
+} from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations, installFixedSizeResizeObserver, renderWidget } from "@ksp-gonogo/ui-kit/testing";
 import { userEvent } from "@testing-library/user-event";
-import { type ReactNode, StrictMode } from "react";
+import { type ReactNode, StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeKosArchive } from "../test/FakeKosArchive.js";
 import { FakeKosDoc } from "../test/FakeKosDoc.js";
@@ -150,6 +159,60 @@ describe("Script Editor", () => {
     await waitFor(() => expect(screen.getByText("rev 2")).toBeTruthy());
     expect(archive.disk.get("launch.ks")).toMatch(/^\/\/ launch\n/);
     expect(screen.queryByText(/Unsaved edits/)).toBeNull();
+  });
+
+  it("follows an open file renamed by another screen, and saves it under the new name", async () => {
+    const { archive, docs } = renderEditor();
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => editorView());
+
+    archive.disk.set("flight.ks", archive.disk.get("launch.ks")!);
+    archive.disk.delete("launch.ks");
+    act(() => docs.rename("launch.ks", "flight.ks"));
+    await settle();
+    expect(screen.getByRole("tab", { name: "flight.ks" })).toBeTruthy();
+
+    act(() => editorView().dispatch({ changes: { from: 0, insert: "// renamed\n" } }));
+    await settle();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(archive.disk.get("flight.ks")).toMatch(/^\/\/ renamed\n/));
+  });
+
+  it("moves an open file onto a new link to the game, so typing after a reconnect is still shared", async () => {
+    function link() {
+      const transport = new StubTransport();
+      const client = createTestTelemetryClient(transport);
+      const archive = new FakeKosArchive(transport);
+      const docs = new FakeKosDoc(transport, archive);
+      transport.setCommandHandler((command, args) => {
+        const a = (args ?? {}) as Record<string, unknown>;
+        if (command.startsWith("kos.doc.")) return docs.handle(command, a);
+        if (command.startsWith("kos.archive.")) return archive.handle(command, a);
+        return { success: true };
+      });
+      archive.disk.set("launch.ks", "PRINT 1.\n");
+      return { client, archive, docs };
+    }
+    const first = link();
+    const second = link();
+    let swap: (client: typeof first.client) => void = () => {};
+    function Link({ children }: { children: ReactNode }) {
+      const [client, setClient] = useState(first.client);
+      swap = setClient;
+      return <TelemetryProvider client={client}>{children}</TelemetryProvider>;
+    }
+    renderWidget("kos-script-editor", { instanceId: "editor", config: {}, wrapper: Link });
+    act(() => first.archive.publishFiles());
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => editorView());
+
+    act(() => swap(second.client));
+    await waitFor(() => expect(second.docs.peersOf("launch.ks")).toEqual(["Unnamed screen"]));
+    await waitFor(() => editorView());
+    act(() => editorView().dispatch({ changes: { from: 0, insert: "// after\n" } }));
+    await settle();
+
+    expect(second.docs.textOf("launch.ks")).toBe("// after\nPRINT 1.\n");
   });
 
   it("saves from the keyboard with Ctrl+S and from a bound input", async () => {

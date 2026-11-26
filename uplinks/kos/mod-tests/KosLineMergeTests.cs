@@ -134,5 +134,46 @@ namespace GonogoKosUplink.Tests
         {
             Assert.Equal(to, KosChangeSet.Apply(from, KosLineMerge.ChangeJson(from, to)));
         }
+    
+        [Fact]
+        public void BothSidesRewritingEveryLineOfALargeFile_KeepsBoth_WithBoundedMemory()
+        {
+            var lines = new string[400];
+            for (var k = 0; k < lines.Length; k++)
+            {
+                lines[k] = "SET value" + k + " TO " + k + " * 2.";
+            }
+            var baseText = string.Join("\n", lines);
+            var live = string.Join("\n", System.Array.ConvertAll(lines, l => l + " // checked"));
+            var disk = string.Join("\n", System.Array.ConvertAll(lines, l => "    " + l.ToLowerInvariant()));
+
+            var before = System.GC.GetAllocatedBytesForCurrentThread();
+            var merged = KosLineMerge.Merge(baseText, live, disk, out var regions);
+            var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.True(allocated < 64L * 1024 * 1024, "the merge allocated " + allocated + " bytes");
+            Assert.Contains(live, merged);
+            Assert.Contains(disk, merged);
+            Assert.Contains(regions, r => r.Clash);
+        }
+
+        [Fact]
+        public void Distance_OnLargeTextsThatShareNothing_HasBoundedMemory()
+        {
+            var a = new string[3000];
+            var b = new string[3000];
+            for (var k = 0; k < a.Length; k++)
+            {
+                a[k] = "a" + k;
+                b[k] = "b" + k;
+            }
+
+            var before = System.GC.GetAllocatedBytesForCurrentThread();
+            var distance = KosLineMerge.Distance(string.Join("\n", a), string.Join("\n", b));
+            var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(6000, distance);
+            Assert.True(allocated < 24L * 1024 * 1024, "Distance allocated " + allocated + " bytes");
+        }
     }
 }
