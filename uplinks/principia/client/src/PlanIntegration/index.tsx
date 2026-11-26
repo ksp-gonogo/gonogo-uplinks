@@ -2,6 +2,7 @@ import {
   useCommand,
   useUtNow,
   useValueCommand,
+  type Value,
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -108,12 +109,19 @@ export function PlanIntegrationBlock({
   const integratorCmd = useCommand("principia.plan.integrator");
   const horizonCmd = useCommand("principia.plan.horizon");
   const maxSteps = magnitudeOf(plan?.integrator?.maxSteps);
-  const nowUt = useUtNow() ?? 0;
-  // This screen's newest limit, so the stepper follows a press before the centre's queue lists it.
-  const [ownSteps, setOwnSteps] = useState<number | null>(null);
+  const nowUt = useUtNow();
+  // This screen's newest limit, the UT it was sent at and the craft it was for, so the stepper follows a press before the centre's queue lists it.
+  const [ownSteps, setOwnSteps] = useState<{
+    value: number;
+    at: Value<"ut">;
+    vesselId: string | null | undefined;
+  } | null>(null);
   const steps = useValueCommand("principia.plan.integrator", {
     received: maxSteps,
-    own: ownSteps === null ? null : { value: ownSteps, at: value("ut", nowUt) },
+    own:
+      ownSteps !== null && ownSteps.vesselId === plan?.vesselId
+        ? { value: ownSteps.value, at: ownSteps.at }
+        : null,
   });
   const horizonAttempt = useAttemptId("horizon");
   const integratorAttempt = useAttemptId("integrator");
@@ -331,7 +339,16 @@ export function PlanIntegrationBlock({
               }),
               {
                 label: "Set the flight plan's step limit",
-                before: (args) => setOwnSteps(args?.maxSteps ?? null),
+                before: (args) =>
+                  setOwnSteps(
+                    args?.maxSteps == null || nowUt === undefined
+                      ? null
+                      : {
+                          value: args.maxSteps,
+                          at: value("ut", nowUt),
+                          vesselId: plan.vesselId,
+                        },
+                  ),
                 onConfirmed: (result) => {
                   integratorAttempt.settle();
                   setLastWrite(planWriteReceipt(result));

@@ -3,6 +3,7 @@ import {
   act,
   screen,
   setupStreamFixture,
+  waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { NULL_DISPLAY } from "@ksp-gonogo/ui-kit";
 import {
@@ -244,6 +245,84 @@ describe("PlanIntegrationBlock", () => {
     );
     expect(spin).toHaveAttribute("aria-valuetext", "4,096");
     expect(sentSteps(stream)).toEqual([4096]);
+  });
+
+  it("lets go of this screen's press once its round trip has passed, and follows the limit Principia reports", async () => {
+    const stream = mount(plan());
+    stream.subscribe("principia.plan");
+    act(() => {
+      stream.emit("principia.plan", plan(), {
+        validAt: VIEW_UT,
+        deliveredAt: 0,
+      });
+      stream.store.beginFrame();
+    });
+    const spin = screen.getByRole("spinbutton", {
+      name: "Max integration steps per segment",
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Increase Max integration steps per segment",
+      }),
+    );
+    expect(spin).toHaveAttribute("aria-valuetext", "4,096");
+
+    // Another screen sets 256 ten seconds later, well past the no-delay round trip.
+    act(() => {
+      stream.wall.advanceBy(10);
+      stream.emit("principia.plan", plan(), {
+        validAt: VIEW_UT + 10,
+        deliveredAt: 10,
+      });
+      stream.store.beginFrame();
+    });
+    stream.rerender(
+      <stream.Provider>
+        <PlanIntegrationBlock
+          plan={plan({
+            integrator: { ...plan().integrator, maxSteps: value("count", 256) },
+          })}
+        />
+      </stream.Provider>,
+    );
+
+    await waitFor(() => expect(spin).toHaveAttribute("aria-valuetext", "256"));
+  });
+
+  it("does not carry this screen's press onto another craft's plan", async () => {
+    const stream = mount(plan());
+    stream.subscribe("principia.plan");
+    act(() => {
+      stream.emit("principia.plan", plan(), {
+        validAt: VIEW_UT,
+        deliveredAt: 0,
+      });
+      stream.store.beginFrame();
+    });
+    const spin = screen.getByRole("spinbutton", {
+      name: "Max integration steps per segment",
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Increase Max integration steps per segment",
+      }),
+    );
+    expect(spin).toHaveAttribute("aria-valuetext", "4,096");
+
+    stream.rerender(
+      <stream.Provider>
+        <PlanIntegrationBlock
+          plan={plan({
+            vesselId: "vessel-2",
+            integrator: { ...plan().integrator, maxSteps: value("count", 256) },
+          })}
+        />
+      </stream.Provider>,
+    );
+
+    expect(spin).toHaveAttribute("aria-valuetext", "256");
   });
 
   it("sends nothing until the step count has been moved", async () => {
