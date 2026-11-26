@@ -100,6 +100,12 @@ jobs:
       # Plants a violation of each and fails as BLIND if unseen.
       - if: inputs.scope != 'legs'
         run: node tooling/check-pilot-build.mjs
+      # Does any Uplink client move an orbit through time itself, by calling an
+      # SDK stepper or solving Kepler's equation in its own code, rather than
+      # asking the elected propagation provider. Shrink-only debt list. Plants a
+      # violation of each kind and fails as BLIND if one is unseen.
+      - if: inputs.scope != 'legs'
+        run: node tooling/check-provider-propagation.mjs
       # Is any assistant working-notes or tool-config file tracked. The
       # repo is public. Plants a violation and fails as BLIND if unseen.
       - if: inputs.scope != 'legs'
