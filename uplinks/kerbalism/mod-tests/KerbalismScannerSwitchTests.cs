@@ -53,6 +53,58 @@ namespace GonogoKerbalismUplink.Tests
             Assert.False(stopped.Running);
         }
 
+        /// <summary>A scanner Kerbalism has stopped itself, for full drives or for want of charge, and will start again by itself.</summary>
+        private static RunSwitchRaw StopHalted(Scanner module, List<string> calls, bool halted, bool stopClearsTheHalt)
+        {
+            var held = halted;
+            return KerbalismScannerSwitch.Run(
+                () => module,
+                s => { calls.Add("start"); ((Scanner)s).Scanning = true; },
+                s =>
+                {
+                    calls.Add("stop");
+                    ((Scanner)s).Scanning = false;
+                    if (stopClearsTheHalt) held = false;
+                },
+                s => ((Scanner)s).Scanning,
+                run: false,
+                halted: () => held);
+        }
+
+        [Fact]
+        public void AStopToAScannerKerbalismHasHaltedClearsTheHaltSoItStaysOff()
+        {
+            var calls = new List<string>();
+            var raw = StopHalted(new Scanner { Scanning = false }, calls, halted: true, stopClearsTheHalt: true);
+
+            Assert.Equal(new[] { "stop" }, calls);
+            Assert.Equal(RunSwitchOutcome.Switched, raw.Outcome);
+            Assert.False(raw.Running);
+            Assert.True(KerbalismRunAnswer.From(raw).Success);
+        }
+
+        [Fact]
+        public void AStopThatLeavesTheHaltInPlaceIsRefusedAsKerbalismWouldStartItAgain()
+        {
+            var calls = new List<string>();
+            var raw = StopHalted(new Scanner { Scanning = false }, calls, halted: true, stopClearsTheHalt: false);
+
+            Assert.Equal(new[] { "stop" }, calls);
+            Assert.Equal(RunSwitchOutcome.Unavailable, raw.Outcome);
+            Assert.Equal(KerbalismScannerSwitch.HaltNotCleared, raw.Reason);
+            Assert.False(KerbalismRunAnswer.From(raw).Success);
+        }
+
+        [Fact]
+        public void AStopToAScannerThatIsOffAndNotHaltedCallsNothing()
+        {
+            var calls = new List<string>();
+            var raw = StopHalted(new Scanner { Scanning = false }, calls, halted: false, stopClearsTheHalt: true);
+
+            Assert.Empty(calls);
+            Assert.Equal(RunSwitchOutcome.AlreadyThere, raw.Outcome);
+        }
+
         [Fact]
         public void ASwitchToTheStateItIsInCallsNothing()
         {

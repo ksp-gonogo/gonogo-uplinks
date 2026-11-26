@@ -19,6 +19,9 @@ namespace Gonogo.KerbalismUplink
         public const string NoSwitchBridge =
             "this Kerbalism build has no scanner start or stop, so its scanners cannot be switched";
 
+        public const string HaltNotCleared =
+            "Kerbalism has halted this scanner and this build cannot clear the halt, so it would start again by itself";
+
         public const string NoScannerModule =
             "this part has no SCANsat scanner module for Kerbalism's scanner to drive";
 
@@ -26,12 +29,14 @@ namespace Gonogo.KerbalismUplink
         /// <param name="start">Kerbalism's start, or null when the build has none</param>
         /// <param name="stop">Kerbalism's stop, or null when the build has none</param>
         /// <param name="isScanning">Whether the scanner module is scanning, or null when that cannot be read</param>
+        /// <param name="halted">Whether Kerbalism has stopped the scanner itself, for full drives or for want of charge, and will start it again by itself. Null where the build has no such state</param>
         public static RunSwitchRaw Run(
             Func<object?> locate,
             Action<object>? start,
             Action<object>? stop,
             Func<object, bool?> isScanning,
-            bool run)
+            bool run,
+            Func<bool>? halted = null)
         {
             var switchTo = run ? start : stop;
             if (switchTo == null) return new RunSwitchRaw { Outcome = RunSwitchOutcome.Unavailable, Reason = NoSwitchBridge };
@@ -42,6 +47,14 @@ namespace Gonogo.KerbalismUplink
                 if (scanner == null) return new RunSwitchRaw { Outcome = RunSwitchOutcome.Unavailable, Reason = NoScannerModule };
 
                 var before = isScanning(scanner);
+                /* A halted scanner is off and starts again by itself, so a stop is still owed: it must clear the halt, as Kerbalism's own device control does. */
+                if (!run && before == false && halted?.Invoke() == true)
+                {
+                    switchTo(scanner);
+                    return halted() || isScanning(scanner) == true
+                        ? new RunSwitchRaw { Outcome = RunSwitchOutcome.Unavailable, Reason = HaltNotCleared, Running = false }
+                        : new RunSwitchRaw { Outcome = RunSwitchOutcome.Switched, Running = false };
+                }
                 if (before == run) return new RunSwitchRaw { Outcome = RunSwitchOutcome.AlreadyThere, Running = run };
 
                 switchTo(scanner);

@@ -3297,7 +3297,23 @@ namespace Gonogo.KerbalismUplink
 
             Action<object>? Bridge(MethodInfo? method) => method == null ? null : scanner => method.Invoke(null, new[] { scanner });
 
-            return KerbalismScannerSwitch.Run(Locate, Bridge(H._scansatStartScan), Bridge(H._scansatStopScan), IsScanning, run);
+            /* KerbalismScansat.StartScan and StopScan are what Kerbalism's own device control calls (KerbalismScansatDevice.Ctrl): they switch the scanner and clear the module's halt for storage or for charge, which the bridge alone leaves set. */
+            Action<object>? Own(string name)
+            {
+                var method = pm.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                return method == null ? null : _ => method.Invoke(pm, null);
+            }
+            /* Both flags are private persisted fields of the module in the builds that have them. */
+            bool Flag(string name) => (Member(pm, name) ?? HiddenMember(pm, name)) as bool? == true;
+            bool Halted() => Flag("storage_disabled") || Flag("power_disabled");
+
+            return KerbalismScannerSwitch.Run(
+                Locate,
+                Own("StartScan") ?? Bridge(H._scansatStartScan),
+                Own("StopScan") ?? Bridge(H._scansatStopScan),
+                IsScanning,
+                run,
+                Halted);
         }
 
         /// <summary>
