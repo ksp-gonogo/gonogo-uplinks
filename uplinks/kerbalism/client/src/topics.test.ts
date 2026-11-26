@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import {
   getAllKnownTopicIds,
   isTopicId,
+  isUnit,
+  lookupUnit,
+  unitsForType,
   useTelemetry,
+  wrapTypePayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   renderHook,
@@ -27,6 +31,8 @@ import {
   KERBALISM_SPACEWEATHER_TOPIC,
   KERBALISM_TRANSMISSION_TOPIC,
 } from "./topics.js";
+// Registers the Stefan-Boltzmann unit, which the package entry does at load.
+import "./units.js";
 
 // src -> client -> kerbalism
 const UPLINK_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -547,5 +553,17 @@ describe("kerbalism structured Topics (relocated out of Sitrep.Contract)", () =>
       unit: "count",
     });
     expect(part?.condition).toBe("failed");
+  });
+});
+
+describe("the Stefan-Boltzmann constant", () => {
+  it("is carried in W/m²/K⁴ and hydrates as a figure in that unit", () => {
+    expect(unitsForType("KerbalismEnvironment").stefanBoltzmann).toBe("W/m²/K⁴");
+    expect(lookupUnit("W/m²/K⁴")?.dim).toEqual({ kg: 1, s: -3, K: -4 });
+    const environment = wrapTypePayload<{ stefanBoltzmann: unknown }>(
+      "KerbalismEnvironment",
+      { stefanBoltzmann: 5.670374e-8 } as never,
+    );
+    expect(isUnit(environment.stefanBoltzmann as never, "W/m²/K⁴")).toBe(true);
   });
 });

@@ -1,8 +1,8 @@
-// The three units this Uplink brings with it, declared once to the type system and
+// The four units this Uplink brings with it, declared once to the type system and
 // registered once with the runtime.
 //
 // Kerbalism measures science data in megabytes, not stock's mits, and none of the
-// three symbols below is in the first-party catalog. Without the registrations a
+// symbols below is in the first-party catalog. Without the registrations a
 // symbol can be carried but never wrapped (`wrapTopicPayload` skips a token the
 // model does not know, treating it as a non-quantity), so every `MB` figure in a
 // namespace would arrive as a bare number while the generated type still said
@@ -36,11 +36,16 @@ declare module "@ksp-gonogo/sitrep-sdk" {
       dim: { readonly science: 1; readonly bit: -1 };
       ratio: number;
     };
+    "W/m²/K⁴": {
+      kind: "radiantExitancePerTemperature";
+      dim: { readonly kg: 1; readonly s: -3; readonly K: -4 };
+      ratio: 1;
+    };
   }
 }
 
 /** Every unit symbol this Uplink declares, for a guard that looks for them typed by hand. */
-export const KERBALISM_UNIT_SYMBOLS = ["MB", "MB/s", "science/MB"] as const;
+export const KERBALISM_UNIT_SYMBOLS = ["MB", "MB/s", "science/MB", "W/m²/K⁴"] as const;
 
 /**
  * The byte ladder and its rungs, which belong here rather than in core: core owns
@@ -89,4 +94,10 @@ registerUnit({
   kind: "scienceDensity",
   dimension: { science: 1, bit: -1 },
   ratio: 1 / 8e6,
+});
+registerUnit({
+  symbol: "W/m²/K⁴",
+  kind: "radiantExitancePerTemperature",
+  dimension: { kg: 1, s: -3, K: -4 },
+  ratio: 1,
 });

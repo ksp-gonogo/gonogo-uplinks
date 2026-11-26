@@ -1153,7 +1153,7 @@ public class KerbalismEnvironment
     [SitrepUnit(Units.WattsPerSquareMetre)]
     public double? BackgroundFlux { get; set; }
     /// <summary>The Stefan-Boltzmann constant the game uses, W/m²/K⁴ (<c>PhysicsGlobals.StefanBoltzmanConstant</c>).</summary>
-    [SitrepUnit(Units.Dimensionless)]
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.WattsPerSquareMetrePerKelvinToTheFourth)]
     public double? StefanBoltzmann { get; set; }
     /// <summary>Each body's thermal figures, keyed by body name. A star is not listed.</summary>
     public Dictionary<string, KerbalismBodyThermal>? Bodies { get; set; }

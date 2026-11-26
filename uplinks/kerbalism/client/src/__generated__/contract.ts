@@ -1288,7 +1288,7 @@ export interface KerbalismEnvironment
 	* The Stefan-Boltzmann constant the game uses, W/m²/K⁴
 	* (`PhysicsGlobals.StefanBoltzmanConstant`).
 	*/
-	stefanBoltzmann?: Value<"1"> | null;
+	stefanBoltzmann?: Value<"W/m²/K⁴"> | null;
 	/** Each body's thermal figures, keyed by body name. A star is not listed. */
 	bodies?: { [key: string]: KerbalismBodyThermal } | null;
 }

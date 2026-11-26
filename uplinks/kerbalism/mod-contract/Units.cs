@@ -28,5 +28,8 @@ namespace GonogoKerbalismUplink.Contract
         /// worth transmitting before another.
         /// </summary>
         public const string SciencePerMegabyte = "science/MB";
+
+        /// <summary>The unit of the Stefan-Boltzmann constant: watts per square metre per kelvin to the fourth.</summary>
+        public const string WattsPerSquareMetrePerKelvinToTheFourth = "W/m²/K⁴";
     }
 }

@@ -24,6 +24,7 @@ export type KnownSitrepUnit =
   | "MB/s"
   | "Mit"
   | "W/m²"
+  | "W/m²/K⁴"
   | "bit"
   | "bit/s"
   | "count"
@@ -206,7 +207,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     pressureFactor: "1",
     starFlux: "W/m²",
     starFluxDistance: "m",
-    stefanBoltzmann: "1",
+    stefanBoltzmann: "W/m²/K⁴",
     stressBreakdownRate: "1",
     stressBreakdowns: "flag",
     stressExperienceBonus: "ratio",
