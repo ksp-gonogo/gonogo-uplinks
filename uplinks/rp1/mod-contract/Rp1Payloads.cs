@@ -3743,9 +3743,9 @@ public sealed class Rp1FacilityEntry
 /// signal is a screen message posted once, for eight seconds, on the transition.
 /// This channel is the persistent readout that gap leaves missing.</para>
 ///
-/// <para><b>Three states, not two.</b> <c>Axial</c> keeps roll authority and
-/// loses steering, which a controllable/not-controllable boolean cannot say and
-/// which changes what an operator can do about it.</para>
+/// <para><b>Three states, not two.</b> <c>Axial</c> keeps forward and reverse
+/// translation and loses steering and roll, which a controllable/not-controllable
+/// boolean cannot say and which changes what an operator can do about it.</para>
 ///
 /// <para>Absent whenever nothing was weighed: on a stock install, at the space
 /// centre and the tracking station (RP-1 does not evaluate the rule outside
@@ -3771,7 +3771,7 @@ public sealed class Rp1Avionics
 {
     /// <summary>
     /// RP-1's own lock level: <c>"Locked"</c> (no control at all),
-    /// <c>"Axial"</c> (roll only, no steering) or <c>"Unlocked"</c> (full
+    /// <c>"Axial"</c> (forward and reverse translation only) or <c>"Unlocked"</c> (full
     /// control). Absent for a level this build does not recognise, which is not
     /// a level to draw a go/no-go from.
     /// </summary>
@@ -3808,6 +3808,131 @@ public sealed class Rp1Avionics
     /// </summary>
     [SitrepUnit(Units.Flag)]
     public bool? LimitedByNonInterplanetary { get; set; }
+}
+
+/// <summary>
+/// The avionics of the craft in the vehicle editor, as RP-1 rates them: each
+/// unit's controlled mass, its draw and where it works, and the command parts
+/// that give control at any mass. Useful for predicting through a flight when
+/// RP-1 would take the controls from the craft and what its avionics draw.
+/// <c>null</c> outside the editor, on an install without RP-1 and before the
+/// craft has been read.
+///
+/// <para>RP-1 takes the controls from a craft heavier than the mass its
+/// avionics control, and an avionics unit not rated interplanetary controls
+/// nothing once the craft is out of the near-Earth range <see cref="NearAltitude"/>
+/// gives or about another body. Staging changes both: a unit that is dropped
+/// controls nothing, and the craft weighs less.</para>
+///
+/// <internal>
+/// Read from RP0.ModuleAvionics on each part of EditorLogic.fetch.ship, by
+/// reflection. The controlled mass is the unit's CurrentMassLimit, which in the
+/// editor is its rating unless it is dead, switched off or its technology is not
+/// unlocked, and the range is a separate figure because a craft in the editor
+/// has no vessel for RP-1 to apply it to.
+/// </internal>
+/// </summary>
+[SitrepContract]
+[SitrepTopic("rp1.editorAvionics")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public sealed class Rp1EditorAvionics
+{
+    /// <summary>The name of the body a unit not rated interplanetary works about, which is the home world.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Text)]
+    public string? NearBody { get; set; }
+
+    /// <summary>
+    /// The height above <see cref="NearBody"/>'s datum, in metres, past which a
+    /// unit not rated interplanetary controls nothing: twice the body's space
+    /// altitude threshold. <c>null</c> when it could not be read.
+    /// </summary>
+    [SitrepUnit(Sitrep.Contract.Units.Metres)]
+    public double? NearAltitude { get; set; }
+
+    /// <summary>
+    /// Each avionics unit on the craft, in the editor's part order. A part with
+    /// two units lists both, and RP-1 adds their masses together. Empty when the
+    /// craft has none.
+    /// </summary>
+    public List<Rp1EditorAvionicsUnit>? Units { get; set; }
+
+    /// <summary>
+    /// The parts carrying a command module and no avionics that will control the
+    /// craft in flight, by their ids in <c>editor.parts</c>: the module needs no
+    /// crew, or the crew assigned to the part meets its minimum. RP-1 lets such a
+    /// part control the craft at any mass.
+    /// </summary>
+    [SitrepUnit(Sitrep.Contract.Units.Id)]
+    public List<string>? CommandPartIds { get; set; }
+
+    /// <summary>
+    /// The parts carrying a command module and no avionics whose control in flight
+    /// is not known, because the crew assigned to them or the crew the module needs
+    /// could not be read. Empty when every command part is known.
+    /// </summary>
+    [SitrepUnit(Sitrep.Contract.Units.Id)]
+    public List<string>? UnknownCommandPartIds { get; set; }
+}
+
+/// <summary>
+/// One avionics unit on the craft in the vehicle editor. Part of
+/// <see cref="Rp1EditorAvionics"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public sealed class Rp1EditorAvionicsUnit
+{
+    /// <summary>The part carrying it, by its id in <c>editor.parts</c>.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Text)]
+    public string? PartId { get; set; }
+
+    /// <summary>
+    /// The mass of craft the unit controls, in tonnes. Zero while the unit is
+    /// dead, switched off or needs a technology that is not unlocked.
+    /// <c>null</c> when it could not be read.
+    /// </summary>
+    [SitrepUnit(Sitrep.Contract.Units.Tonnes)]
+    public double? MassLimit { get; set; }
+
+    /// <summary>What the unit draws while enabled, in kilowatts, which is electric charge a second. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Kilowatts)]
+    public double? EnabledPower { get; set; }
+
+    /// <summary>What the unit draws while disabled, in kilowatts. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Kilowatts)]
+    public double? DisabledPower { get; set; }
+
+    /// <summary>True when the unit can be switched off, so that it draws its disabled power while the craft is on rails with no crew in the part.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? Toggleable { get; set; }
+
+    /// <summary>True when the unit works at any distance. False for one that works near Earth only.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? Interplanetary { get; set; }
+
+    /// <summary>True when the craft keeps forward and reverse translation while it is over the unit's mass.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? AllowsAxial { get; set; }
+
+    /// <summary>
+    /// True when the editor's crew assignment puts a kerbal in the part, which
+    /// keeps the unit drawing its enabled power. <c>null</c> when the assignment
+    /// could not be read.
+    /// </summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? Crewed { get; set; }
+
+    /// <summary>False when the unit is switched off, so that it draws its disabled power with no crew in the part. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? SystemEnabled { get; set; }
+
+    /// <summary>True when the unit is permanently disabled, which draws nothing and controls nothing. <c>null</c> when it could not be read.</summary>
+    [SitrepUnit(Sitrep.Contract.Units.Flag)]
+    public bool? Dead { get; set; }
 }
 
 /// <summary>

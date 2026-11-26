@@ -1,15 +1,15 @@
 {
   "_meta": {
     "synthetic": true,
-    "notes": "SYNTHETIC. The state a boolean could not express: RP-1 answers Axial, which zeroes pitch and yaw and LEAVES roll. A 30 t craft on avionics rating 12 t, and the rating is short because one unit is interplanetary-rated and held to its near-Earth limit, which is the second lock reason RP-1 raises its own reminder for. Caution tone rather than alert, because the operator still has an axis."
+    "notes": "SYNTHETIC. The state a boolean could not express: RP-1 answers Axial, which zeroes pitch, yaw, roll and sideways translation and LEAVES forward and reverse translation. A 30 t craft on avionics rating 12 t, and the rating is short because one unit is interplanetary-rated and held to its near-Earth limit, which is the second lock reason RP-1 raises its own reminder for. Alert tone like No control, in its own short word."
   },
   "_scene": {
     "contribution": "rp1:rp1-avionics-badge",
     "hostWidget": "navball",
-    "caption": "AFTER: roll authority survives the tonnage check, in a caution tone and its own words",
+    "caption": "AFTER: forward and reverse translation survives the tonnage check, in the alert tone and its own word",
     "modes": ["default"],
     "size": { "w": 8, "h": 11 },
-    "paints": ["NAVBALL", "Roll only"]
+    "paints": ["NAVBALL", "Axial"]
   },
   "_stream": {
     "pinnedUt": 1000000,

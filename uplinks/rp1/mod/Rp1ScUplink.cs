@@ -133,6 +133,14 @@ namespace GonogoRp1Uplink
         public const string AvionicsTopic = "rp1.avionics";
 
         /// <summary>
+        /// The avionics of the craft in the vehicle editor: each unit's controlled
+        /// mass, draw and range. <see cref="DelayRole.TrueNow"/>: the editor is the
+        /// operator's own screen at the space centre, and nothing reaches it by
+        /// signal.
+        /// </summary>
+        public const string EditorAvionicsTopic = "rp1.editorAvionics";
+
+        /// <summary>
         /// Whether the flight on screen is an RP-1 simulation, and where it
         /// started. <see cref="DelayRole.TrueNow"/>: a rehearsal is a fact about
         /// the game session rather than a reading a signal carries.
@@ -230,6 +238,7 @@ namespace GonogoRp1Uplink
         /// be steered, and it shares no object with any of them.
         /// </summary>
         private readonly Rp1AvionicsReflection _avionics = new Rp1AvionicsReflection();
+        private readonly Rp1EditorAvionicsReflection _editorAvionics = new Rp1EditorAvionicsReflection();
 
         /// <summary>
         /// RP-1's budget, on its own reader because it is the one read here that
@@ -539,6 +548,8 @@ namespace GonogoRp1Uplink
         private IChannelPublisher? _buildCost;
         private IChannelPublisher? _careerEvents;
         private IChannelPublisher? _avionicsStatus;
+        private IChannelPublisher? _editorAvionicsStatus;
+        private bool _editorAvionicsLive;
         private IChannelPublisher? _budgetPublisher;
         private IChannelPublisher? _budgetBreakdownPublisher;
         private IChannelPublisher? _constructionRatesPublisher;
@@ -768,6 +779,15 @@ namespace GonogoRp1Uplink
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
+                    AbsenceIsData = true,
+                },
+                new ChannelDeclaration
+                {
+                    Topic = EditorAvionicsTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
                     AbsenceIsData = true,
                 },
             },
@@ -1589,6 +1609,7 @@ namespace GonogoRp1Uplink
             _buildCost = host.Publisher(BuildCostTopic);
             _careerEvents = host.Publisher(CareerEventsTopic);
             _avionicsStatus = host.Publisher(AvionicsTopic);
+            _editorAvionicsStatus = host.Publisher(EditorAvionicsTopic);
             _simulationStatus = host.Publisher(SimulationTopic);
             _budgetPublisher = host.Publisher(BudgetTopic);
             _budgetBreakdownPublisher = host.Publisher(BudgetBreakdownTopic);
@@ -1699,6 +1720,13 @@ namespace GonogoRp1Uplink
                 CaptureAvionicsOnMain,
                 HandleAvionicsOnCourier,
                 AvionicsTopic);
+
+            // The craft in the vehicle editor, on its own gate: a tick nobody is
+            // watching never reaches the editor's part list.
+            host.AddSampledSource(
+                CaptureEditorAvionicsOnMain,
+                HandleEditorAvionicsOnCourier,
+                EditorAvionicsTopic);
 
             // Gated on its own topic: its whole effect is its return value, and
             // the reader's cache is its own, so a tick nobody is watching skips
@@ -2116,6 +2144,50 @@ namespace GonogoRp1Uplink
             _avionicsStatus?.Publish(Rp1AvionicsCapture.Build(cap.Raw), cap.Ut);
         }
 
+        /// <summary>
+        /// MAIN-THREAD capture: the avionics of the craft in the vehicle editor,
+        /// or no payload outside it, which withdraws the Topic.
+        /// </summary>
+        internal object? CaptureEditorAvionicsOnMain(KspSnapshot? snapshot)
+        {
+            if (snapshot == null)
+            {
+                return null;
+            }
+            return new Rp1EditorAvionicsCaptureData
+            {
+                Ut = snapshot.Ut,
+                Raw = _editorAvionics.Read(),
+            };
+        }
+
+        /// <summary>
+        /// COURIER-THREAD handle: publish the reading, and withdraw it once on
+        /// leaving the editor so the last reading is not replayed as current. No
+        /// game API.
+        /// </summary>
+        internal void HandleEditorAvionicsOnCourier(object? captured)
+        {
+            if (captured is not Rp1EditorAvionicsCaptureData cap)
+            {
+                return;
+            }
+            var payload = Rp1EditorAvionicsCapture.Build(cap.Raw);
+            if (!Rp1EditorAvionicsCapture.ShouldPublish(_editorAvionicsLive, payload != null))
+            {
+                return;
+            }
+            _editorAvionicsLive = payload != null;
+            Rp1RowBudget.Record(1, cap.Ut);
+            _editorAvionicsStatus?.Publish(payload, cap.Ut);
+        }
+
+        private sealed class Rp1EditorAvionicsCaptureData
+        {
+            public double Ut;
+            public Rp1EditorAvionicsRaw? Raw;
+        }
+
         /// <summary>The avionics reading and the UT it was taken at, carried together to the Courier.</summary>
         private sealed class Rp1AvionicsCaptureData
         {
@@ -2356,6 +2428,9 @@ namespace GonogoRp1Uplink
                     _avionics.IsAvailable
                         ? "ShouldLock resolved"
                         : "ControlLockerUtils.ShouldLock not found"),
+                new UplinkHealthFact(
+                    "editor avionics",
+                    _editorAvionics.IsAvailable ? "ModuleAvionics resolved" : "ModuleAvionics not found"),
                 new UplinkHealthFact("save mode", EnabledForSave ? "enabled" : "not enabled for this save"),
                 new UplinkHealthFact("RP-1 version", _rp1.InstalledVersion ?? "not found"),
                 new UplinkHealthFact(

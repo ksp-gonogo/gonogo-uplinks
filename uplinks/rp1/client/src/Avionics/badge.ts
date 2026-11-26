@@ -57,9 +57,10 @@ import { RP1 } from "../uplink.js";
  * `packages/components/src/CrewStatus/badge.ts` use.
  *
  * <para><b>Three verdicts, three different answers.</b> `Locked` is no control
- * at all; `Axial` keeps roll and loses steering, so it says so in its own words
- * rather than borrowing the locked wording, and it is a caution rather than an
- * alert because the operator still has an axis. `Unlocked` is the normal state
+ * at all; `Axial` keeps forward and reverse translation and loses steering and
+ * roll, so it says so in its own word rather than borrowing the locked wording,
+ * and it is an alert in the same tone because the craft is not flown either
+ * way. `Unlocked` is the normal state
  * of a working craft and draws nothing.</para>
  *
  * <para><b>An unread verdict draws nothing either</b>, which is not the same
@@ -81,8 +82,8 @@ export function avionicsBadges(
   return [
     {
       id: "rp1-avionics-lock",
-      label: level === "Locked" ? "No control" : "Roll only",
-      tone: level === "Locked" ? "nogo" : "warn",
+      label: level === "Locked" ? "No control" : "Axial",
+      tone: "nogo",
       ...(held === undefined ? {} : { held }),
     },
   ];

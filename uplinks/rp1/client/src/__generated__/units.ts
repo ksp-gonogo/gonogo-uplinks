@@ -17,8 +17,10 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"
@@ -387,6 +389,24 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     missionTrainingRate: "1",
     proficiencyTrainingRate: "1",
     retirementExtensionCapSeconds: "s",
+  },
+  "Rp1EditorAvionics": {
+    commandPartIds: "id",
+    nearAltitude: "m",
+    nearBody: "text",
+    unknownCommandPartIds: "id",
+  },
+  "Rp1EditorAvionicsUnit": {
+    allowsAxial: "flag",
+    crewed: "flag",
+    dead: "flag",
+    disabledPower: "kW",
+    enabledPower: "kW",
+    interplanetary: "flag",
+    massLimit: "t",
+    partId: "text",
+    systemEnabled: "flag",
+    toggleable: "flag",
   },
   "Rp1FacilityEntry": {
     currentTier: "count",
@@ -968,6 +988,12 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     proficiencyTrainingRate: "1",
     retirementExtensionCapSeconds: "s",
   },
+  "rp1.editorAvionics": {
+    commandPartIds: "id",
+    nearAltitude: "m",
+    nearBody: "text",
+    unknownCommandPartIds: "id",
+  },
   "rp1.facilities": {
     currentTier: "count",
     facility: "enum",
@@ -1261,6 +1287,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "Rp1CrewCostEntry": {
     cost: "Rp1BudgetHorizons",
   },
+  "Rp1EditorAvionics": {
+    units: "Rp1EditorAvionicsUnit[]",
+  },
   "Rp1FundingCurveEntry": {
     keys: "Rp1FundingCurveKey[]",
   },
@@ -1336,6 +1365,9 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
     constructions: "Rp1ConstructionRateTable[]",
     facilityUpgrades: "Rp1FacilityUpgradeRate[]",
     newComplexes: "Rp1NewComplexRate[]",
+  },
+  "rp1.editorAvionics": {
+    units: "Rp1EditorAvionicsUnit[]",
   },
   "rp1.lcPricing": {
     resources: "Rp1LcResourcePrice[]",

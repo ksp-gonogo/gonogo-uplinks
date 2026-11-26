@@ -3686,9 +3686,9 @@ export interface Rp1FacilityEntry
 * flight signal is a screen message posted once, for eight seconds, on the
 * transition. This channel is the persistent readout that gap leaves missing.
 *
-* **Three states, not two.** `Axial` keeps roll authority and loses steering,
-* which a controllable/not-controllable boolean cannot say and which changes
-* what an operator can do about it.
+* **Three states, not two.** `Axial` keeps forward and reverse translation and
+* loses steering and roll, which a controllable/not-controllable boolean
+* cannot say and which changes what an operator can do about it.
 *
 * Absent whenever nothing was weighed: on a stock install, at the space centre
 * and the tracking station (RP-1 does not evaluate the rule outside flight and
@@ -3698,9 +3698,10 @@ export interface Rp1FacilityEntry
 export interface Rp1Avionics
 {
 	/**
-	* RP-1's own lock level: `"Locked"` (no control at all), `"Axial"` (roll only,
-	* no steering) or `"Unlocked"` (full control). Absent for a level this build
-	* does not recognise, which is not a level to draw a go/no-go from.
+	* RP-1's own lock level: `"Locked"` (no control at all), `"Axial"` (forward
+	* and reverse translation only) or `"Unlocked"` (full control). Absent for a
+	* level this build does not recognise, which is not a level to draw a go/no-go
+	* from.
 	*/
 	lockLevel?: string | null;
 	/**
@@ -3727,6 +3728,109 @@ export interface Rp1Avionics
 	* by it.
 	*/
 	limitedByNonInterplanetary?: boolean | null;
+}
+/**
+* The avionics of the craft in the vehicle editor, as RP-1 rates them: each
+* unit's controlled mass, its draw and where it works, and the command parts
+* that give control at any mass. Useful for predicting through a flight when
+* RP-1 would take the controls from the craft and what its avionics draw.
+* `null` outside the editor, on an install without RP-1 and before the craft
+* has been read.
+*
+* RP-1 takes the controls from a craft heavier than the mass its avionics
+* control, and an avionics unit not rated interplanetary controls nothing once
+* the craft is out of the near-Earth range `Rp1EditorAvionics.nearAltitude`
+* gives or about another body. Staging changes both: a unit that is dropped
+* controls nothing, and the craft weighs less.
+*/
+export interface Rp1EditorAvionics
+{
+	/**
+	* The name of the body a unit not rated interplanetary works about, which is
+	* the home world.
+	*/
+	nearBody?: string | null;
+	/**
+	* The height above `Rp1EditorAvionics.nearBody`'s datum, in metres, past which
+	* a unit not rated interplanetary controls nothing: twice the body's space
+	* altitude threshold. `null` when it could not be read.
+	*/
+	nearAltitude?: Value<"m"> | null;
+	/**
+	* Each avionics unit on the craft, in the editor's part order. A part with two
+	* units lists both, and RP-1 adds their masses together. Empty when the craft
+	* has none.
+	*/
+	units?: Rp1EditorAvionicsUnit[] | null;
+	/**
+	* The parts carrying a command module and no avionics that will control the
+	* craft in flight, by their ids in `editor.parts`: the module needs no crew,
+	* or the crew assigned to the part meets its minimum. RP-1 lets such a part
+	* control the craft at any mass.
+	*/
+	commandPartIds?: string[] | null;
+	/**
+	* The parts carrying a command module and no avionics whose control in flight
+	* is not known, because the crew assigned to them or the crew the module needs
+	* could not be read. Empty when every command part is known.
+	*/
+	unknownCommandPartIds?: string[] | null;
+}
+/**
+* One avionics unit on the craft in the vehicle editor. Part of
+* `Rp1EditorAvionics`.
+*/
+export interface Rp1EditorAvionicsUnit
+{
+	/** The part carrying it, by its id in `editor.parts`. */
+	partId?: string | null;
+	/**
+	* The mass of craft the unit controls, in tonnes. Zero while the unit is dead,
+	* switched off or needs a technology that is not unlocked. `null` when it
+	* could not be read.
+	*/
+	massLimit?: Value<"t"> | null;
+	/**
+	* What the unit draws while enabled, in kilowatts, which is electric charge a
+	* second. `null` when it could not be read.
+	*/
+	enabledPower?: Value<"kW"> | null;
+	/**
+	* What the unit draws while disabled, in kilowatts. `null` when it could not
+	* be read.
+	*/
+	disabledPower?: Value<"kW"> | null;
+	/**
+	* True when the unit can be switched off, so that it draws its disabled power
+	* while the craft is on rails with no crew in the part.
+	*/
+	toggleable?: boolean | null;
+	/**
+	* True when the unit works at any distance. False for one that works near
+	* Earth only.
+	*/
+	interplanetary?: boolean | null;
+	/**
+	* True when the craft keeps forward and reverse translation while it is over
+	* the unit's mass.
+	*/
+	allowsAxial?: boolean | null;
+	/**
+	* True when the editor's crew assignment puts a kerbal in the part, which
+	* keeps the unit drawing its enabled power. `null` when the assignment could
+	* not be read.
+	*/
+	crewed?: boolean | null;
+	/**
+	* False when the unit is switched off, so that it draws its disabled power
+	* with no crew in the part. `null` when it could not be read.
+	*/
+	systemEnabled?: boolean | null;
+	/**
+	* True when the unit is permanently disabled, which draws nothing and controls
+	* nothing. `null` when it could not be read.
+	*/
+	dead?: boolean | null;
 }
 /**
 * Whether the flight on screen is one of RP-1's simulations rather than a real

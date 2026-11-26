@@ -228,6 +228,9 @@ public static class HighLogic
     /// </summary>
     public static bool LoadedSceneIsFlight;
 
+    /// <summary>The vehicle editor, which the editor avionics read answers in and nowhere else.</summary>
+    public static bool LoadedSceneIsEditor;
+
     /// <summary>
     /// The scene, compared against the SPACECENTER and TRACKSTATION ordinals. An
     /// enum here rather than an int, because production reads it through
@@ -241,6 +244,7 @@ public static class HighLogic
         LoadedSceneIsGame = true;
         CurrentGame = new Game();
         LoadedSceneIsFlight = false;
+        LoadedSceneIsEditor = false;
         LoadedScene = GameScenes.SPACECENTER;
     }
 }

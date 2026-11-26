@@ -8,7 +8,7 @@ namespace GonogoRp1Uplink;
 /// This Uplink's own codegen configuration, scoped to its own contract slice and
 /// writing into its own client, never into sitrep-sdk.
 ///
-/// <para>Seventy-three wire types, sixteen of which are array Topics and
+/// <para>Seventy-five wire types, sixteen of which are array Topics and
 /// twenty-six of which are a command's args, and two unit tokens core has never heard of
 /// (<c>bp</c> and <c>confidence</c>, declared in <see cref="Contract.Units"/>).
 /// The catalog check judges this assembly against core's tokens plus that class,
@@ -68,6 +68,8 @@ public static class Rp1RtConfig
             typeof(Rp1CareerLedger),
             typeof(Rp1LedgerPeriodEntry),
             typeof(Rp1Avionics),
+            typeof(Rp1EditorAvionics),
+            typeof(Rp1EditorAvionicsUnit),
             typeof(Rp1Simulation),
             typeof(Rp1HireTargetSetArgs),
             typeof(Rp1RushTerms),

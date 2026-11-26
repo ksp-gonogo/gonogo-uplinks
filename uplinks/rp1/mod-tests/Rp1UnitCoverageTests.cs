@@ -72,6 +72,8 @@ namespace GonogoRp1Uplink.Tests
                 nameof(Rp1LedgerPeriodEntry),
                 nameof(Rp1CareerEventEntry),
                 nameof(Rp1Avionics),
+                nameof(Rp1EditorAvionics),
+                nameof(Rp1EditorAvionicsUnit),
                 nameof(Rp1Budget),
                 nameof(Rp1BudgetPeriod),
                 nameof(Rp1BudgetForecastSample),

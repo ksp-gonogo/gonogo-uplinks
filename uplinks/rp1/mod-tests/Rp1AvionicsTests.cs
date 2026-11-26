@@ -48,8 +48,8 @@ namespace GonogoRp1Uplink.Tests
 
         /// <summary>
         /// Axial is the state the predecessor could not express. It kept a
-        /// <c>bool? Controllable</c>, so a vessel that could still be rolled and
-        /// could not be steered was indistinguishable from a dead one.
+        /// <c>bool? Controllable</c>, so a vessel that could still move forward and
+        /// reverse and could not be steered was indistinguishable from a dead one.
         /// </summary>
         [Fact]
         public void Axial_is_its_own_answer_and_not_a_flavour_of_locked()

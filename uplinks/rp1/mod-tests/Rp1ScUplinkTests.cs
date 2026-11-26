@@ -70,6 +70,7 @@ public class Rp1ScUplinkTests : IDisposable
 
         var atHome = manifest.Channels
             .Where(c => c.Topic != Rp1ScUplink.AvionicsTopic
+                && c.Topic != Rp1ScUplink.EditorAvionicsTopic
                 && c.Topic != Rp1ScUplink.AvailableTopic
                 && c.Topic != Rp1ScUplink.SimulationTopic)
             .ToList();

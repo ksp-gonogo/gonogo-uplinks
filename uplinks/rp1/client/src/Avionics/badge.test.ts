@@ -70,17 +70,18 @@ describe("avionicsBadges", () => {
 
   /**
    * Axial is the state a boolean could not express, and the wording is the whole
-   * point of keeping it: the operator still has roll, so the badge must not tell
-   * them they have nothing. Caution rather than alert for the same reason.
+   * point of keeping it: the craft still moves forward and reverse, so the badge
+   * says "Axial" and not "No control", in the same tone, short enough to keep the
+   * header row at a narrow Navball.
    */
-  it("cautions in its own words when only roll is left", () => {
+  it("alerts in its own word when only forward and reverse are left", () => {
     expect(
       avionicsBadges({
         lockLevel: "Axial",
         supportedMassTons: value("t", 12),
         vesselMassTons: value("t", 30),
       }),
-    ).toEqual([{ id: "rp1-avionics-lock", label: "Roll only", tone: "warn" }]);
+    ).toEqual([{ id: "rp1-avionics-lock", label: "Axial", tone: "nogo" }]);
   });
 
   /**

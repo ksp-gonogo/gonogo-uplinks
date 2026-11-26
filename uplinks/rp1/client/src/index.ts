@@ -7,6 +7,7 @@ import "./uplink.js";
 import "./units.js";
 import "./topics.js";
 import "./Avionics/badge.js";
+import "./Planning/index.js";
 import "./AdminBuilding/programsScreen.js";
 import "./CrewSchedule/index.js";
 import "./CrewSchedule/badge.js";
@@ -66,6 +67,7 @@ export {
   RP1_PROGRAM_ACCEPT_COMMAND,
 } from "./ProgramDetail/index.js";
 export { ResearchQueue } from "./ResearchQueue/index.js";
+export { buildAvionicsModel, RP1_AVIONICS_MODEL } from "./Planning/model.js";
 export { simulationBadges } from "./Simulation/badge.js";
 export {
   RP1_TECH_RESEARCH_COMMAND,
@@ -74,6 +76,7 @@ export {
 export {
   RP1_AVAILABLE_TOPIC,
   RP1_AVIONICS_TOPIC,
+  RP1_EDITOR_AVIONICS_TOPIC,
   RP1_BUILD_QUEUE_TOPIC,
   RP1_CENTRES_TOPIC,
   RP1_COMPLEXES_TOPIC,

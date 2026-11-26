@@ -24,7 +24,7 @@
 //      vessel outright at any mass (`flag` in the IL), which no tonnage compare
 //      can reach
 //   4  Axial is a real third state: a unit that is not dead and allows axial
-//      keeps roll authority when the tonnage check fails
+//      keeps forward and reverse translation when the tonnage check fails
 //   5  an EVA kerbal, and any scene that is neither flight nor the editor,
 //      short-circuit to Unlocked before the walk begins
 //

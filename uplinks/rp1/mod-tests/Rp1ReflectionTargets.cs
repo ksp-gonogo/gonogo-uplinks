@@ -184,6 +184,9 @@ namespace GonogoRp1Uplink.Tests
             // Rp1AvionicsReflection's header), and the standalone Uplink that
             // reproduced it shipped four defects because of them.
             new Rp1TypeTarget(Rp0, "RP0.ControlLockerUtils", "Rp1AvionicsReflection"),
+            // The avionics module itself, read off each part of the craft in the
+            // editor for what each unit controls and draws.
+            new Rp1TypeTarget(Rp0, "RP0.ModuleAvionics", "Rp1EditorAvionicsReflection"),
             new Rp1TypeTarget(Rp0, "RP0.LCEfficiency", "Rp1ScReflection"),
             new Rp1TypeTarget(Rp0, "RP0.KSCSwitcherInterop", "Rp1SiteNames"),
             new Rp1TypeTarget(Rp0, "RP0.Database", "Rp1ScReflection, Rp1CrewReflection"),
@@ -429,6 +432,12 @@ namespace GonogoRp1Uplink.Tests
             // reached the verdict, so there is no state in which the four can
             // disagree with each other.
             new Rp1MethodTarget(Rp0, "RP0.ControlLockerUtils", "ShouldLock", 5, true, "Rp1AvionicsReflection"),
+            // The draws and the switch go through the protected virtuals the
+            // procedural avionics part overrides, because the fields beside them
+            // hold that part's unset default.
+            new Rp1MethodTarget(Rp0, "RP0.ModuleAvionics", "GetEnabledkW", 0, false, "Rp1EditorAvionicsReflection", Public: false),
+            new Rp1MethodTarget(Rp0, "RP0.ModuleAvionics", "GetDisabledkW", 0, false, "Rp1EditorAvionicsReflection", Public: false),
+            new Rp1MethodTarget(Rp0, "RP0.ModuleAvionics", "GetToggleable", 0, false, "Rp1EditorAvionicsReflection", Public: false),
             new Rp1MethodTarget(Rp0, "RP0.LCEfficiency", "PredictWeightedEfficiency", 5, false, "Rp1ScReflection"),
             // The whole fresh-activation procedure for a strategy, and the reason
             // a leader can be appointed with the Administration Building shut:
@@ -869,6 +878,17 @@ namespace GonogoRp1Uplink.Tests
             ["UpgradeLevels"] = "KSP's UpgradeableObject.UpgradeLevels, the public property over the protected level table",
             ["levelCost"] = "KSP's UpgradeableObject.UpgradeLevel.levelCost, summed to the figure that sets a construction's duration",
             ["GetUpgradeCost"] = "KSP's UpgradeableFacility.GetUpgradeCost, the identical call ProcessUpgrade prices a facility upgrade with",
+            ["protoModuleCrew"] = "KSP's Part.protoModuleCrew, a part's kerbals in flight",
+            ["ShipManifest"] = "KSP's ShipConstruction.ShipManifest, the editor's crew assignment, which holds the kerbals a part in the editor does not",
+            ["GetPartCrewManifest"] = "KSP's VesselCrewManifest.GetPartCrewManifest, one part's seats in the editor's crew assignment, by craftID",
+            ["GetPartCrew"] = "KSP's PartCrewManifest.GetPartCrew, the kerbals in a part's seats, empty seats null",
+            ["minimumCrew"] = "KSP's ModuleCommand.minimumCrew, the crew a command part needs aboard to control the craft in flight",
+            ["Bodies"] = "KSP's FlightGlobals.Bodies, walked for the home world because a part in the editor has no vessel to ask",
+            ["isHomeWorld"] = "KSP's CelestialBody.isHomeWorld, the body RP-1's near-Earth range is measured about",
+            ["bodyName"] = "KSP's CelestialBody.bodyName, the name a prediction names the body by",
+            ["scienceValues"] = "KSP's CelestialBody.scienceValues, walked to the space altitude threshold",
+            ["spaceAltitudeThreshold"] = "KSP's CelestialBodyScienceParams.spaceAltitudeThreshold, which RP-1's near-Earth range is twice of",
+            ["persistentId"] = "KSP's Part.persistentId, the id the editor's part list names a part by",
             ["HighLogic"] = "KSP's own game-state statics, resolved by the same Find as RP-1's types but belonging to Assembly-CSharp",
             ["LoadedSceneIsGame"] = "KSP's HighLogic.LoadedSceneIsGame, the condition ProcessUpgrade puts on the funds multiplier",
             ["LoadedSceneIsFlight"] = "KSP's HighLogic.LoadedSceneIsFlight, one of the three scenes RP-1's warp controller ticks in, and half of the guard on the avionics read",
@@ -991,6 +1011,16 @@ namespace GonogoRp1Uplink.Tests
             const string ToolingWrites = "Rp1ToolingCommands";
             const string CareerCost = "Rp1CareerCostReflection";
             const string Ledger = "Rp1CareerLedgerReflection";
+
+            const string EditorAvionics = "Rp1EditorAvionicsReflection";
+
+            // ── The avionics of the craft in the editor ─────────────────────
+            Add("RP0.ModuleAvionics", "CurrentMassLimit", Rp1Reader.Numeric, EditorAvionics);
+            Add("RP0.ModuleAvionics", "dead", Rp1Reader.Bool, EditorAvionics);
+            Add("RP0.ModuleAvionics", "allowAxial", Rp1Reader.Bool, EditorAvionics);
+            Add("RP0.ModuleAvionics", "toggleable", Rp1Reader.Bool, EditorAvionics);
+            Add("RP0.ModuleAvionics", "interplanetary", Rp1Reader.Bool, EditorAvionics);
+            Add("RP0.ModuleAvionics", "systemEnabled", Rp1Reader.Bool, EditorAvionics);
 
             // ── The space centre ────────────────────────────────────────────
             Add("RP0.SpaceCenterManagement", "Instance", Rp1Reader.Presence, Sc + ", " + Gate + ", " + Projects + ", " + Build + ", " + Withhold + ", " + Facilities, @static: true);

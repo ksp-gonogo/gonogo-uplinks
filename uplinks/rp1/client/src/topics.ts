@@ -22,6 +22,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import type {
   Rp1Avionics,
+  Rp1EditorAvionics,
   Rp1Budget,
   Rp1BudgetBreakdown,
   Rp1BuildableCraftEntry,
@@ -301,6 +302,14 @@ export const RP1_CAREER_EVENTS_TOPIC = "rp1.careerEvents";
 export const RP1_AVIONICS_TOPIC = "rp1.avionics";
 
 /**
+ * The avionics of the craft in the vehicle editor: each unit's controlled mass,
+ * its draw and whether it works away from the home world, with the command
+ * parts that control the craft at any mass. Read by the Planning prediction of a
+ * craft's control and charge. Absent outside the editor.
+ */
+export const RP1_EDITOR_AVIONICS_TOPIC = "rp1.editorAvionics";
+
+/**
  * Whether the flight on screen is an RP-1 simulation, and whether it started on
  * the pad or in orbit. Absent when RP-1 is not managing the save, which is not a
  * real flight either.
@@ -425,6 +434,7 @@ declare module "@ksp-gonogo/sitrep-sdk" {
     "rp1.buildCost": Rp1BuildCost;
     "rp1.careerEvents": Rp1CareerEvents;
     "rp1.avionics": Rp1Avionics;
+    "rp1.editorAvionics": Rp1EditorAvionics;
     "rp1.simulation": Rp1Simulation;
     "rp1.budget": Rp1Budget;
     "rp1.budgetBreakdown": Rp1BudgetBreakdown;
@@ -462,6 +472,7 @@ registerUplinkTopic(RP1_TOOLING_TOPIC);
 registerUplinkTopic(RP1_BUILD_COST_TOPIC);
 registerUplinkTopic(RP1_CAREER_EVENTS_TOPIC);
 registerUplinkTopic(RP1_AVIONICS_TOPIC);
+registerUplinkTopic(RP1_EDITOR_AVIONICS_TOPIC);
 registerUplinkTopic(RP1_SIMULATION_TOPIC);
 registerUplinkTopic(RP1_BUDGET_TOPIC);
 registerUplinkTopic(RP1_BUDGET_BREAKDOWN_TOPIC);
@@ -596,6 +607,9 @@ export type _ResolvesRp1CareerEvents = Expect<
 >;
 export type _ResolvesRp1Avionics = Expect<
   Equal<TopicPayload<"rp1.avionics">, Rp1Avionics>
+>;
+export type _ResolvesRp1EditorAvionics = Expect<
+  Equal<TopicPayload<"rp1.editorAvionics">, Rp1EditorAvionics>
 >;
 export type _ResolvesRp1Simulation = Expect<
   Equal<TopicPayload<"rp1.simulation">, Rp1Simulation>

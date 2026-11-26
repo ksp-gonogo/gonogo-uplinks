@@ -2,8 +2,8 @@ namespace GonogoRp1Uplink
 {
     /// <summary>
     /// RP-1's own avionics verdict, exactly as <c>ControlLockerUtils.ShouldLock</c>
-    /// returns it. Three states, not two: <see cref="Axial"/> keeps roll authority
-    /// and loses everything else, which a boolean cannot say.
+    /// returns it. Three states, not two: <see cref="Axial"/> keeps forward and reverse
+    /// translation and loses everything else, which a boolean cannot say.
     /// </summary>
     /// <remarks>
     /// A local mirror of <c>RP0.ControlLockerUtils.LockLevel</c> rather than the
@@ -16,7 +16,7 @@ namespace GonogoRp1Uplink
         /// <summary>No control at all: pitch, yaw, roll and translation are held at zero.</summary>
         Locked = 0,
 
-        /// <summary>Roll only. The vessel can be rolled and cannot be steered.</summary>
+        /// <summary>Forward and reverse translation only. Pitch, yaw, roll and sideways translation are held at zero.</summary>
         Axial = 1,
 
         /// <summary>Full control. The avionics fitted cover the vessel's mass.</summary>
