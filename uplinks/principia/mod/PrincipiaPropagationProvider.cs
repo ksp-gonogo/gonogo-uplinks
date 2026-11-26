@@ -54,7 +54,7 @@ namespace GonogoPrincipiaUplink
     // source text and matches a type's bases on the same line as its name, so a
     // legal wrap here reports every seam this type satisfies as implemented by
     // nothing.
-    public sealed class PrincipiaPropagationProvider : IPropagationProvider, IPropagationFromState, IIntegratedTrajectorySource, IBodyEphemerisHorizon, ISecularPropagation, IPropagationDeparture
+    public sealed class PrincipiaPropagationProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust, IIntegratedTrajectorySource, IBodyEphemerisHorizon, ISecularPropagation, IPropagationDeparture, IBodyOrientationProvider
     {
         public const string ProviderIdValue = "principia-propagation";
 
@@ -66,6 +66,7 @@ namespace GonogoPrincipiaUplink
         private readonly PrincipiaSecularSeeds? _analyses;
         private readonly PrincipiaIntegrator? _integrator;
         private readonly Func<string?> _probeSeed;
+        private readonly PrincipiaOrientation? _orientation;
         private readonly Action<double, string> _probePath;
 
         private readonly object _boundGate = new object();
@@ -140,8 +141,10 @@ namespace GonogoPrincipiaUplink
             PrincipiaSecularSeeds? analyses = null,
             PrincipiaIntegrator? integrator = null,
             Func<string?>? probeSeed = null,
-            Action<double, string>? probePath = null)
+            Action<double, string>? probePath = null,
+            PrincipiaOrientation? orientation = null)
         {
+            _orientation = orientation;
             _integrator = integrator;
             _probeSeed = probeSeed ?? (() => null);
             _probePath = probePath ?? ((_, _) => { });
@@ -183,15 +186,100 @@ namespace GonogoPrincipiaUplink
             {
                 return _conics is IPropagationFromState conics
                     ? conics.PropagateFromState(seed, toUt, maxPoints, certification)
-                    : PropagatedPath.Refused("Two-body prediction from a given state is not available.");
+                    : PropagatedPath.Refused(PrincipiaWords.Work("Two-body prediction from a given state is not available."));
             }
             if (_integrator == null)
             {
-                return PropagatedPath.Refused("Principia's build is not available to integrate this.");
+                return PropagatedPath.Refused(PrincipiaWords.NotInstalled);
             }
             var integrator = _integrator;
             return PrincipiaProbeSeed.Around(
                 _probeSeed(), seed, toUt, (from, until) => integrator.Propagate(from, until, maxPoints), _probePath);
+        }
+
+        /// <summary>
+        /// An accurate ask, about the seed's own body or another, goes to the producer's
+        /// build with whatever else is asked at the same moment, in one pass. An analytic
+        /// ask gets the displaced solver's conic, read about whichever body it names.
+        /// </summary>
+        PropagatedPath IPropagationFromStateAbout.PropagateFromState(
+            PropagationSeed seed,
+            int centreBodyIndex,
+            double toUt,
+            int maxPoints,
+            PropagationCertification certification)
+        {
+            if (certification == PropagationCertification.Unbounded)
+            {
+                if (centreBodyIndex == seed.ParentBodyIndex)
+                {
+                    return PropagateFromState(seed, toUt, maxPoints, certification);
+                }
+                return _conics is IPropagationFromStateAbout about
+                    ? about.PropagateFromState(seed, centreBodyIndex, toUt, maxPoints, certification)
+                    : PropagatedPath.Refused(PrincipiaWords.Work("Two-body prediction about another body is not available."));
+            }
+            return _integrator == null
+                ? PropagatedPath.Refused(PrincipiaWords.NotInstalled)
+                : _integrator.PropagateAbout(seed, centreBodyIndex, toUt, maxPoints);
+        }
+
+        /// <summary>
+        /// Where a body is about another by the producer's own integration, from the private
+        /// copy. Refused whole when that cannot answer: a conic in its place puts the body
+        /// thousands of kilometres from where the craft will meet it.
+        /// </summary>
+        PropagatedPath IPropagationBodyStates.BodyStatesAt(int bodyIndex, int centreBodyIndex, IReadOnlyList<double> uts)
+        {
+            if (_integrator == null)
+            {
+                return PropagatedPath.Refused(PrincipiaWords.NotInstalled);
+            }
+            if (uts == null || uts.Count == 0)
+            {
+                return PropagatedPath.Refused(PrincipiaWords.Work("No instants were asked for."));
+            }
+            try
+            {
+                return PrincipiaBodyTable.Build(
+                    bodyIndex,
+                    centreBodyIndex,
+                    uts,
+                    /* Only places the stand-in craft, whose path the answer is read from. */
+                    ut => _conics.Solve(PropagationTarget.Body(bodyIndex), PropagationFrame.CentredOn(centreBodyIndex), ut),
+                    (seed, centre, toUt, count) => _integrator.PropagateAbout(seed, centre, toUt, count),
+                    PrincipiaIntegrator.MaxPoints,
+                    PrincipiaIntegrator.MaxSpanSeconds,
+                    _integrator.FirstFrameUt);
+            }
+            catch (NotSupportedException ex)
+            {
+                return PropagatedPath.Refused(PrincipiaWords.Work(ex.Message));
+            }
+        }
+
+        /// <summary>
+        /// A burn is flown by the producer's build, as a loaded craft the engines push,
+        /// in the same pass as the coasts asked with it. Without that build it is refused,
+        /// as the conic cannot fly one.
+        /// </summary>
+        PropagatedPath IPropagationUnderThrust.PropagateUnderThrust(
+            PropagationSeed seed,
+            int centreBodyIndex,
+            IReadOnlyList<ThrustWindow> burn,
+            double toUt,
+            int maxPoints)
+        {
+            if (_integrator == null)
+            {
+                return PropagatedPath.Refused(PrincipiaWords.NotInstalled);
+            }
+            var seat = PrincipiaBurnSeat.Of(
+                seed.ParentBodyIndex,
+                _integrator.MainBodyAt(seed.Ut),
+                seed.Ut,
+                (body, main, uts) => ((IPropagationBodyStates)this).BodyStatesAt(body, main, uts));
+            return seat.Stopped ?? _integrator.PropagateAbout(seed, centreBodyIndex, toUt, maxPoints, burn, seat.ParentAboutMain, seat.ParentAcceleration);
         }
 
         public RadiusExtremes? RadiusExtremesOf(PropagationTarget target) =>
@@ -691,5 +779,14 @@ namespace GonogoPrincipiaUplink
             }
             return null;
         }
+
+        /// <summary>
+        /// How Principia turns the body at <paramref name="ut"/>, from its own rotating
+        /// body: the rotation read this tick, turned about the pole at the body's period.
+        /// Null for a body Principia does not hold, before the first reading, and while
+        /// Principia is recording a journal.
+        /// </summary>
+        Rotation? IBodyOrientationProvider.BodyOrientation(int bodyIndex, double ut) =>
+            _orientation?.At(bodyIndex, ut);
     }
 }

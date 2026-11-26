@@ -10,9 +10,10 @@ namespace GonogoPrincipiaUplink
     ///
     /// <para><b>What this makes true.</b> A widget written against
     /// <c>vessel.maneuver</c> renders a Principia plan's instants and delta-v
-    /// without knowing Principia exists. The node keeps stock's shape, so the
-    /// Frenet components go out under an unnamed frame and the engine model stays
-    /// on <c>principia.plan</c>.</para>
+    /// without knowing Principia exists. A burn in a frame centred on the body the
+    /// craft orbits that does not rotate goes out in stock's basis; any other burn
+    /// goes out as its Frenet components under an unnamed frame. The engine model
+    /// stays on <c>principia.plan</c>.</para>
     ///
     /// <para><b>The burn instant is the half-delta-v point, not ignition.</b> A
     /// stock node's <c>Ut</c> is the instant an impulsive burn happens, and the
@@ -31,21 +32,43 @@ namespace GonogoPrincipiaUplink
     /// actuator, which resolves only an exact guid match, answers NotFound every
     /// time.</para>
     /// </summary>
-    internal sealed class PrincipiaManeuverPlanSource : IManeuverPlanSource
+    internal sealed class PrincipiaManeuverPlanSource : IManeuverPlanSource, IManeuverPlanAuthor
     {
         /// <summary>Marks an id as the producer's rather than the game's.</summary>
         internal const string IdPrefix = "principia:";
 
         private readonly Func<PlanObservation?> _observation;
+        private readonly IManeuverPlanAuthor? _author;
+        private readonly Func<string?> _orbitedBody;
 
-        internal PrincipiaManeuverPlanSource(Func<PlanObservation?> observation)
+        /// <param name="author">Writes the node commands into the plan; without one, they are refused.</param>
+        /// <param name="orbitedBody">The body the craft orbits, by the name Principia's frames give it, or null when the game cannot say.</param>
+        internal PrincipiaManeuverPlanSource(
+            Func<PlanObservation?> observation,
+            IManeuverPlanAuthor? author = null,
+            Func<string?>? orbitedBody = null)
         {
             _observation = observation ?? throw new ArgumentNullException(nameof(observation));
+            _author = author;
+            _orbitedBody = orbitedBody ?? (() => null);
         }
+
+        public CommandResult<string> AddBurn(double ut, double prograde, double normal, double radialOut) =>
+            _author?.AddBurn(ut, prograde, normal, radialOut)
+            ?? CommandResult<string>.Fail(CommandErrorCode.PlanNotOwned, Unwritable);
+
+        public CommandResult UpdateBurn(string burnId, double ut, double prograde, double normal, double radialOut) =>
+            _author?.UpdateBurn(burnId, ut, prograde, normal, radialOut)
+            ?? CommandResult.Fail(CommandErrorCode.PlanNotOwned, Unwritable);
+
+        public CommandResult RemoveBurn(string burnId) =>
+            _author?.RemoveBurn(burnId) ?? CommandResult.Fail(CommandErrorCode.PlanNotOwned, Unwritable);
+
+        private const string Unwritable = "Principia's flight plan cannot be written from here.";
 
         public string ProviderId => "principia";
 
-        public IList<Sitrep.Contract.ManeuverNode>? Plan() => Map(_observation());
+        public IList<Sitrep.Contract.ManeuverNode>? Plan() => Map(_observation(), _orbitedBody());
 
         /// <summary>
         /// The observed plan as generalised nodes.
@@ -59,7 +82,7 @@ namespace GonogoPrincipiaUplink
         /// leaves a client unable to tell an install with an n-body planner from
         /// one with none.</para>
         /// </summary>
-        internal static IList<Sitrep.Contract.ManeuverNode>? Map(PlanObservation? plan)
+        internal static IList<Sitrep.Contract.ManeuverNode>? Map(PlanObservation? plan, string? orbitedBody = null)
         {
             if (plan == null)
             {
@@ -74,7 +97,7 @@ namespace GonogoPrincipiaUplink
 
             foreach (var burn in plan.Burns)
             {
-                var node = MapBurn(burn);
+                var node = MapBurn(burn, orbitedBody);
                 if (node != null)
                 {
                     nodes.Add(node);
@@ -93,7 +116,8 @@ namespace GonogoPrincipiaUplink
         /// an operator would see a manoeuvre that is not there, at a time it is
         /// not at, rather than a plan one short.</para>
         /// </summary>
-        internal static Sitrep.Contract.ManeuverNode? MapBurn(PlannedBurnObservation burn)
+        internal static Sitrep.Contract.ManeuverNode? MapBurn(
+            PlannedBurnObservation burn, string? orbitedBody = null)
         {
             var instant = ImpulsiveInstant(burn);
             if (instant == null)
@@ -101,22 +125,23 @@ namespace GonogoPrincipiaUplink
                 return null;
             }
 
+            var stock = InStockBasis(burn, orbitedBody);
             return new Sitrep.Contract.ManeuverNode
             {
                 Id = IdPrefix + burn.Index.ToString(),
                 Ut = instant.Value,
                 IgnitionUt = burn.IgnitionUt,
                 CutoffUt = burn.CutoffUt,
-                // The producer works in the Frenet trihedron, which the shared
-                // node does not name, so the frame is Unknown: the three
-                // positional slots carry tangent, normal and binormal in that
-                // order, and a reader labels them neutrally rather than as
-                // radial, normal and prograde. The engine, mass and attitude hold
-                // travel on principia.plan, where the basis is stated.
-                Frame = ManeuverFrame.Unknown,
-                DvRadial = burn.DeltaVTangent,
-                DvNormal = burn.DeltaVNormal,
-                DvPrograde = burn.DeltaVBinormal,
+                // In a frame centred on the body the craft orbits that does not
+                // rotate, the producer's Frenet trihedron is stock's basis: the
+                // tangent is prograde, the binormal is the orbit normal, and the
+                // normal points in, so it is radial-out reversed. In any other frame
+                // the three slots carry tangent, normal and binormal in order under
+                // an unnamed frame, and a reader labels them neutrally.
+                Frame = stock ? ManeuverFrame.RadialNormalPrograde : ManeuverFrame.Unknown,
+                DvRadial = stock ? -burn.DeltaVNormal : burn.DeltaVTangent,
+                DvNormal = stock ? burn.DeltaVBinormal : burn.DeltaVNormal,
+                DvPrograde = stock ? burn.DeltaVTangent : burn.DeltaVBinormal,
                 DvTotal = TotalOf(burn),
                 // Deliberately empty rather than absent. The producer renders a
                 // plan's segments through calls this Uplink refuses by name for
@@ -127,6 +152,20 @@ namespace GonogoPrincipiaUplink
                 Patches = new List<OrbitPatch>(),
             };
         }
+
+        /// <summary>The producer's body-centred frame that does not rotate.</summary>
+        internal const int BodyCentredNonRotating = 6000;
+
+        /// <summary>
+        /// Whether the burn's Δv is in stock's basis: its frame is centred on the
+        /// body the craft orbits and does not rotate, and its components are the
+        /// Cartesian triple.
+        /// </summary>
+        internal static bool InStockBasis(PlannedBurnObservation burn, string? orbitedBody) =>
+            orbitedBody != null
+            && burn.FrameType == BodyCentredNonRotating
+            && burn.Frame?.CentreBody == orbitedBody
+            && burn.CoordinateSystem == PrincipiaBurnStruct.CartesianTnb;
 
         /// <summary>
         /// The instant an equivalent impulsive burn would happen: ignition plus

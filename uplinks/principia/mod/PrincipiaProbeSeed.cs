@@ -43,7 +43,7 @@ namespace GonogoPrincipiaUplink
             var replaced = Replace(text, seed, toUt);
             if (replaced == null)
             {
-                return PropagatedPath.Refused("The development seed file could not be read.");
+                return PropagatedPath.Refused(PrincipiaWords.Work("The development seed file could not be read."));
             }
             var path = ask(replaced.Value.Seed, replaced.Value.ToUt);
             if (path.Solved)

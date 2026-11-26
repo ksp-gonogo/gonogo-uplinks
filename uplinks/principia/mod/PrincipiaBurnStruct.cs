@@ -56,9 +56,25 @@ namespace GonogoPrincipiaUplink
         /// and the three body slots, of which each kind reads some and ignores the
         /// rest.</summary>
         internal const string ExtensionField = "extension";
-        internal const string CentreIndexField = "centre_index";
-        internal const string PrimaryIndexField = "primary_index";
-        internal const string SecondaryIndexField = "secondary_index";
+        internal const string CentreStem = "centre";
+        internal const string PrimaryStem = "primary";
+        internal const string SecondaryStem = "secondary";
+
+        /// <summary>
+        /// What moves the craft during the burn, on the builds whose burn carries it.
+        /// The producer's enum is 1, 2 and 3 with no zero member, so a burn built from
+        /// nothing holds a value outside it until this is written.
+        /// </summary>
+        internal const string ActuatorField = "actuator";
+
+        /// <summary>The producer's actuator for its instant-impulse preset.</summary>
+        internal const byte ActuatorInstantImpulse = 3;
+
+        /// <summary>The producer's actuator for the craft's lit engines.</summary>
+        internal const byte ActuatorActiveEngines = 1;
+
+        /// <summary>The producer's "no body" in a slot that holds a city.</summary>
+        internal const ulong NoCity = ulong.MaxValue;
 
         /// <summary>
         /// Fields on the manoeuvre, which is the burn plus everything the plugin
@@ -95,20 +111,9 @@ namespace GonogoPrincipiaUplink
         /// </summary>
         public static readonly int[] EditableFrameExtensions = { 6000, 6002, 6003 };
 
-        /// <summary>The producer's own "no body", which its descriptors carry in a
-        /// slot the frame's kind does not read.</summary>
+        /// <summary>The producer's own "no body", which the burns it hands back carry
+        /// in every slot the frame's kind does not read.</summary>
         public const int NoBody = -1;
-
-        /// <summary>
-        /// The centre slot on a descriptor whose kind does not read it.
-        ///
-        /// <para>Zero rather than <see cref="NoBody"/>, and that is a match rather
-        /// than a choice: the producer builds these descriptors by naming the kind
-        /// and the pair and leaving the centre at the field's default, so a
-        /// descriptor of ours carrying anything else would not compare equal to one
-        /// of the producer's for the same frame.</para>
-        /// </summary>
-        public const int UnsetCentre = 0;
 
         /// <summary>
         /// True when the frame's kind is defined by one body it centres on, false
@@ -224,6 +229,12 @@ namespace GonogoPrincipiaUplink
                 {
                     return name;
                 }
+            }
+
+            var shapeGap = MissingFrameShapeField(burn.GetType());
+            if (shapeGap != null)
+            {
+                return shapeGap;
             }
 
             var intensity = Get(burn, IntensityField);
@@ -346,20 +357,104 @@ namespace GonogoPrincipiaUplink
         /// number.</summary>
         public int? FrameExtension(object burn) => FrameSlot(burn, ExtensionField);
 
-        /// <summary>The body the burn's frame centres on, read whether or not its
-        /// kind is one that looks at the slot.</summary>
-        public int? FrameCentreIndex(object burn) => FrameSlot(burn, CentreIndexField);
-
-        /// <summary>The first body of the pair a direction frame is built from.</summary>
-        public int? FramePrimaryIndex(object burn) => FrameSlot(burn, PrimaryIndexField);
-
-        /// <summary>The second body of that pair.</summary>
-        public int? FrameSecondaryIndex(object burn) => FrameSlot(burn, SecondaryIndexField);
-
         private int? FrameSlot(object burn, string name)
         {
             var frame = Get(burn, FrameField);
             return frame == null ? null : GetInt(frame, name);
+        }
+
+        /// <summary>
+        /// The raw key in one of the frame's body slots as text, whichever form this
+        /// build holds, or null when the slot cannot be read. For comparing two burns
+        /// of one build.
+        /// </summary>
+        public string? FrameBodyKey(object burn, string stem)
+        {
+            var frame = Get(burn, FrameField);
+            if (frame == null)
+            {
+                return null;
+            }
+            return PrincipiaBodyKeys.Read(name => Get(frame, name), stem) switch
+            {
+                int index => index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ulong city => city.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                _ => null,
+            };
+        }
+
+        /// <summary>
+        /// Writes one body slot of a frame from the game's body index, in the form
+        /// this build holds. False when the build holds cities and the index has none,
+        /// because the producer's lookup of an unknown city ends the process.
+        /// </summary>
+        public bool SetFrameBody(object frame, string stem, int index, Func<int, ulong?>? cityOf)
+        {
+            var cityField = PrincipiaBodyKeys.CityField(stem);
+            if (Field(frame.GetType(), cityField) == null)
+            {
+                return Set(frame, PrincipiaBodyKeys.IndexField(stem), index);
+            }
+            if (index == NoBody)
+            {
+                return Set(frame, cityField, NoCity);
+            }
+            var city = cityOf?.Invoke(index);
+            return city != null && Set(frame, cityField, city.Value);
+        }
+
+        /// <summary>The burn's actuator as the producer's ordinal, or null on a build
+        /// whose burn has none.</summary>
+        public int? Actuator(object burn)
+        {
+            var value = Get(burn, ActuatorField);
+            return value == null ? null : Convert.ToInt32(value);
+        }
+
+        /// <summary>
+        /// Writes the actuator on a build whose burn carries one, and does nothing on
+        /// a build whose burn does not. False only when the field is there and refused
+        /// the value.
+        /// </summary>
+        public bool SetActuator(object burn, byte actuator)
+        {
+            var field = Field(burn.GetType(), ActuatorField);
+            if (field == null)
+            {
+                return true;
+            }
+            object value = field.FieldType.IsEnum
+                ? Enum.ToObject(field.FieldType, actuator)
+                : actuator;
+            return Set(burn, ActuatorField, value);
+        }
+
+        /// <summary>
+        /// The field that stops this burn type being one of the two analysed shapes,
+        /// or null when it is one: body slots by index with no actuator, or body slots
+        /// by city with one.
+        /// </summary>
+        private string? MissingFrameShapeField(Type burnType)
+        {
+            var frameType = Field(burnType, FrameField)!.FieldType;
+            var stems = new[] { CentreStem, PrimaryStem, SecondaryStem };
+            var holdsCities = Field(frameType, PrincipiaBodyKeys.CityField(CentreStem)) != null;
+            foreach (var stem in stems)
+            {
+                var name = holdsCities
+                    ? PrincipiaBodyKeys.CityField(stem)
+                    : PrincipiaBodyKeys.IndexField(stem);
+                if (Field(frameType, name) == null)
+                {
+                    return name;
+                }
+            }
+            var hasActuator = Field(burnType, ActuatorField) != null;
+            if (holdsCities && !hasActuator)
+            {
+                return ActuatorField;
+            }
+            return !holdsCities && hasActuator ? PrincipiaBodyKeys.CityField(CentreStem) : null;
         }
 
         /// <summary>

@@ -60,6 +60,67 @@ namespace GonogoPrincipiaUplink
         /// mass is accepted everywhere it is used and produces a craft that cannot
         /// be slowed down, where a null refuses.</para>
         /// </summary>
+        /// <summary>
+        /// Principia's BurnEditor.ComputeEngineCharacteristics, Lie: every engine
+        /// that is ignited, at its vacuum thrust with the thrust limiter, scaled by
+        /// how far its thrust transforms point along the craft, and the specific
+        /// impulse that gives the summed mass flow.
+        /// </summary>
+        public BurnEngine? ActiveEnginesOf(string vesselGuid)
+        {
+            var vessel = VesselOf(vesselGuid);
+            if (vessel?.parts == null || vessel.ReferenceTransform == null)
+            {
+                return null;
+            }
+            var up = (Vector3d)vessel.ReferenceTransform.up;
+            double thrust = 0;
+            double flowOverG0 = 0;
+            foreach (var part in vessel.parts)
+            {
+                foreach (PartModule module in part.Modules)
+                {
+                    if (!(module is ModuleEngines engine) || !engine.EngineIgnited
+                        || engine.thrustTransforms == null || engine.thrustTransforms.Count == 0)
+                    {
+                        continue;
+                    }
+                    double along = 0;
+                    foreach (var transform in engine.thrustTransforms)
+                    {
+                        along += Math.Max(0, Vector3d.Dot(up, -(Vector3d)transform.forward));
+                    }
+                    var f = engine.MaxThrustOutputVac(true) * along / engine.thrustTransforms.Count;
+                    var isp = engine.atmosphereCurve.Evaluate(0);
+                    thrust += f;
+                    if (isp > 0)
+                    {
+                        flowOverG0 += f / isp;
+                    }
+                }
+            }
+            return thrust > 0 && flowOverG0 > 0
+                ? new BurnEngine(thrust, thrust / flowOverG0)
+                : (BurnEngine?)null;
+        }
+
+        private static Vessel? VesselOf(string vesselGuid)
+        {
+            if (string.IsNullOrEmpty(vesselGuid) || FlightGlobals.Vessels == null)
+            {
+                return null;
+            }
+            foreach (var vessel in FlightGlobals.Vessels)
+            {
+                if (vessel != null
+                    && string.Equals(vessel.id.ToString(), vesselGuid, StringComparison.OrdinalIgnoreCase))
+                {
+                    return vessel;
+                }
+            }
+            return null;
+        }
+
         public double? MassTonsOf(string vesselGuid)
         {
             if (string.IsNullOrEmpty(vesselGuid) || FlightGlobals.Vessels == null)
@@ -231,6 +292,22 @@ namespace GonogoPrincipiaUplink
                     if (body != null && CityHash.Hash64(body.name) == city)
                     {
                         return body.flightGlobalsIndex;
+                    }
+                }
+                return null;
+            }
+
+            public ulong? CityOf(int index)
+            {
+                if (index < 0 || FlightGlobals.Bodies == null)
+                {
+                    return null;
+                }
+                foreach (var body in FlightGlobals.Bodies)
+                {
+                    if (body != null && body.flightGlobalsIndex == index)
+                    {
+                        return CityHash.Hash64(body.name);
                     }
                 }
                 return null;

@@ -260,6 +260,27 @@ namespace GonogoPrincipiaUplink
             EditBurn(ReplaceBurnCommand, args, insert: false);
 
         /// <summary>
+        /// Replaces a burn and flies it on the craft's lit engines, as Principia's
+        /// own editor does for a burn it adds. Refused when no engine is lit.
+        /// </summary>
+        internal CommandResult<Dictionary<string, object?>> ReplaceBurnOnActiveEngines(
+            PrincipiaBurnEditArgs args, Action<object>? keepBefore = null) =>
+            EditBurn(ReplaceBurnCommand, args, insert: false, onActiveEngines: true, keepBefore);
+
+        /// <summary>
+        /// Writes back a burn exactly as <see cref="ReplaceBurnOnActiveEngines"/>
+        /// handed it to its <c>keepBefore</c>, every field as Principia held it.
+        /// </summary>
+        internal CommandResult<Dictionary<string, object?>> RestoreBurn(
+            string vesselId, string requestId, int index, object burn) =>
+            InPlan(ReplaceBurnCommand, vesselId, requestId, (session, gate, now) => gate.Replace(index, burn));
+
+        /// <summary>Inserts a burn flown on the craft's lit engines, on the terms of <see cref="ReplaceBurnOnActiveEngines"/>.</summary>
+        internal CommandResult<Dictionary<string, object?>> InsertBurnOnActiveEngines(
+            PrincipiaBurnEditArgs args) =>
+            EditBurn(InsertBurnCommand, args, insert: true, onActiveEngines: true);
+
+        /// <summary>
         /// Adds a burn by copying one that is already in the plan and changing the
         /// stated fields.
         ///
@@ -274,7 +295,8 @@ namespace GonogoPrincipiaUplink
             EditBurn(InsertBurnCommand, args, insert: true);
 
         private CommandResult<Dictionary<string, object?>> EditBurn(
-            string command, PrincipiaBurnEditArgs? args, bool insert)
+            string command, PrincipiaBurnEditArgs? args, bool insert, bool onActiveEngines = false,
+            Action<object>? keepBefore = null)
         {
             if (args == null)
             {
@@ -291,6 +313,15 @@ namespace GonogoPrincipiaUplink
                 args.RequestId,
                 (session, gate, now) =>
                 {
+                    BurnEngine? engine = null;
+                    if (onActiveEngines)
+                    {
+                        engine = _source()?.ActiveEnginesOf(args.VesselId!);
+                        if (engine == null)
+                        {
+                            return NoLitEngine();
+                        }
+                    }
                     var count = gate.ManoeuvreCount();
                     if (count > 0 && !session.Writes.BurnLayoutVerified)
                     {
@@ -317,7 +348,8 @@ namespace GonogoPrincipiaUplink
                             args.DeltaVBinormal,
                             args.InertiallyFixed,
                             args.VesselId!,
-                            now);
+                            now,
+                            engine);
                     }
 
                     // Insert copies a template and puts the new burn at the requested
@@ -341,7 +373,7 @@ namespace GonogoPrincipiaUplink
                     {
                         return PrincipiaWriteResult.Refused(
                             PrincipiaErrorCodes.PluginShapeChanged,
-                            "Principia's manoeuvre carried no burn where this Uplink expects one.");
+                            "Principia's maneuver carried no burn where this Uplink expects one.");
                     }
 
                     // Against `now`, which is the instant the write ARRIVED at
@@ -360,6 +392,13 @@ namespace GonogoPrincipiaUplink
 
                     if (!insert)
                     {
+                        // A second read, because the first copy is edited in place below.
+                        if (keepBefore != null
+                            && Fields.Get(gate.Manoeuvre(templateIndex)!, PrincipiaBurnStruct.ManoeuvreBurnField)
+                                is object before)
+                        {
+                            keepBefore(before);
+                        }
                         var executing = PrincipiaBurnRules.RejectExecuting(
                             Fields.GetDouble(burn, PrincipiaBurnStruct.InitialTimeField),
                             Fields.GetDouble(manoeuvre, PrincipiaBurnStruct.ManoeuvreFinalTimeField),
@@ -377,6 +416,14 @@ namespace GonogoPrincipiaUplink
                     if (applied.HasValue)
                     {
                         return applied.Value;
+                    }
+                    if (engine.HasValue)
+                    {
+                        var onEngines = PrincipiaBurnRules.ApplyEngine(burn, engine.Value);
+                        if (onEngines.HasValue)
+                        {
+                            return onEngines.Value;
+                        }
                     }
 
                     return insert
@@ -415,7 +462,8 @@ namespace GonogoPrincipiaUplink
             double? deltaVBinormal,
             bool? inertiallyFixed,
             string vesselGuid,
-            double now)
+            double now,
+            BurnEngine? engine = null)
         {
             if (ignitionUt == null)
             {
@@ -467,15 +515,25 @@ namespace GonogoPrincipiaUplink
                 deltaVBinormal: deltaVBinormal ?? 0.0,
                 inertiallyFixed: inertiallyFixed ?? false,
                 thrustKilonewtons:
-                    massTons.Value * PrincipiaBurnRules.InstantImpulseThrustPerTonne,
-                specificImpulseSeconds: PrincipiaBurnRules.InstantImpulseSpecificImpulseSeconds,
+                    engine?.ThrustKilonewtons
+                    ?? massTons.Value * PrincipiaBurnRules.InstantImpulseThrustPerTonne,
+                specificImpulseSeconds:
+                    engine?.SpecificImpulseSeconds
+                    ?? PrincipiaBurnRules.InstantImpulseSpecificImpulseSeconds,
                 frameExtension: extension,
                 centreBodyIndex: centre,
                 primaryBodyIndex: primary,
-                secondaryBodyIndex: secondary);
+                secondaryBodyIndex: secondary,
+                actuator: engine.HasValue
+                    ? PrincipiaBurnStruct.ActuatorActiveEngines
+                    : PrincipiaBurnStruct.ActuatorInstantImpulse);
 
             var burn = _composer.Compose(
-                session.Plugin.BurnType(), request, source.Celestials.Indices, out var refusal);
+                session.Plugin.BurnType(),
+                request,
+                source.Celestials.Indices,
+                out var refusal,
+                source.Celestials.CityOf);
             if (burn == null)
             {
                 return PrincipiaWriteResult.Refused(
@@ -590,7 +648,11 @@ namespace GonogoPrincipiaUplink
                 secondaryBodyIndex: secondary);
 
             return _composer.Compose(
-                session.Plugin.BurnType(), request, source.Celestials.Indices, out reason);
+                session.Plugin.BurnType(),
+                request,
+                source.Celestials.Indices,
+                out reason,
+                source.Celestials.CityOf);
         }
 
         /// <summary>
@@ -1065,7 +1127,7 @@ namespace GonogoPrincipiaUplink
                         {
                             return PrincipiaWriteResult.Refused(
                                 PrincipiaErrorCodes.PluginShapeChanged,
-                                "Principia's manoeuvre carried no burn where this Uplink expects one.");
+                                "Principia's maneuver carried no burn where this Uplink expects one.");
                         }
 
                         var applied = PrincipiaBurnRules.Apply(
@@ -1181,6 +1243,12 @@ namespace GonogoPrincipiaUplink
                 "Principia's " + what + " struct has not survived a round trip in this session, so "
                 + "nothing will be written through it. " + (session.Writes.LayoutFailure ?? "")
                 + " Arm the write surface on a plan that has at least one burn.");
+
+        private static PrincipiaWriteResult NoLitEngine() =>
+            PrincipiaWriteResult.Refused(
+                PrincipiaErrorCodes.SurfaceUnavailable,
+                "None of the craft's engines is lit, so there is no thrust to plan the burn "
+                + "with. Stage or activate the engine that will fly it first.");
 
         private static PrincipiaWriteResult NoArgs() =>
             PrincipiaWriteResult.Refused(

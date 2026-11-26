@@ -68,6 +68,7 @@ __asm__(".symver pthread_attr_setstacksize,pthread_attr_setstacksize@GLIBC_2.2.5
 
 typedef struct { double x, y, z; } XYZ;
 typedef struct { XYZ q, p; } QP;
+typedef struct { double w, x, y, z; } WXYZ;
 typedef struct { double eccentricity, semimajor_axis, mean_motion, inclination, lan, argp, mean_anomaly; } Keplerian;
 typedef struct { const char *degree, *order, *cos, *j, *sin; } GeoElement;
 typedef struct {
@@ -123,6 +124,9 @@ typedef struct {
     void (*delete_iterator)(void **);
     void (*suppress)(int);
     void (*stderr_logging)(int);
+    /* Only a burn needs these, so a build without them still answers coasts. */
+    void (*apply_force)(void *, uint32_t, XYZ);
+    void (*keep_loaded_part)(void *, uint32_t, const char *, double, XYZ, XYZ, WXYZ, bool, const char *, BodyKey, QP, QP, WXYZ, XYZ, double);
 } Copy;
 
 #define MAX_TRACKED 64
@@ -201,6 +205,8 @@ static bool bind_symbols(Copy *copy, const char **missing)
     SYMBOL(delete_iterator, "IteratorDelete");
     SYMBOL(suppress, "SetSuppressedLogging");
     SYMBOL(stderr_logging, "SetStderrLogging");
+    *(void **)&copy->apply_force = dlsym(copy->handle, "principia__PartApplyIntrinsicForce");
+    *(void **)&copy->keep_loaded_part = dlsym(copy->handle, "principia__InsertOrKeepLoadedPart");
     /* Present exactly in the builds that name bodies by city. */
     *(void **)&copy->city_hash = dlsym(copy->handle, "principia__CityHash64");
     return true;
@@ -499,6 +505,390 @@ static char *propagate(Copy *copy, double seed_ut, int parent, QP seed, double t
     return reply;
 }
 
+/* One seed of a batch: what was asked, and the points read so far. */
+typedef struct {
+    double seed_ut, to_ut;
+    int parent, centre, count;
+    QP seed;
+    char guid[64];
+    bool inserted, done;
+    Point *points;
+    /* A burn: its windows, each from `ut` with force (kN) on the seed's axes, mass (t) and mass flow (kg/s). */
+    int windows;
+    double *window;
+    uint32_t part;
+    double first_step;
+    double mu;
+    /* Where the body the state is about sits about the main body, for a burn about another body. */
+    QP parent_about_main;
+    XYZ parent_acceleration;
+    bool parent_placed;
+    const char *refused;
+} Batched;
+
+#define WINDOW_FIELDS 6
+/* The longest step of a burn, in seconds, so the falling mass is followed closely. */
+#define BURN_STEP 1.0
+
+/* A moment a batch stops at: seed `seed`'s point `k`, where point 0 is its insertion. */
+typedef struct { double ut; int seed; int k; } Event;
+
+static int by_moment(const void *a, const void *b)
+{
+    const Event *x = a, *y = b;
+    if (x->ut != y->ut) {
+        return x->ut < y->ut ? -1 : 1;
+    }
+    /* At one instant a seed is put in before anything is read, so every craft is there to keep. */
+    bool x_in = x->k == 0 || x->k == -1, y_in = y->k == 0 || y->k == -1;
+    if (x_in != y_in) {
+        return x_in ? -1 : 1;
+    }
+    return x->seed - y->seed;
+}
+
+/* The window of burn `b` in force at `ut`: the last one starting at or before it. */
+static const double *window_at(const Batched *b, double ut)
+{
+    const double *w = &b->window[0];
+    for (int i = 1; i < b->windows; i++) {
+        if (b->window[i * WINDOW_FIELDS] <= ut + 1e-9) {
+            w = &b->window[i * WINDOW_FIELDS];
+        }
+    }
+    return w;
+}
+
+/*
+ * The state `seconds` before `state`, under the one body it is about, by fourth-order
+ * Runge-Kutta in tenth-of-a-second steps. Over one step of a burn the other bodies move a
+ * craft by well under a millimetre, so this is the copy's own state there to that.
+ */
+static QP before(QP state, double mu, double seconds)
+{
+    int steps = (int)ceil(seconds / 0.1);
+    double h = -seconds / (steps > 0 ? steps : 1);
+    double y[6] = {state.q.x, state.q.y, state.q.z, state.p.x, state.p.y, state.p.z};
+    for (int i = 0; i < steps; i++) {
+        double k[4][6], t[6];
+        for (int stage = 0; stage < 4; stage++) {
+            double scale = stage == 0 ? 0.0 : stage == 3 ? h : h / 2;
+            for (int j = 0; j < 6; j++) {
+                t[j] = y[j] + (stage == 0 ? 0.0 : scale * k[stage - 1][j]);
+            }
+            double r = sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+            double g = -mu / (r * r * r);
+            k[stage][0] = t[3];
+            k[stage][1] = t[4];
+            k[stage][2] = t[5];
+            k[stage][3] = g * t[0];
+            k[stage][4] = g * t[1];
+            k[stage][5] = g * t[2];
+        }
+        for (int j = 0; j < 6; j++) {
+            y[j] += h / 6 * (k[0][j] + 2 * k[1][j] + 2 * k[2][j] + k[3][j]);
+        }
+    }
+    QP out = {{y[0], y[1], y[2]}, {y[3], y[4], y[5]}};
+    return out;
+}
+
+/* The game's axes have y and z the other way round from the World axes a loaded part lives in. */
+static XYZ world_axes(XYZ v)
+{
+    XYZ swapped = {v.x, v.z, v.y};
+    return swapped;
+}
+
+/*
+ * A burn's state as a loaded part takes it: on the World axes, about the main body at the World
+ * origin. `back` is the state about its own body `seconds` before the seed, and that body is
+ * carried back over those seconds under the acceleration it has about the main body.
+ */
+__attribute__((visibility("default")))
+QP gonogo_world_seed(QP back, QP parent_about_main, XYZ parent_acceleration, double seconds)
+{
+    double half_square = seconds * seconds / 2;
+    XYZ q = {back.q.x + parent_about_main.q.x - (seconds * parent_about_main.p.x) + (half_square * parent_acceleration.x),
+             back.q.y + parent_about_main.q.y - (seconds * parent_about_main.p.y) + (half_square * parent_acceleration.y),
+             back.q.z + parent_about_main.q.z - (seconds * parent_about_main.p.z) + (half_square * parent_acceleration.z)};
+    XYZ p = {back.p.x + parent_about_main.p.x - (seconds * parent_acceleration.x),
+             back.p.y + parent_about_main.p.y - (seconds * parent_acceleration.y),
+             back.p.z + parent_about_main.p.z - (seconds * parent_acceleration.z)};
+    QP world = {world_axes(q), world_axes(p)};
+    return world;
+}
+
+/*
+ * Keeps every craft still being read, so the next collection keeps them. A burn's craft is
+ * kept as loaded with its one part at the mass it has at `now`, and pushed by its window's
+ * force when `push` is set and its burn has begun.
+ */
+static void keep_all(Copy *copy, Batched *seeds, int n, double now, double step, bool push, BodyKey main)
+{
+    void *plugin = copy->plugin;
+    bool inserted = false;
+    QP at_origin = {{0, 0, 0}, {0, 0, 0}};
+    XYZ zero = {0, 0, 0};
+    XYZ unit_inertia = {1, 1, 1};
+    WXYZ identity = {1, 0, 0, 0};
+    for (int j = 0; j < n; j++) {
+        Batched *b = &seeds[j];
+        if (!b->inserted || b->done) {
+            continue;
+        }
+        BodyKey parent = body_key(copy, b->parent);
+        if (b->windows == 0) {
+            copy->keep_vessel(plugin, b->guid, "gonogo seed", parent, false, &inserted);
+            continue;
+        }
+        const double *w = window_at(b, now);
+        double mass = w[4] - (w[5] / 1000.0) * (now - w[0]);
+        if (!(mass > 0.0)) {
+            mass = w[4];
+        }
+        copy->keep_vessel(plugin, b->guid, "gonogo burn", parent, true, &inserted);
+        copy->keep_loaded_part(plugin, b->part, "gonogo burn", mass, zero, unit_inertia, identity, false, b->guid,
+                               main, at_origin, at_origin, identity, zero, step);
+        if (push && now >= b->seed_ut - 1e-9) {
+            XYZ force = {w[1], w[2], w[3]};
+            copy->apply_force(plugin, b->part, world_axes(force));
+        }
+    }
+}
+
+static void collect(Copy *copy, double step)
+{
+    void *collided = NULL;
+    copy->prepare_collisions(copy->plugin);
+    copy->free_vessels(copy->plugin, step);
+    copy->catch_up(copy->plugin, &collided);
+    if (collided != NULL) {
+        copy->delete_iterator(&collided);
+    }
+}
+
+/*
+ * A pass with burns in it, in the order the game's adapter steps a loaded craft: every craft
+ * kept, a burn's craft pushed, the vessels collected, then time advanced and lagging vessels
+ * caught up. A burn's craft is a loaded vessel of one part, inserted at the instant its burn
+ * begins: the copy takes a loaded part's state as true one step before the current instant and
+ * carries it, unpushed, to the current one, so the part is given its state one step back. Its state
+ * and force go in on the World axes, about the main body, which sits at the World origin.
+ */
+static void fly_with_burns(Copy *copy, Batched *seeds, int n, Event *events, size_t total, double rotation, int main_body)
+{
+    void *plugin = copy->plugin;
+    bool inserted = false;
+    QP at_origin = {{0, 0, 0}, {0, 0, 0}};
+    XYZ zero = {0, 0, 0};
+    XYZ unit_inertia = {1, 1, 1};
+    WXYZ identity = {1, 0, 0, 0};
+    BodyKey main = body_key(copy, main_body);
+    for (size_t at = 0; at < total; at++) {
+        Batched *b = &seeds[events[at].seed];
+        int k = events[at].k;
+        double now = copy->current_time(plugin);
+        if (events[at].ut > now) {
+            double step = events[at].ut - now;
+            keep_all(copy, seeds, n, now, step, true, main);
+            copy->prepare_collisions(plugin);
+            copy->free_vessels(plugin, step);
+            copy->advance(plugin, events[at].ut, rotation);
+            void *collided = NULL;
+            copy->catch_up(plugin, &collided);
+            if (collided != NULL) {
+                copy->delete_iterator(&collided);
+            }
+        }
+        if (k == -2) {
+            continue;
+        }
+        if (k == -1) {
+            b->part = (uint32_t)++copy->vessels;
+            snprintf(b->guid, sizeof b->guid, "00000000-0000-0000-0000-%012d", copy->vessels);
+            BodyKey parent = body_key(copy, b->parent);
+            double delta = b->first_step;
+            QP back = before(b->seed, b->mu, delta);
+            QP world = gonogo_world_seed(back, b->parent_about_main, b->parent_acceleration, delta);
+            copy->keep_vessel(plugin, b->guid, "gonogo burn", parent, true, &inserted);
+            copy->keep_loaded_part(plugin, b->part, "gonogo burn", b->window[4], zero, unit_inertia, identity, false,
+                                   b->guid, main, at_origin, world, identity, zero, delta);
+            b->inserted = true;
+            keep_all(copy, seeds, n, copy->current_time(plugin), b->first_step, false, main);
+            collect(copy, b->first_step);
+            continue;
+        }
+        if (k == 0 && b->windows == 0) {
+            snprintf(b->guid, sizeof b->guid, "00000000-0000-0000-0000-%012d", ++copy->vessels);
+            copy->keep_vessel(plugin, b->guid, "gonogo seed", body_key(copy, b->parent), false, &inserted);
+            copy->insert_part(plugin, (uint32_t)copy->vessels, "gonogo seed", b->guid, b->seed);
+            b->inserted = true;
+            keep_all(copy, seeds, n, copy->current_time(plugin), 0.02, false, main);
+            collect(copy, 0.02);
+        }
+        QP state = k == 0 && b->centre == b->parent
+            ? b->seed
+            : copy->vessel_from_parent(plugin, body_key(copy, b->centre), b->guid);
+        Point p = {copy->current_time(plugin), state.q.x, state.q.y, state.q.z, state.p.x, state.p.y, state.p.z};
+        b->points[k] = p;
+        if (k == b->count - 1) {
+            b->done = true;
+        }
+    }
+}
+
+/* Frees a batch and what a pass over it allocated, whether the pass finished or was jumped out of. */
+static void free_batch(Batched *seeds, int n, Event *events)
+{
+    for (int i = 0; i < n; i++) {
+        free(seeds[i].points);
+        free(seeds[i].window);
+    }
+    free(events);
+    free(seeds);
+}
+
+/*
+ * Several seeds in one forward pass. Each seed's craft is put into the copy's plugin as
+ * the pass reaches its instant, every craft still being read is kept at every step, and
+ * each point is read relative to the body its seed names. Principia's vessels pull on
+ * nothing, so a craft added costs its own reads and no more.
+ */
+static char *propagate_batch(Copy *copy, Batched *seeds, int n, double rotation, int main_body, Event *volatile *owned)
+{
+    void *plugin = copy->plugin;
+    if (main_body >= 0) {
+        copy->set_main_body(plugin, body_key(copy, main_body));
+    }
+    bool burning = false;
+    size_t total = 0;
+    for (int i = 0; i < n; i++) {
+        Batched *b = &seeds[i];
+        if (b->windows == 0) {
+            total += (size_t)b->count;
+            continue;
+        }
+        if (copy->apply_force == NULL || copy->keep_loaded_part == NULL) {
+            b->refused = "This Principia build cannot push a craft, so it cannot fly a burn";
+        } else if (main_body < 0 || (b->parent != main_body && !b->parent_placed)) {
+            b->refused = "Principia flies a burn here only about the body the game's frame is centred on";
+        }
+        if (b->refused != NULL) {
+            b->done = true;
+            continue;
+        }
+        burning = true;
+        b->first_step = fmin(BURN_STEP, b->to_ut - b->seed_ut);
+        total += (size_t)b->count + 1 + (size_t)ceil((b->to_ut - b->seed_ut) / BURN_STEP) + (size_t)b->windows;
+    }
+    Event *events = malloc(sizeof(Event) * (total > 0 ? total : 1));
+    *owned = events;
+    size_t e = 0;
+    for (int i = 0; i < n; i++) {
+        Batched *b = &seeds[i];
+        b->points = malloc(sizeof(Point) * (size_t)b->count);
+        if (b->refused != NULL) {
+            continue;
+        }
+        if (b->windows > 0) {
+            Event in = {b->seed_ut, i, -1};
+            events[e++] = in;
+            for (double t = b->seed_ut + BURN_STEP; t < b->to_ut - 1e-6; t += BURN_STEP) {
+                Event step = {t, i, -2};
+                events[e++] = step;
+            }
+            for (int w = 1; w < b->windows; w++) {
+                Event edge = {b->window[w * WINDOW_FIELDS], i, -2};
+                events[e++] = edge;
+            }
+        }
+        for (int k = 0; k < b->count; k++) {
+            double ut = k == b->count - 1
+                ? b->to_ut
+                : b->seed_ut + ((b->to_ut - b->seed_ut) * k) / (b->count - 1);
+            Event ev = {ut, i, k};
+            events[e++] = ev;
+        }
+    }
+    total = e;
+    qsort(events, total, sizeof(Event), by_moment);
+
+    bool inserted = false;
+    if (burning) {
+        fly_with_burns(copy, seeds, n, events, total, rotation, main_body);
+        total = 0;
+    }
+    for (size_t at = 0; at < total; at++) {
+        Batched *b = &seeds[events[at].seed];
+        int k = events[at].k;
+        if (events[at].ut > copy->current_time(plugin)) {
+            copy->advance(plugin, events[at].ut, rotation);
+        }
+        if (k == 0) {
+            snprintf(b->guid, sizeof b->guid, "00000000-0000-0000-0000-%012d", ++copy->vessels);
+            copy->keep_vessel(plugin, b->guid, "gonogo seed", body_key(copy, b->parent), false, &inserted);
+            copy->insert_part(plugin, (uint32_t)copy->vessels, "gonogo seed", b->guid, b->seed);
+            b->inserted = true;
+        }
+        for (int j = 0; j < n; j++) {
+            if (seeds[j].inserted && !seeds[j].done) {
+                copy->keep_vessel(plugin, seeds[j].guid, "gonogo seed", body_key(copy, seeds[j].parent), false, &inserted);
+            }
+        }
+        copy->prepare_collisions(plugin);
+        copy->free_vessels(plugin, 0.02);
+        void *collided = NULL;
+        copy->catch_up(plugin, &collided);
+        if (collided != NULL) {
+            copy->delete_iterator(&collided);
+        }
+        QP state = k == 0 && b->centre == b->parent
+            ? b->seed
+            : copy->vessel_from_parent(plugin, body_key(copy, b->centre), b->guid);
+        Point p = {copy->current_time(plugin), state.q.x, state.q.y, state.q.z, state.p.x, state.p.y, state.p.z};
+        b->points[k] = p;
+        if (k == b->count - 1) {
+            b->done = true;
+        }
+    }
+
+    size_t capacity = 64;
+    for (int i = 0; i < n; i++) {
+        capacity += (size_t)seeds[i].count * 7 * 28 + 96;
+    }
+    char *reply = malloc(capacity);
+    size_t out = (size_t)snprintf(reply, capacity, "{\"ok\": true, \"paths\": \"");
+    for (int i = 0; i < n; i++) {
+        Batched *b = &seeds[i];
+        if (i > 0) {
+            out += (size_t)snprintf(reply + out, capacity - out, "|");
+        }
+        if (b->refused != NULL) {
+            out += (size_t)snprintf(reply + out, capacity - out, "!%s", b->refused);
+            continue;
+        }
+        bool finite = true;
+        for (int k = 0; k < b->count; k++) {
+            if (!isfinite(b->points[k].x + b->points[k].y + b->points[k].z)) {
+                finite = false;
+            }
+        }
+        if (!finite) {
+            out += (size_t)snprintf(reply + out, capacity - out, "!Principia returned a path with no numbers in it");
+            continue;
+        }
+        out += (size_t)snprintf(reply + out, capacity - out, "%.17g#", b->points[b->count - 1].t);
+        for (int k = 0; k < b->count; k++) {
+            const Point *q = &b->points[k];
+            out += (size_t)snprintf(reply + out, capacity - out, "%s%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g",
+                                    k == 0 ? "" : ";", q->t, q->x, q->y, q->z, q->vx, q->vy, q->vz);
+        }
+    }
+    snprintf(reply + out, capacity - out, "\"}");
+    return reply;
+}
+
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
 static char *job;
@@ -691,6 +1081,155 @@ static char *body_states(const char *library, const char *directory, double ut, 
 }
 
 /*
+ * A batch. First line, tab separated: B, library, directory, the game's rotation at the
+ * earliest seed in degrees and its main body's index (each a dash when unknown), and the
+ * number of seeds. Then one line per seed, tab separated: seed UT, parent, six state
+ * numbers, end UT, points, and the body the points are read about, then for a burn its
+ * windows: each its start UT, force on the state's axes in kN, mass in t and mass flow in
+ * kg/s, by commas, the windows by semicolons; and the gravitational parameter of the body its
+ * state is about. The rest is the system. The seeds come in rising seed UT.
+ */
+static char *serve_batch(char **f, int n, char *rest)
+{
+    (void)n;
+    const char *library = f[1];
+    const char *directory = f[2];
+    int count = (int)strtod(f[5], NULL);
+    if (count <= 0 || count > 4096) {
+        return refusal("the batch could not be read");
+    }
+    Batched *volatile seeds = calloc((size_t)count, sizeof(Batched));
+    char *cursor = rest;
+    for (int i = 0; i < count; i++) {
+        char *end = strchr(cursor, '\n');
+        if (end == NULL) {
+            free_batch(seeds, count, NULL);
+            return refusal("the batch could not be read");
+        }
+        *end = '\0';
+        char *g[16] = {0};
+        if (split(cursor, g, 16) < 11) {
+            free_batch(seeds, count, NULL);
+            return refusal("the batch could not be read");
+        }
+        Batched *b = &seeds[i];
+        b->seed_ut = strtod(g[0], NULL);
+        b->parent = (int)strtod(g[1], NULL);
+        QP state = {{strtod(g[2], NULL), strtod(g[3], NULL), strtod(g[4], NULL)},
+                    {strtod(g[5], NULL), strtod(g[6], NULL), strtod(g[7], NULL)}};
+        b->seed = state;
+        b->to_ut = strtod(g[8], NULL);
+        b->count = (int)strtod(g[9], NULL);
+        if (b->count < 2) {
+            b->count = 2;
+        }
+        b->centre = (int)strtod(g[10], NULL);
+        /*
+         * An optional twelfth field holds a burn's windows, each six numbers by commas, separated
+         * by semicolons, and a thirteenth the gravitational parameter of the body its state is about.
+         */
+        if (g[11] != NULL) {
+            b->mu = g[12] != NULL ? strtod(g[12], NULL) : 0.0;
+            int windows = 1;
+            for (const char *c = g[11]; *c != '\0'; c++) {
+                windows += *c == ';';
+            }
+            b->window = calloc((size_t)windows * WINDOW_FIELDS, sizeof(double));
+            char *number = g[11];
+            for (int w = 0; w < windows * WINDOW_FIELDS; w++) {
+                char *after = NULL;
+                b->window[w] = strtod(number, &after);
+                if (after == number || (*after != ',' && *after != ';' && *after != '\0')) {
+                    free_batch(seeds, count, NULL);
+                    return refusal("the batch could not be read");
+                }
+                number = *after == '\0' ? after : after + 1;
+            }
+            b->windows = windows;
+            if (!(b->window[0] <= b->seed_ut + 1e-6) || !(b->to_ut > b->seed_ut) || !(b->mu > 0.0)) {
+                free_batch(seeds, count, NULL);
+                return refusal("a burn's windows have to start where its state does");
+            }
+            /* An optional fourteenth field: where the state's body is about the main body and its acceleration there, nine numbers by commas. */
+            if (g[13] != NULL) {
+                double place[9];
+                char *number = g[13];
+                bool read = true;
+                for (int w = 0; w < 9 && read; w++) {
+                    char *after = NULL;
+                    place[w] = strtod(number, &after);
+                    read = after != number && isfinite(place[w]) && (w == 8 ? *after == '\0' : *after == ',');
+                    number = after + 1;
+                }
+                if (!read) {
+                    free_batch(seeds, count, NULL);
+                    return refusal("the batch could not be read");
+                }
+                QP placed = {{place[0], place[1], place[2]}, {place[3], place[4], place[5]}};
+                XYZ pulled = {place[6], place[7], place[8]};
+                b->parent_about_main = placed;
+                b->parent_acceleration = pulled;
+                b->parent_placed = true;
+            }
+        }
+        cursor = end + 1;
+    }
+    /* A burn's craft goes in a step before its state's instant, so the pass starts there. */
+    volatile double earliest = seeds[0].seed_ut;
+    for (int i = 0; i < count; i++) {
+        double from = seeds[i].seed_ut;
+        earliest = fmin(earliest, from);
+    }
+    const char *system = cursor;
+    const char *end_of_first = strchr(system, '\n');
+    const char *last_tab = end_of_first;
+    while (last_tab != NULL && last_tab > system && *last_tab != '\t') {
+        last_tab--;
+    }
+    volatile double rotation = given_rotation(f[3], last_tab == NULL ? 0.0 : strtod(last_tab + 1, NULL));
+    volatile int main_body = f[4] != NULL && f[4][0] != '-' ? (int)strtod(f[4], NULL) : -1;
+    const char *why = NULL;
+
+    Event *volatile events = NULL;
+    Copy *volatile copy = current;
+    if (sigsetjmp(recover, 1) == 0) {
+        in_call = 1;
+        if (copy != NULL && copy->plugin != NULL
+            && (strcmp(copy->system, system) != 0 || earliest <= copy->current_time(copy->plugin))) {
+            /* As for one seed: the plugin only moves forward, so a batch from behind it rebuilds it. */
+            copy->delete_plugin(&copy->plugin);
+            copy->plugin = NULL;
+            free(copy->system);
+            copy->system = NULL;
+            restarts++;
+        }
+        if (copy == NULL) {
+            in_call = 0;
+            copy = open_copy(library, directory, &why);
+            if (copy == NULL) {
+                free_batch(seeds, count, NULL);
+                return refusal(why);
+            }
+            set_current(copy);
+            in_call = 1;
+        }
+        if (copy->plugin == NULL) {
+            copy->system = strdup(system);
+            char *working = strdup(system);
+            build_plugin(copy, working, rotation);
+            free(working);
+        }
+        char *reply = propagate_batch(copy, seeds, count, rotation, main_body, &events);
+        in_call = 0;
+        free_batch(seeds, count, events);
+        return reply;
+    }
+    free_batch(seeds, count, events);
+    set_current(NULL);
+    return caught("a fatal check in the private copy was caught, and it has been set aside");
+}
+
+/*
  * First line, tab separated: P, library, seed UT, parent, six state numbers, end UT,
  * max points, a directory for the private file, then the game's rotation at the seed UT
  * in degrees and its main body's index, each a dash when unknown. The rest is the system.
@@ -732,6 +1271,10 @@ static char *serve(char *request)
 
     if (n >= 5 && newline != NULL && f[0] != NULL && f[0][0] == 'D') {
         return body_states(f[1], f[2], strtod(f[3], NULL), f[4], n >= 6 ? f[5] : NULL, n >= 7 ? f[6] : NULL, newline + 1);
+    }
+
+    if (n >= 6 && newline != NULL && f[0] != NULL && f[0][0] == 'B') {
+        return serve_batch(f, n, newline + 1);
     }
 
     if (newline == NULL || n < 13 || f[0] == NULL || f[0][0] != 'P') {

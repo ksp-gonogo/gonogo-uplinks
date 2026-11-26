@@ -85,6 +85,27 @@ namespace GonogoPrincipiaUplink
         private readonly AnalysisReader _analysisReader = new AnalysisReader();
         private readonly PrincipiaSecularSeeds _secularSeeds = new PrincipiaSecularSeeds();
 
+        /// <summary>How Principia turns each body, read on the game's thread and answered on any.</summary>
+        private readonly PrincipiaOrientation _orientation = new PrincipiaOrientation();
+
+        /// <summary>Milliseconds between two readings of the bodies' rotations: the reading holds exactly between them.</summary>
+        private const int OrientationRefreshMs = 10_000;
+
+        private int _orientationReadAt;
+        private bool _orientationRead;
+        private string? _orientationNote;
+
+        /* Logged once each time what the orientation reading says changes, so a body with no orientation can be traced. */
+        private void NoteOrientation(string note)
+        {
+            if (note == _orientationNote)
+            {
+                return;
+            }
+            _orientationNote = note;
+            HostLog?.Invoke(UplinkLogLevel.Info, "body orientation " + note);
+        }
+
         /// <summary>
         /// Whether the gate has already answered, read and written on the main
         /// thread only.
@@ -571,17 +592,67 @@ namespace GonogoPrincipiaUplink
 
             if (observation.Journaling == true)
             {
+                _orientation.Clear();
+                _orientationRead = false;
                 return SettingsObservation.Suspended(ut, version, JournalSuspensionReason);
             }
 
             observation.TargetCelestialBody = _settings.TargetCelestialBody;
             _nativeSettingsReader.Read(_settings, observation);
+            CaptureOrientationOnMain(_settings);
             // Kept for the control-frame source, which answers a channel on the
             // Courier thread and so cannot reach the producer itself. A reference
             // assignment, which is atomic: the reader sees either the previous
             // observation or this one, never a half-built one.
             _lastSettings = observation;
             return observation;
+        }
+
+        /*
+         * Reads how Principia turns each body the game lists, at most once every
+         * OrientationRefreshMs, after the journal check has let this tick read at all.
+         * The rotation now and the period give every other instant, so a slower
+         * reading loses nothing.
+         */
+        private void CaptureOrientationOnMain(ISettingsSource settings)
+        {
+            var now = Environment.TickCount;
+            if (_orientationRead && unchecked(now - _orientationReadAt) < OrientationRefreshMs)
+            {
+                return;
+            }
+            var session = settings.Session;
+            if (!(InverseRotDegrees?.Invoke() is double turn))
+            {
+                NoteOrientation("not read: the game's world frame is not up yet");
+                return;
+            }
+            if (session == null || !session.TryBeginFrame(out var frame) || frame == null)
+            {
+                NoteOrientation("not read: no Principia plugin to read from");
+                return;
+            }
+            using (frame)
+            {
+                var held = frame.Celestials();
+                var principiaNow = frame.CurrentTime();
+                if (held == null || principiaNow == null)
+                {
+                    NoteOrientation(held == null
+                        ? "not read: this Principia build gives no list of its celestials"
+                        : "not read: Principia gave no current time");
+                    return;
+                }
+                var names = settings.Celestials;
+                var read = _orientation.Capture(
+                    names.Indices,
+                    index => names.CityOf(index) is ulong city ? frame.RotationOf(held, city) : null,
+                    principiaNow.Value,
+                    turn);
+                NoteOrientation("read for " + read + " of " + names.Indices.Count + " bodies, Principia holding " + held.Count);
+            }
+            _orientationReadAt = now;
+            _orientationRead = true;
         }
 
         /// <summary>
@@ -707,7 +778,8 @@ namespace GonogoPrincipiaUplink
                     _secularSeeds,
                     _integrator,
                     ProbeSeed,
-                    WriteProbePath),
+                    WriteProbePath,
+                    _orientation),
             });
         }
 
@@ -719,10 +791,15 @@ namespace GonogoPrincipiaUplink
             ForceCheckRequested,
             (level, message) => HostLog?.Invoke(level, message),
             Diagnostic,
-            GameFrame.At);
+            GameFrame.At,
+            () => GameFrame.FirstUt);
 
         /// <summary>The game's frame over time, which every ask sends to the copy as it was at the seed.</summary>
         private static readonly PrincipiaGameFrame GameFrame = new PrincipiaGameFrame();
+
+        /// <summary>The body the craft orbits, by the name Principia's frames give it, or null when the game cannot say.</summary>
+        private string? OrbitedBody() =>
+            FrameReading?.Invoke() is { } frame ? _settings?.Celestials.NameOf(frame.MainBody) : null;
 
         /// <summary>Reads the game's UT, planetarium rotation and main body. Set only by the game-facing partial.</summary>
         private static Func<(double Ut, double Degrees, int MainBody)?>? FrameReading;
@@ -825,6 +902,13 @@ namespace GonogoPrincipiaUplink
         private static Func<string?>? SystemRequest;
 
         /// <summary>
+        /// The game's world frame's turn about the pole, <c>Planetarium.InverseRotAngle</c>,
+        /// in degrees. Set only by the game-facing partial; a build that omits it reads no
+        /// body's rotation.
+        /// </summary>
+        private static Func<double?>? InverseRotDegrees;
+
+        /// <summary>
         /// Sets <c>_perturbers</c> to the real body-tree walk. Implemented only in
         /// the game-facing partial, on the same terms as
         /// <see cref="AttachGravityModel"/>: a build that omits that file sums
@@ -886,7 +970,10 @@ namespace GonogoPrincipiaUplink
             {
                 Capability = ManeuverPlanCapability.Id,
                 Id = "principia",
-                Factory = _ => new PrincipiaManeuverPlanSource(() => _lastPlan),
+                Factory = _ => new PrincipiaManeuverPlanSource(
+                    () => _lastPlan,
+                    new PrincipiaManeuverAuthor(_planCommands, () => _settings?.ActiveVesselGuid, OrbitedBody),
+                    OrbitedBody),
             });
         }
 

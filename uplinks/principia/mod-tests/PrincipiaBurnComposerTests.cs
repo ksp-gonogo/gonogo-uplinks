@@ -84,11 +84,11 @@ namespace GonogoPrincipiaUplink.Tests
                 out _);
 
             var fields = new PrincipiaBurnStruct();
-            Assert.Equal(5, fields.FrameCentreIndex(burn!));
+            Assert.Equal("5", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.CentreStem));
             // And the pair slots are cleared, because this kind never reads them
             // and an index left in one is a claim nobody made.
-            Assert.Equal(-1, fields.FramePrimaryIndex(burn!));
-            Assert.Equal(-1, fields.FrameSecondaryIndex(burn!));
+            Assert.Equal("-1", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.PrimaryStem));
+            Assert.Equal("-1", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.SecondaryStem));
         }
 
         [Fact]
@@ -101,11 +101,10 @@ namespace GonogoPrincipiaUplink.Tests
                 out _);
 
             var fields = new PrincipiaBurnStruct();
-            Assert.Equal(0, fields.FramePrimaryIndex(burn!));
-            Assert.Equal(5, fields.FrameSecondaryIndex(burn!));
-            // The centre carries the field's default rather than a body, which is
-            // what the producer's own descriptor for this kind carries.
-            Assert.Equal(0, fields.FrameCentreIndex(burn!));
+            Assert.Equal("0", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.PrimaryStem));
+            Assert.Equal("5", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.SecondaryStem));
+            // The value the producer's own burn of this kind comes back with.
+            Assert.Equal("-1", fields.FrameBodyKey(burn!, PrincipiaBurnStruct.CentreStem));
         }
 
         [Fact]

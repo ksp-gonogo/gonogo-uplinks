@@ -33,11 +33,14 @@ namespace GonogoPrincipiaUplink
     public sealed class PrincipiaWriteAuthority
     {
         /// <summary>
-        /// The exact producer build whose write entry points and struct shapes were
-        /// read, as its own <c>GetVersion</c> reports it.
+        /// The exact producer builds whose write entry points and struct shapes were
+        /// read, as their own <c>GetVersion</c> reports them, oldest first.
         /// </summary>
-        public const string WriteAnalysedPluginVersion =
-            "2026081218-Levi-Civita-0-gc6615048e8fc76722b081bb3f1f4536afcf66870";
+        public static readonly string[] WriteAnalysedPluginVersions =
+        {
+            "2026081218-Levi-Civita-0-gc6615048e8fc76722b081bb3f1f4536afcf66870",
+            "2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea",
+        };
 
         /// <summary>How long an arm lasts, in real seconds. Long enough to tune a
         /// burn, short enough that a console left open overnight is not still
@@ -57,15 +60,18 @@ namespace GonogoPrincipiaUplink
             string detectedVersion, bool writesBound, string bindFailure, Func<DateTime>? now = null)
         {
             _detectedVersion = detectedVersion;
-            _versionMatches = string.Equals(
-                detectedVersion, WriteAnalysedPluginVersion, StringComparison.Ordinal);
+            _versionMatches = Array.IndexOf(WriteAnalysedPluginVersions, detectedVersion) >= 0;
             _writesBound = writesBound;
             _bindFailure = bindFailure;
             _now = now ?? (() => DateTime.UtcNow);
         }
 
-        /// <summary>The build the writes were analysed against, for the wire.</summary>
-        public string AnalysedVersion => WriteAnalysedPluginVersion;
+        /// <summary>The analysed build this session is on, or the newest analysed
+        /// build when it is on none, for the wire.</summary>
+        public string AnalysedVersion =>
+            _versionMatches
+                ? _detectedVersion
+                : WriteAnalysedPluginVersions[WriteAnalysedPluginVersions.Length - 1];
 
         /// <summary>The build actually found, for the wire.</summary>
         public string DetectedVersion => _detectedVersion;
@@ -97,8 +103,9 @@ namespace GonogoPrincipiaUplink
             {
                 if (!_versionMatches)
                 {
-                    return "Principia build not analysed for flight-plan WRITES. Expected '"
-                        + WriteAnalysedPluginVersion + "'; found '" + _detectedVersion
+                    return "Principia build not analysed for flight-plan WRITES. Expected one of '"
+                        + string.Join("', '", WriteAnalysedPluginVersions)
+                        + "'; found '" + _detectedVersion
                         + "'. The plan stays readable and no edit will be attempted: the burn "
                         + "struct is generated from a schema that changed in this release, and a "
                         + "stale one does not fail to resolve, it writes a plausible wrong burn "

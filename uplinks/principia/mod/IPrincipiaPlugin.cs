@@ -20,6 +20,23 @@ namespace GonogoPrincipiaUplink
         public double Z { get; }
     }
 
+    /// <summary>A unit quaternion as the producer hands it back: W the scalar part, X, Y and Z the vector part.</summary>
+    public readonly struct PrincipiaQuaternion
+    {
+        public PrincipiaQuaternion(double w, double x, double y, double z)
+        {
+            W = w;
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public double W { get; }
+        public double X { get; }
+        public double Y { get; }
+        public double Z { get; }
+    }
+
     /// <summary>
     /// Where the live plugin handle comes from, re-read on demand rather than
     /// held.
@@ -150,6 +167,36 @@ namespace GonogoPrincipiaUplink
         /// before.</para>
         /// </summary>
         object? IteratorGetPlottableElements(object iterator);
+
+        /// <summary>
+        /// Every celestial the plugin holds, by name, as an iterator the caller owns and
+        /// disposes. Null on a build without the call, or when the answer could not be
+        /// read. Its only abort is a null handle.
+        /// </summary>
+        object? CelestialGetAllNames(IntPtr plugin);
+
+        /// <summary>
+        /// The celestial name the iterator denotes, copied out, or null when it could not
+        /// be read. Aborts past the end, so it follows <see cref="IteratorAtEnd"/> on the
+        /// same iterator immediately.
+        /// </summary>
+        string? IteratorGetCelestialName(object iterator);
+
+        /// <summary>Steps the iterator on. Called only after <see cref="IteratorAtEnd"/> said it had not ended.</summary>
+        void IteratorIncrement(object iterator);
+
+        /// <summary>
+        /// The rotation now from the celestial's own frame, in the game's Unity axes, to
+        /// the game's world axes, or null when it could not be read. Aborts on a city the
+        /// plugin does not hold, so it is asked only for a city the celestial list gave.
+        /// </summary>
+        PrincipiaQuaternion? CelestialRotation(IntPtr plugin, ulong city);
+
+        /// <summary>
+        /// The celestial's rotation period in seconds, or null when it could not be read.
+        /// Aborts on a city the plugin does not hold, as <see cref="CelestialRotation"/> does.
+        /// </summary>
+        double? CelestialRotationPeriod(IntPtr plugin, ulong city);
 
         /// <summary>
         /// Whether the write half of this surface bound, and why not when it did

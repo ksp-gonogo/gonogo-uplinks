@@ -369,6 +369,47 @@ namespace GonogoPrincipiaUplink
                 ? Call("IteratorGetPlottableElements", iterator)
                 : null;
 
+        public object? CelestialGetAllNames(IntPtr plugin) =>
+            _methods.ContainsKey("CelestialGetAllNames") ? Call("CelestialGetAllNames", plugin) : null;
+
+        public string? IteratorGetCelestialName(object iterator) =>
+            _methods.ContainsKey("IteratorGetCelestialName")
+                ? Call("IteratorGetCelestialName", iterator) as string
+                : null;
+
+        public void IteratorIncrement(object iterator)
+        {
+            if (_methods.ContainsKey("IteratorIncrement"))
+            {
+                Call("IteratorIncrement", iterator);
+            }
+        }
+
+        public PrincipiaQuaternion? CelestialRotation(IntPtr plugin, ulong city)
+        {
+            if (!_methods.ContainsKey("CelestialRotation"))
+            {
+                return null;
+            }
+            var wxyz = Call("CelestialRotation", plugin, city);
+            if (wxyz == null)
+            {
+                return null;
+            }
+            var w = Members.ReadDouble(wxyz, "w");
+            var x = Members.ReadDouble(wxyz, "x");
+            var y = Members.ReadDouble(wxyz, "y");
+            var z = Members.ReadDouble(wxyz, "z");
+            return w is double ww && x is double xx && y is double yy && z is double zz
+                ? new PrincipiaQuaternion(ww, xx, yy, zz)
+                : (PrincipiaQuaternion?)null;
+        }
+
+        public double? CelestialRotationPeriod(IntPtr plugin, ulong city) =>
+            _methods.ContainsKey("CelestialRotationPeriod")
+                ? Double("CelestialRotationPeriod", plugin, city)
+                : null;
+
         public bool WritesBound(out string reason)
         {
             reason = _writeBindFailure;

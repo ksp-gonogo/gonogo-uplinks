@@ -98,6 +98,18 @@ namespace GonogoPrincipiaUplink
             }
         }
 
+        /// <summary>The instant of the earliest reading held, or null before any is taken.</summary>
+        public double? FirstUt
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _corners.Count == 0 ? (double?)null : _corners[0].Ut;
+                }
+            }
+        }
+
         /// <summary>The frame the game had at <paramref name="ut"/>, or null when nothing was recorded that early.</summary>
         public PrincipiaFrameAt? At(double ut)
         {

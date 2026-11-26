@@ -63,12 +63,18 @@
     <Compile Include="..\mod\PrincipiaControlFrameSource.cs" />
     <Compile Include="..\mod\PrincipiaAddonCache.cs" />
     <Compile Include="..\mod\PrincipiaManeuverPlanSource.cs" />
+    <Compile Include="..\mod\PrincipiaManeuverAuthor.cs" />
     <Compile Include="..\mod\PrincipiaVersionGuard.cs" />
+    <Compile Include="..\mod\PrincipiaBodyTable.cs" />
+    <Compile Include="..\mod\PrincipiaCelestials.cs" />
+    <Compile Include="..\mod\PrincipiaOrientation.cs" />
+    <Compile Include="..\mod\PrincipiaBurnSeat.cs" />
     <Compile Include="..\mod\PrincipiaBinaryVocabulary.cs" />
     <Compile Include="..\mod\PrincipiaBinaryHealth.cs" />
     <Compile Include="..\mod\PrincipiaBinaryDiscovery.cs" />
     <Compile Include="..\mod\PrincipiaDescriptorReader.cs" />
     <Compile Include="..\mod\PrincipiaSupportedSet.cs" />
+    <Compile Include="..\mod\PrincipiaWords.cs" />
     <Compile Include="..\mod\PrincipiaConformanceGate.cs" />
     <Compile Include="..\mod\PrincipiaComposedPlanRules.cs" />
     <Compile Include="..\mod\PrincipiaWorkerHost.cs" />
@@ -146,7 +152,12 @@
     <MakeDir Directories="obj" />
     <Exec Command="gcc -shared -fPIC -O2 -g0 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -o &quot;$(PrincipiaNativeOut)&quot; ../mod/native/gonogo_principia.c -ldl -lpthread -lm" />
     <Exec Command="gcc -DGONOGO_WORKER -O2 -g0 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -o obj/gonogo_principia_worker ../mod/native/gonogo_principia.c -ldl -lpthread -lm" />
+    <!-- The batch pass against a stand-in library, with its allocations counted: see native/batch_recovery.c. -->
+    <Exec Command="gcc -shared -fPIC -O2 -g0 -o obj/libprincipia_stub.so native/stub_principia.c" />
+    <Exec Command="gcc -O2 -g0 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-stack-protector -o obj/batch_recovery native/batch_recovery.c -ldl -lpthread -lm" />
     <ItemGroup>
+      <EmbeddedResource Include="obj/libprincipia_stub.so" LogicalName="libprincipia_stub.so" />
+      <EmbeddedResource Include="obj/batch_recovery" LogicalName="batch_recovery" />
       <EmbeddedResource Include="$(PrincipiaNativeOut)" LogicalName="libgonogo_principia.so" />
       <EmbeddedResource Include="obj/gonogo_principia_worker" LogicalName="gonogo_principia_worker" />
     </ItemGroup>

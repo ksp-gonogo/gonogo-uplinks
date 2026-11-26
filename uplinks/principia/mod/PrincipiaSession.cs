@@ -225,6 +225,20 @@ namespace GonogoPrincipiaUplink
 
         internal IPrincipiaPlugin Plugin => _plugin;
 
+        private IntPtr _celestialsHandle;
+        private PrincipiaCelestials? _celestials;
+
+        /* The list for this handle, read the first time it is asked for. A replaced handle reads it again. */
+        internal PrincipiaCelestials? CelestialsFor(IntPtr handle)
+        {
+            if (handle != _celestialsHandle || _celestials == null)
+            {
+                _celestials = PrincipiaCelestials.Read(_plugin, handle);
+                _celestialsHandle = handle;
+            }
+            return _celestials;
+        }
+
         internal int Generation => _generation;
 
         /// <summary>

@@ -234,8 +234,96 @@ namespace GonogoPrincipiaUplink.Tests
 
         public bool IteratorAtEnd(object iterator)
         {
+            if (iterator is FakeNamesIterator names)
+            {
+                Calls.Add("IteratorAtEnd");
+                return names.Cursor >= names.Names.Count;
+            }
             var cursor = Cursor("IteratorAtEnd", iterator);
             return cursor.Cursor >= cursor.Samples.Count;
+        }
+
+        /// <summary>The celestials the plugin holds, by name. Null stands for a build without the list.</summary>
+        public List<string>? Celestials { get; set; } = new List<string> { "Sun", "Kerbin", "Mun" };
+
+        /// <summary>The names iterators handed out, for a test of their disposal.</summary>
+        public List<FakeNamesIterator> NameIterators { get; } = new List<FakeNamesIterator>();
+
+        /// <summary>Each held celestial's rotation now, by city; one missing answers unreadable.</summary>
+        public Dictionary<ulong, PrincipiaQuaternion> Rotations { get; } = new Dictionary<ulong, PrincipiaQuaternion>();
+
+        /// <summary>Each held celestial's rotation period in seconds, by city.</summary>
+        public Dictionary<ulong, double> RotationPeriods { get; } = new Dictionary<ulong, double>();
+
+        public object? CelestialGetAllNames(IntPtr plugin)
+        {
+            Calls.Add("CelestialGetAllNames");
+            if (plugin != Handle)
+            {
+                throw new PrincipiaWouldHaveAbortedException("listed celestials on a stale handle");
+            }
+            if (Celestials == null)
+            {
+                return null;
+            }
+            var iterator = new FakeNamesIterator(Celestials);
+            NameIterators.Add(iterator);
+            return iterator;
+        }
+
+        public string? IteratorGetCelestialName(object iterator)
+        {
+            Calls.Add("IteratorGetCelestialName");
+            if (iterator is not FakeNamesIterator names)
+            {
+                throw new PrincipiaWouldHaveAbortedException("read a name from an iterator over something else");
+            }
+            if (names.Cursor >= names.Names.Count)
+            {
+                throw new PrincipiaWouldHaveAbortedException("read a name past the end of the list");
+            }
+            return names.Names[names.Cursor];
+        }
+
+        public void IteratorIncrement(object iterator)
+        {
+            Calls.Add("IteratorIncrement");
+            if (iterator is not FakeNamesIterator names)
+            {
+                throw new PrincipiaWouldHaveAbortedException("stepped an iterator this fake does not step");
+            }
+            if (names.Cursor >= names.Names.Count)
+            {
+                throw new PrincipiaWouldHaveAbortedException("stepped past the end of the list");
+            }
+            names.Cursor++;
+        }
+
+        public PrincipiaQuaternion? CelestialRotation(IntPtr plugin, ulong city)
+        {
+            Calls.Add("CelestialRotation");
+            Held(plugin, city);
+            return Rotations.TryGetValue(city, out var rotation) ? rotation : (PrincipiaQuaternion?)null;
+        }
+
+        public double? CelestialRotationPeriod(IntPtr plugin, ulong city)
+        {
+            Calls.Add("CelestialRotationPeriod");
+            Held(plugin, city);
+            return RotationPeriods.TryGetValue(city, out var period) ? period : (double?)null;
+        }
+
+        /* FindOrDie on the city, as the producer's celestial reads do. */
+        private void Held(IntPtr plugin, ulong city)
+        {
+            if (plugin != Handle)
+            {
+                throw new PrincipiaWouldHaveAbortedException("read a celestial on a stale handle");
+            }
+            if (Celestials == null || !Celestials.Exists(name => CityHash.Hash64(name) == city))
+            {
+                throw new PrincipiaWouldHaveAbortedException("read a celestial the plugin does not hold");
+            }
         }
 
         /// <summary>
@@ -474,8 +562,12 @@ namespace GonogoPrincipiaUplink.Tests
                 final_time = existing.final_time,
                 time_to_half_delta_v = existing.time_to_half_delta_v,
             };
+            AfterReplace?.Invoke(vessel.Burns[index]);
             return Status;
         }
+
+        /// <summary>Runs on the manoeuvre a replace has just written, so a test can change what Principia integrates it to.</summary>
+        public Action<FakeManoeuvre>? AfterReplace { get; set; }
 
         public object? FlightPlanRemove(IntPtr plugin, string vesselGuid, int index)
         {

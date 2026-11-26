@@ -52,7 +52,9 @@ namespace GonogoPrincipiaUplink.Tests
         [Fact]
         public void TheWriteGatesBuildIsOneWhoseInterfaceWasDerived()
         {
-            Assert.Contains(PrincipiaWriteAuthority.WriteAnalysedPluginVersion, VettedNames);
+            Assert.All(
+                PrincipiaWriteAuthority.WriteAnalysedPluginVersions,
+                version => Assert.Contains(version, VettedNames));
         }
     }
 }

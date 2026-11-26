@@ -951,7 +951,7 @@ export const PRINCIPIA_SETTINGS: readonly SettingDefinition[] = [
     group: GROUP.navball,
     label: "Guidance shown on the in-game navball",
     description:
-      "Whether the plugin is synthesising a stock-shaped manoeuvre node on the PLAYER's navball. It says nothing about this console's navball, which reads the guidance directly, and it is not a control: the plugin owns it and there is no writer.",
+      "Whether the plugin is synthesising a stock-shaped maneuver node on the PLAYER's navball. It says nothing about this console's navball, which reads the guidance directly, and it is not a control: the plugin owns it and there is no writer.",
     screens: ["main"],
   }),
 

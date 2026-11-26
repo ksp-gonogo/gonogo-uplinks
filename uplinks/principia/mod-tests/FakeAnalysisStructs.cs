@@ -248,4 +248,18 @@ namespace GonogoPrincipiaUplink.Tests
 
         public void Dispose() => Disposals++;
     }
+
+    /// <summary>The iterator over celestial names the producer hands back, owned by its caller.</summary>
+    public sealed class FakeNamesIterator : IDisposable
+    {
+        public FakeNamesIterator(IEnumerable<string> names) => Names.AddRange(names);
+
+        public List<string> Names { get; } = new List<string>();
+
+        public int Cursor { get; set; }
+
+        public int Disposals { get; private set; }
+
+        public void Dispose() => Disposals++;
+    }
 }

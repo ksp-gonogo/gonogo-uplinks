@@ -56,10 +56,9 @@ namespace GonogoPrincipiaUplink.Tests
         }
 
         /// <summary>A compared build reads like the analysed one, and its writes stay
-        /// closed because they were analysed against one build only.</summary>
+        /// closed until that build's own write surface has been analysed.</summary>
         [Theory]
         [InlineData("2026101016-Lichnerowicz-0-g759238feafbefab3c5382215ed19322048cf8467")]
-        [InlineData("2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea")]
         public void AComparedBuildBindsForReadingOnly(string version)
         {
             var plugin = new FakePrincipiaPlugin { Version = version };

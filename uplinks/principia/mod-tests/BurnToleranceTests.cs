@@ -195,7 +195,7 @@ namespace GonogoPrincipiaUplink.Tests
             var difference = PrincipiaLayoutProbe.DescribeBurnDifference(went, came);
 
             Assert.NotNull(difference);
-            Assert.Contains("centre_index", difference!);
+            Assert.Contains("centre_body", difference!);
             Assert.Contains("1", difference);
             Assert.Contains("5", difference);
         }
@@ -212,11 +212,11 @@ namespace GonogoPrincipiaUplink.Tests
             // test that widened them would be exercising a shape RP-1 does not have.
             var primary = FromPlugin(primary: 9);
             Assert.Contains(
-                "primary_index", PrincipiaLayoutProbe.DescribeBurnDifference(FromPlugin(), primary)!);
+                "primary_body", PrincipiaLayoutProbe.DescribeBurnDifference(FromPlugin(), primary)!);
 
             var secondary = FromPlugin(secondary: 9);
             Assert.Contains(
-                "secondary_index",
+                "secondary_body",
                 PrincipiaLayoutProbe.DescribeBurnDifference(FromPlugin(), secondary)!);
         }
 

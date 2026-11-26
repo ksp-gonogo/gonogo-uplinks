@@ -110,6 +110,26 @@ namespace GonogoPrincipiaUplink
              */
             "IteratorAtEnd",
             "IteratorGetPlottableElements",
+
+            /*
+             * The celestial list, and the reads it licenses. `CelestialGetAllNames`
+             * CHECKs the handle and walks the plugin's own celestials, nothing else.
+             * It hands back an iterator we own, over a vector of names it copied, so
+             * `IteratorGetCelestialName` can abort only on an iterator of another
+             * kind, which never reaches it, or a read past the end, which
+             * `IteratorAtEnd` immediately before excludes. `IteratorIncrement` steps
+             * a container iterator and is called only after `IteratorAtEnd` said
+             * not ended. The name comes back marshalled, a copy, before any step.
+             *
+             * `CelestialRotation` and `CelestialRotationPeriod` reach `FindOrDie` on
+             * the city, so they are made only for a city whose name that list gave
+             * in this session: the precondition is established, not asserted.
+             */
+            "CelestialGetAllNames",
+            "IteratorGetCelestialName",
+            "IteratorIncrement",
+            "CelestialRotation",
+            "CelestialRotationPeriod",
         };
 
         /// <summary>
@@ -122,6 +142,11 @@ namespace GonogoPrincipiaUplink
         public static readonly string[] AllowedWhereBuilt =
         {
             "IteratorGetPlottableElements",
+            "CelestialGetAllNames",
+            "IteratorGetCelestialName",
+            "IteratorIncrement",
+            "CelestialRotation",
+            "CelestialRotationPeriod",
         };
 
         /// <summary>
@@ -209,28 +234,22 @@ namespace GonogoPrincipiaUplink
                     "reparents the vessel whenever the index we pass disagrees with Principia's "
                     + "own, so it is a write wearing a read's shape",
 
-                // The celestial family is refused for a reason none of the above
-                // share, and it is the reason this whole layer is built the way it
-                // is. These four are cleared as safe GIVEN a valid, non-root
-                // celestial index, and there is no call on the surface that
-                // establishes that. HasVessel exists for guids; nothing exists for
-                // celestial indices, and a bad one is a FindOrDie abort. So the
-                // precondition could only ever be asserted by the caller, which is
-                // the documented-and-hoped-for shape this layer refuses to ship.
-                // Reinstating them means finding a real predicate first.
+                /*
+                 * CelestialFromParent needs a celestial that is not the root, and
+                 * nothing establishes that: the celestial list says a city is held,
+                 * not whether it has a parent, and the root's is a FindOrDie abort.
+                 * So that precondition could only be asserted by the caller, which is
+                 * the documented-and-hoped-for shape this layer refuses to ship. The
+                 * initial rotation is not read at all, since CelestialRotation gives
+                 * the rotation now.
+                 */
                 ["CelestialFromParent"] =
-                    "no predicate exists for a valid, non-root celestial index, so the "
+                    "no predicate exists for a celestial that is not the root, so the "
                     + "precondition could only be asserted rather than established, and a bad "
                     + "index aborts",
-                ["CelestialRotation"] =
-                    "no predicate exists for a valid celestial index, so the precondition could "
-                    + "only be asserted rather than established, and a bad index aborts",
-                ["CelestialRotationPeriod"] =
-                    "no predicate exists for a valid celestial index, so the precondition could "
-                    + "only be asserted rather than established, and a bad index aborts",
                 ["CelestialInitialRotationInDegrees"] =
-                    "no predicate exists for a valid celestial index, so the precondition could "
-                    + "only be asserted rather than established, and a bad index aborts",
+                    "not read: CelestialRotation gives the body's rotation now, and a call this "
+                    + "layer has no use for is not cleared",
             };
 
         /// <summary>

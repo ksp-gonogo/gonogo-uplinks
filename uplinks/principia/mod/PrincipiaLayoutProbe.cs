@@ -507,10 +507,15 @@ namespace GonogoPrincipiaUplink
             "delta_v_normal",
             "delta_v_binormal",
             "frame_extension",
-            PrincipiaBurnStruct.CentreIndexField,
-            PrincipiaBurnStruct.PrimaryIndexField,
-            PrincipiaBurnStruct.SecondaryIndexField,
+            PrincipiaBurnStruct.ActuatorField,
+            CentreBodyLabel,
+            PrimaryBodyLabel,
+            SecondaryBodyLabel,
         };
+
+        private const string CentreBodyLabel = "centre_body";
+        private const string PrimaryBodyLabel = "primary_body";
+        private const string SecondaryBodyLabel = "secondary_body";
 
         /// <summary>
         /// Every field of the burn that matters, keyed by the producer's own name
@@ -570,12 +575,17 @@ namespace GonogoPrincipiaUplink
                 // small integers and adjacent ones are about 2^52 ULPs apart, so four
                 // ULPs could not conflate two bodies either. Their being on the exact
                 // path is intent, not a difference their values can express.
-                [PrincipiaBurnStruct.CentreIndexField] =
-                    Component.Exact(Fields.FrameCentreIndex(burn)?.ToString()),
-                [PrincipiaBurnStruct.PrimaryIndexField] =
-                    Component.Exact(Fields.FramePrimaryIndex(burn)?.ToString()),
-                [PrincipiaBurnStruct.SecondaryIndexField] =
-                    Component.Exact(Fields.FrameSecondaryIndex(burn)?.ToString()),
+                [CentreBodyLabel] =
+                    Component.Exact(Fields.FrameBodyKey(burn, PrincipiaBurnStruct.CentreStem)),
+                [PrimaryBodyLabel] =
+                    Component.Exact(Fields.FrameBodyKey(burn, PrincipiaBurnStruct.PrimaryStem)),
+                [SecondaryBodyLabel] =
+                    Component.Exact(Fields.FrameBodyKey(burn, PrincipiaBurnStruct.SecondaryStem)),
+
+                // Exact, and "?" on a build whose burn has no actuator, which compares
+                // equal to itself.
+                [PrincipiaBurnStruct.ActuatorField] =
+                    Component.Exact(Fields.Actuator(burn)?.ToString()),
             };
         }
 

@@ -21,6 +21,10 @@ namespace GonogoPrincipiaUplink.Tests
         {
         }
 
+        public void RequestSample()
+        {
+        }
+
         public List<string> HandlersRegistered { get; } = new List<string>();
 
         public List<string> PublishersTaken { get; } = new List<string>();

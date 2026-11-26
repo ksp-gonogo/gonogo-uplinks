@@ -134,7 +134,7 @@ namespace GonogoPrincipiaUplink
                         PrincipiaErrorCodes.PlanMalformed,
                         "This plan ends at " + args.DesiredFinalTimeUt.Value
                             + ", at or before its last burn ignites. The plan would not reach its "
-                            + "own last manoeuvre.");
+                            + "own last maneuver.");
                 }
             }
 

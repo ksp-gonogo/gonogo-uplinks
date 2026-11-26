@@ -927,6 +927,9 @@ namespace GonogoPrincipiaUplink.Tests
 
         public IReadOnlyList<int> Indices => new List<int>(Names.Keys);
 
+        public ulong? CityOf(int index) =>
+            Names.TryGetValue(index, out var name) ? CityHash.Hash64(name) : (ulong?)null;
+
         public int? IndexOfCity(ulong city)
         {
             foreach (var entry in Names)
@@ -992,6 +995,10 @@ namespace GonogoPrincipiaUplink.Tests
         public double? MassTons { get; set; } = 8.0;
 
         public double? MassTonsOf(string vesselGuid) => MassTons;
+
+        public BurnEngine? Engine { get; set; } = new BurnEngine(60.0, 345.0);
+
+        public BurnEngine? ActiveEnginesOf(string vesselGuid) => Engine;
     }
 
     /// <summary>The same producer with a recorder actually running. A separate type
@@ -1024,6 +1031,10 @@ namespace GonogoPrincipiaUplink.Tests
         public double? MassTons { get; set; } = 8.0;
 
         public double? MassTonsOf(string vesselGuid) => MassTons;
+
+        public BurnEngine? Engine { get; set; } = new BurnEngine(60.0, 345.0);
+
+        public BurnEngine? ActiveEnginesOf(string vesselGuid) => Engine;
     }
 
     public class FakeJournallingMainWindow
@@ -1062,5 +1073,9 @@ namespace GonogoPrincipiaUplink.Tests
         public double? MassTons { get; set; } = 8.0;
 
         public double? MassTonsOf(string vesselGuid) => MassTons;
+
+        public BurnEngine? Engine { get; set; } = new BurnEngine(60.0, 345.0);
+
+        public BurnEngine? ActiveEnginesOf(string vesselGuid) => Engine;
     }
 }

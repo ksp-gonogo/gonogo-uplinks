@@ -16,8 +16,10 @@ namespace GonogoPrincipiaUplink
             int frameExtension,
             int centreBodyIndex,
             int primaryBodyIndex = PrincipiaBurnStruct.NoBody,
-            int secondaryBodyIndex = PrincipiaBurnStruct.NoBody)
+            int secondaryBodyIndex = PrincipiaBurnStruct.NoBody,
+            byte actuator = PrincipiaBurnStruct.ActuatorInstantImpulse)
         {
+            Actuator = actuator;
             IgnitionUt = ignitionUt;
             DeltaVTangent = deltaVTangent;
             DeltaVNormal = deltaVNormal;
@@ -52,6 +54,9 @@ namespace GonogoPrincipiaUplink
         /// <summary>The body a direction frame is centred on. Read with
         /// <see cref="PrimaryBodyIndex"/> and only by that kind.</summary>
         public int SecondaryBodyIndex { get; }
+
+        /// <summary>What moves the craft: the instant-impulse preset unless the thrust and specific impulse are the craft's lit engines'.</summary>
+        public byte Actuator { get; }
     }
 
     /// <summary>
@@ -103,7 +108,8 @@ namespace GonogoPrincipiaUplink
             Type? burnType,
             ComposedBurnRequest request,
             System.Collections.Generic.IReadOnlyCollection<int> knownBodyIndices,
-            out string? refusal)
+            out string? refusal,
+            Func<int, ulong?>? cityOf = null)
         {
             refusal = null;
 
@@ -237,7 +243,14 @@ namespace GonogoPrincipiaUplink
                 return null;
             }
 
-            if (!SetFrame(burn, request, centred))
+            // Left unset, the byte is outside the producer's enum.
+            if (!_fields.SetActuator(burn, request.Actuator))
+            {
+                refusal = "The burn's actuator could not be written.";
+                return null;
+            }
+
+            if (!SetFrame(burn, request, centred, cityOf))
             {
                 refusal = "The burn's frame could not be written.";
                 return null;
@@ -261,7 +274,8 @@ namespace GonogoPrincipiaUplink
         /// a nested member has to go back after it is changed or the change lands on
         /// a copy.
         /// </summary>
-        private bool SetFrame(object burn, ComposedBurnRequest request, bool centred)
+        private bool SetFrame(
+            object burn, ComposedBurnRequest request, bool centred, Func<int, ulong?>? cityOf)
         {
             // Built when the burn carries none, which a burn built rather than read
             // out of the plugin always does: the frame is a class and a fresh burn's
@@ -272,14 +286,14 @@ namespace GonogoPrincipiaUplink
                 return false;
             }
 
-            var centre = centred ? request.CentreBodyIndex : PrincipiaBurnStruct.UnsetCentre;
+            var centre = centred ? request.CentreBodyIndex : PrincipiaBurnStruct.NoBody;
             var primary = centred ? PrincipiaBurnStruct.NoBody : request.PrimaryBodyIndex;
             var secondary = centred ? PrincipiaBurnStruct.NoBody : request.SecondaryBodyIndex;
 
             return _fields.Set(frame, PrincipiaBurnStruct.ExtensionField, request.FrameExtension)
-                && _fields.Set(frame, PrincipiaBurnStruct.CentreIndexField, centre)
-                && _fields.Set(frame, PrincipiaBurnStruct.PrimaryIndexField, primary)
-                && _fields.Set(frame, PrincipiaBurnStruct.SecondaryIndexField, secondary)
+                && _fields.SetFrameBody(frame, PrincipiaBurnStruct.CentreStem, centre, cityOf)
+                && _fields.SetFrameBody(frame, PrincipiaBurnStruct.PrimaryStem, primary, cityOf)
+                && _fields.SetFrameBody(frame, PrincipiaBurnStruct.SecondaryStem, secondary, cityOf)
                 && _fields.Set(burn, PrincipiaBurnStruct.FrameField, frame);
         }
 

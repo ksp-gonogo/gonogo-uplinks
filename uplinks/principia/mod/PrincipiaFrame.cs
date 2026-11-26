@@ -119,6 +119,28 @@ namespace GonogoPrincipiaUplink
                 : _session.Plugin.IteratorGetPlottableElements(plottableElements);
         }
 
+        /// <summary>
+        /// The celestials the plugin holds, from its own list, or null when it could not
+        /// be read. The list is read once for each plugin handle, since the bodies do not
+        /// change while a handle lives.
+        /// </summary>
+        internal PrincipiaCelestials? Celestials()
+        {
+            var handle = _session.Enter(_generation, "the celestials");
+            return _session.CelestialsFor(handle);
+        }
+
+        /// <summary>
+        /// The celestial's rotation now, in Principia's own frames, and its period in
+        /// seconds, or null for a city <paramref name="held"/> does not hold or an answer
+        /// that could not be read. An unknown city never reaches the plugin.
+        /// </summary>
+        internal (PrincipiaQuaternion Rotation, double PeriodSeconds)? RotationOf(PrincipiaCelestials held, ulong city)
+        {
+            var handle = _session.Enter(_generation, "a celestial's rotation");
+            return held.RotationOf(_session.Plugin, handle, city);
+        }
+
         public void Dispose() => _session.EndFrame(_generation);
     }
 

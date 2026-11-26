@@ -35,6 +35,41 @@ namespace GonogoPrincipiaUplink.Tests
         }
 
         [Fact]
+        public void ABurnCentredOnTheOrbitedBodyGoesOutInStocksBasisWithTheTangentAsPrograde()
+        {
+            var burn = Burn();
+            burn.DeltaVTangent = 860;
+            burn.DeltaVNormal = 5;
+            burn.DeltaVBinormal = 7;
+            burn.FrameType = PrincipiaManeuverPlanSource.BodyCentredNonRotating;
+            burn.Frame = new FrameObservation { CentreBody = "Kerbin" };
+            burn.CoordinateSystem = PrincipiaBurnStruct.CartesianTnb;
+
+            var node = PrincipiaManeuverPlanSource.MapBurn(burn, "Kerbin");
+
+            Assert.Equal(ManeuverFrame.RadialNormalPrograde, node?.Frame);
+            Assert.Equal(860, node?.DvPrograde);
+            Assert.Equal(7, node?.DvNormal);
+            Assert.Equal(-5, node?.DvRadial);
+        }
+
+        [Fact]
+        public void ABurnInAnotherFrameKeepsItsFrenetComponentsUnderAnUnnamedFrame()
+        {
+            var burn = Burn();
+            burn.FrameType = PrincipiaManeuverPlanSource.BodyCentredNonRotating;
+            burn.Frame = new FrameObservation { CentreBody = "Kerbin" };
+            burn.CoordinateSystem = PrincipiaBurnStruct.CartesianTnb;
+
+            var aboutMun = PrincipiaManeuverPlanSource.MapBurn(burn, "Mun");
+            var unknownBody = PrincipiaManeuverPlanSource.MapBurn(burn, null);
+
+            Assert.Equal(ManeuverFrame.Unknown, aboutMun?.Frame);
+            Assert.Equal(3, aboutMun?.DvRadial);
+            Assert.Equal(ManeuverFrame.Unknown, unknownBody?.Frame);
+        }
+
+        [Fact]
         public void TheBurnInstantIsTheHalfDeltaVPointRatherThanIgnition()
         {
             // The impulsive equivalent of a finite burn. Reporting ignition would

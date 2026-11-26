@@ -207,7 +207,7 @@ namespace GonogoPrincipiaUplink
                 + "arrived. Under signal delay that happens to an edit that was correct when "
                 + "it was sent: the plan it was composed against is one light time old and the "
                 + "edit is another light time behind that. Nothing has been written, because a "
-                + "burn starting at an instant that has gone is a manoeuvre this craft did not "
+                + "burn starting at an instant that has gone is a maneuver this craft did not "
                 + "fly. Send the burn at a later instant.");
         }
 
@@ -290,7 +290,7 @@ namespace GonogoPrincipiaUplink
                         PrincipiaErrorCodes.ValueNotFinite,
                         "This burn's Dv is not a finite triple, and an edit keeps whichever "
                         + "components it does not state, so there is nothing to keep. Principia "
-                        + "reports that as a singular manoeuvre rather than aborting on it. "
+                        + "reports that as a singular maneuver rather than aborting on it. "
                         + "State all three components, or mend the burn in-game.");
                 }
                 var tangent = edit.DeltaVTangent ?? current!.Value.X;
@@ -325,8 +325,35 @@ namespace GonogoPrincipiaUplink
                 {
                     return ShapeChanged(PrincipiaBurnStruct.ThrustField);
                 }
+                if (!Fields.SetActuator(burn, PrincipiaBurnStruct.ActuatorInstantImpulse))
+                {
+                    return ShapeChanged(PrincipiaBurnStruct.ActuatorField);
+                }
             }
 
+            return null;
+        }
+
+        /// <summary>
+        /// Sets a burn's thrust and specific impulse to the craft's lit engines' and
+        /// says so in its actuator, as Principia's editor does for a burn it adds.
+        /// </summary>
+        public static PrincipiaWriteResult? ApplyEngine(object burn, BurnEngine engine)
+        {
+            if (!(engine.ThrustKilonewtons > 0) || !(engine.SpecificImpulseSeconds > 0))
+            {
+                return NotFinite("engine thrust or specific impulse");
+            }
+            if (!Fields.Set(burn, PrincipiaBurnStruct.ThrustField, engine.ThrustKilonewtons)
+                || !Fields.Set(
+                    burn, PrincipiaBurnStruct.SpecificImpulseField, engine.SpecificImpulseSeconds))
+            {
+                return ShapeChanged(PrincipiaBurnStruct.ThrustField);
+            }
+            if (!Fields.SetActuator(burn, PrincipiaBurnStruct.ActuatorActiveEngines))
+            {
+                return ShapeChanged(PrincipiaBurnStruct.ActuatorField);
+            }
             return null;
         }
 

@@ -41,6 +41,12 @@ namespace GonogoPrincipiaUplink
         /// game has it.
         /// </summary>
         int? IndexOfCity(ulong city);
+
+        /// <summary>
+        /// The <see cref="CityHash"/> of the name of the body at this index, or null
+        /// when the index names none.
+        /// </summary>
+        ulong? CityOf(int index);
     }
 
     /// <summary>
@@ -100,5 +106,26 @@ namespace GonogoPrincipiaUplink
         /// fly.</para>
         /// </summary>
         double? MassTonsOf(string vesselGuid);
+
+        /// <summary>
+        /// The thrust and specific impulse of the craft's lit engines, as
+        /// Principia's own burn editor works them out when a burn is added: or
+        /// null when the game has no such craft or none of its engines is lit.
+        /// </summary>
+        BurnEngine? ActiveEnginesOf(string vesselGuid);
+    }
+
+    /// <summary>The engine a planned burn is flown with: its thrust in kN and its vacuum specific impulse in seconds.</summary>
+    public readonly struct BurnEngine
+    {
+        public BurnEngine(double thrustKilonewtons, double specificImpulseSeconds)
+        {
+            ThrustKilonewtons = thrustKilonewtons;
+            SpecificImpulseSeconds = specificImpulseSeconds;
+        }
+
+        public double ThrustKilonewtons { get; }
+
+        public double SpecificImpulseSeconds { get; }
     }
 }

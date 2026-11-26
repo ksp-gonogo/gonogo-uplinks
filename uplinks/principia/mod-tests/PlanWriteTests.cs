@@ -189,9 +189,9 @@ namespace GonogoPrincipiaUplink.Tests
         [Fact]
         public void TheWriteVersionGateIsItsOwnConstant()
         {
-            Assert.Equal(
+            Assert.Contains(
                 PrincipiaSession.AnalysedPluginVersion,
-                PrincipiaWriteAuthority.WriteAnalysedPluginVersion);
+                PrincipiaWriteAuthority.WriteAnalysedPluginVersions);
 
             var stale = new PrincipiaWriteAuthority("2026091100-Later-0-gdeadbeef", true, "");
 
@@ -909,7 +909,7 @@ namespace GonogoPrincipiaUplink.Tests
             var fields = new PrincipiaBurnStruct();
             var burn = plugin.Known(Guid).Burns[0].burn;
             Assert.Equal(6000, fields.FrameExtension(burn));
-            Assert.Equal(1, fields.FrameCentreIndex(burn));
+            Assert.Equal("1", fields.FrameBodyKey(burn, PrincipiaBurnStruct.CentreStem));
         }
 
         /// <summary>
