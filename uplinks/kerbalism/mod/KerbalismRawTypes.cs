@@ -549,6 +549,8 @@ namespace Gonogo.KerbalismUplink
         /// <summary>True when the Kerbalism assembly is loaded and the science feature is on. False makes the whole capture a no-op.</summary>
         public bool Modeled;
         public List<ScienceExperimentRaw> Experiments = new();
+        /// <summary>The experiment modules the part's configuration has switched off, which <see cref="Experiments"/> leaves out: part id and experiment id of each.</summary>
+        public List<KeyValuePair<string, string>> SwitchedOff = new();
         public List<ScienceStoredRaw> Stored = new();
         public List<ScienceLabRaw> Labs = new();
         public List<ScienceSensorRaw> Sensors = new();

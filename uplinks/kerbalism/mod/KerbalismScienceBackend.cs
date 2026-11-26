@@ -144,7 +144,16 @@ namespace Gonogo.KerbalismUplink
             if (!capture.Modeled) return CommandResult.Fail(KerbalismErrorCodes.ScienceNotModelled);
 
             var experimentId = ResolveExperiment(capture, args.PartId, args.ExperimentId);
-            if (experimentId == null) return CommandResult.Fail(CommandErrorCode.NotFound);
+            if (experimentId == null)
+            {
+                /* One the part carries but its configuration has switched off is named as that, not as missing. */
+                foreach (var off in capture.SwitchedOff)
+                {
+                    if (off.Key == args.PartId && off.Value == args.ExperimentId)
+                        return KerbalismRunAnswer.From(KerbalismExperimentSwitch.RefusalFor(moduleEnabled: false)!);
+                }
+                return CommandResult.Fail(CommandErrorCode.NotFound);
+            }
 
             var actuator = _runActuator;
             if (actuator == null) return CommandResult.Fail(KerbalismErrorCodes.ScienceNotModelled);

@@ -84,6 +84,7 @@
     <!-- The scanner start and stop decision over delegates, so each Kerbalism
          API shape is checkable without the live SCANsat bridge. -->
     <Compile Include="..\mod\KerbalismScannerSwitch.cs" />
+    <Compile Include="..\mod\KerbalismExperimentSwitch.cs" />
     <!-- A RealAntennas antenna's draw, read over any object carrying its members. -->
     <Compile Include="..\mod\KerbalismRealAntennaDraw.cs" />
     <!-- moveToLab's destination-picking decision, pulled out of the live

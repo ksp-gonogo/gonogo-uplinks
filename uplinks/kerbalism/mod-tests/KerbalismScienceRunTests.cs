@@ -107,6 +107,24 @@ namespace GonogoKerbalismUplink.Tests
         }
 
         [Fact]
+        public void AnExperimentThePartsConfigurationSwitchedOffIsRefusedWithItsSentence()
+        {
+            var backend = new KerbalismScienceBackend();
+            var actuator = new FakeKerbalismRunActuator();
+            backend.UseRunActuator(actuator);
+            var capture = Capture();
+            capture.SwitchedOff.Add(new KeyValuePair<string, string>(SeveralPart, "geigerCounter"));
+            backend.Stash(capture);
+
+            var result = backend.StartExperiment(Args(SeveralPart, "geigerCounter"));
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.CapabilityMismatch, result.ErrorCode);
+            Assert.Equal(KerbalismExperimentSwitch.NotFitted, result.Detail);
+            Assert.Empty(actuator.Calls);
+        }
+
+        [Fact]
         public void AnUnknownPartIsNotFound()
         {
             var (backend, _) = Rigged();

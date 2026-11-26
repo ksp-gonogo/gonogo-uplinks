@@ -804,9 +804,12 @@ namespace Gonogo.KerbalismUplink
                 foreach (PartModule pm in part.Modules)
                 {
                     if (pm == null || pm.GetType().Name != "Experiment") continue;
+                    /* One the part's configuration has switched off keeps its place among the part's experiments and is left out of the plan. */
+                    var place = ordinal++;
+                    if (KerbalismExperimentSwitch.RefusalFor(pm.isEnabled) != null) continue;
                     var raw = new EditorExperimentRaw
                     {
-                        Ordinal = ordinal++,
+                        Ordinal = place,
                         EcRate = MemberDouble(pm, "ec_rate"),
                         State = MemberEnumName(pm, "State"),
                         Actions = new List<KeyValuePair<string, string>>(),
@@ -2731,7 +2734,11 @@ namespace Gonogo.KerbalismUplink
 
                     if (string.Equals(moduleName, "Experiment", StringComparison.Ordinal))
                     {
-                        raw.Experiments.Add(ExperimentOf(pm, partId, partName));
+                        /* One the part's configuration has switched off is not on the craft. */
+                        if (KerbalismExperimentSwitch.RefusalFor(pm.isEnabled) == null)
+                            raw.Experiments.Add(ExperimentOf(pm, partId, partName));
+                        else
+                            raw.SwitchedOff.Add(new KeyValuePair<string, string>(partId, MemberString(pm, "experiment_id") ?? ""));
                         continue;
                     }
                     if (string.Equals(moduleName, "HardDrive", StringComparison.Ordinal))
@@ -3215,7 +3222,7 @@ namespace Gonogo.KerbalismUplink
                 if (string.Equals(moduleName, "Experiment", StringComparison.Ordinal)
                     && string.Equals(MemberString(pm, "experiment_id"), experimentId, StringComparison.Ordinal))
                 {
-                    return SwitchExperimentModule(v, pm, run);
+                    return KerbalismExperimentSwitch.RefusalFor(pm.isEnabled) ?? SwitchExperimentModule(v, pm, run);
                 }
                 if (string.Equals(moduleName, "KerbalismScansat", StringComparison.Ordinal)
                     && string.Equals(MemberString(pm, "experimentType"), experimentId, StringComparison.Ordinal))
