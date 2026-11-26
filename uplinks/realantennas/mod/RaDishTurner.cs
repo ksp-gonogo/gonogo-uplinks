@@ -206,7 +206,6 @@ namespace Gonogo.RealAntennasUplink
             {
                 return null;
             }
-            var name = peerId.Substring("ground:".Length);
             var network = CommNetNetwork.Instance?.CommNet;
             if (network == null)
             {
@@ -215,7 +214,7 @@ namespace Gonogo.RealAntennasUplink
             for (var i = 0; i < network.Count; i++)
             {
                 var node = network[i];
-                if (node == null || !node.isHome || !string.Equals(node.displayName, name, StringComparison.Ordinal))
+                if (node == null || !node.isHome || !string.Equals("ground:" + RaCommsBackend.NodeId(node), peerId, StringComparison.Ordinal))
                 {
                     continue;
                 }

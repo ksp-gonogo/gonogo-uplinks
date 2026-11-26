@@ -470,6 +470,7 @@ function CommSignalAntennaTargets() {
   const retargetingReading = useTelemetry("realantennas.retargeting");
   const bodiesReading = useTelemetry("trackingStation.bodies");
   const vesselsReading = useTelemetry("trackingStation.catalog");
+  const rosterReading = useTelemetry("commandCentre.roster");
 
   const antennas =
     antennasReading.state === "observed" || antennasReading.state === "held"
@@ -501,6 +502,14 @@ function CommSignalAntennaTargets() {
           id: v.vesselId,
           name: v.name || v.vesselId,
         }))
+      : [];
+
+  // A name does not go out of date, so a held roster still names its stations.
+  const centres =
+    rosterReading.state === "observed" || rosterReading.state === "held"
+      ? rosterReading.value.flatMap((c) =>
+          c.id ? [{ id: c.id, name: c.displayName ?? "" }] : [],
+        )
       : [];
 
   /*
@@ -545,6 +554,7 @@ function CommSignalAntennaTargets() {
           entries={retargeting}
           reading={retargetingReading}
           vessels={vessels}
+          centres={centres}
         />
       ) : null}
     </Stack>
@@ -561,6 +571,7 @@ registerAugment({
     "realantennas.retargeting",
     "trackingStation.bodies",
     "trackingStation.catalog",
+    "commandCentre.roster",
   ],
   component: CommSignalAntennaTargets,
   owner: REALANTENNAS,

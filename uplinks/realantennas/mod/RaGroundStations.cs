@@ -27,6 +27,13 @@ namespace Gonogo.RealAntennasUplink
         private static readonly FieldInfo? LongitudeField = typeof(CommNetHome).GetField("lon", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly FieldInfo? AltitudeField = typeof(CommNetHome).GetField("alt", BindingFlags.NonPublic | BindingFlags.Instance);
 
+        /* Main thread only, from here to the instance fields: the id of the station at each home node. */
+        private static readonly Dictionary<CommNode, string> IdsByNode = new Dictionary<CommNode, string>();
+        private static float _idsReadAt = float.NegativeInfinity;
+
+        /// <summary>The shortest time between two scene searches for a node no home has been seen with.</summary>
+        private const float UnknownNodeSearchSeconds = 1f;
+
         private readonly RaReflection _ra;
         private CommNetHome[] _homes = new CommNetHome[0];
         private float _searchedAt = float.NegativeInfinity;
@@ -34,6 +41,47 @@ namespace Gonogo.RealAntennasUplink
         public RaGroundStations(RaReflection ra)
         {
             _ra = ra;
+        }
+
+        /// <summary>
+        /// The id of the station at <paramref name="node"/> without its <c>"ground:"</c>
+        /// prefix, under <see cref="RaStationIds"/>' rule, or null for a node no home in
+        /// the scene stands at. Main thread only.
+        /// </summary>
+        public static string? IdOf(CommNode node)
+        {
+            var age = UnityEngine.Time.realtimeSinceStartup - _idsReadAt;
+            if (age >= SearchIntervalSeconds || (age >= UnknownNodeSearchSeconds && !IdsByNode.ContainsKey(node)))
+            {
+                ReadIds();
+            }
+
+            return IdsByNode.TryGetValue(node, out var id) ? id : null;
+        }
+
+        private static void ReadIds()
+        {
+            _idsReadAt = UnityEngine.Time.realtimeSinceStartup;
+            var homes = UnityEngine.Object.FindObjectsOfType<CommNetHome>();
+            var facts = new List<RaStationIds.Home>(homes.Length);
+            foreach (var home in homes)
+            {
+                var longitude = LongitudeField?.GetValue(home) as double?;
+                facts.Add(new RaStationIds.Home(
+                    home.nodeName,
+                    LatitudeField?.GetValue(home) as double?,
+                    longitude == null ? (double?)null : WrapLongitude(longitude.Value)));
+            }
+
+            var ids = RaStationIds.Mint(facts);
+            IdsByNode.Clear();
+            for (var i = 0; i < homes.Length; i++)
+            {
+                if (CommField?.GetValue(homes[i]) is CommNode comm)
+                {
+                    IdsByNode[comm] = ids[i];
+                }
+            }
         }
 
         /// <summary>Every home with a node, in the order the scene lists them.</summary>

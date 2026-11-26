@@ -43,12 +43,15 @@ function guidOf(nodeId: string): string {
   return nodeId.startsWith("vessel:") ? nodeId.slice("vessel:".length) : nodeId;
 }
 
-/** What a node is called: a craft by its name when it is known, a ground station by its own, and the kit's absent mark when a craft has no name on record. */
+/** What a node is called: a craft by its name when it is known, a ground station by its command centre's name, or its id where no name is known, and the kit's absent mark when a craft has no name on record. */
 function nameOf(
   nodeId: string,
   vessels: readonly { id: string; name: string }[],
+  centres: readonly { id: string; name: string }[] = [],
 ): string {
-  if (nodeId.startsWith("ground:")) return nodeId.slice("ground:".length);
+  if (nodeId.startsWith("ground:")) {
+    return centres.find((c) => c.id === nodeId)?.name || nodeId.slice("ground:".length);
+  }
   const guid = guidOf(nodeId);
   return vessels.find((v) => v.id === guid)?.name || NULL_DISPLAY;
 }
@@ -101,16 +104,18 @@ interface BorrowedProps {
   /** The list the entry came from, so a held one marks the dates taken from it. */
   reading: TopicReading<unknown>;
   vessels: readonly { id: string; name: string }[];
+  /** The command centres by id, which name a ground station. */
+  centres: readonly { id: string; name: string }[];
 }
 
 /** The dish that is out of place, and where it goes back to. */
-function BorrowedNotice({ entry, vessels, reading }: BorrowedProps) {
+function BorrowedNotice({ entry, vessels, centres, reading }: BorrowedProps) {
   const borrowed = entry.borrowed;
   if (!borrowed) return null;
   return (
     <Text size="sm" role="status">
       Borrowed · {borrowed.dishName || "a dish"} aimed at{" "}
-      {nameOf(borrowed.peerId, vessels)} since{" "}
+      {nameOf(borrowed.peerId, vessels, centres)} since{" "}
       <Unit value={heldFigureOf(borrowed.sinceUt, reading)} /> · turns back to{" "}
       {borrowed.previousAim}
     </Text>
@@ -118,7 +123,7 @@ function BorrowedNotice({ entry, vessels, reading }: BorrowedProps) {
 }
 
 /** The last loan that finished, in one line. */
-function LastNotice({ entry, vessels, reading }: BorrowedProps) {
+function LastNotice({ entry, vessels, centres, reading }: BorrowedProps) {
   const last = entry.last;
   if (!last || entry.borrowed) return null;
   const outcome =
@@ -129,7 +134,7 @@ function LastNotice({ entry, vessels, reading }: BorrowedProps) {
         : "gone";
   return (
     <Text size="xs" level="muted">
-      Last borrowed for {nameOf(last.peerId, vessels)}, {outcome}, for{" "}
+      Last borrowed for {nameOf(last.peerId, vessels, centres)}, {outcome}, for{" "}
       <Unit
         value={heldFigureOf(
           value(
@@ -151,6 +156,7 @@ interface RetargetingProps {
   /** The reading the list came from, which marks the section and its figures when it is held. */
   reading: TopicReading<unknown>;
   vessels: readonly { id: string; name: string }[];
+  centres: readonly { id: string; name: string }[];
 }
 
 /**
@@ -164,6 +170,7 @@ export function Retargeting({
   entries,
   reading,
   vessels,
+  centres,
 }: RetargetingProps) {
   const own = entries.find((e) => e.vesselId === vesselId);
   const others = entries.filter(
@@ -183,10 +190,20 @@ export function Retargeting({
             entry={own}
           />
           {own ? (
-            <BorrowedNotice entry={own} vessels={vessels} reading={reading} />
+            <BorrowedNotice
+              entry={own}
+              vessels={vessels}
+              centres={centres}
+              reading={reading}
+            />
           ) : null}
           {own ? (
-            <LastNotice entry={own} vessels={vessels} reading={reading} />
+            <LastNotice
+              entry={own}
+              vessels={vessels}
+              centres={centres}
+              reading={reading}
+            />
           ) : null}
         </Stack>
       </Card>
@@ -201,7 +218,12 @@ export function Retargeting({
               heading={nameOf(`vessel:${entry.vesselId}`, vessels)}
               entry={entry}
             />
-            <BorrowedNotice entry={entry} vessels={vessels} reading={reading} />
+            <BorrowedNotice
+              entry={entry}
+              vessels={vessels}
+              centres={centres}
+              reading={reading}
+            />
           </Stack>
         </Card>
       ))}

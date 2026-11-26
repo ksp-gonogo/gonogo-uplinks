@@ -4,6 +4,7 @@ import {
   screen,
   setupStreamFixture,
   stopArriving,
+  waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { expectNoA11yViolations, renderWithRail } from "@ksp-gonogo/ui-kit/testing";
 import { userEvent } from "@testing-library/user-event";
@@ -149,6 +150,31 @@ describe("dish turning", () => {
     await mount([entry({ vesselId: OTHER, meta: { source: `vessel:${OTHER}` } })]);
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  });
+
+  it("names a ground station a dish is borrowed for by its name, not its id", async () => {
+    const stream = await mount([
+      entry({
+        borrowed: {
+          dishId: `vessel:${VESSEL}#4021/0`,
+          peerId: "ground:DSS14#2",
+          dishName: "HG-55 High Gain Antenna",
+          sinceUt: value("ut", 5000),
+          previousAim: "Kerbin",
+        },
+      }),
+    ]);
+    act(() => {
+      stream.emit("commandCentre.roster", [
+        { id: "ground:DSS14#2", displayName: "Goldstone", active: true },
+      ]);
+    });
+
+    const notice = screen.getByRole("status");
+    await waitFor(() =>
+      expect(notice.textContent).toContain("aimed at Goldstone"),
+    );
+    expect(notice.textContent).not.toContain("DSS14");
   });
 
   it("says how the last loan ended when none is out", async () => {

@@ -351,7 +351,7 @@ namespace Gonogo.RealAntennasUplink
                 node is CommNode comm && _backend.OwnerOf(comm) is Vessel vessel ? "vessel:" + vessel.id : null;
 
             public string? GroundKey(object node) =>
-                node is CommNode comm && comm.isHome ? "ground:" + NodeDisplayName(comm) : null;
+                node is CommNode comm && comm.isHome ? "ground:" + NodeId(comm) : null;
 
             public (uint Part, int Ordinal)?[] PartIds(object node, IReadOnlyList<object> antennas) =>
                 RaPartIds.Of(_backend._ra, node is CommNode comm ? _backend.OwnerOf(comm) : null, antennas);
@@ -774,9 +774,10 @@ namespace Gonogo.RealAntennasUplink
         /// A node's unique join key, matching CommNetBackend.NodeId (that
         /// backend's own doc comment carries the full rationale): the owning
         /// vessel's persistent id for a vessel node, since two craft can share
-        /// a name and merging them into one node loses a link; the station's
-        /// own name for a ground station, which RSS/RA fly a dozen of and which
-        /// must stay distinguishable.
+        /// a name and merging them into one node loses a link; for a ground
+        /// station, which RSS/RA fly a dozen of, its command centre's id
+        /// without <c>"ground:"</c> (<see cref="RaStationIds"/>), never its
+        /// display name.
         ///
         /// <para>Internal rather than private so this Uplink's
         /// <c>realantennas.hopRates</c> capture keys its per-hop entries by
@@ -788,8 +789,9 @@ namespace Gonogo.RealAntennasUplink
             if (node == null) return "unknown";
             var vessel = ResolveOwningVessel(node);
             if (vessel != null) return vessel.id.ToString();
-            if (!string.IsNullOrEmpty(node.displayName)) return node.displayName;
+            if (node.isHome && RaGroundStations.IdOf(node) is string station) return station;
             if (!string.IsNullOrEmpty(node.name)) return node.name;
+            if (!string.IsNullOrEmpty(node.displayName)) return node.displayName;
             return node.isHome ? "home" : "node";
         }
 
