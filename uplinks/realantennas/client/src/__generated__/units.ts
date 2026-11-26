@@ -22,6 +22,7 @@ export type KnownSitrepUnit =
   | "Mit"
   | "W"
   | "W/m²"
+  | "W/m²/K⁴"
   | "bit"
   | "bit/s"
   | "count"
@@ -238,7 +239,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     hasAtmosphere: "flag",
     isSun: "flag",
     solarLuminosity: "W",
-    stefanBoltzmann: "1",
+    stefanBoltzmann: "W/m²/K⁴",
   },
   "RealAntennasPlanAntenna": {
     antennaId: "id",

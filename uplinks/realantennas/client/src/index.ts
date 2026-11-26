@@ -77,6 +77,8 @@ export * from "./commands.js";
 export { readRealAntennasHopExt } from "./hopExt.js";
 export { readRealAntennasStationExt } from "./stationExt.js";
 export * from "./topics.js";
+/* Re-exported so the UnitDeclarations augmentation in ./units reaches dist/index.d.ts. */
+export { REALANTENNAS_UNIT_SYMBOLS } from "./units.js";
 /* Side-effect import: registers the antennas' idle draw with Planning's prediction. */
 import "./predictionPower.js";
 import "./commsModel/register.js";

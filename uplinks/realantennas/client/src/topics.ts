@@ -33,6 +33,7 @@ import {
   registerTopicUnits,
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
+import "./units.js";
 import type {
   CommsDataRate,
   CommsLinkMargin,

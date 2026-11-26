@@ -4,9 +4,12 @@ import { fileURLToPath } from "node:url";
 import {
   getAllKnownTopicIds,
   isTopicId,
+  isUnit,
+  lookupUnit,
   unitsForTopic,
   unitsForType,
   useTelemetry,
+  wrapTypePayload,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   renderHook,
@@ -208,5 +211,17 @@ describe("registerTypeUnits: the type-keyed half", () => {
     expect(unitsForType("CommsDataRate").upBitsPerSec).toBe("bit/s");
     expect(unitsForType("CommsLinkMargin").decibelMargin).toBe("dB");
     expect(unitsForType("CommsLinkMargin").quality).toBe("ratio");
+  });
+});
+
+describe("the Stefan-Boltzmann constant", () => {
+  it("is carried in W/m²/K⁴ and hydrates as a figure in that unit", () => {
+    expect(unitsForType("RealAntennasModelThermal").stefanBoltzmann).toBe("W/m²/K⁴");
+    expect(lookupUnit("W/m²/K⁴")?.dim).toEqual({ kg: 1, s: -3, K: -4 });
+    const thermal = wrapTypePayload<{ stefanBoltzmann: unknown }>(
+      "RealAntennasModelThermal",
+      { stefanBoltzmann: 5.670374e-8 } as never,
+    );
+    expect(isUnit(thermal.stefanBoltzmann as never, "W/m²/K⁴")).toBe(true);
   });
 });

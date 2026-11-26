@@ -197,7 +197,7 @@ public class RealAntennasModelThermal
     public double SolarLuminosity { get; set; }
 
     /// <summary>The game's Stefan-Boltzmann constant (W/m²/K⁴).</summary>
-    [SitrepUnit(Units.Dimensionless)]
+    [SitrepUnit(RealAntennasUnits.WattsPerSquareMetrePerKelvinToTheFourth)]
     public double StefanBoltzmann { get; set; }
 }
 

@@ -341,7 +341,7 @@ export interface RealAntennasModelThermal
 	/** The Sun's luminosity as RealAntennas holds it (W). */
 	solarLuminosity: Value<"W">;
 	/** The game's Stefan-Boltzmann constant (W/m²/K⁴). */
-	stefanBoltzmann: Value<"1">;
+	stefanBoltzmann: Value<"W/m²/K⁴">;
 }
 /** A body as the link model blocks a radio path and takes noise from it. */
 export interface RealAntennasModelBody
