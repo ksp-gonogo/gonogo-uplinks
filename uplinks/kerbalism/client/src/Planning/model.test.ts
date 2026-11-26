@@ -718,7 +718,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
       ecIdle: perSecond(0.084),
       linked: true,
       deviceTransmit: true,
-      flaggedData: value("Mit", 3.5),
+      flaggedData: value("MB", 3.5),
       dataRate: value("bit/s", 15_750),
     };
     const charge = (m: ReturnType<typeof flying> | undefined) =>
@@ -802,7 +802,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
     });
 
     it("pays for nothing where no data waits and nothing records more, whatever the link does", () => {
-      const m = flying({ ...figures, flaggedData: value("Mit", 0) });
+      const m = flying({ ...figures, flaggedData: value("MB", 0) });
       expect(sending(m)).toBeUndefined();
       expect(m?.bounds).toBeUndefined();
       expect(charge(m).some((r) => r.perSecond === -0.084)).toBe(true);
@@ -1746,9 +1746,9 @@ describe("Kerbalism experiments", () => {
         crewCount: value("count", crewCount),
         crewCapacity: value("count", 3),
         processes: [],
-        driveFileCapacity: value("Mit", 100),
+        driveFileCapacity: value("MB", 100),
         driveFileUnlimited: false,
-        driveSampleCapacity: value("Mit", 1024),
+        driveSampleCapacity: value("MB", 1024),
         driveSampleUnlimited: false,
         ...drives,
         experiments: [
@@ -1762,7 +1762,7 @@ describe("Kerbalism experiments", () => {
             situations: ["InSpaceLow"],
             bodies: ["Kerbin", "Mun"],
             requirements: [],
-            dataSize: value("Mit", 20),
+            dataSize: value("MB", 20),
             fullResultSeconds: value("s", 200),
             isSample: false,
             subjects: [subject("Kerbin", "InSpaceLow"), subject("Mun", "InSpaceLow")],

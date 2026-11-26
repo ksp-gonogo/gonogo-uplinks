@@ -187,5 +187,20 @@ namespace GonogoKerbalismUplink.Tests
                     "every value to a widget as a raw number and no gate objects. Declare the unit.");
             }
         }
+
+        /// <summary>
+        /// Kerbalism counts data on a drive in megabytes, so a size, a free space or a
+        /// queued amount read from it is tagged MB. A Mit tag would hand an inspector and
+        /// every typed reader a megabyte figure under the wrong unit.
+        /// </summary>
+        [Theory]
+        [InlineData(typeof(KerbalismEditorPlan), nameof(KerbalismEditorPlan.DriveFileCapacity))]
+        [InlineData(typeof(KerbalismEditorPlan), nameof(KerbalismEditorPlan.DriveSampleCapacity))]
+        [InlineData(typeof(KerbalismEditorExperiment), nameof(KerbalismEditorExperiment.DataSize))]
+        [InlineData(typeof(KerbalismTransmission), nameof(KerbalismTransmission.FlaggedData))]
+        public void DriveFiguresAreTaggedInMegabytes(System.Type type, string property) =>
+            Assert.Equal(
+                GonogoKerbalismUplink.Contract.Units.Megabytes,
+                type.GetProperty(property)!.GetCustomAttribute<SitrepUnitAttribute>()!.Unit);
     }
 }

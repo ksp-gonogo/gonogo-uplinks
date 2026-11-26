@@ -815,13 +815,13 @@ export interface KerbalismEditorPlan
 	* the files it already holds (`Drive.FileCapacityAvailable`). `null` when any
 	* drive is unlimited or a drive could not be read.
 	*/
-	driveFileCapacity?: Value<"Mit"> | null;
+	driveFileCapacity?: Value<"MB"> | null;
 	/**
 	* The sample space left on all the craft's drives: each drive's free slots at
 	* Kerbalism's slot size (`Lib.SlotsToSampleSize`). `null` when any drive is
 	* unlimited or a drive could not be read.
 	*/
-	driveSampleCapacity?: Value<"Mit"> | null;
+	driveSampleCapacity?: Value<"MB"> | null;
 	/**
 	* True when a drive of the craft holds unlimited files
 	* (`effectiveDataCapacity` of -1).
@@ -888,7 +888,7 @@ export interface KerbalismEditorExperiment
 	* The data one full result holds (`ExperimentInfo.DataSize`). `null` when it
 	* could not be read.
 	*/
-	dataSize?: Value<"Mit"> | null;
+	dataSize?: Value<"MB"> | null;
 	/**
 	* The seconds it takes to record one full result at its data rate (`DataSize /
 	* data_rate`). `null` when it could not be read.
@@ -1710,7 +1710,7 @@ export interface KerbalismTransmission
 	* sending. `null` where the craft has no drive or a drive or file could not be
 	* read, which is not 0.
 	*/
-	flaggedData?: Value<"Mit"> | null;
+	flaggedData?: Value<"MB"> | null;
 }
 /**
 * Kerbalism's reliability picture of the craft: whether it is modelling part

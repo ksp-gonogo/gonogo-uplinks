@@ -729,11 +729,11 @@ public class KerbalismEditorPlan
     public List<KerbalismEditorExperiment>? Experiments { get; set; }
 
     /// <summary>The file space left on all the craft's drives: each drive's capacity less the files it already holds (<c>Drive.FileCapacityAvailable</c>). <c>null</c> when any drive is unlimited or a drive could not be read.</summary>
-    [SitrepUnit(Units.Mits)]
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
     public double? DriveFileCapacity { get; set; }
 
     /// <summary>The sample space left on all the craft's drives: each drive's free slots at Kerbalism's slot size (<c>Lib.SlotsToSampleSize</c>). <c>null</c> when any drive is unlimited or a drive could not be read.</summary>
-    [SitrepUnit(Units.Mits)]
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
     public double? DriveSampleCapacity { get; set; }
 
     /// <summary>True when a drive of the craft holds unlimited files (<c>effectiveDataCapacity</c> of -1).</summary>
@@ -791,7 +791,7 @@ public class KerbalismEditorExperiment
     public List<KerbalismRequirement>? Requirements { get; set; }
 
     /// <summary>The data one full result holds (<c>ExperimentInfo.DataSize</c>). <c>null</c> when it could not be read.</summary>
-    [SitrepUnit(Units.Mits)]
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
     public double? DataSize { get; set; }
 
     /// <summary>The seconds it takes to record one full result at its data rate (<c>DataSize / data_rate</c>). <c>null</c> when it could not be read.</summary>
@@ -1646,6 +1646,6 @@ public class KerbalismTransmission
     /// flag, or the save's <c>TransmitScience</c> where it has none, says send. While it is above 0 and the link is up the
     /// craft pays the cost of sending. <c>null</c> where the craft has no drive or a drive or file could not be read, which is not 0.
     /// </summary>
-    [SitrepUnit(Units.Mits)]
+    [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
     public double? FlaggedData { get; set; }
 }
