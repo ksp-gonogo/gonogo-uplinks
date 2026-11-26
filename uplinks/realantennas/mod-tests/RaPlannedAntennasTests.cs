@@ -235,6 +235,22 @@ namespace GonogoRealAntennasUplink.Tests
         }
 
         [Fact]
+        public void ANodeIsToldToTheRosterAtEveryInstantItIsCheckedThoughItsAntennasStand()
+        {
+            var fleet = FakeFleet.Build();
+            var told = new Dictionary<object, int>();
+            var kept = new RaPlannedAntennas(Ra, fleet, onNodeRead: (_, node) => told[node] = told.TryGetValue(node, out var n) ? n + 1 : 1);
+            var craft = fleet.Craft[0];
+
+            kept.Of(craft, 1);
+            kept.Of(craft, 2);
+            kept.Of(craft, 2);
+
+            Assert.Equal(1, kept.Reads);
+            Assert.Equal(2, told[craft]);
+        }
+
+        [Fact]
         public void EveryReadIsToldToTheRoster()
         {
             var fleet = FakeFleet.Build();

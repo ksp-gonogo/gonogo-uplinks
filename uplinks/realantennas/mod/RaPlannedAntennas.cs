@@ -86,7 +86,7 @@ namespace Gonogo.RealAntennasUplink
         private long _epoch;
 
         /// <param name="onRead">Called with a node's key and its antennas each time they are read afresh.</param>
-        /// <param name="onNodeRead">Called with the same key and the node itself, so what the key stands for can be kept beside its antennas.</param>
+        /// <param name="onNodeRead">Called with the same key and the node itself at every instant the node is checked, so what the key stands for, such as the body it orbits, can be kept beside its antennas.</param>
         public RaPlannedAntennas(RaReflection ra, IRaNodeFacts game, Action<string, IReadOnlyList<RaPlannedAntenna>>? onRead = null, Action<string, object>? onNodeRead = null)
         {
             _onNodeRead = onNodeRead;
@@ -123,6 +123,12 @@ namespace Gonogo.RealAntennasUplink
                 {
                     entry.CheckedAt = instant;
                     entry.CheckedEpoch = _epoch;
+                    // The antennas stand, but what the node orbits may not, so the node is told again.
+                    var key = entry.NodeId ?? _game.GroundKey(node);
+                    if (key != null)
+                    {
+                        _onNodeRead?.Invoke(key, node);
+                    }
                     return entry;
                 }
                 _entries.Remove(node);
