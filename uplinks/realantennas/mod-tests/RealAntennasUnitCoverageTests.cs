@@ -73,6 +73,21 @@ namespace GonogoRealAntennasUplink.Tests
                 // forward band rate that left CommsHop (Major 13) for this Uplink's
                 // own channel, keyed by node id. RA-owned, guarded here.
                 nameof(RealAntennasHopRate),
+                // realantennas.editor.power and its row: the idle draw of each antenna on the editor craft.
+                nameof(RealAntennasEditorPower),
+                nameof(RealAntennasEditorAntenna),
+                // The antenna link figures: one row type and the three Topics that carry rows of it.
+                nameof(RealAntennasPlanAntenna),
+                nameof(RealAntennasEditorAntennaFigures),
+                nameof(RealAntennasVesselAntennaFigures),
+                nameof(RealAntennasStationFigures),
+                nameof(RealAntennasStationAntennaFigures),
+                // realantennas.commsModel: the link model's whole input and the rows nested in it.
+                nameof(RealAntennasModelAntenna),
+                nameof(RealAntennasModelNode),
+                nameof(RealAntennasModelThermal),
+                nameof(RealAntennasModelBody),
+                nameof(RealAntennasCommsModel),
                 // The targeting surface: the per-antenna channel's element type and
                 // the two commands' args. They are what made this slice stop being
                 // pure observation, so the class comment above no longer describes

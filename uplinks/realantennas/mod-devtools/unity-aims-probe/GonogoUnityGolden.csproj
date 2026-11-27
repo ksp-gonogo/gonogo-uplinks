@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Writes golden-fixtures/unity-aims.json: Unity's native Vector3.RotateTowards and
+    Quaternion.AngleAxis, and RealAntennas' AzEl and OrbitRelative aims, answered inside
+    KSP. Built by hand, installed on a test install for one launch to the main menu, then
+    removed: dotnet build -c Release -p:KspManaged=<KSP_Data/Managed>, copy the DLL to
+    GameData/GonogoUnityGolden/Plugins, launch, and take GameData/GonogoUnityGolden/unity-aims.json.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <AssemblyName>GonogoUnityGolden</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine"><HintPath>$(KspManaged)/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(KspManaged)/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp"><HintPath>$(KspManaged)/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

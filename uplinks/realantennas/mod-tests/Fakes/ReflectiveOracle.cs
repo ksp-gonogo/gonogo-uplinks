@@ -27,6 +27,7 @@ namespace GonogoRealAntennasUplink.Tests.Fakes
                     Id = index++.ToString(),
                     Steerable = ra.Steerable(antenna) == true,
                     BeamwidthRadians = ra.Beamwidth(antenna) * (Math.PI / 180.0),
+                    BeamwidthDegrees = ra.Beamwidth(antenna),
                     Band = ra.BandName(antenna),
                     TxPowerDbm = ra.TxPower(antenna),
                     GainDbi = ra.Gain(antenna),
@@ -76,13 +77,39 @@ namespace GonogoRealAntennasUplink.Tests.Fakes
                     return;
                 case "BodyLatLonAlt":
                     var body = game.Body(ra.TargetBodyName(target));
-                    var altitude = ra.TargetLatLonAlt(target).Altitude;
-                    if (body == null || altitude == null || Math.Abs(altitude.Value + body.Value.RadiusMeters) > 1.0)
+                    var point = ra.TargetLatLonAlt(target);
+                    if (body == null || point.Latitude == null || point.Longitude == null || point.Altitude == null)
                     {
                         return;
                     }
-                    antenna.Aim = RaAimKind.BodyCentre;
                     antenna.AimBodyIndex = body.Value.Index;
+                    if (Math.Abs(point.Altitude.Value + body.Value.RadiusMeters) <= 1.0)
+                    {
+                        antenna.Aim = RaAimKind.BodyCentre;
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.SurfacePoint;
+                    antenna.AimLatitude = point.Latitude;
+                    antenna.AimLongitude = point.Longitude;
+                    antenna.AimAltitude = point.Altitude;
+                    return;
+                case "AzEl":
+                    if (ra.TargetAzimuth(target) == null || ra.TargetElevation(target) == null)
+                    {
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.AzimuthElevation;
+                    antenna.AimAzimuth = ra.TargetAzimuth(target);
+                    antenna.AimElevation = ra.TargetElevation(target);
+                    return;
+                case "OrbitRelative":
+                    if (ra.TargetForward(target) == null || ra.TargetElevation(target) == null)
+                    {
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.OrbitRelative;
+                    antenna.AimForward = ra.TargetForward(target);
+                    antenna.AimElevation = ra.TargetElevation(target);
                     return;
                 default:
                     return;

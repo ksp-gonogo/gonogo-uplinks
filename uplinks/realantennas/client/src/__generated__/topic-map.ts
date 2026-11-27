@@ -24,8 +24,13 @@ import type {
   CommsLinkMargin,
   RealAntennasAntennaChain,
   RealAntennasAntennaState,
+  RealAntennasCommsModel,
+  RealAntennasEditorAntennaFigures,
+  RealAntennasEditorPower,
   RealAntennasFleetRow,
   RealAntennasHopRate,
+  RealAntennasStationAntennaFigures,
+  RealAntennasVesselAntennaFigures,
   RealAntennasVesselRetargeting,
 } from "./contract.js";
 
@@ -34,9 +39,14 @@ export interface GeneratedTopicPayloadMap {
   "comms.linkMargin": CommsLinkMargin;
   "realantennas.antennaChains": RealAntennasAntennaChain[];
   "realantennas.antennas": RealAntennasAntennaState[];
+  "realantennas.commsModel": RealAntennasCommsModel;
+  "realantennas.editor.antennaFigures": RealAntennasEditorAntennaFigures;
+  "realantennas.editor.power": RealAntennasEditorPower;
   "realantennas.fleet": RealAntennasFleetRow[];
   "realantennas.hopRates": RealAntennasHopRate[];
   "realantennas.retargeting": RealAntennasVesselRetargeting[];
+  "realantennas.stations.antennaFigures": RealAntennasStationAntennaFigures;
+  "realantennas.vessel.antennaFigures": RealAntennasVesselAntennaFigures;
 }
 
 export const GENERATED_TOPIC_IDS = [
@@ -44,9 +54,14 @@ export const GENERATED_TOPIC_IDS = [
   "comms.linkMargin",
   "realantennas.antennaChains",
   "realantennas.antennas",
+  "realantennas.commsModel",
+  "realantennas.editor.antennaFigures",
+  "realantennas.editor.power",
   "realantennas.fleet",
   "realantennas.hopRates",
   "realantennas.retargeting",
+  "realantennas.stations.antennaFigures",
+  "realantennas.vessel.antennaFigures",
 ] as const;
 
 // The Topics whose payload is a bare JSON array of the element type, so a

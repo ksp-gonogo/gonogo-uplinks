@@ -66,6 +66,7 @@ namespace RealAntennas
     {
         public object part;
         public string Condition = "Enabled";
+        public RealAntenna RAAntenna;
     }
 
     public class RAModulator
@@ -141,6 +142,9 @@ namespace RealAntennas
 
         public Targeting.AntennaTarget Target { get { FakeReads.Count++; return _target; } set { _target = value; } }
 
+        /// <summary>Base power in watts over a thousand, as RealAntennas states it: units of charge a second.</summary>
+        public virtual float IdlePowerDraw => TechLevelInfo.BasePower / 1000f;
+
         public virtual float PowerDrawLinear { get { FakeReads.Count++; return (float)Math.Pow(10.0, TxPower / 10.0) / PowerEfficiency; } }
     }
 
@@ -151,6 +155,21 @@ namespace RealAntennas
         public RealAntennaDigital()
         {
             modulator = new RAModulator(this, 1);
+        }
+
+        public RealAntennaDigital(string name) : this()
+        {
+            Name = name;
+        }
+
+        /// <summary>Loads what a save stores of the antenna, by the fields RealAntennas reads, and throws on a band it does not know as RealAntennas does.</summary>
+        public void LoadFromConfigNode(ConfigNode config)
+        {
+            TechLevelInfo = TechLevelInfo.GetTechLevel(config.HasValue("TechLevel") ? int.Parse(config.GetValue("TechLevel")) : 0);
+            RFBand = BandInfo.Get(config.HasValue("RFBand") ? config.GetValue("RFBand") : "S");
+            Gain = config.HasValue("referenceGain") ? float.Parse(config.GetValue("referenceGain")) : 0f;
+            TxPower = config.HasValue("TxPower") ? float.Parse(config.GetValue("TxPower")) : 30f;
+            SymbolRate = RFBand.MaxSymbolRate(TechLevelInfo.Level);
         }
 
         public override double MinSymbolRate { get { FakeReads.Count++; return modulator.MinSymbolRate; } }
@@ -252,5 +271,17 @@ namespace RealAntennas.Targeting
         public FakeVector3 latLonAlt;
 
         public override string ToString() => string.Format("{0}:({1:F2}:{2:F2}:{3:F0})", bodyName, latLonAlt.x, latLonAlt.y, latLonAlt.z);
+    }
+
+    public class AntennaTargetAzEl : AntennaTarget
+    {
+        public float azimuth;
+        public float elevation;
+    }
+
+    public class AntennaTargetOrbitRelative : AntennaTarget
+    {
+        public float forward;
+        public float elevation;
     }
 }

@@ -25,6 +25,7 @@ namespace Gonogo.RealAntennasUplink
         private static readonly FieldInfo? BodyField = typeof(CommNetHome).GetField("body", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly FieldInfo? LatitudeField = typeof(CommNetHome).GetField("lat", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly FieldInfo? LongitudeField = typeof(CommNetHome).GetField("lon", BindingFlags.NonPublic | BindingFlags.Instance);
+        private static readonly FieldInfo? AltitudeField = typeof(CommNetHome).GetField("alt", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private readonly RaReflection _ra;
         private CommNetHome[] _homes = new CommNetHome[0];
@@ -74,10 +75,88 @@ namespace Gonogo.RealAntennasUplink
                     BodyName = placed ? body!.name : null,
                     Latitude = placed ? latitude : null,
                     Longitude = placed ? WrapLongitude(longitude!.Value) : null,
+                    Altitude = Altitude(placed, AltitudeField?.GetValue(home) as double?),
                     Extensions = Bag(techLevels),
                 });
             }
             return stations;
+        }
+
+        /// <summary>
+        /// Every home with a node as <c>realantennas.stations.antennaFigures</c> rows: the
+        /// station, the body it stands on and the link figures of each of its antennas.
+        /// </summary>
+        public List<Dictionary<string, object?>> Figures()
+        {
+            var now = UnityEngine.Time.realtimeSinceStartup;
+            if (now - _searchedAt >= SearchIntervalSeconds)
+            {
+                _homes = UnityEngine.Object.FindObjectsOfType<CommNetHome>();
+                _searchedAt = now;
+            }
+
+            var stations = new List<Dictionary<string, object?>>();
+            foreach (var home in _homes)
+            {
+                var comm = home == null ? null : CommField?.GetValue(home) as CommNode;
+                if (comm == null)
+                {
+                    continue;
+                }
+                var body = BodyField?.GetValue(home) as CelestialBody;
+                var antennas = new List<RaPlannedAntenna>();
+                var index = 0;
+                foreach (var antenna in _ra.NodeAntennas(comm))
+                {
+                    antennas.Add(RaAntennaFigures.Of(_ra, antenna, (index++).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                }
+                stations.Add(RaPlanWire.Station(RaCommsBackend.NodeId(comm), RaCommsBackend.NodeDisplayName(comm), body?.name, antennas));
+            }
+            return stations;
+        }
+
+        /// <summary>
+        /// Every home with a node as the link model's nodes: the id <c>comms.groundStations</c>
+        /// names it by, the body it stands on by index, and each antenna read in full with that
+        /// body as the one its receiver sees through.
+        /// </summary>
+        public List<RaModelNode> ModelNodes()
+        {
+            var now = UnityEngine.Time.realtimeSinceStartup;
+            if (now - _searchedAt >= SearchIntervalSeconds)
+            {
+                _homes = UnityEngine.Object.FindObjectsOfType<CommNetHome>();
+                _searchedAt = now;
+            }
+
+            var bodies = FlightGlobals.Bodies;
+            var nodes = new List<RaModelNode>();
+            foreach (var home in _homes)
+            {
+                var comm = home == null ? null : CommField?.GetValue(home) as CommNode;
+                if (comm == null)
+                {
+                    continue;
+                }
+                var body = BodyField?.GetValue(home) as CelestialBody;
+                var index = body == null || bodies == null ? -1 : bodies.IndexOf(body);
+                var antennas = new List<RaPlannedAntenna>();
+                var ordinal = 0;
+                foreach (var antenna in _ra.NodeAntennas(comm))
+                {
+                    var read = RaAntennaFigures.Of(_ra, antenna, (ordinal++).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    read.GroundBodyIndex = index >= 0 ? index : (int?)null;
+                    antennas.Add(read);
+                }
+                nodes.Add(new RaModelNode
+                {
+                    Id = "ground:" + RaCommsBackend.NodeId(comm),
+                    BodyIndex = index >= 0 ? index : (int?)null,
+                    IsGroundStation = true,
+                    Antennas = antennas,
+                });
+            }
+            return nodes;
         }
 
         /// <summary>
@@ -111,6 +190,17 @@ namespace Gonogo.RealAntennasUplink
         }
 
         /// <summary>A longitude wrapped to (-180, 180], the range every geographic value on the wire uses.</summary>
+        /// <summary>
+        /// A station's height above its body's radius in metres, as its home holds it:
+        /// RealAntennas sets it from the <c>alt</c> of the station's definition, and the
+        /// game places the station's node there. Null for a station with no place, and
+        /// where the height could not be read or is not a number, never zero.
+        /// </summary>
+        public static double? Altitude(bool placed, double? metres) =>
+            placed && metres is double height && !double.IsNaN(height) && !double.IsInfinity(height)
+                ? height
+                : (double?)null;
+
         public static double WrapLongitude(double degrees)
         {
             var wrapped = degrees % 360.0;

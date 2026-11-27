@@ -118,7 +118,7 @@ namespace GonogoRealAntennasUplink.Tests
 
         public static IEnumerable<object[]> Changes() => new[]
         {
-            "retargeted", "target renamed", "target cleared", "tech level", "modulation", "power", "gain", "symbol rate",
+            "retargeted", "aimed at a surface point", "aimed by azimuth", "aimed relative to the orbit", "target renamed", "target cleared", "tech level", "modulation", "power", "gain", "symbol rate",
             "noise temperature", "encoder", "band", "list replaced", "antenna removed", "antenna swapped", "new owner",
         }.Select(name => new object[] { name });
 
@@ -130,6 +130,15 @@ namespace GonogoRealAntennasUplink.Tests
             {
                 case "retargeted":
                     dish.Target = new AntennaTargetVessel { vesselId = fleet.Owners[fleet.Craft[9]].ToString(), vesselName = "craft 9" };
+                    return craft;
+                case "aimed at a surface point":
+                    dish.Target = new AntennaTargetLatLonAlt { bodyName = "Earth", latLonAlt = new FakeVector3 { x = 10f, y = 20f, z = 5f } };
+                    return craft;
+                case "aimed by azimuth":
+                    dish.Target = new AntennaTargetAzEl { azimuth = 40f, elevation = 12f };
+                    return craft;
+                case "aimed relative to the orbit":
+                    dish.Target = new AntennaTargetOrbitRelative { forward = 30f, elevation = -5f };
                     return craft;
                 case "target renamed":
                     ((AntennaTargetVessel)dish.Target).vesselName = "renamed";

@@ -40,6 +40,12 @@ namespace Gonogo.RealAntennasUplink
         public const string HopRatesTopic = RealAntennasManifest.HopRatesTopic;
         public const string AvailableTopic = RealAntennasManifest.AvailableTopic;
         public const string AntennasTopic = RealAntennasManifest.AntennasTopic;
+        public const string EditorPowerTopic = RealAntennasManifest.EditorPowerTopic;
+        public const string EditorFiguresTopic = RealAntennasManifest.EditorFiguresTopic;
+        public const string VesselFiguresTopic = RealAntennasManifest.VesselFiguresTopic;
+        public const string StationFiguresTopic = RealAntennasManifest.StationFiguresTopic;
+
+        public const string CommsModelTopic = RealAntennasManifest.CommsModelTopic;
         public const string ChainsTopic = RealAntennasManifest.ChainsTopic;
         public const string TargetCommand = RealAntennasManifest.TargetCommand;
         public const string TargetHomeCommand = RealAntennasManifest.TargetHomeCommand;
@@ -77,6 +83,18 @@ namespace Gonogo.RealAntennasUplink
         private IChannelPublisher? _linkMargin;
         private IChannelPublisher? _hopRates;
         private IChannelPublisher? _antennas;
+        private IChannelPublisher? _editorPower;
+        private IChannelPublisher? _editorFigures;
+        private IChannelPublisher? _vesselFigures;
+        private IChannelPublisher? _stationFigures;
+        private IChannelPublisher? _commsModel;
+
+        /// <summary>The comms backend the factory made, for the link model's input. Null until the election has built one.</summary>
+        private RaCommsBackend? _backend;
+
+        private Dictionary<string, object?>? _lastCommsModel;
+        private long _commsModelReadAt = long.MinValue;
+        private RaGroundStations? _stationRead;
         private IChannelPublisher? _fleet;
         private IChannelPublisher? _chains;
         private IChannelPublisher? _retargeting;
@@ -155,7 +173,7 @@ namespace Gonogo.RealAntennasUplink
                     Capability = "comms",
                     Id = "realantennas",
                     Priority = 100.0,
-                    Factory = _ => new RaCommsBackend(_ra, host.Kernel, _retargets, () => _turner),
+                    Factory = _ => _backend = new RaCommsBackend(_ra, host.Kernel, _retargets, () => _turner),
                 });
             }
             catch (Exception ex)
@@ -193,6 +211,11 @@ namespace Gonogo.RealAntennasUplink
             _linkMargin = host.Publisher(LinkMarginTopic);
             _hopRates = host.Publisher(HopRatesTopic);
             _antennas = host.Publisher(AntennasTopic);
+            _editorPower = host.Publisher(EditorPowerTopic);
+            _editorFigures = host.Publisher(EditorFiguresTopic);
+            _vesselFigures = host.Publisher(VesselFiguresTopic);
+            _stationFigures = host.Publisher(StationFiguresTopic);
+            _commsModel = host.Publisher(CommsModelTopic);
             _chains = host.Publisher(ChainsTopic);
             _retargeting = host.Publisher(RetargetingTopic);
             _fleet = host.Publisher(FleetTopic);
@@ -205,6 +228,11 @@ namespace Gonogo.RealAntennasUplink
             // where only a data rate was subscribed.
             _targeting = new RaTargeting(_ra, _retargets);
             host.AddSampledSource(CaptureAntennasOnMain, HandleAntennasOnCourier, AntennasTopic);
+            host.AddSampledSource(CaptureEditorPowerOnMain, HandleEditorPowerOnCourier, EditorPowerTopic);
+            host.AddSampledSource(CaptureEditorFiguresOnMain, HandleFiguresOnCourier, EditorFiguresTopic);
+            host.AddSampledSource(CaptureVesselFiguresOnMain, HandleFiguresOnCourier, VesselFiguresTopic);
+            host.AddSampledSource(CaptureStationFiguresOnMain, HandleFiguresOnCourier, StationFiguresTopic);
+            host.AddSampledSource(CaptureCommsModelOnMain, HandleCommsModelOnCourier, CommsModelTopic);
 
             // UNGATED, and it must be. This capture's effect is the retargeting,
             // not its return value: the gated overload skips the capture entirely
@@ -501,6 +529,193 @@ namespace Gonogo.RealAntennasUplink
                 return;
             }
             _antennas?.Publish(RaWire.Antennas(capture.Antennas), capture.Ut);
+        }
+
+        /// <summary>A captured <c>realantennas.editor.power</c> payload and the game time it was read at.</summary>
+        private sealed class EditorPowerCapture
+        {
+            public double Ut;
+            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
+        }
+
+        /// <summary>
+        /// MAIN-THREAD capture for <c>realantennas.editor.power</c>: the antennas
+        /// on the craft in the vehicle editor, by the editor's part id, and outside
+        /// the editor the payload that withdraws them, because a null does not
+        /// replace a reading the channel already holds.
+        /// </summary>
+        internal object? CaptureEditorPowerOnMain(KspSnapshot? snapshot)
+        {
+            if (_ra == null)
+            {
+                return null;
+            }
+            var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
+            if (ship == null)
+            {
+                return new EditorPowerCapture { Ut = UtOf(snapshot), Payload = RaEditorPower.Withdrawn() };
+            }
+
+            var modules = new List<KeyValuePair<string, object?>>();
+            foreach (var part in ship.parts)
+            {
+                if (part?.Modules == null)
+                {
+                    continue;
+                }
+                var id = part.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                foreach (var module in part.Modules)
+                {
+                    modules.Add(new KeyValuePair<string, object?>(id, module));
+                }
+            }
+            return new EditorPowerCapture { Ut = UtOf(snapshot), Payload = RaEditorPower.Build(_ra, modules) };
+        }
+
+        /// <summary>A captured antenna figures payload, the Topic it is for and the game time it was read at.</summary>
+        private sealed class FiguresCapture
+        {
+            public string Topic = "";
+            public double Ut;
+            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
+        }
+
+        /// <summary>
+        /// MAIN-THREAD capture for <c>realantennas.editor.antennaFigures</c>: the link figures of each
+        /// antenna on the craft in the vehicle editor, and outside the editor the payload
+        /// that withdraws them.
+        /// </summary>
+        internal object? CaptureEditorFiguresOnMain(KspSnapshot? snapshot)
+        {
+            if (_ra == null)
+            {
+                return null;
+            }
+            var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
+            if (ship == null)
+            {
+                return new FiguresCapture { Topic = EditorFiguresTopic, Ut = UtOf(snapshot), Payload = RaPlanWire.Withdrawn() };
+            }
+
+            var rows = new List<KeyValuePair<string?, RaPlannedAntenna>>();
+            foreach (var part in ship.parts)
+            {
+                if (part?.Modules == null)
+                {
+                    continue;
+                }
+                var id = part.persistentId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var ordinal = 0;
+                foreach (var module in part.Modules)
+                {
+                    var antenna = _ra.AntennaOfModule(module);
+                    if (antenna != null)
+                    {
+                        rows.Add(new KeyValuePair<string?, RaPlannedAntenna>(id, RaAntennaFigures.Of(_ra, antenna, id + "/" + (ordinal++).ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                    }
+                }
+            }
+            return new FiguresCapture { Topic = EditorFiguresTopic, Ut = UtOf(snapshot), Payload = RaPlanWire.Antennas(rows) };
+        }
+
+        /// <summary>
+        /// MAIN-THREAD capture for <c>realantennas.vessel.antennaFigures</c>: the link figures of each
+        /// antenna on the reported craft, under the ids <c>realantennas.antennas</c> gives them.
+        /// </summary>
+        internal object? CaptureVesselFiguresOnMain(KspSnapshot? snapshot)
+        {
+            if (_ra == null || _targeting == null)
+            {
+                return null;
+            }
+            var antennas = _targeting.Antennas(ScopedVessel());
+            var ids = _targeting.AntennaIds(antennas);
+            var rows = new List<KeyValuePair<string?, RaPlannedAntenna>>(antennas.Count);
+            for (var i = 0; i < antennas.Count; i++)
+            {
+                var slash = ids[i].IndexOf('/');
+                rows.Add(new KeyValuePair<string?, RaPlannedAntenna>(slash > 0 ? ids[i].Substring(0, slash) : null, RaAntennaFigures.Of(_ra, antennas[i], ids[i])));
+            }
+            return new FiguresCapture { Topic = VesselFiguresTopic, Ut = UtOf(snapshot), Payload = RaPlanWire.Antennas(rows) };
+        }
+
+        /// <summary>MAIN-THREAD capture for <c>realantennas.stations.antennaFigures</c>: every ground station and its antennas' link figures.</summary>
+        internal object? CaptureStationFiguresOnMain(KspSnapshot? snapshot)
+        {
+            if (_ra == null)
+            {
+                return null;
+            }
+            return new FiguresCapture
+            {
+                Topic = StationFiguresTopic,
+                Ut = UtOf(snapshot),
+                Payload = RaPlanWire.Stations((_stationRead ??= new RaGroundStations(_ra)).Figures()),
+            };
+        }
+
+        /// <summary>A captured link model input and the game time it was read at.</summary>
+        private sealed class CommsModelCapture
+        {
+            public double Ut;
+            public Dictionary<string, object?> Payload = new Dictionary<string, object?>();
+        }
+
+        /// <summary>
+        /// MAIN-THREAD capture for <c>realantennas.commsModel</c>: every craft's and station's
+        /// antennas, every body and the relay minimum, read at most once a second. An unchanged
+        /// input keeps the payload the emitter's change gate already sent, so it is not published
+        /// again. Null before the election has built the backend or RealAntennas has been read.
+        /// </summary>
+        internal object? CaptureCommsModelOnMain(KspSnapshot? snapshot)
+        {
+            if (_ra == null || _backend == null)
+            {
+                return null;
+            }
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_commsModelReadAt != long.MinValue && now - _commsModelReadAt < System.Diagnostics.Stopwatch.Frequency)
+            {
+                return null;
+            }
+            _commsModelReadAt = now;
+            var ut = UtOf(snapshot);
+            var payload = _backend.CommsModelPayload((_stationRead ??= new RaGroundStations(_ra)).ModelNodes(), ut);
+            if (_lastCommsModel != null && RaPayloadSame.Equal(_lastCommsModel, payload))
+            {
+                return null;
+            }
+            _lastCommsModel = payload;
+            return new CommsModelCapture { Ut = ut, Payload = payload };
+        }
+
+        /// <summary>COURIER-THREAD handle for <c>realantennas.commsModel</c>.</summary>
+        internal void HandleCommsModelOnCourier(object? captured)
+        {
+            if (captured is CommsModelCapture capture)
+            {
+                _commsModel?.Publish(capture.Payload, capture.Ut);
+            }
+        }
+
+        /// <summary>COURIER-THREAD handle for the three antenna figures Topics: each capture goes to its own.</summary>
+        internal void HandleFiguresOnCourier(object? captured)
+        {
+            if (!(captured is FiguresCapture capture))
+            {
+                return;
+            }
+            var publisher = capture.Topic == EditorFiguresTopic ? _editorFigures : capture.Topic == VesselFiguresTopic ? _vesselFigures : _stationFigures;
+            publisher?.Publish(capture.Payload, capture.Ut);
+        }
+
+        /// <summary>COURIER-THREAD handle for <c>realantennas.editor.power</c>.</summary>
+        internal void HandleEditorPowerOnCourier(object? captured)
+        {
+            if (captured is EditorPowerCapture capture)
+            {
+                _editorPower?.Publish(capture.Payload, capture.Ut);
+            }
         }
 
         /// <summary>

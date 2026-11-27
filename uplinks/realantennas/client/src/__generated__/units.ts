@@ -17,8 +17,10 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"
@@ -119,6 +121,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     cone10Db: "°",
     cone3Db: "°",
     gain: "dB",
+    idlePowerDrawEc: "units/s",
     index: "count",
     minimumDistance: "m",
     name: "text",
@@ -144,6 +147,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     peerId: "id",
     previousAim: "text",
     sinceUt: "ut",
+  },
+  "RealAntennasCommsModel": {
+    minRelayTechLevel: "count",
+  },
+  "RealAntennasEditorAntenna": {
+    condition: "text",
+    idlePowerDrawEc: "units/s",
+    partId: "id",
   },
   "RealAntennasFleetRow": {
     bestBand: "text",
@@ -175,6 +186,80 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     peerId: "id",
     turnedUt: "ut",
   },
+  "RealAntennasModelAntenna": {
+    aim: "enum",
+    aimAltitude: "m",
+    aimAzimuth: "°",
+    aimBodyIndex: "count",
+    aimElevation: "°",
+    aimForward: "°",
+    aimLabel: "text",
+    aimLatitude: "°",
+    aimLongitude: "°",
+    aimNodeId: "id",
+    band: "text",
+    beamwidthDegrees: "°",
+    beamwidthRadians: "rad",
+    codingRate: "ratio",
+    dishId: "id",
+    encoderName: "text",
+    encoderRequiredEbN0Db: "dB",
+    encoderTechLevel: "count",
+    frequencyHz: "Hz",
+    gainDbi: "dB",
+    groundBodyIndex: "count",
+    id: "id",
+    minSymbolRateHz: "Hz",
+    modulationBits: "count",
+    noiseTemperatureKelvin: "K",
+    powerDrawEc: "units/s",
+    requiredEbN0Db: "dB",
+    steerable: "flag",
+    symbolRateHz: "Hz",
+    techLevel: "count",
+    txPowerDbm: "dB",
+  },
+  "RealAntennasModelBody": {
+    bodyIndex: "count",
+    isStar: "flag",
+    radiusMeters: "m",
+    temperatureInQuestion: "flag",
+    temperatureKelvin: "K",
+  },
+  "RealAntennasModelNode": {
+    bodyIndex: "count",
+    id: "id",
+    isGroundStation: "flag",
+  },
+  "RealAntennasModelThermal": {
+    albedo: "ratio",
+    atmosphereTemperature: "K",
+    coreTemperatureOffset: "K",
+    hasAtmosphere: "flag",
+    isSun: "flag",
+    solarLuminosity: "W",
+    stefanBoltzmann: "1",
+  },
+  "RealAntennasPlanAntenna": {
+    antennaId: "id",
+    band: "text",
+    beamwidth: "°",
+    codingRate: "ratio",
+    encoderName: "text",
+    encoderRequiredEbN0: "dB",
+    encoderTechLevel: "count",
+    frequency: "Hz",
+    gain: "dB",
+    microwaveTemperature: "K",
+    minSymbolRate: "Hz",
+    modulationBits: "count",
+    partId: "id",
+    powerDrawEc: "units/s",
+    steerable: "flag",
+    symbolRate: "Hz",
+    techLevel: "count",
+    txPowerDbm: "dB",
+  },
   "RealAntennasSetAutoRetargetArgs": {
     allow: "flag",
     vessel: "id",
@@ -182,6 +267,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "RealAntennasStationExt": {
     antennaCount: "count",
     techLevel: "count",
+  },
+  "RealAntennasStationFigures": {
+    bodyName: "text",
+    id: "id",
+    name: "text",
   },
   "RealAntennasTargetArgs": {
     altitude: "m",
@@ -261,6 +351,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     cone10Db: "°",
     cone3Db: "°",
     gain: "dB",
+    idlePowerDrawEc: "units/s",
     index: "count",
     minimumDistance: "m",
     name: "text",
@@ -279,6 +370,9 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     targeted: "flag",
     techLevel: "count",
     txPowerDbm: "dB",
+  },
+  "realantennas.commsModel": {
+    minRelayTechLevel: "count",
   },
   "realantennas.fleet": {
     bestBand: "text",
@@ -329,8 +423,33 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "RealAntennasAntennaChain": {
     steps: "RealAntennasTargetStep[]",
   },
+  "RealAntennasCommsModel": {
+    nodes: "RealAntennasModelNode[]",
+    occluders: "RealAntennasModelBody[]",
+  },
+  "RealAntennasEditorAntennaFigures": {
+    antennas: "RealAntennasPlanAntenna[]",
+  },
+  "RealAntennasEditorPower": {
+    antennas: "RealAntennasEditorAntenna[]",
+  },
+  "RealAntennasModelBody": {
+    thermal: "RealAntennasModelThermal",
+  },
+  "RealAntennasModelNode": {
+    antennas: "RealAntennasModelAntenna[]",
+  },
+  "RealAntennasStationAntennaFigures": {
+    stations: "RealAntennasStationFigures[]",
+  },
+  "RealAntennasStationFigures": {
+    antennas: "RealAntennasPlanAntenna[]",
+  },
   "RealAntennasTargetChainArgs": {
     steps: "RealAntennasTargetStepArgs[]",
+  },
+  "RealAntennasVesselAntennaFigures": {
+    antennas: "RealAntennasPlanAntenna[]",
   },
   "RealAntennasVesselRetargeting": {
     borrowed: "RealAntennasBorrowedDish",
@@ -343,9 +462,25 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "realantennas.antennaChains": {
     steps: "RealAntennasTargetStep[]",
   },
+  "realantennas.commsModel": {
+    nodes: "RealAntennasModelNode[]",
+    occluders: "RealAntennasModelBody[]",
+  },
+  "realantennas.editor.antennaFigures": {
+    antennas: "RealAntennasPlanAntenna[]",
+  },
+  "realantennas.editor.power": {
+    antennas: "RealAntennasEditorAntenna[]",
+  },
   "realantennas.retargeting": {
     borrowed: "RealAntennasBorrowedDish",
     last: "RealAntennasLastBorrow",
+  },
+  "realantennas.stations.antennaFigures": {
+    stations: "RealAntennasStationFigures[]",
+  },
+  "realantennas.vessel.antennaFigures": {
+    antennas: "RealAntennasPlanAntenna[]",
   },
 };
 
@@ -358,6 +493,9 @@ export type EnumsByField = Readonly<Record<string, string | null>>;
 
 /** Keyed by the generated interface name in ./contract.ts. */
 export const GENERATED_TYPE_ENUMS: Readonly<Record<string, EnumsByField>> = {
+  "RealAntennasModelAntenna": {
+    aim: null,
+  },
 };
 
 /** The same, keyed by Topic id. */

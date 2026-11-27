@@ -48,6 +48,28 @@ namespace Gonogo.RealAntennasUplink
         public const string AntennasTopic = "realantennas.antennas";
 
         /// <summary>
+        /// The idle draw of each antenna on the craft in the vehicle editor, for
+        /// Planning's prediction. Held at home like the editor's other channels,
+        /// and withdrawn with null rows on leaving the editor.
+        /// </summary>
+        public const string EditorPowerTopic = "realantennas.editor.power";
+
+        /// <summary>The link figures of each antenna on the craft in the vehicle editor, held at home like <see cref="EditorPowerTopic"/>.</summary>
+        public const string EditorFiguresTopic = "realantennas.editor.antennaFigures";
+
+        /// <summary>The link figures of each antenna on the reported craft, delayed like <see cref="AntennasTopic"/>.</summary>
+        public const string VesselFiguresTopic = "realantennas.vessel.antennaFigures";
+
+        /// <summary>The link figures of every ground station's antennas, held at home like <see cref="EditorPowerTopic"/>: a station is on the ground at home.</summary>
+        public const string StationFiguresTopic = "realantennas.stations.antennaFigures";
+
+        /// <summary>
+        /// Every node's antennas, every body and the relay minimum: the whole input of RealAntennas'
+        /// link model for a prediction. Held at home like <see cref="StationFiguresTopic"/>.
+        /// </summary>
+        public const string CommsModelTopic = "realantennas.commsModel";
+
+        /// <summary>
         /// The per-antenna fallback-chain channel: a bare array of
         /// <see cref="RealAntennasAntennaChain"/>, one entry per antenna of the
         /// scoped craft that is holding a chain, carrying the list, which entry is
@@ -175,6 +197,47 @@ namespace Gonogo.RealAntennasUplink
                 Delayed(LinkMarginTopic, SampleKind.Continuous),
                 Delayed(HopRatesTopic, SampleKind.Continuous),
                 Delayed(AntennasTopic, SampleKind.Discrete),
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = EditorPowerTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = EditorFiguresTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
+                Delayed(VesselFiguresTopic, SampleKind.Discrete),
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = StationFiguresTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
+                new ChannelDeclaration
+                {
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Topic = CommsModelTopic,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
                 Delayed(ChainsTopic, SampleKind.Discrete),
                 Delayed(RetargetingTopic, SampleKind.Discrete),
                 Delayed(FleetTopic, SampleKind.Discrete),

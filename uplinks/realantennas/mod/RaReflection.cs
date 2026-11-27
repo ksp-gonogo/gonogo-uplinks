@@ -128,6 +128,31 @@ namespace Gonogo.RealAntennasUplink
             }
         }
 
+        /// <summary>
+        /// The Sun's luminosity as RealAntennas holds it (<c>Physics.SolarLuminosity</c>, a
+        /// static property: the game's own where it is above epsilon, else worked out from
+        /// the home world's orbit and flux), in watts, or null when it is not found or throws.
+        /// </summary>
+        public double? SolarLuminosity()
+        {
+            try
+            {
+                var value = SafeGetType("RealAntennas.Physics")
+                    ?.GetProperty("SolarLuminosity", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                    ?.GetValue(null, null);
+                return value switch
+                {
+                    float f => f,
+                    double d => d,
+                    _ => (double?)null,
+                };
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         /// <summary>Antenna centre frequency (Hz), or null.</summary>
         public double? Frequency(object antenna) => ReadDouble(_frequency, antenna);
 
@@ -266,12 +291,39 @@ namespace Gonogo.RealAntennasUplink
         }
 
         /// <summary>
+        /// Electric charge the antenna draws while it is on, transmitting or not
+        /// (units/s): <c>RealAntenna.IdlePowerDraw</c>, the base power of its tech
+        /// level, which RealAntennas already states in the game's resource units.
+        /// Null when unreadable.
+        /// </summary>
+        public double? IdlePowerDrawEcPerSecond(object antenna) => ReadDoubleMember(antenna, "IdlePowerDraw");
+
+        /// <summary>
+        /// The <c>RealAntenna</c> a part's <c>ModuleRealAntenna</c> holds, or null
+        /// for a module of any other kind or one whose antenna is not built yet.
+        /// </summary>
+        public object? AntennaOfModule(object? module)
+        {
+            for (var type = module?.GetType(); type != null; type = type.BaseType)
+            {
+                if (type.Name == "ModuleRealAntenna")
+                {
+                    return ReadMember(module, "RAAntenna");
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
         /// The antenna's condition: the <c>Condition</c> field of the
         /// <c>ModuleRealAntenna</c> that owns it, an <c>AntennaCondition</c> flags
         /// enum, as the names its <c>ToString</c> gives. Null when the field does
         /// not resolve.
         /// </summary>
-        public string? Condition(object antenna) => ReadMember(Parent(antenna), "Condition")?.ToString();
+        public string? Condition(object antenna) => ConditionOfModule(Parent(antenna));
+
+        /// <summary>The condition held by a <c>ModuleRealAntenna</c> itself, named as <see cref="Condition"/> names it.</summary>
+        public string? ConditionOfModule(object? module) => ReadMember(module, "Condition")?.ToString();
 
         /// <summary>
         /// The address of an antenna in the form <c>realantennas.antennas</c> gives
@@ -590,6 +642,36 @@ namespace Gonogo.RealAntennasUplink
                 var method = type?.GetMethod(
                     "LoadFromConfig", BindingFlags.Public | BindingFlags.Static);
                 return method?.Invoke(null, new[] { configNode, antenna });
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// A stored antenna rebuilt the way RealAntennas rebuilds one for a craft
+        /// that is not loaded: a <c>RealAntennaDigital</c> named
+        /// <paramref name="title"/>, loaded from the stored module's values by
+        /// RealAntennas' own <c>LoadFromConfigNode</c>, which works out its gain,
+        /// symbol rate and encoder. Null where the type or the loader has moved, or
+        /// the loader throws.
+        ///
+        /// <para>Main thread: a stored aim is loaded with it, which is Unity-bound.</para>
+        /// </summary>
+        public object? SavedAntenna(string? title, object moduleValues)
+        {
+            try
+            {
+                var type = SafeGetType("RealAntennas.RealAntennaDigital");
+                var load = type?.GetMethod("LoadFromConfigNode", BindingFlags.Public | BindingFlags.Instance);
+                if (type == null || load == null)
+                {
+                    return null;
+                }
+                var antenna = Activator.CreateInstance(type, title ?? "");
+                load.Invoke(antenna, new[] { moduleValues });
+                return antenna;
             }
             catch (Exception)
             {

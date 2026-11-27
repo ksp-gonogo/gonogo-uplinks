@@ -46,6 +46,13 @@ namespace Gonogo.RealAntennasUplink
             ["aimNodeId"] = a.AimNodeId,
             ["aimBodyIndex"] = Number(a.AimBodyIndex),
             ["groundBodyIndex"] = Number(a.GroundBodyIndex),
+            ["beamwidthDegrees"] = a.BeamwidthDegrees,
+            ["aimLatitude"] = a.AimLatitude,
+            ["aimLongitude"] = a.AimLongitude,
+            ["aimAltitude"] = a.AimAltitude,
+            ["aimAzimuth"] = a.AimAzimuth,
+            ["aimElevation"] = a.AimElevation,
+            ["aimForward"] = a.AimForward,
         };
 
         /// <summary>The antennas a save kept, or null when what it kept is not a list of antennas this build wrote.</summary>
@@ -88,6 +95,13 @@ namespace Gonogo.RealAntennasUplink
                     AimNodeId = Text(map, "aimNodeId"),
                     AimBodyIndex = Whole(map, "aimBodyIndex"),
                     GroundBodyIndex = Whole(map, "groundBodyIndex"),
+                    BeamwidthDegrees = Real(map, "beamwidthDegrees"),
+                    AimLatitude = Real(map, "aimLatitude"),
+                    AimLongitude = Real(map, "aimLongitude"),
+                    AimAltitude = Real(map, "aimAltitude"),
+                    AimAzimuth = Real(map, "aimAzimuth"),
+                    AimElevation = Real(map, "aimElevation"),
+                    AimForward = Real(map, "aimForward"),
                 });
             }
             return antennas;

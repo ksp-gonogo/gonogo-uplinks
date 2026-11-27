@@ -134,6 +134,16 @@ public class RealAntennasAntennaState
     public double? PowerDrawEc { get; set; }
 
     /// <summary>
+    /// Electric charge the antenna draws while it is on, whether or not it is
+    /// transmitting (units/s): the base power of its tech level. The craft's
+    /// electric draw for this antenna is this figure plus
+    /// <see cref="PowerDrawEc"/> for the time it transmits. Null when unreadable,
+    /// which is not zero.
+    /// </summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? IdlePowerDrawEc { get; set; }
+
+    /// <summary>
     /// The antenna's condition as RealAntennas names it: <c>Enabled</c>,
     /// <c>Disabled</c>, <c>PermanentShutdown</c> or <c>Broken</c>, or several
     /// of those joined by a comma and a space when more than one holds. Null

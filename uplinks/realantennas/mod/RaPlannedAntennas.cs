@@ -81,12 +81,15 @@ namespace Gonogo.RealAntennasUplink
         private readonly RaReflection _ra;
         private readonly IRaNodeFacts _game;
         private readonly Action<string, IReadOnlyList<RaPlannedAntenna>>? _onRead;
+        private readonly Action<string, object>? _onNodeRead;
         private readonly ConditionalWeakTable<object, Entry> _entries = new ConditionalWeakTable<object, Entry>();
         private long _epoch;
 
         /// <param name="onRead">Called with a node's key and its antennas each time they are read afresh.</param>
-        public RaPlannedAntennas(RaReflection ra, IRaNodeFacts game, Action<string, IReadOnlyList<RaPlannedAntenna>>? onRead = null)
+        /// <param name="onNodeRead">Called with the same key and the node itself, so what the key stands for can be kept beside its antennas.</param>
+        public RaPlannedAntennas(RaReflection ra, IRaNodeFacts game, Action<string, IReadOnlyList<RaPlannedAntenna>>? onRead = null, Action<string, object>? onNodeRead = null)
         {
+            _onNodeRead = onNodeRead;
             _ra = ra;
             _game = game;
             _onRead = onRead;
@@ -207,28 +210,7 @@ namespace Gonogo.RealAntennasUplink
             foreach (var antenna in antennas)
             {
                 var target = _ra.Target(antenna);
-                var one = new RaPlannedAntenna
-                {
-                    Id = index++.ToString(),
-                    Steerable = _ra.Steerable(antenna) == true,
-                    BeamwidthRadians = _ra.Beamwidth(antenna) * (Math.PI / 180.0),
-                    Band = _ra.BandName(antenna),
-                    TxPowerDbm = _ra.TxPower(antenna),
-                    GainDbi = _ra.Gain(antenna),
-                    FrequencyHz = _ra.Frequency(antenna),
-                    SymbolRateHz = _ra.SymbolRate(antenna),
-                    NoiseTemperatureKelvin = _ra.NoiseTemperatureKelvin(antenna),
-                    RequiredEbN0Db = _ra.RequiredEbN0Db(antenna),
-                    MinSymbolRateHz = _ra.MinSymbolRate(antenna),
-                    ModulationBits = _ra.ModulationBits(antenna),
-                    TechLevel = _ra.TechLevel(antenna),
-                    EncoderName = _ra.EncoderName(antenna),
-                    EncoderTechLevel = _ra.EncoderTechLevel(antenna),
-                    CodingRate = _ra.CodingRate(antenna),
-                    EncoderRequiredEbN0Db = _ra.EncoderRequiredEbN0Db(antenna),
-                    PowerDrawEc = _ra.PowerDrawEcPerSecond(antenna),
-                    AimLabel = target?.ToString(),
-                };
+                var one = RaAntennaFigures.Of(_ra, antenna, index++.ToString());
                 var part = parts?[planned.Count];
                 if (nodeId != null && part != null && one.Steerable)
                 {
@@ -243,12 +225,13 @@ namespace Gonogo.RealAntennasUplink
             if (key != null)
             {
                 _onRead?.Invoke(key, planned);
+                _onNodeRead?.Invoke(key, node);
             }
             return new Entry(planned, nodeId, list, marks);
         }
 
         /// <summary>Fills in where <paramref name="antenna"/> points, <see cref="RaAimKind.Unplaced"/> for an aim the plan cannot place.</summary>
-        private void Aim(object? target, RaPlannedAntenna antenna)
+        internal void Aim(object? target, RaPlannedAntenna antenna)
         {
             antenna.Aim = RaAimKind.Unplaced;
             if (target == null || !antenna.Steerable)
@@ -268,14 +251,44 @@ namespace Gonogo.RealAntennasUplink
                     return;
                 case "BodyLatLonAlt":
                     var body = _game.Body(_ra.TargetBodyName(target));
-                    var altitude = _ra.TargetLatLonAlt(target).Altitude;
-                    // RA stores a body-centre aim as the point one radius below the surface.
-                    if (body == null || altitude == null || Math.Abs(altitude.Value + body.Value.RadiusMeters) > 1.0)
+                    var point = _ra.TargetLatLonAlt(target);
+                    if (body == null || point.Latitude == null || point.Longitude == null || point.Altitude == null)
                     {
                         return;
                     }
-                    antenna.Aim = RaAimKind.BodyCentre;
                     antenna.AimBodyIndex = body.Value.Index;
+                    // RA stores a body-centre aim as the point one radius below the surface.
+                    if (Math.Abs(point.Altitude.Value + body.Value.RadiusMeters) <= 1.0)
+                    {
+                        antenna.Aim = RaAimKind.BodyCentre;
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.SurfacePoint;
+                    antenna.AimLatitude = point.Latitude;
+                    antenna.AimLongitude = point.Longitude;
+                    antenna.AimAltitude = point.Altitude;
+                    return;
+                case "AzEl":
+                    var azimuth = _ra.TargetAzimuth(target);
+                    var azElevation = _ra.TargetElevation(target);
+                    if (azimuth == null || azElevation == null)
+                    {
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.AzimuthElevation;
+                    antenna.AimAzimuth = azimuth;
+                    antenna.AimElevation = azElevation;
+                    return;
+                case "OrbitRelative":
+                    var forward = _ra.TargetForward(target);
+                    var orbitElevation = _ra.TargetElevation(target);
+                    if (forward == null || orbitElevation == null)
+                    {
+                        return;
+                    }
+                    antenna.Aim = RaAimKind.OrbitRelative;
+                    antenna.AimForward = forward;
+                    antenna.AimElevation = orbitElevation;
                     return;
                 default:
                     return;

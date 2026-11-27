@@ -217,6 +217,175 @@ export interface RealAntennasAntennaChain
 	meta: PayloadMeta;
 }
 /**
+* One antenna as the link model reads it: every figure RealAntennas' link
+* computation takes of an antenna, and what the antenna is aimed at. An absent
+* figure is null and never zero. Used by `realantennas.commsModel`.
+*/
+export interface RealAntennasModelAntenna
+{
+	/** The antenna's address within its node. */
+	id: string;
+	/**
+	* The dish's id in a contact plan, or null for an antenna the plan does not
+	* name: an omni or a station's.
+	*/
+	dishId?: string | null;
+	/**
+	* Whether the antenna can hold a target at all, so a dish with no target turns
+	* to whatever it is paired with.
+	*/
+	steerable: boolean;
+	/** Beamwidth as RealAntennas holds it (degrees). */
+	beamwidthDegrees?: Value<"°"> | null;
+	/** Beamwidth in radians, for a node read before the degrees were kept. */
+	beamwidthRadians?: Value<"rad"> | null;
+	/** RF band the antenna works on. Two antennas in different bands never pair. */
+	band?: string | null;
+	/** Transmit power (dBm). */
+	txPowerDbm?: Value<"dB"> | null;
+	/** Antenna gain (dBi). */
+	gainDbi?: Value<"dB"> | null;
+	/** Carrier frequency (Hz). */
+	frequencyHz?: Value<"Hz"> | null;
+	/** The fastest symbol rate the modulator runs (Hz). */
+	symbolRateHz?: Value<"Hz"> | null;
+	/** The receiver's own noise temperature (K). */
+	noiseTemperatureKelvin?: Value<"K"> | null;
+	/**
+	* The energy per bit over noise density the antenna's modulation needs (dB),
+	* for a node read without an encoder's.
+	*/
+	requiredEbN0Db?: Value<"dB"> | null;
+	/** The slowest symbol rate the modulator steps down to (Hz). */
+	minSymbolRateHz?: Value<"Hz"> | null;
+	/** The most modulation bits the modulator supports. */
+	modulationBits?: Value<"count"> | null;
+	/** The antenna's tech level. */
+	techLevel?: Value<"count"> | null;
+	/** The encoder's name. */
+	encoderName?: string | null;
+	/** The encoder's tech level. */
+	encoderTechLevel?: Value<"count"> | null;
+	/** The encoder's coding rate, the share of the bits sent that are data. */
+	codingRate?: Value<"ratio"> | null;
+	/** The energy per bit over noise density the encoder needs (dB). */
+	encoderRequiredEbN0Db?: Value<"dB"> | null;
+	/** Electric charge the antenna draws while transmitting (units/s). */
+	powerDrawEc?: Value<"units/s"> | null;
+	/**
+	* What the antenna is aimed at: Untargeted, Vessel, BodyCentre, SurfacePoint,
+	* AzimuthElevation, OrbitRelative or Unplaced.
+	*/
+	aim: string;
+	/** What the antenna is aimed at, in RealAntennas' own words. */
+	aimLabel?: string | null;
+	/** The craft aimed at, as `"vessel:<guid>"`, for a vessel aim. */
+	aimNodeId?: string | null;
+	/** The body aimed at (a body centre aim) or the surface point's body, by index. */
+	aimBodyIndex?: Value<"count"> | null;
+	/**
+	* The body whose surface the antenna's station stands on, by index. Null for a
+	* craft's.
+	*/
+	groundBodyIndex?: Value<"count"> | null;
+	/** A surface point's latitude (degrees). */
+	aimLatitude?: Value<"°"> | null;
+	/** A surface point's longitude (degrees). */
+	aimLongitude?: Value<"°"> | null;
+	/** A surface point's height above its body's radius (m). */
+	aimAltitude?: Value<"m"> | null;
+	/** An azimuth-elevation target's azimuth (degrees). */
+	aimAzimuth?: Value<"°"> | null;
+	/** The elevation of an azimuth-elevation or orbit-relative target (degrees). */
+	aimElevation?: Value<"°"> | null;
+	/** An orbit-relative target's turn from the orbital velocity (degrees). */
+	aimForward?: Value<"°"> | null;
+}
+/** One node of the network, a craft or a ground station, with its antennas. */
+export interface RealAntennasModelNode
+{
+	/**
+	* The node's id: `"vessel:<guid>"` for a craft, and for a ground station
+	* `"ground:"` and the id `comms.groundStations` names it by.
+	*/
+	id: string;
+	/**
+	* The body a craft orbits or a station stands on, by index. Null where it
+	* cannot be read.
+	*/
+	bodyIndex?: Value<"count"> | null;
+	/** True for a ground station, which is a destination and never relays. */
+	isGroundStation: boolean;
+	/** The node's antennas. Empty for a node with none. */
+	antennas: RealAntennasModelAntenna[];
+}
+/**
+* What RealAntennas reads of a body to give it a temperature at any distance
+* from the Sun.
+*/
+export interface RealAntennasModelThermal
+{
+	/** The Sun, which RealAntennas holds at a fixed temperature. */
+	isSun: boolean;
+	/**
+	* A body with an atmosphere takes the air's temperature a metre up, which does
+	* not change.
+	*/
+	hasAtmosphere: boolean;
+	/** The air's temperature a metre up, for a body with an atmosphere (K). */
+	atmosphereTemperature: Value<"K">;
+	/** The body's albedo. */
+	albedo: Value<"ratio">;
+	/** The body's core temperature offset (K). */
+	coreTemperatureOffset: Value<"K">;
+	/** The Sun's luminosity as RealAntennas holds it (W). */
+	solarLuminosity: Value<"W">;
+	/** The game's Stefan-Boltzmann constant (W/m²/K⁴). */
+	stefanBoltzmann: Value<"1">;
+}
+/** A body as the link model blocks a radio path and takes noise from it. */
+export interface RealAntennasModelBody
+{
+	/** The body, by the index the propagation provider names it by. */
+	bodyIndex: Value<"count">;
+	/** The body's radius (m). */
+	radiusMeters: Value<"m">;
+	/** The body's temperature as RealAntennas read it when captured (K). */
+	temperatureKelvin: Value<"K">;
+	/** The Sun. */
+	isStar: boolean;
+	/**
+	* True where the temperature was read without knowing whether the body has
+	* air, so it may not be the one it has now.
+	*/
+	temperatureInQuestion: boolean;
+	/**
+	* What gives the body a temperature at each instant. Null for a body kept at
+	* the temperature it was captured at.
+	*/
+	thermal?: RealAntennasModelThermal | null;
+}
+/**
+* The `realantennas.commsModel` payload: everything RealAntennas' link
+* computation needs to work out any link between two nodes at an instant a
+* prediction has placed them for: every node's antennas and what they are
+* aimed at, every body, and the lowest antenna tech level the game lets a
+* craft relay with. Useful for predicting contact, data rate and the route the
+* game picks.
+*/
+export interface RealAntennasCommsModel
+{
+	/**
+	* The lowest antenna tech level a craft relays traffic with. Null or 0 where
+	* the game has no such rule.
+	*/
+	minRelayTechLevel?: Value<"count"> | null;
+	/** Every node with antennas, craft and ground stations. Empty, never null. */
+	nodes: RealAntennasModelNode[];
+	/** Every body. Empty, never null. */
+	occluders: RealAntennasModelBody[];
+}
+/**
 * The `comms.dataRate` payload: RealAntennas-ONLY. Bidirectional link data
 * rate in bits/sec, read live per-hop off the RA CommNet graph
 * (comms-uplink-design.md §4.3: "reachable cleanly").
@@ -383,6 +552,149 @@ export interface RealAntennasHopRate
 	toNodeId: string;
 	/** Forward band rate (bits/sec) for this hop, off the live RACommLink. */
 	bitsPerSec: Value<"bit/s">;
+}
+/**
+* The electric charge each antenna on the craft in the vehicle editor draws
+* while it is on, one row for each antenna. Useful for predicting how long the
+* craft's charge lasts with its antennas switched on.
+*/
+export interface RealAntennasEditorPower
+{
+	/**
+	* Each antenna on the craft, in part order. Empty for a craft with none. Null
+	* outside the vehicle editor, which withdraws the last craft's rows.
+	*/
+	antennas?: RealAntennasEditorAntenna[] | null;
+}
+/** One antenna's draw on `realantennas.editor.power`. */
+export interface RealAntennasEditorAntenna
+{
+	/** The part the antenna is on, by the id the editor's own part Topic gives it. */
+	partId: string;
+	/**
+	* Electric charge the antenna draws while it is on (units/s): the base power
+	* of its tech level. Null when unreadable, which is not zero.
+	*/
+	idlePowerDrawEc?: Value<"units/s"> | null;
+	/**
+	* The antenna's condition as RealAntennas names it: `Enabled`, `Disabled`,
+	* `PermanentShutdown` or `Broken`, or several of those joined by a comma and a
+	* space. Null when RealAntennas states none.
+	*/
+	condition?: string | null;
+}
+/**
+* One antenna's link figures: everything RealAntennas' link computation reads
+* of an antenna, so a prediction can work out a link the game has not made
+* yet. An absent figure is null and never zero. Used by the editor, vessel and
+* station antenna Topics.
+*/
+export interface RealAntennasPlanAntenna
+{
+	/**
+	* The antenna's address: for a craft the same id `realantennas.antennas` gives
+	* it (the part id and an ordinal, `"1234567890/0"`), for a station its index
+	* in the station's list.
+	*/
+	antennaId: string;
+	/**
+	* The part the antenna is on, by the id the editor's own part Topic gives it.
+	* Null for a station's antenna.
+	*/
+	partId?: string | null;
+	/**
+	* Whether the antenna can hold a target at all. Null when its shape could not
+	* be read, which is not an omni.
+	*/
+	steerable?: boolean | null;
+	/**
+	* RF band the antenna works on (L/S/X/K). Two antennas in different bands
+	* never pair.
+	*/
+	band?: string | null;
+	/** Carrier frequency (Hz). */
+	frequency?: Value<"Hz"> | null;
+	/** Transmit power (dBm). */
+	txPowerDbm?: Value<"dB"> | null;
+	/** Antenna gain (dBi). */
+	gain?: Value<"dB"> | null;
+	/** Beamwidth, as RealAntennas holds it (degrees). */
+	beamwidth?: Value<"°"> | null;
+	/** The fastest symbol rate the antenna's modulator runs (Hz). */
+	symbolRate?: Value<"Hz"> | null;
+	/** The slowest symbol rate it steps down to (Hz). */
+	minSymbolRate?: Value<"Hz"> | null;
+	/** The most modulation bits the modulator supports. */
+	modulationBits?: Value<"count"> | null;
+	/** The antenna's tech level (0..9). */
+	techLevel?: Value<"count"> | null;
+	/** The encoder's name. */
+	encoderName?: string | null;
+	/**
+	* The encoder's tech level. Two antennas talk through the lower-level encoder
+	* of the two.
+	*/
+	encoderTechLevel?: Value<"count"> | null;
+	/** The encoder's coding rate, the share of the bits sent that are data. */
+	codingRate?: Value<"ratio"> | null;
+	/** The energy per bit over noise density the encoder needs (dB). */
+	encoderRequiredEbN0?: Value<"dB"> | null;
+	/**
+	* The receiver's own noise temperature (K): a station's, or its tech level's
+	* receiver.
+	*/
+	microwaveTemperature?: Value<"K"> | null;
+	/** Electric charge the antenna draws while transmitting (units/s). */
+	powerDrawEc?: Value<"units/s"> | null;
+}
+/**
+* The link figures of each antenna on the craft in the vehicle editor. Useful
+* for predicting contact and data rate for a craft not yet launched.
+*/
+export interface RealAntennasEditorAntennaFigures
+{
+	/**
+	* Each antenna on the craft, in part order. Empty for a craft with none. Null
+	* outside the vehicle editor, which withdraws the last craft's rows.
+	*/
+	antennas?: RealAntennasPlanAntenna[] | null;
+}
+/**
+* The link figures of each antenna on the reported craft, with the ids
+* `realantennas.antennas` uses. Useful for predicting contact and data rate
+* for a craft in flight.
+*/
+export interface RealAntennasVesselAntennaFigures
+{
+	/**
+	* Each antenna on the craft, in the order RealAntennas holds them. Empty for a
+	* craft with none.
+	*/
+	antennas?: RealAntennasPlanAntenna[] | null;
+}
+/** One ground station and the link figures of its antennas. */
+export interface RealAntennasStationFigures
+{
+	/** The station's id, as `comms.groundStations` names it. */
+	id: string;
+	/** The station's name. Null when the game gives none. */
+	name?: string | null;
+	/**
+	* The body the station stands on, whose atmosphere its receiver sees through.
+	* Null when it cannot be read.
+	*/
+	bodyName?: string | null;
+	/** The station's antennas. Empty for a station with none. */
+	antennas: RealAntennasPlanAntenna[];
+}
+/**
+* The link figures of every ground station's antennas. Useful for predicting
+* contact and data rate from any place a craft can fly.
+*/
+export interface RealAntennasStationAntennaFigures
+{
+	/** Every ground station, in the order the scene lists them. */
+	stations: RealAntennasStationFigures[];
 }
 /**
 * Args for `realantennas.vessel.setAutoRetarget`: whether a craft may turn one
@@ -590,6 +902,14 @@ export interface RealAntennasAntennaState
 	* unreadable.
 	*/
 	powerDrawEc?: Value<"units/s"> | null;
+	/**
+	* Electric charge the antenna draws while it is on, whether or not it is
+	* transmitting (units/s): the base power of its tech level. The craft's
+	* electric draw for this antenna is this figure plus
+	* `RealAntennasAntennaState.powerDrawEc` for the time it transmits. Null when
+	* unreadable, which is not zero.
+	*/
+	idlePowerDrawEc?: Value<"units/s"> | null;
 	/**
 	* The antenna's condition as RealAntennas names it: `Enabled`, `Disabled`,
 	* `PermanentShutdown` or `Broken`, or several of those joined by a comma and a

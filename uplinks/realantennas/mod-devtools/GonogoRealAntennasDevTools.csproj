@@ -33,4 +33,14 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The one pure source the thermal check holds against RealAntennas' own answer. -->
+    <Compile Include="..\mod\RaBodyTemperature.cs" Link="RaBodyTemperature.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A separate, hand-built probe; see its own project. -->
+    <Compile Remove="unity-aims-probe/**" />
+    <None Remove="unity-aims-probe/**" />
+  </ItemGroup>
 </Project>

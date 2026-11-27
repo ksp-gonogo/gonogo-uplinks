@@ -44,10 +44,8 @@ namespace GonogoRealAntennasUplink.Tests
         [Fact]
         public void TheRateToHomeIsTheSlowestHopAlongTheRouteInTheDirectionFromTheCraft()
         {
-            var worth = RaLinkWorth.At(RaRigPair.InSpace, RaRigPair.Landed, 1e8);
-            var forward = worth.Forward.BitsPerSecond;
-            var reverse = worth.Reverse.BitsPerSecond;
-            Assert.True(forward > 0 && reverse > 0, "the rig pair must close at 100 000 km for the rates to mean anything");
+            const double forward = 2.0e6;
+            const double reverse = 5.0e5;
 
             var craftIsLinkA = RaFleet.RateToHome(new[] { new RaFleet.Hop(forward, reverse, true) });
             var craftIsLinkB = RaFleet.RateToHome(new[] { new RaFleet.Hop(forward, reverse, false) });

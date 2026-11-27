@@ -131,6 +131,7 @@ namespace Gonogo.RealAntennasUplink
                     Band = _ra.BandName(antenna),
                     TxPowerDbm = _ra.TxPower(antenna),
                     PowerDrawEc = _ra.PowerDrawEcPerSecond(antenna),
+                    IdlePowerDrawEc = _ra.IdlePowerDrawEcPerSecond(antenna),
                     Condition = _ra.Condition(antenna),
                     Beamwidth = beamwidth,
                     // RealAntennas draws the 3 dB cone at half the beamwidth and

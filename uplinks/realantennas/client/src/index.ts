@@ -40,6 +40,8 @@ export type {
   RealAntennasAntennaArgs,
   RealAntennasAntennaChain,
   RealAntennasAntennaState,
+  RealAntennasEditorAntenna,
+  RealAntennasEditorPower,
   RealAntennasBorrowedDish,
   RealAntennasFleetRow,
   RealAntennasHopExt,
@@ -75,6 +77,9 @@ export * from "./commands.js";
 export { readRealAntennasHopExt } from "./hopExt.js";
 export { readRealAntennasStationExt } from "./stationExt.js";
 export * from "./topics.js";
+/* Side-effect import: registers the antennas' idle draw with Planning's prediction. */
+import "./predictionPower.js";
+import "./commsModel/register.js";
 
 // Side-effect registrations at module load: importing this package wires the RA
 // augments into CommSignal's slots. Kept un-aliased so the bundler does not

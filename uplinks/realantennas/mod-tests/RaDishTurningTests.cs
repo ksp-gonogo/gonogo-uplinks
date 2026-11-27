@@ -44,6 +44,25 @@ namespace GonogoRealAntennasUplink.Tests
 
         private static RaPlannedAntenna Omni() => new RaPlannedAntenna { Steerable = false, Band = "S" };
 
+        /* An antenna with every figure RealAntennas' link computation reads, so the full-link model can say what it does. */
+        private static RaPlannedAntenna Full(RaPlannedAntenna a)
+        {
+            a.TxPowerDbm = 40;
+            a.GainDbi = a.Steerable ? 30 : 3;
+            a.FrequencyHz = 2.2e9;
+            a.SymbolRateHz = 1e5;
+            a.MinSymbolRateHz = 1e3;
+            a.ModulationBits = 2;
+            a.CodingRate = 0.5;
+            a.RequiredEbN0Db = 5;
+            a.EncoderRequiredEbN0Db = 5;
+            a.EncoderTechLevel = 1;
+            a.NoiseTemperatureKelvin = 290;
+            a.TechLevel = 3;
+            a.BeamwidthDegrees = a.Steerable ? 5.7 : 120;
+            return a;
+        }
+
         private sealed class BodyBehindPeer : IContactPositions
         {
             public Sitrep.Contract.Vector3d? NodeAt(string nodeId, double ut) => nodeId == "node" ? Here : nodeId == "peer" ? Peer : (Sitrep.Contract.Vector3d?)null;
@@ -52,19 +71,10 @@ namespace GonogoRealAntennasUplink.Tests
         }
 
         [Fact]
-        public void ABodyBehindThePeerRaisesTheNoiseOfTheDishAimedAtIt()
+        public void ABodyBehindThePeerRaisesTheNoiseOfTheDishAimedAtItAndLowersTheMarginInDecibels()
         {
-            // Power chosen so the pair reaches 5 percent beyond the peer, inside the beam's own margin.
-            var power = 30.0 + (20.0 * Math.Log10(1_050_000.0 / RaLinkBudget.MaxRangeMeters(30.0, 30.0, 0.0, 2.2e9, 200.0, 1000.0, 2.5)!.Value));
-            var dish = new RaPlannedAntenna
-            {
-                DishId = "node#1/0", Steerable = true, BeamwidthRadians = 0.1, Band = "S", Aim = RaAimKind.BodyCentre, AimBodyIndex = 3,
-                GainDbi = 30.0, TxPowerDbm = power, FrequencyHz = 2.2e9, SymbolRateHz = 1000.0, NoiseTemperatureKelvin = 200.0,
-            };
-            var peer = new RaPlannedAntenna
-            {
-                Steerable = false, Band = "S", GainDbi = 0.0, TxPowerDbm = power, FrequencyHz = 2.2e9, SymbolRateHz = 1000.0, NoiseTemperatureKelvin = 200.0,
-            };
+            var dish = Full(Dish("node#1/0"));
+            var peer = Full(Omni());
             var hot = new[] { new RaOccluder { BodyIndex = 0, RadiusMeters = 100_000.0, TemperatureKelvin = 5000.0 } };
             IReadOnlyList<RaPlannedAntenna>? PeersAntennas(string id) => id == "peer" ? new[] { peer } : null;
 
@@ -74,7 +84,22 @@ namespace GonogoRealAntennasUplink.Tests
             var without = quiet.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new BodyBehindPeer());
             var with = noisy.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new BodyBehindPeer());
 
+            // The dish tracks the peer, so a 5000 K disc behind the peer adds to the dish's noise and takes headroom off the link.
+            Assert.True(without > 0.0);
             Assert.True(with < without);
+        }
+
+        [Fact]
+        public void TurningADishToAnotherCraftIsHeldToTheRelayMinimumAsRealAntennasHoldsAPairing()
+        {
+            var dish = Full(Dish("node#1/0"));
+            IReadOnlyList<RaPlannedAntenna>? PeersAntennas(string id) => id == "peer" ? new[] { Full(Omni()) } : null;
+
+            var ungated = new RaRetargetModel("node", new[] { dish }, PeersAntennas, _ => true);
+            var gated = new RaRetargetModel("node", new[] { dish }, PeersAntennas, _ => true, minRelayTechLevel: 5);
+
+            Assert.True(ungated.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new BodyBehindPeer()) > 0.0);
+            Assert.True(gated.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new BodyBehindPeer()) <= 0.0);
         }
 
         [Fact]
@@ -101,39 +126,13 @@ namespace GonogoRealAntennasUplink.Tests
             Assert.False(RaDishIds.TryParse(text, out _, out _, out _));
 
         [Fact]
-        public void ALinkNamesTheDishOfTheBestPairingAndOnlyASteeredOne()
-        {
-            var aimedAtPeer = Dish("a#1/0", RaAimKind.Vessel);
-            aimedAtPeer.AimNodeId = "peer";
-            var model = new RaContactLinkModel(new[] { aimedAtPeer }, new[] { Omni() });
-
-            var dishes = model.DishesAt(0.0, Here, Peer, new Positions());
-
-            Assert.Equal("a#1/0", dishes.FromDish);
-            Assert.Null(dishes.ToDish);
-            Assert.False(dishes.IsEmpty);
-        }
-
-        [Fact]
-        public void AnOmniPairingNamesNoDish()
-        {
-            var model = new RaContactLinkModel(new[] { Omni() }, new[] { Omni() });
-
-            Assert.True(model.DishesAt(0.0, Here, Peer, new Positions()).IsEmpty);
-        }
-
-        [Fact]
-        public void TheDishesAreTheSameHoweverOftenAndInWhateverOrderTheyAreAsked()
+        public void TheRetargetModelKeepsTheContractWhateverTheOrderItIsAsked()
         {
             var aimedAtPeer = Dish("node#1/0", RaAimKind.Vessel);
             aimedAtPeer.AimNodeId = "peer";
-            var model = new RaContactLinkModel(new[] { aimedAtPeer, Dish("node#2/0") }, new[] { Omni() });
 
             RetargetConformance.AssertRetargetModelContract(
-                new RaRetargetModel("node", new[] { aimedAtPeer }, _ => new[] { Omni() }, _ => true), "node", "peer", new Positions(), 0.0, 100.0);
-            var first = model.DishesAt(0.0, Here, Peer, new Positions());
-            model.MarginAt(50.0, Here, Peer, new Positions());
-            Assert.Equal(first.FromDish, model.DishesAt(0.0, Here, Peer, new Positions()).FromDish);
+                new RaRetargetModel("node", new[] { Full(aimedAtPeer) }, _ => new[] { Full(Omni()) }, _ => true), "node", "peer", new Positions(), 0.0, 100.0);
         }
 
         [Fact]
@@ -148,29 +147,57 @@ namespace GonogoRealAntennasUplink.Tests
         }
 
         [Fact]
-        public void ADishAimedAtAPeerThatCanHearItClosesTheLinkAndOneBesideAnUnreachablePeerDoesNot()
+        public void ADishAimedAtAPeerThatCanHearItClosesTheLinkInDecibelsAndOneWeKnowNothingOfIsNotKnown()
         {
-            var dish = Dish("node#1/0");
-            var hears = new RaRetargetModel("node", new[] { dish }, id => id == "peer" ? new[] { Omni() } : null, _ => true);
-            var deaf = new RaRetargetModel("node", new[] { dish }, _ => null, _ => true);
+            var dish = Full(Dish("node#1/0"));
+            var hears = new RaRetargetModel("node", new[] { dish }, id => id == "peer" ? new[] { Full(Omni()) } : null, _ => true);
+            var unseen = new RaRetargetModel("node", new[] { dish }, _ => null, _ => true);
 
+            // Headroom, in decibels, at the slowest rate both ends run: positive where the link closes.
             Assert.True(hears.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new Positions()) > 0.0);
-            Assert.True(deaf.MarginIfAimedAt("node#1/0", "peer", 0.0, Here, Peer, new Positions()) < 0.0);
+            Assert.True(hears.MarginIfAimedAtKnown("node#1/0", "peer", 0.0, Here, Peer, new Positions()));
+            // Nothing was read of the peer's antennas, which is not a peer that cannot hear.
+            Assert.False(unseen.MarginIfAimedAtKnown("node#1/0", "peer", 0.0, Here, Peer, new Positions()));
+            // A dish this craft does not have is no turn at all, and that is known.
+            Assert.True(hears.MarginIfAimedAtKnown("node#9/9", "peer", 0.0, Here, Peer, new Positions()));
             Assert.True(hears.MarginIfAimedAt("node#9/9", "peer", 0.0, Here, Peer, new Positions()) < 0.0);
         }
 
         [Fact]
-        public void APeerReceivesWithNothingTurnedOnlyThroughAnOmniOrADishAlreadyAimedAtTheNode()
+        public void AFigureThatWasNotReadMakesTheTurnNotKnownAndNeverNoOrYes()
         {
-            var aimedAtNode = Dish("peer#1/0", RaAimKind.Vessel);
-            aimedAtNode.AimNodeId = "node";
-            var viaOmni = new RaRetargetModel("peer", new[] { Omni() }, _ => null, _ => true);
-            var viaDish = new RaRetargetModel("peer", new[] { aimedAtNode }, _ => null, _ => true);
-            var awayDish = new RaRetargetModel("peer", new[] { Dish("peer#1/0") }, _ => null, _ => true);
+            var dish = Full(Dish("node#1/0"));
+            var silent = Full(Omni());
+            silent.TxPowerDbm = null;
+            var model = new RaRetargetModel("node", new[] { dish }, id => id == "peer" ? new[] { silent } : null, _ => true);
 
-            Assert.True(viaOmni.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions()) > 0.0);
-            Assert.True(viaDish.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions()) > 0.0);
-            Assert.True(awayDish.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions()) < 0.0);
+            Assert.False(model.MarginIfAimedAtKnown("node#1/0", "peer", 0.0, Here, Peer, new Positions()));
+        }
+
+        [Fact]
+        public void APeerReceivesWithNothingTurnedOnlyThroughAnOmniOrADishAlreadyAimedAtTheNodeAndTheMarginIsDegreesOfBeamLeft()
+        {
+            var aimedAtNode = Full(Dish("peer#1/0", RaAimKind.Vessel));
+            aimedAtNode.AimNodeId = "node";
+            var viaOmni = new RaRetargetModel("peer", new[] { Full(Omni()) }, _ => null, _ => true);
+            var viaDish = new RaRetargetModel("peer", new[] { aimedAtNode }, _ => null, _ => true);
+            var awayDish = new RaRetargetModel("peer", new[] { Full(Dish("peer#1/0")) }, _ => null, _ => true);
+
+            // An omni covers every way: 180 degrees. A dish aimed at the node has all its 5.7 degree beam left. A dish aimed at a body 78.7 degrees off has none: its beam less that angle is negative.
+            Assert.Equal(RaRetargetModel.OmniCoverageDegrees, viaOmni.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions()));
+            Assert.Equal(5.7, viaDish.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions()), 6);
+            var away = awayDish.PeerReceiveMargin("peer", "node", 0.0, Peer, Here, new Positions());
+            Assert.InRange(away, -80.0, -70.0);
+            Assert.True(awayDish.PeerReceiveKnown("peer", "node", 0.0, Peer, Here, new Positions()));
+        }
+
+        [Fact]
+        public void APeerWhoseOnlyDishHasAnAimThePlanCannotPlaceIsNotKnownToReceive()
+        {
+            var unplaced = Full(Dish("peer#1/0", RaAimKind.Unplaced));
+            var model = new RaRetargetModel("peer", new[] { unplaced }, _ => null, _ => true);
+
+            Assert.False(model.PeerReceiveKnown("peer", "node", 0.0, Peer, Here, new Positions()));
         }
 
         [Fact]

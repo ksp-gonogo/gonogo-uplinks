@@ -41,6 +41,9 @@ namespace Gonogo.RealAntennasUplink
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<RaPlannedAntenna>> _rosterAntennas =
             new System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<RaPlannedAntenna>>(StringComparer.Ordinal);
 
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, RaLinkSide> _rosterSides =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, RaLinkSide>(StringComparer.Ordinal);
+
         /// <summary>Each node's antennas, read again only when RealAntennas has changed one.</summary>
         private readonly RaPlannedAntennas _planned;
 
@@ -78,7 +81,11 @@ namespace Gonogo.RealAntennasUplink
             _kernel = kernel;
             _retargets = retargets;
             _turner = turner;
-            _planned = new RaPlannedAntennas(ra, new NodeFacts(this), (key, antennas) => _rosterAntennas[key] = antennas);
+            _planned = new RaPlannedAntennas(
+                ra,
+                new NodeFacts(this),
+                (key, antennas) => _rosterAntennas[key] = antennas,
+                (key, node) => _rosterSides[key] = SideOf(node as CommNode));
         }
 
         public RaCommsBackend(RaReflection ra, Kernel? kernel = null)
@@ -386,8 +393,224 @@ namespace Gonogo.RealAntennasUplink
             var toAntennas = Planned(toNode);
             return fromAntennas == null || toAntennas == null || fromAntennas.Count == 0 || toAntennas.Count == 0
                 ? null
-                : new RaContactLinkModel(
-                    fromAntennas, toAntennas, _ra.MinRelayTechLevel() ?? 0, fromNode?.isHome == true, toNode?.isHome == true, Occluders(ut));
+                : new RaLiveLinkModel(
+                    fromAntennas, toAntennas, SideOf(fromNode), SideOf(toNode), _ra.MinRelayTechLevel() ?? 0, Occluders(ut), BodyRadiusOf);
+        }
+
+        /// <summary>
+        /// The whole input of RealAntennas' link model as <c>realantennas.commsModel</c> carries it:
+        /// every craft's antennas, read afresh only where RealAntennas changed one, beside the
+        /// stations given, every body, and the relay minimum. Main thread.
+        /// </summary>
+        internal Dictionary<string, object?> CommsModelPayload(IReadOnlyList<RaModelNode> stations, double ut)
+        {
+            var nodes = new List<RaModelNode>(stations);
+            var vessels = FlightGlobals.Vessels;
+            if (vessels != null)
+            {
+                foreach (var vessel in vessels)
+                {
+                    var node = vessel?.connection?.Comm;
+                    var read = node == null ? null : _planned.Of(node, Now());
+                    if (read?.NodeId == null)
+                    {
+                        continue;
+                    }
+                    nodes.Add(new RaModelNode
+                    {
+                        Id = read.NodeId,
+                        BodyIndex = SideOf(node).BodyIndex,
+                        IsGroundStation = false,
+                        Antennas = read.Planned,
+                    });
+                }
+            }
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                nodes.AddRange(SavedCraftNodes());
+            }
+            return RaCommsModelWire.Payload(nodes, Occluders(ut), _ra.MinRelayTechLevel());
+        }
+
+        private object? _savedCraftOf;
+        private int _savedCraftCount = -1;
+        private List<RaModelNode> _savedCraft = new List<RaModelNode>();
+
+        /// <summary>
+        /// The save's other craft as the link model reads them in the vehicle editor,
+        /// where the game builds none of them: each craft that stores charge, with
+        /// the stored antennas RealAntennas would give it while it is not loaded,
+        /// rebuilt by RealAntennas' own loader. Read once for a save's stored craft
+        /// and kept, since nothing flies in the editor. Main thread.
+        /// </summary>
+        private List<RaModelNode> SavedCraftNodes()
+        {
+            var state = HighLogic.CurrentGame?.flightState;
+            var saved = state?.protoVessels;
+            if (saved == null)
+            {
+                return new List<RaModelNode>();
+            }
+            if (ReferenceEquals(_savedCraftOf, state) && _savedCraftCount == saved.Count)
+            {
+                return _savedCraft;
+            }
+            var nodes = new List<RaModelNode>();
+            foreach (var craft in saved)
+            {
+                var node = SavedCraftNode(craft);
+                if (node != null)
+                {
+                    nodes.Add(node);
+                }
+            }
+            _savedCraftOf = state;
+            _savedCraftCount = saved.Count;
+            _savedCraft = nodes;
+            return nodes;
+        }
+
+        /// <summary>One saved craft's node, or null for a craft with no antenna RealAntennas would link through, or with no charge.</summary>
+        private RaModelNode? SavedCraftNode(ProtoVessel? craft)
+        {
+            if (craft?.protoPartSnapshots == null)
+            {
+                return null;
+            }
+            var charge = new List<double>();
+            var antennas = new List<RaPlannedAntenna>();
+            foreach (var part in craft.protoPartSnapshots)
+            {
+                if (part == null)
+                {
+                    continue;
+                }
+                foreach (var resource in part.resources)
+                {
+                    if (resource != null && resource.resourceName == "ElectricCharge")
+                    {
+                        charge.Add(resource.amount);
+                    }
+                }
+                var deployable = part.FindModule(RaSavedCraft.DeployableModule);
+                var deployState = deployable?.moduleValues?.GetValue("deployState");
+                foreach (var module in part.modules)
+                {
+                    if (module == null || module.moduleName != RaSavedCraft.AntennaModule || module.moduleValues == null)
+                    {
+                        continue;
+                    }
+                    var transmitter = TransmitterOf(part.partInfo?.partPrefab);
+                    if (!RaSavedCraft.Carries(
+                            module.moduleValues.GetValue("Condition"),
+                            transmitter != null && transmitter.CanCommUnloaded(module),
+                            deployable != null,
+                            deployState))
+                    {
+                        continue;
+                    }
+                    var id = antennas.Count.ToString();
+                    var antenna = _ra.SavedAntenna(part.partInfo?.title, module.moduleValues);
+                    if (antenna == null)
+                    {
+                        // An antenna that cannot be rebuilt is listed with no figures, so a link through it is not known and never taken as down.
+                        antennas.Add(new RaPlannedAntenna { Id = id, Aim = RaAimKind.Unplaced });
+                        continue;
+                    }
+                    var one = RaAntennaFigures.Of(_ra, antenna, id);
+                    _planned.Aim(_ra.Target(antenna), one);
+                    // In flight RealAntennas gives a dish with no stored aim one of its own, which the editor cannot work out.
+                    if (one.Steerable && one.Aim == RaAimKind.Untargeted)
+                    {
+                        one.Aim = RaAimKind.Unplaced;
+                    }
+                    antennas.Add(one);
+                }
+            }
+            if (antennas.Count == 0 || !RaSavedCraft.HasCharge(charge))
+            {
+                return null;
+            }
+            var bodies = FlightGlobals.Bodies;
+            var index = craft.orbitSnapShot == null ? -1 : craft.orbitSnapShot.ReferenceBodyIndex;
+            return new RaModelNode
+            {
+                Id = "vessel:" + craft.vesselID,
+                BodyIndex = bodies != null && index >= 0 && index < bodies.Count ? index : (int?)null,
+                IsGroundStation = false,
+                Antennas = antennas,
+            };
+        }
+
+        /// <summary>The part's RealAntennas antenna module as the stock transmitter it is, or null for a part with none.</summary>
+        private static ModuleDataTransmitter? TransmitterOf(Part? prefab)
+        {
+            if (prefab?.Modules == null)
+            {
+                return null;
+            }
+            foreach (var module in prefab.Modules)
+            {
+                if (module is ModuleDataTransmitter transmitter && module.GetType().Name == RaSavedCraft.AntennaModule)
+                {
+                    return transmitter;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Who a link's end is: a craft by its plan id and the body it orbits, a station by the body it stands on.</summary>
+        private RaLinkSide SideOf(CommNode? node)
+        {
+            var bodies = FlightGlobals.Bodies;
+            var vessel = node == null ? null : OwnerOf(node) as Vessel;
+            var side = new RaLinkSide { IsHome = node?.isHome == true };
+            if (vessel != null)
+            {
+                side.NodeId = "vessel:" + vessel.id;
+                var index = bodies?.IndexOf(vessel.mainBody) ?? -1;
+                side.BodyIndex = index >= 0 ? index : (int?)null;
+            }
+            else if (side.IsHome)
+            {
+                var home = FlightGlobals.GetHomeBody();
+                var index = home == null ? -1 : bodies?.IndexOf(home) ?? -1;
+                side.BodyIndex = index >= 0 ? index : (int?)null;
+            }
+            return side;
+        }
+
+        /// <summary>A body's radius in metres by its index, or null for one the game does not list.</summary>
+        private static double? BodyRadiusOf(int index)
+        {
+            var bodies = FlightGlobals.Bodies;
+            return bodies != null && index >= 0 && index < bodies.Count && bodies[index] != null ? bodies[index].Radius : (double?)null;
+        }
+
+        /// <summary>
+        /// What RealAntennas reads of a body to give it a temperature: the body's own
+        /// albedo and core temperature offset, whether it has air and the air's
+        /// temperature one metre up, the Sun's luminosity RealAntennas holds, and the
+        /// game's Stefan-Boltzmann constant. Null where RealAntennas' luminosity cannot be
+        /// read, which leaves the body with the temperature it was captured at.
+        /// </summary>
+        private RaBodyThermal? ThermalOf(CelestialBody body)
+        {
+            var luminosity = _ra.SolarLuminosity();
+            if (luminosity == null)
+            {
+                return null;
+            }
+            return new RaBodyThermal
+            {
+                IsSun = body.isStar,
+                HasAtmosphere = body.atmosphere,
+                AtmosphereTemperature = body.GetTemperature(1.0),
+                Albedo = body.albedo,
+                CoreTemperatureOffset = body.coreTemperatureOffset,
+                SolarLuminosity = luminosity.Value,
+                StefanBoltzmann = PhysicsGlobals.StefanBoltzmanConstant,
+            };
         }
 
         /// <summary>Every body, with the temperature RealAntennas gives it, for the noise a dish picks up from one in its beam.</summary>
@@ -422,6 +645,7 @@ namespace Gonogo.RealAntennasUplink
                         RadiusMeters = bodies[i].Radius,
                         TemperatureKelvin = temperature.Value,
                         IsStar = bodies[i].isStar,
+                        Thermal = ThermalOf(bodies[i]),
                     });
                 }
             }
@@ -431,8 +655,9 @@ namespace Gonogo.RealAntennasUplink
         /// <summary>
         /// What a link between two nodes is worth at a separation, from both
         /// ends' antennas as they stand now: RealAntennas' own rate-ladder
-        /// strength (<see cref="RaLinkWorth"/>). Null when either end has no
-        /// antenna to read. Where an antenna points does not matter here.
+        /// strength (<see cref="RaLiveLinkStrength"/>), worked from RealAntennas' own
+        /// link computation with both ends placed. Null when either end has no antenna
+        /// to read.
         /// </summary>
         public IContactLinkStrength? LinkStrength(CommsNodeHandle? from, CommsNodeHandle? to, double ut)
         {
@@ -440,17 +665,24 @@ namespace Gonogo.RealAntennasUplink
             var toAntennas = Planned(to?.As<CommNode>());
             return fromAntennas == null || toAntennas == null || fromAntennas.Count == 0 || toAntennas.Count == 0
                 ? null
-                : new RaLinkStrength(fromAntennas, toAntennas);
+                : new RaLiveLinkStrength(
+                    fromAntennas,
+                    toAntennas,
+                    SideOf(from?.As<CommNode>()),
+                    SideOf(to?.As<CommNode>()),
+                    _ra.MinRelayTechLevel() ?? 0,
+                    Occluders(ut),
+                    BodyRadiusOf);
         }
 
         /// <summary>The least of the hops: a path carries the rate of its slowest link.</summary>
-        public double Combine(IReadOnlyList<double> hopStrengths) => RaLinkStrength.Weakest(hopStrengths);
+        public double Combine(IReadOnlyList<double> hopStrengths) => RaLiveLinkStrength.Weakest(hopStrengths);
 
         public IContactLinkStrength? RestoreLinkStrength(string modelId, IReadOnlyDictionary<string, object?> data) =>
-            modelId == RaLinkStrength.Model ? RaLinkStrength.From(data) : null;
+            RaLiveLinkStrength.From(modelId, data, BodyRadiusOf);
 
         public IContactLinkModel? RestoreLinkModel(string modelId, IReadOnlyDictionary<string, object?> data) =>
-            modelId == RaContactLinkModel.Model ? RaContactLinkModel.From(data) : null;
+            RaLiveLinkModel.From(modelId, data, BodyRadiusOf);
 
         private List<RaPlannedAntenna>? Planned(CommNode? commNode) => _planned.Of(commNode, Now())?.Planned;
 
@@ -474,7 +706,11 @@ namespace Gonogo.RealAntennasUplink
                 read.Planned,
                 id => _rosterAntennas.TryGetValue(id, out var antennas) ? antennas : null,
                 id => AutoRetargetAllowed(id),
-                occluders: Occluders(ut));
+                occluders: Occluders(ut),
+                side: SideOf(node?.As<CommNode>()),
+                sideOf: id => _rosterSides.TryGetValue(id, out var peerSide) ? peerSide : null,
+                bodyRadius: BodyRadiusOf,
+                minRelayTechLevel: _ra.MinRelayTechLevel() ?? 0);
         }
 
         public bool AutoRetargetAllowed(string nodeId) =>

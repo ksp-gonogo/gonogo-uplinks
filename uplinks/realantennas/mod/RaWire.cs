@@ -103,6 +103,7 @@ namespace Gonogo.RealAntennasUplink
                     ["band"] = antenna.Band,
                     ["txPowerDbm"] = antenna.TxPowerDbm,
                     ["powerDrawEc"] = antenna.PowerDrawEc,
+                    ["idlePowerDrawEc"] = antenna.IdlePowerDrawEc,
                     ["condition"] = antenna.Condition,
                     ["beamwidth"] = antenna.Beamwidth,
                     ["cone3Db"] = antenna.Cone3Db,

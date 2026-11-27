@@ -56,6 +56,44 @@ namespace GonogoRealAntennasUplink.Tests
             Assert.Equal(2, bag.GetProperty("antennaCount").GetInt32());
         }
 
+        [Fact]
+        public void AStationsAltitudeIsTheHeightItsHomeHoldsAndNullNeverZeroWhereThereIsNone()
+        {
+            Assert.Equal(75.5, RaGroundStations.Altitude(true, 75.5));
+            Assert.Equal(0.0, RaGroundStations.Altitude(true, 0.0));
+            Assert.Equal(-12.0, RaGroundStations.Altitude(true, -12.0));
+            Assert.Null(RaGroundStations.Altitude(true, null));
+            Assert.Null(RaGroundStations.Altitude(true, double.NaN));
+            Assert.Null(RaGroundStations.Altitude(true, double.PositiveInfinity));
+            Assert.Null(RaGroundStations.Altitude(false, 75.5));
+        }
+
+        [Fact]
+        public void AStationsAltitudeRidesTheCoreStationShapeThroughTheRealCodec()
+        {
+            var el = WirePayload.Of(
+                new CommsGroundStations
+                {
+                    Stations = new[]
+                    {
+                        new CommsGroundStation
+                        {
+                            Id = "Kerbal Space Center",
+                            Name = "Kerbal Space Center",
+                            BodyName = "Kerbin",
+                            Latitude = -0.0972,
+                            Longitude = -74.5577,
+                            Altitude = RaGroundStations.Altitude(true, 75.5),
+                        },
+                        new CommsGroundStation { Id = "Adrift", Name = "Adrift", Altitude = RaGroundStations.Altitude(false, 75.5) },
+                    },
+                },
+                "comms.groundStations");
+
+            Assert.Equal(75.5, el.GetProperty("stations")[0].GetProperty("altitude").GetDouble(), 6);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, el.GetProperty("stations")[1].GetProperty("altitude").ValueKind);
+        }
+
         [Theory]
         [InlineData(0.0, 0.0)]
         [InlineData(180.0, 180.0)]

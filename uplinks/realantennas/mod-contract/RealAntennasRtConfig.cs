@@ -89,6 +89,22 @@ public static class RealAntennasRtConfig
             // it carries [SitrepTopic] so EmitTopicMap names it with the `[]`
             // suffix the IsArray flag produces.
             typeof(RealAntennasAntennaState),
+            // realantennas.editor.power and its row: the idle draw of each antenna
+            // on the craft in the vehicle editor.
+            typeof(RealAntennasEditorPower),
+            typeof(RealAntennasEditorAntenna),
+            // The antenna link figures: one row type, and the three Topics that carry rows of it.
+            typeof(RealAntennasPlanAntenna),
+            typeof(RealAntennasEditorAntennaFigures),
+            typeof(RealAntennasVesselAntennaFigures),
+            typeof(RealAntennasStationFigures),
+            typeof(RealAntennasStationAntennaFigures),
+            // realantennas.commsModel: the link model's whole input, with the rows nested in it.
+            typeof(RealAntennasModelAntenna),
+            typeof(RealAntennasModelNode),
+            typeof(RealAntennasModelThermal),
+            typeof(RealAntennasModelBody),
+            typeof(RealAntennasCommsModel),
             // The two targeting commands' args. No [SitrepTopic] (they are write
             // shapes, not channels) but they carry [SitrepCommand], so
             // EmitCommandMap names them and ApplyUnitValueTypes retypes their

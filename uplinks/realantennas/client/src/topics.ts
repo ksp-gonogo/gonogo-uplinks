@@ -38,6 +38,9 @@ import type {
   CommsLinkMargin,
   RealAntennasAntennaChain,
   RealAntennasAntennaState,
+  RealAntennasCommsModel,
+  RealAntennasEditorAntennaFigures,
+  RealAntennasEditorPower,
   RealAntennasFleetRow,
   RealAntennasHopRate,
   RealAntennasVesselRetargeting,
@@ -95,6 +98,14 @@ export const REALANTENNAS_HOP_RATES_TOPIC = "realantennas.hopRates";
 export const REALANTENNAS_ANTENNAS_TOPIC = "realantennas.antennas";
 
 /**
+ * The idle draw of each antenna on the craft in the vehicle editor, as
+ * {@link RealAntennasEditorPower}. Its value must match
+ * `RealAntennasUplink.EditorPowerTopic` in ../../RealAntennasUplink.cs. The
+ * list is null outside the editor.
+ */
+export const REALANTENNAS_EDITOR_POWER_TOPIC = "realantennas.editor.power";
+
+/**
  * Per-antenna fallback chains: a bare array of
  * {@link RealAntennasAntennaChain}, one entry per antenna of the scoped craft
  * that is holding a chain, so an empty array means it holds none. Its value must
@@ -129,6 +140,25 @@ export const REALANTENNAS_RETARGETING_TOPIC = "realantennas.retargeting";
  */
 export const REALANTENNAS_FLEET_TOPIC = "realantennas.fleet";
 
+/**
+ * The whole input of RealAntennas' link model for a prediction: every node's
+ * antennas and aims, every body, and the lowest antenna tech level a craft relays
+ * with, as {@link RealAntennasCommsModel}. Its value must match
+ * `RealAntennasUplink.CommsModelTopic` in ../../RealAntennasUplink.cs.
+ *
+ * Delayed and held at home: it is the craft's and the stations' own record.
+ */
+export const REALANTENNAS_COMMS_MODEL_TOPIC = "realantennas.commsModel";
+
+/**
+ * The link figures of each antenna on the craft in the vehicle editor, as
+ * {@link RealAntennasEditorAntennaFigures}. Its value must match
+ * `RealAntennasUplink.EditorFiguresTopic` in ../../RealAntennasUplink.cs. The list
+ * is null outside the editor.
+ */
+export const REALANTENNAS_EDITOR_FIGURES_TOPIC =
+  "realantennas.editor.antennaFigures";
+
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "realantennas.available": boolean;
@@ -136,9 +166,12 @@ declare module "@ksp-gonogo/sitrep-sdk" {
     "comms.linkMargin": CommsLinkMargin;
     "realantennas.hopRates": RealAntennasHopRate[];
     "realantennas.antennas": RealAntennasAntennaState[];
+    "realantennas.editor.power": RealAntennasEditorPower;
     "realantennas.antennaChains": RealAntennasAntennaChain[];
     "realantennas.retargeting": RealAntennasVesselRetargeting[];
     "realantennas.fleet": RealAntennasFleetRow[];
+    "realantennas.commsModel": RealAntennasCommsModel;
+    "realantennas.editor.antennaFigures": RealAntennasEditorAntennaFigures;
   }
 }
 
@@ -147,9 +180,12 @@ registerUplinkTopic(COMMS_DATA_RATE_TOPIC);
 registerUplinkTopic(COMMS_LINK_MARGIN_TOPIC);
 registerUplinkTopic(REALANTENNAS_HOP_RATES_TOPIC);
 registerUplinkTopic(REALANTENNAS_ANTENNAS_TOPIC);
+registerUplinkTopic(REALANTENNAS_EDITOR_POWER_TOPIC);
 registerUplinkTopic(REALANTENNAS_CHAINS_TOPIC);
 registerUplinkTopic(REALANTENNAS_RETARGETING_TOPIC);
 registerUplinkTopic(REALANTENNAS_FLEET_TOPIC);
+registerUplinkTopic(REALANTENNAS_COMMS_MODEL_TOPIC);
+registerUplinkTopic(REALANTENNAS_EDITOR_FIGURES_TOPIC);
 
 // The runtime half of the relocation. Both registries are fed, by looping over
 // the generated maps rather than naming entries, so a Topic or type added to
@@ -227,6 +263,9 @@ export type _ResolvesHopRates = Expect<
 export type _ResolvesAntennas = Expect<
   Equal<TopicPayload<"realantennas.antennas">, RealAntennasAntennaState[]>
 >;
+export type _ResolvesEditorPower = Expect<
+  Equal<TopicPayload<"realantennas.editor.power">, RealAntennasEditorPower>
+>;
 export type _ResolvesChains = Expect<
   Equal<TopicPayload<"realantennas.antennaChains">, RealAntennasAntennaChain[]>
 >;
@@ -234,5 +273,14 @@ export type _ResolvesRetargeting = Expect<
   Equal<
     TopicPayload<"realantennas.retargeting">,
     RealAntennasVesselRetargeting[]
+  >
+>;
+export type _ResolvesCommsModel = Expect<
+  Equal<TopicPayload<"realantennas.commsModel">, RealAntennasCommsModel>
+>;
+export type _ResolvesEditorFigures = Expect<
+  Equal<
+    TopicPayload<"realantennas.editor.antennaFigures">,
+    RealAntennasEditorAntennaFigures
   >
 >;
