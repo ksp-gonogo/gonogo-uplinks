@@ -1,11 +1,14 @@
 import { getComponent } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
+  installRecordedLiveRun,
+  type RelayedRun,
   setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { renderWidget } from "@ksp-gonogo/ui-kit/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import recorded from "./__fixtures__/space-weather-climb.run.json" with { type: "json" };
 // Importing the real module runs its module-load registerComponent(...), which
 // is what the registry lookup below and `renderWidget` both read.
 import "./index.js";
@@ -125,6 +128,20 @@ type WidgetTree = ReturnType<typeof renderWidget>;
 
 let stream: ReturnType<typeof setupStreamFixture>;
 
+/**
+ * The live run the app flies for this craft: read at game time 1000 from the
+ * orbit and flight above, and recorded from the real controller (see the
+ * recordings beside its tests in the app's repository). The widget reads the
+ * altitude it places the mark from off this run, as it does in the app.
+ */
+const RECORDED: RelayedRun = recorded;
+
+let removeRun: (() => void) | undefined;
+
+function flyRecordedRun(): void {
+  removeRun = installRecordedLiveRun(RECORDED);
+}
+
 function mount(): WidgetTree {
   return renderWidget("space-weather", {
     instanceId: "sw-carried",
@@ -190,9 +207,15 @@ describe("SpaceWeather places the vessel from the carried altitude", () => {
     });
   });
 
+  afterEach(() => {
+    removeRun?.();
+    removeRun = undefined;
+  });
+
   it("places a vessel on the belt diagram at all", async () => {
     // The control. Without it every assertion below would also pass on a widget
     // whose diagram never places a craft.
+    flyRecordedRun();
     const tree = mount();
     emitClimbingOutOfPeriapsis();
     await waitFor(() => expect(vesselMarkCx(tree)).toBeGreaterThan(50));
@@ -203,6 +226,7 @@ describe("SpaceWeather places the vessel from the carried altitude", () => {
     // twenty minutes of climb have taken it past 1500 km, so a mark drawn from
     // the observation sits almost on the body while the craft is out near the
     // inner belt.
+    flyRecordedRun();
     const tree = mount();
     emitClimbingOutOfPeriapsis();
     await waitFor(() => expect(vesselMarkCx(tree)).toBeGreaterThan(50));

@@ -6,11 +6,9 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
-  Badge,
   Band,
   DataTable,
   EmptyState,
-  Inline,
   Stack,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
@@ -26,7 +24,7 @@ const STOCK_POWER_OUT = "out-of-power";
 /** One resource's line in the section: what is left at the end of the flight and when it runs out. */
 export interface SupplyRow {
   resource: string;
-  /** Units held at the end of the series, and the most the craft holds. */
+  /** Units held at the end of the plan, or at the end of the series where it names no end of the plan, and the most the craft holds. */
   end: number;
   capacity: number;
   /** The least and the most that can be held at the end where the two ends the models were flown at part: then `end` is not one figure the craft holds, and the row shows these. */
@@ -41,8 +39,10 @@ export interface SupplyRow {
   orLater?: boolean;
   /** True where the models mark the resource as not known, so what is left at the end is not a figure they stand behind. The moment it runs out is still given where it comes before the resource stops being known. */
   unknown?: boolean;
-  /** True where only some of the predicted flights reach the moment, so it may never come. */
-  possible?: boolean;
+  /** Seconds after the flight starts at which the resource stops being known, where that is after the start. */
+  unknownAfter?: number;
+  /** True where the resource only stops being known after the end of the plan, so what is left at the end is still a figure the models stand behind. */
+  endKnown?: boolean;
   /** True where a store that feeds the crew is not known before the moment, so the moment is the latest it can be and not one the models stand behind. */
   atLatest?: boolean;
 }
@@ -92,6 +92,40 @@ function emptiesAt(
   return undefined;
 }
 
+type Held = PlanningResources["samples"][number]["amounts"][string];
+
+/**
+ * What the craft holds of a resource at game time `ut`, read along the
+ * straight line between the samples either side of it, or `undefined` where
+ * `ut` is outside the series or a sample beside it does not list the resource.
+ */
+function heldAt(
+  series: PlanningResources,
+  resource: string,
+  ut: number,
+): Held | undefined {
+  const after = series.samples.findIndex((x) => x.ut >= ut);
+  if (after < 0) return undefined;
+  const b = series.samples[after];
+  const to = b.amounts[resource];
+  if (!to || after === 0 || b.ut === ut) return to;
+  const a = series.samples[after - 1];
+  const from = a.amounts[resource];
+  if (!from) return undefined;
+  const f = (ut - a.ut) / (b.ut - a.ut);
+  const between = (x: number, y: number) => x + (y - x) * f;
+  return {
+    current: between(from.current, to.current),
+    max: to.max,
+    ...(from.low !== undefined && to.low !== undefined
+      ? { low: between(from.low, to.low) }
+      : {}),
+    ...(from.high !== undefined && to.high !== undefined
+      ? { high: between(from.high, to.high) }
+      : {}),
+  };
+}
+
 /**
  * The supplies the model changes that the craft stores, one row each in the
  * order the series lists them. `supplies` is the resources the loaded profile
@@ -115,7 +149,12 @@ export function supplyRows(
       (resource === CHARGE ? supplies.size === 0 : !supplies.has(resource))
     )
       continue;
-    const end = last.amounts[resource];
+    /* What is left is read at the end of the plan: the series runs on past it, along the orbit the plan leaves the craft in. */
+    const end =
+      series.planEndUt === undefined
+        ? last.amounts[resource]
+        : (heldAt(series, resource, series.planEndUt) ??
+          last.amounts[resource]);
     if (!end || (end.current === held.current && held.current > 0)) continue;
     const lost = series.marks
       .filter((m) => m.condition === `unknown.${resource}`)
@@ -126,7 +165,13 @@ export function supplyRows(
       );
     const push = (row: SupplyRow) =>
       rows.push(
-        lost === undefined ? row : knownUntil(row, lost - first.ut),
+        lost === undefined
+          ? row
+          : knownUntil(
+              row,
+              lost - first.ut,
+              series.planEndUt !== undefined && lost > series.planEndUt,
+            ),
       );
     if (resource === CHARGE) {
       /*
@@ -145,9 +190,7 @@ export function supplyRows(
             Math.min(a.current, a.low ?? a.current),
           );
       const latest = power
-        ? power.latestUt !== undefined && power.latestUt > power.ut
-          ? power.latestUt - first.ut
-          : earliest
+        ? (latestOf(power) ?? power.ut) - first.ut
         : emptiesAt(series, resource, (a) => a.high ?? a.current);
       const spread =
         end.low !== undefined && end.high !== undefined && end.low !== end.high;
@@ -174,6 +217,7 @@ export function supplyRows(
     );
     const parted =
       end.low !== undefined && end.high !== undefined && end.low !== end.high;
+    const latest = mark && latestOf(mark);
     push({
       resource,
       end: end.current,
@@ -182,8 +226,8 @@ export function supplyRows(
         ? { endBetween: [end.low as number, end.high as number] as const }
         : {}),
       ...(mark ? { runsOutAt: mark.ut - first.ut } : {}),
-      ...(mark?.latestUt !== undefined && mark.latestUt > mark.ut
-        ? { runsOutLatestAt: mark.latestUt - first.ut }
+      ...(latest !== undefined
+        ? { runsOutLatestAt: latest - first.ut }
         : {}),
       projected: mark?.projected === true,
     });
@@ -196,11 +240,18 @@ export function supplyRows(
  * starts: what is left at the end is not known, and of the moment it runs
  * out only what comes before `at` stands. A moment that can only come after
  * it is not known either, and a range that runs past it keeps its earliest
- * end, as the earliest it can run out.
+ * end, as the earliest it can run out. Where the plan ends before `at`,
+ * `endKnown`, what is left at the end of the plan stands as well.
  */
-function knownUntil(row: SupplyRow, at: number): SupplyRow {
-  const { endBetween: _, runsOutAt, runsOutLatestAt, orLater, ...rest } = row;
-  const known = { ...rest, unknown: true, projected: false };
+function knownUntil(row: SupplyRow, at: number, endKnown: boolean): SupplyRow {
+  const { endBetween, runsOutAt, runsOutLatestAt, orLater, ...rest } = row;
+  const known = {
+    ...rest,
+    unknown: true,
+    ...(at > 0 ? { unknownAfter: at } : {}),
+    ...(endKnown ? { endKnown, ...(endBetween ? { endBetween } : {}) } : {}),
+    projected: false,
+  };
   if (runsOutAt === undefined || runsOutAt > at) return known;
   if (orLater || (runsOutLatestAt !== undefined && runsOutLatestAt > at))
     return { ...known, runsOutAt, orLater: true };
@@ -211,8 +262,9 @@ function knownUntil(row: SupplyRow, at: number): SupplyRow {
   };
 }
 
+/** A duration as Supplies writes it, its parts kept on one line so "4h 35min" never breaks in a narrow column. */
 const span = (seconds: number) =>
-  writeQuantity(value("s", seconds), { decimals: 0 });
+  writeQuantity(value("s", seconds), { decimals: 0 }).replaceAll(" ", "\u00a0");
 
 /** True where two moments fall in the same whole second, the finest a range of them is written to. */
 const sameSecond = (a: number, b: number) => Math.trunc(a) === Math.trunc(b);
@@ -226,16 +278,20 @@ function moment(at: number, latest: number | undefined): ReactNode {
   );
 }
 
-/** A moment with a "Possible" badge beside it where only some flights reach it. */
-function possibly(possible: boolean | undefined, moment: ReactNode) {
-  return possible ? (
-    <Inline gap="related-compact">
-      {moment}
-      <Badge size="sm">Possible</Badge>
-    </Inline>
-  ) : (
-    moment
-  );
+/** The latest a mark can arrive, in game seconds, where it is later than its earliest. A mark only some flights reach has none: it is read at its earliest alone. */
+function latestOf(m: PlanningResources["marks"][number]): number | undefined {
+  return !m.possible && m.latestUt !== undefined && m.latestUt > m.ut
+    ? m.latestUt
+    : undefined;
+}
+
+/** True where a mark's time is only an upper bound, as a store feeding the crew is not known before it. A mark only some flights reach is bounded by nothing. */
+function boundedAbove(
+  series: PlanningResources,
+  feeders: ReadonlySet<string>,
+  m: PlanningResources["marks"][number],
+): boolean {
+  return !m.possible && unknownFeedBefore(series, feeders, m.ut);
 }
 
 /** The moment the crew is lost, as seconds after the flight starts, when a supply that kills runs out in the flight, from the earliest consequence the model marks as a failure. */
@@ -250,17 +306,15 @@ export function crewLostAt(
   );
   if (!first || lost.length === 0) return undefined;
   const soonest = lost.reduce((a, b) => (b.ut < a.ut ? b : a));
+  const latest = latestOf(soonest);
   return {
     resource: CREW_LOST,
     end: 0,
     capacity: 0,
     runsOutAt: soonest.ut - first.ut,
-    ...(soonest.latestUt !== undefined && soonest.latestUt > soonest.ut
-      ? { runsOutLatestAt: soonest.latestUt - first.ut }
-      : {}),
+    ...(latest !== undefined ? { runsOutLatestAt: latest - first.ut } : {}),
     projected: soonest.projected === true,
-    ...(soonest.possible ? { possible: true } : {}),
-    ...(unknownFeedBefore(series, feeders, soonest.ut) ? { atLatest: true } : {}),
+    ...(boundedAbove(series, feeders, soonest) ? { atLatest: true } : {}),
   };
 }
 
@@ -275,8 +329,6 @@ export interface CrewMarkRow {
   latestAt?: number;
   /** True where a store that feeds the crew is not known before it, so `at` is not a figure the models stand behind and the latest it can arrive is the one to read. */
   atLatest?: boolean;
-  /** True where only some of the predicted flights reach the mark, so it may never come. */
-  possible?: boolean;
 }
 
 /** Every mark of what follows a condition, such as a kerbal being warned, in danger or lost, in the order they come. A mark past the end of the flight says so in its own label. */
@@ -289,15 +341,15 @@ export function crewMarks(
   return series.marks
     .filter((m) => m.consequence === true)
     .sort((a, b) => a.ut - b.ut)
-    .map((m) => ({
-      label: m.label,
-      at: m.ut - first.ut,
-      ...(m.latestUt !== undefined && m.latestUt > m.ut
-        ? { latestAt: m.latestUt - first.ut }
-        : {}),
-      ...(m.possible ? { possible: true } : {}),
-      ...(unknownFeedBefore(series, feeders, m.ut) ? { atLatest: true } : {}),
-    }));
+    .map((m) => {
+      const latest = latestOf(m);
+      return {
+        label: m.label,
+        at: m.ut - first.ut,
+        ...(latest !== undefined ? { latestAt: latest - first.ut } : {}),
+        ...(boundedAbove(series, feeders, m) ? { atLatest: true } : {}),
+      };
+    });
 }
 
 /** The resources the loaded profile's rules and processes take in, which is what feeds the crew, none until the profile has been read. */
@@ -351,8 +403,8 @@ function suppliesOf(
 
 /**
  * The Supplies section of planning mode's pane: each supply Kerbalism tracks
- * for the craft in the editor, with what is left at the end of the predicted
- * flight and the time it runs out, and a last row for the moment the crew is
+ * for the craft in the editor, with what is left at the end of the plan and
+ * the time it runs out, and a last row for the moment the crew is
  * lost when a supply that kills runs out.
  */
 export function SuppliesSection() {
@@ -392,10 +444,14 @@ export function SuppliesSection() {
               render: (r) =>
                 r.resource === CREW_LOST
                   ? ""
-                  : r.unknown
-                    ? "Not known"
+                  : r.unknown && !r.endKnown
+                    ? r.unknownAfter === undefined
+                      ? "Not known"
+                      : `Not known after ${span(r.unknownAfter)}`
                     : r.endBetween &&
-                      fmtAmt(r.endBetween[0]) !== fmtAmt(r.endBetween[1])
+                      /* Two ends that print the same figure, such as 0 and 0.00, are one figure. */
+                      Number(fmtAmt(r.endBetween[0])) !==
+                        Number(fmtAmt(r.endBetween[1]))
                     ? `${fmtAmt(r.endBetween[0])} to ${fmtAmt(r.endBetween[1])} of ${fmtAmt(r.capacity)} ${unitOf(r.resource)}`
                     : `${fmtAmt(r.endBetween?.[0] ?? r.end)} of ${fmtAmt(r.capacity)} ${unitOf(r.resource)}`,
             },
@@ -404,20 +460,17 @@ export function SuppliesSection() {
               header: "Runs out",
               align: "end",
               render: (r) =>
-                possibly(
-                  r.possible,
-                  r.unknown && r.runsOutAt === undefined ? (
-                    "Not known"
-                  ) : r.atLatest && r.runsOutAt !== undefined ? (
-                    `${span(r.runsOutLatestAt ?? r.runsOutAt)} at the latest`
-                  ) : r.runsOutAt === undefined ? (
-                    "Enough"
-                  ) : r.runsOutLatestAt === undefined ||
-                    sameSecond(r.runsOutLatestAt, r.runsOutAt) ? (
-                    `${span(r.runsOutAt)}${r.orLater ? " or later" : ""}${r.projected ? ", projected" : ""}`
-                  ) : (
-                    <Band min={value("s", r.runsOutAt)} max={value("s", r.runsOutLatestAt)} />
-                  ),
+                r.unknown && r.runsOutAt === undefined ? (
+                  "Not known"
+                ) : r.atLatest && r.runsOutAt !== undefined ? (
+                  `${span(r.runsOutLatestAt ?? r.runsOutAt)} at the latest`
+                ) : r.runsOutAt === undefined ? (
+                  "Enough"
+                ) : r.runsOutLatestAt === undefined ||
+                  sameSecond(r.runsOutLatestAt, r.runsOutAt) ? (
+                  `${span(r.runsOutAt)}${r.orLater ? " or later" : ""}${r.projected ? ", projected" : ""}`
+                ) : (
+                  <Band min={value("s", r.runsOutAt)} max={value("s", r.runsOutLatestAt)} />
                 ),
             },
           ]}
@@ -444,12 +497,9 @@ export function SuppliesSection() {
               header: "After the flight starts",
               align: "end",
               render: (r) =>
-                possibly(
-                  r.possible,
-                  r.atLatest
-                    ? `${span(r.latestAt ?? r.at)} at the latest`
-                    : moment(r.at, r.latestAt),
-                ),
+                r.atLatest
+                  ? `${span(r.latestAt ?? r.at)} at the latest`
+                  : moment(r.at, r.latestAt),
             },
           ]}
         />

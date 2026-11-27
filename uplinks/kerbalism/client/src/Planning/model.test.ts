@@ -3,7 +3,6 @@ import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
   buildSuppliesModel,
-  SENDING_AS_RANGE,
   SENDING_DEVICE_OFF,
   SPIN_NOT_COUNTED,
   STRESS_HIGH,
@@ -178,6 +177,49 @@ describe("Kerbalism's model of a craft in the editor", () => {
     ).toBe("WasteAtmosphere out");
   });
 
+  describe("a hidden capacity a process uses up", () => {
+    const generating = (
+      process: { title?: string; name?: string },
+      held: [number, number] = [0.75, 0.75],
+    ) =>
+      buildSuppliesModel({
+        "kerbalism.profile": {
+          ...profile,
+          rules: [],
+          processes: [
+            {
+              ...process,
+              modifiers: ["_RTG"],
+              inputs: { _RTG: perSecond(0.000000001888) },
+              outputs: { ElectricCharge: perSecond(1) },
+            },
+          ],
+        } as never,
+        "editor.parts": {
+          parts: [part("pod", ["ModuleCommand"], {}), part("rtg", [], { _RTG: held })],
+        } as never,
+        "kerbalism.editorPlan": plan(0, [{ partId: "rtg", resource: "_RTG", running: true }]),
+      });
+    const markOf = (model: ReturnType<typeof buildSuppliesModel>) =>
+      model?.conditions?.find((c) => c.id === "out._RTG")?.mark;
+
+    it("is marked as running out under the process's own title", () => {
+      expect(markOf(generating({ name: "radioisotope generator", title: "radioisotope generator" }))).toBe(
+        "Radioisotope generator out",
+      );
+      expect(markOf(generating({ name: "rtg process", title: "générateur" }))).toBe("Générateur out");
+    });
+
+    it("goes by the process's name where it has no title, and has no mark where it has neither", () => {
+      expect(markOf(generating({ name: "radioisotope generator", title: "" }))).toBe("Radioisotope generator out");
+      expect(markOf(generating({}))).toBeUndefined();
+    });
+
+    it("is not marked where the craft held none to run out of", () => {
+      expect(markOf(generating({ title: "radioisotope generator" }, [0, 0.75]))).toBeUndefined();
+    });
+  });
+
   describe("a plan made in flight", () => {
     const flying = (scene: string | undefined) =>
       buildSuppliesModel({
@@ -272,6 +314,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
             stopsAtOrBelow: 0.9 * 2 * 0.02,
             restartsAtShare: 0.25,
           },
+          stopsBecause: { short: "not enough charge" },
         },
       ]);
       expect(model?.resources?.[0]).toEqual({
@@ -731,7 +774,8 @@ describe("Kerbalism's model of a craft in the editor", () => {
     it("always draws the idle draw, and pays for sending only at the most end of a range, draining the data on the drives", () => {
       const m = flying(figures);
       expect(charge(m).some((r) => r.perSecond === -0.084)).toBe(true);
-      expect(labels(m)).toContain(SENDING_AS_RANGE);
+      /* The range is shown by the figures themselves, with no notice naming a cause. */
+      expect(labels(m).filter((l) => /range|link/i.test(l))).toEqual([]);
       /* The least end sends nothing; the model itself and the most end send at the whole difference, 2.273 EC/s, while the data lasts. */
       expect(sending(m?.bounds?.least)).toBeUndefined();
       for (const end of [m, m?.bounds?.most]) {
@@ -1636,7 +1680,11 @@ describe("Kerbalism's model of a craft in the editor", () => {
         fatalThreshold: units(1),
         modifiers: ["poisoning"],
       };
-      const poisoned = (env: Record<string, unknown>) =>
+      const sealed = [{ partId: "pod", pressurizable: true }];
+      const poisoned = (
+        env: Record<string, unknown>,
+        habitats: { partId: string; pressurizable: boolean | null }[] | null = sealed,
+      ) =>
         buildSuppliesModel({
           "kerbalism.profile": {
             rules: [{ name: "eating", input: "Food", ratePerSecond: perSecond(0.001) }, co2],
@@ -1652,7 +1700,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
               }),
             ],
           } as never,
-          "kerbalism.editorPlan": plan(1, []),
+          "kerbalism.editorPlan": { ...plan(1, []), habitats } as never,
         });
 
       it("names what is too high by the resource's display name as the game shows it, not by the rule's title", () => {
@@ -1666,7 +1714,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
           "editor.parts": {
             parts: [part("pod", ["ModuleCommand"], { Atmosphere: [4000, 4000], WasteAtmosphere: [0, 4000], Food: [1, 1] })],
           } as never,
-          "kerbalism.editorPlan": plan(1, []),
+          "kerbalism.editorPlan": { ...plan(1, []), habitats: sealed } as never,
         });
         expect(
           model?.conditions?.find((c) => c.resource === "WasteAtmosphere")?.followedBy?.mark,
@@ -1685,6 +1733,35 @@ describe("Kerbalism's model of a craft in the editor", () => {
         });
         expect(condition?.followedBy?.afterSeconds).toBeCloseTo(1 / 0.0005555, 6);
         expect(condition?.followedBy?.recoversPerStep).toBe(0.002);
+      });
+
+      it("never builds on a craft none of whose habitats can hold pressure, whose waste air Kerbalism does not count", () => {
+        const model = poisoned(
+          { poisoningThreshold: 0.02, poisoningFactor: 0 },
+          [{ partId: "pod", pressurizable: false }],
+        );
+        expect(model?.conditions?.some((c) => c.resource === "WasteAtmosphere")).toBe(false);
+        expect(model?.gaps ?? []).not.toContainEqual(
+          expect.objectContaining({ id: "not-predicted.co2 poisoning" }),
+        );
+      });
+
+      it("is named as not predicted when which habitats can hold pressure was not read, or only some can", () => {
+        for (const habitats of [
+          null,
+          [{ partId: "pod", pressurizable: null }],
+          [
+            { partId: "pod", pressurizable: true },
+            { partId: "cockpit", pressurizable: false },
+          ],
+        ]) {
+          const model = poisoned({ poisoningThreshold: 0.02, poisoningFactor: 0 }, habitats);
+          expect(model?.conditions?.some((c) => c.resource === "WasteAtmosphere")).toBe(false);
+          expect(model?.gaps).toContainEqual({
+            id: "not-predicted.co2 poisoning",
+            label: "Co2 poisoning is not predicted",
+          });
+        }
       });
 
       it("is named as not predicted when the threshold is not known, or poisoning also builds below it", () => {
@@ -1866,6 +1943,74 @@ describe("Kerbalism experiments", () => {
       });
       expect(sender(linked)).toBeDefined();
       expect(linked?.stores?.some((s) => s.resource === "kerbalism.sending.begun")).toBe(false);
+    });
+
+    describe("for a pod's Crew Report, which records over every body", () => {
+      const air = { albedo: 0.3, atmosphereDepth: 200_000, ocean: false, flyingAltitudeThreshold: 120_000, spaceAltitudeThreshold: 200_000_000 };
+      const bodies = (sun: Record<string, unknown> | undefined) => ({
+        ...environment.bodies,
+        Jool: { ...air, bodyFlux: 3 },
+        /* A star's body flux is not read, as it gives none beside its own light. */
+        ...(sun ? { Sun: sun } : {}),
+      });
+      const row = (biome: string) => ({ biome, scienceRemaining: value("science", 1), scienceMax: value("science", 1) });
+      const split = (body: string, situation: string) =>
+        subject(body, situation, { biomeSplit: true, biomeKind: "map", biomes: [row("Shores"), row("Grasslands")] });
+      /* What the mod sends: no situation on the ground of a body that has none, and one subject with no biome where a body has no biome map. */
+      const crewReport = {
+        title: "Crew Report",
+        situations: ["SrfLanded", "SrfSplashed", "FlyingLow", "FlyingHigh", "InSpaceLow", "InSpaceHigh"],
+        bodies: ["Kerbin", "Mun", "Jool", "Sun"],
+        dataSize: value("MB", 5),
+        fullResultSeconds: value("s", 10),
+        subjects: [
+          split("Kerbin", "SrfLanded"),
+          split("Kerbin", "SrfSplashed"),
+          split("Kerbin", "FlyingLow"),
+          subject("Kerbin", "FlyingHigh"),
+          subject("Kerbin", "InSpaceLow"),
+          subject("Kerbin", "InSpaceHigh"),
+          split("Mun", "SrfLanded"),
+          subject("Mun", "InSpaceLow"),
+          subject("Mun", "InSpaceHigh"),
+          ...["Jool", "Sun"].flatMap((body) =>
+            ["FlyingLow", "FlyingHigh", "InSpaceLow", "InSpaceHigh"].map((situation) => subject(body, situation)),
+          ),
+        ],
+      };
+      const flown = (sun: Record<string, unknown> | undefined) =>
+        run(crewReport, antennas, 1, { transmitScience: true, bodies: bodies(sun) });
+
+      it("is offered once the star's heights are sent, with its megabytes over every body in the data that waits", () => {
+        const linked = flown({ ...air, bodyFlux: null })?.linked;
+        expect(linked).toBeDefined();
+        expect(linked?.processes?.find((p) => p.gate === `experiment.${ID}.Sun.InSpaceLow`)?.outputs[DATA]).toBe(0.5);
+        expect(linked?.processes?.find((p) => p.gate === `experiment.${ID}.Jool.FlyingLow`)?.outputs[DATA]).toBe(0.5);
+      });
+
+      it("is not offered while a body the experiment records over has no figures, which is not known and never taken as nothing", () => {
+        expect(flown(undefined)?.linked).toBeUndefined();
+      });
+    });
+
+    it("halts a scanner while the drives are full, as the game does, and only where the data on them is counted", () => {
+      const id = "device:pod:SCANsat:0";
+      /* KerbalismScansat.cs: megabytes that do not fit stay owed, and the scanner stays off until every one of them is stored. */
+      const rule = withScanner()?.switches?.find((s) => s.id === id)?.stopsWhenFull;
+      expect(rule?.resource).toBe(DATA);
+      expect(rule?.owed).toMatch(/^scansat\.covered\.\d+$/);
+      expect(withScanner()?.processes?.find((p) => p.switch === id && p.outputs[DATA])?.inputs).toHaveProperty(rule?.owed ?? "");
+      expect(withScanner()?.bounds?.most?.switches?.find((s) => s.id === id)?.stopsWhenFull).toEqual(rule);
+      const first = run({}, { ...antennas, devices: [scanner()] }, 1, { transmitScience: true }, { "scansat.available": true });
+      expect(first?.switches?.find((s) => s.id === id)?.stopsWhenFull).toBeUndefined();
+    });
+
+    it("gives the words for why a scanner stopped, for each way it stops, so a plan can say it did not hear a group", () => {
+      const id = "device:pod:SCANsat:0";
+      const linked = withScanner()?.switches?.find((s) => s.id === id);
+      expect(linked?.stopsBecause).toEqual({ full: "drives full", short: "not enough charge" });
+      const first = run({}, { ...antennas, devices: [scanner()] }, 1, { transmitScience: true }, { "scansat.available": true });
+      expect(first?.switches?.find((s) => s.id === id)?.stopsBecause).toEqual({ short: "not enough charge" });
     });
 
     it("is not offered while a scanner's megabytes or scan type were not read, or nothing works out its coverage", () => {

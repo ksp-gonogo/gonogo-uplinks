@@ -74,7 +74,7 @@ namespace GonogoKerbalismUplink.Tests
                 nameof(KerbalismSpaceWeather), nameof(KerbalismStarInfo), nameof(KerbalismStormEntry),
                 nameof(KerbalismLifeSupport), nameof(KerbalismResource), nameof(KerbalismHabitat),
                 nameof(KerbalismProcessEntry), nameof(KerbalismGreenhouseEntry),
-                nameof(KerbalismCrewEntry), nameof(KerbalismCrewRule), nameof(KerbalismEva), nameof(KerbalismEvaRule), nameof(KerbalismEditorPlan), nameof(KerbalismEditorProcess), nameof(KerbalismEditorDevice), nameof(KerbalismEditorAction), nameof(KerbalismEditorExperiment), nameof(KerbalismRequirement), nameof(KerbalismExperimentSubject), nameof(KerbalismExperimentBiome), nameof(KerbalismVesselThermal),
+                nameof(KerbalismCrewEntry), nameof(KerbalismCrewRule), nameof(KerbalismEva), nameof(KerbalismEvaRule), nameof(KerbalismEditorPlan), nameof(KerbalismEditorProcess), nameof(KerbalismEditorDevice), nameof(KerbalismEditorHabitat), nameof(KerbalismEditorAction), nameof(KerbalismEditorExperiment), nameof(KerbalismRequirement), nameof(KerbalismExperimentSubject), nameof(KerbalismExperimentBiome), nameof(KerbalismVesselThermal),
                 nameof(KerbalismProfile), nameof(KerbalismResourceDef), nameof(KerbalismRuleDef),
                 nameof(KerbalismEnvironment), nameof(KerbalismBodyThermal),
                 nameof(KerbalismProcessDef), nameof(KerbalismFeatures), nameof(KerbalismTransmission),

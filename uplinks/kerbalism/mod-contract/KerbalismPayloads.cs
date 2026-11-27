@@ -728,6 +728,13 @@ public class KerbalismEditorPlan
     /// </summary>
     public List<KerbalismEditorExperiment>? Experiments { get; set; }
 
+    /// <summary>
+    /// Each part of the craft that is a Kerbalism habitat, with whether it can
+    /// hold air pressure. Empty when the craft has none. <c>null</c> when the
+    /// parts could not be read, which is not an empty list.
+    /// </summary>
+    public List<KerbalismEditorHabitat>? Habitats { get; set; }
+
     /// <summary>The file space left on all the craft's drives: each drive's capacity less the files it already holds (<c>Drive.FileCapacityAvailable</c>). <c>null</c> when any drive is unlimited or a drive could not be read.</summary>
     [SitrepUnit(GonogoKerbalismUplink.Contract.Units.Megabytes)]
     public double? DriveFileCapacity { get; set; }
@@ -994,6 +1001,34 @@ public class KerbalismEditorAction
     [SitrepUnit(Units.Text)]
     public string? Sets { get; set; }
 }
+/// <summary>
+/// One habitat part of the craft. Part of <see cref="KerbalismEditorPlan"/>.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismEditorHabitat
+{
+    /// <summary>The part, by its id in <c>editor.parts</c> for a plan made in the editor and in <c>vessel.parts</c> for one made in flight.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? PartId { get; set; }
+
+    /// <summary>
+    /// Whether the habitat can hold air pressure. Kerbalism counts the waste air
+    /// of a habitat that can toward the craft's CO2 poisoning, and never that of
+    /// one that cannot, such as the Mk1 Command Pod. <c>null</c> when it could
+    /// not be read.
+    /// <internal>
+    /// Habitat.nonPressurizable, set when the part's max_pressure is under
+    /// Settings.PressureThreshold; VesselHabitatInfo.HabitatsUpdate leaves such a
+    /// habitat's WasteAtmosphere out of the poisoning sum and keeps its volume in.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? Pressurizable { get; set; }
+}
+
 /// <summary>
 /// One process controller on a part of the craft in the vehicle editor: which
 /// pseudo-resource it gates on and whether it is switched on. Part of

@@ -25,6 +25,31 @@ namespace Gonogo.KerbalismUplink
         public const string NoScannerModule =
             "this part has no SCANsat scanner module for Kerbalism's scanner to drive";
 
+        /// <summary>The class name every scanner's device is named by in a plan, whichever scanner class the part carries.</summary>
+        public const string ScannerDeviceName = "SCANsat";
+
+        /// <summary>
+        /// The place of one scanner among the scanner modules of its part, in module order,
+        /// which with <see cref="ScannerDeviceName"/> is how the SCANsat Uplink names the same
+        /// device. SCANsat's scanners are its <c>SCANsat</c> class and the resource scanner
+        /// derived from it, and a module that senses nothing is not a scanner. Null when
+        /// <paramref name="scanner"/> is not among them.
+        /// </summary>
+        public static int? ScannerOrdinal<T>(
+            IEnumerable<T> modules, T scanner, Func<T, string> className, Func<T, int?> sensorType) where T : class
+        {
+            var ordinal = 0;
+            foreach (var module in modules)
+            {
+                var name = className(module);
+                if (name != ScannerDeviceName && name != "ModuleSCANresourceScanner") continue;
+                if (sensorType(module) == 0) continue;
+                if (ReferenceEquals(module, scanner)) return ordinal;
+                ordinal++;
+            }
+            return null;
+        }
+
         /// <param name="locate">The SCANsat module on the part, or null when it has none</param>
         /// <param name="start">Kerbalism's start, or null when the build has none</param>
         /// <param name="stop">Kerbalism's stop, or null when the build has none</param>

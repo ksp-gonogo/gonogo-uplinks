@@ -58,6 +58,19 @@ namespace GonogoKerbalismUplink.Tests
         }
 
         [Fact]
+        public void Forgetting_lets_go_of_every_noted_subject_unread()
+        {
+            var tracker = new ChangeTracker();
+            tracker.Touch(new object(), 1.0);
+
+            tracker.Forget();
+
+            var read = 0;
+            Assert.False(tracker.Settle(_ => { read++; return 2.0; }));
+            Assert.Equal(0, read);
+        }
+
+        [Fact]
         public void Nothing_touched_is_no_change()
         {
             Assert.False(new ChangeTracker().Settle(_ => 0.0));

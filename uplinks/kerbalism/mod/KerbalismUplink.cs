@@ -538,7 +538,8 @@ namespace Gonogo.KerbalismUplink
                         _k.EditorExperiments(vessel.parts, inFlight: true),
                         _k.EditorDrives(vessel.parts),
                         _k.VesselThermal(vessel),
-                        _k.EditorComfort(vessel.parts)),
+                        _k.EditorComfort(vessel.parts),
+                        habitats: _k.EditorHabitats(vessel.parts, inFlight: true)),
                 };
             }
             if (HighLogic.LoadedScene != GameScenes.EDITOR)
@@ -561,7 +562,8 @@ namespace Gonogo.KerbalismUplink
                     _k.EditorExperiments(parts),
                     _k.EditorDrives(parts),
                     comfort: _k.EditorComfort(parts),
-                    antennas: _k.EditorAntennas(parts)),
+                    antennas: _k.EditorAntennas(parts),
+                    habitats: _k.EditorHabitats(parts)),
             };
         }
 

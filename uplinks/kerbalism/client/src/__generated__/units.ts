@@ -165,6 +165,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     state: "text",
     title: "text",
   },
+  "KerbalismEditorHabitat": {
+    partId: "text",
+    pressurizable: "flag",
+  },
   "KerbalismEditorPlan": {
     antennaInternalDraw: "units/s",
     antennaSendingDraw: "units/s",
@@ -670,6 +674,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "KerbalismEditorPlan": {
     devices: "KerbalismEditorDevice[]",
     experiments: "KerbalismEditorExperiment[]",
+    habitats: "KerbalismEditorHabitat[]",
     processes: "KerbalismEditorProcess[]",
     thermal: "KerbalismVesselThermal",
   },
@@ -720,6 +725,7 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "kerbalism.editorPlan": {
     devices: "KerbalismEditorDevice[]",
     experiments: "KerbalismEditorExperiment[]",
+    habitats: "KerbalismEditorHabitat[]",
     processes: "KerbalismEditorProcess[]",
     thermal: "KerbalismVesselThermal",
   },

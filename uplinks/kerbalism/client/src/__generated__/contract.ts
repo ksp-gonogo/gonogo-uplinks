@@ -811,6 +811,12 @@ export interface KerbalismEditorPlan
 	*/
 	experiments?: KerbalismEditorExperiment[] | null;
 	/**
+	* Each part of the craft that is a Kerbalism habitat, with whether it can hold
+	* air pressure. Empty when the craft has none. `null` when the parts could not
+	* be read, which is not an empty list.
+	*/
+	habitats?: KerbalismEditorHabitat[] | null;
+	/**
 	* The file space left on all the craft's drives: each drive's capacity less
 	* the files it already holds (`Drive.FileCapacityAvailable`). `null` when any
 	* drive is unlimited or a drive could not be read.
@@ -1090,6 +1096,21 @@ export interface KerbalismEditorAction
 	label?: string | null;
 	/** What it does: `on`, `off` or `toggle`. */
 	sets?: string | null;
+}
+/** One habitat part of the craft. Part of `KerbalismEditorPlan`. */
+export interface KerbalismEditorHabitat
+{
+	/**
+	* The part, by its id in `editor.parts` for a plan made in the editor and in
+	* `vessel.parts` for one made in flight.
+	*/
+	partId?: string | null;
+	/**
+	* Whether the habitat can hold air pressure. Kerbalism counts the waste air of
+	* a habitat that can toward the craft's CO2 poisoning, and never that of one
+	* that cannot, such as the Mk1 Command Pod. `null` when it could not be read.
+	*/
+	pressurizable?: boolean | null;
 }
 /**
 * One process controller on a part of the craft in the vehicle editor: which

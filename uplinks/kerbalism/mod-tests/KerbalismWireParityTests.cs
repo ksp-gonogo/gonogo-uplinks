@@ -151,7 +151,8 @@ public class KerbalismWireParityTests
             new[] { new KeyValuePair<string, EditorDeviceRaw>("1234", new EditorDeviceRaw { Module = "Harvester", Device = "Harvester", Ordinal = 0, HarvestType = 0, MinPressure = 1.0, Deployed = true, DeployDevice = "ModuleAnimationGroup", DeployOrdinal = 0, DeployActions = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Deploy Drill", "on") }, ResearcherAboard = null, Title = "Active Shield", EcRate = 0.5, Running = true, ActionLabel = "Toggle Shield" }) },
             new[] { new KeyValuePair<string, EditorExperimentRaw>("1234", new EditorExperimentRaw { Ordinal = 0, Title = "Magnetometer", EcRate = 0.1, State = "Running", Actions = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Start", "on") }, Situations = new List<string> { "InSpaceLow" }, Bodies = new List<string> { "Kerbin" }, Requirements = new List<(string, double?, string?)> { ("AltitudeMax", 250000.0, null) }, DataSize = 10, FullResultSeconds = 100, IsSample = false, Subjects = new List<ExperimentSubjectRaw> { new ExperimentSubjectRaw { Body = "Kerbin", Situation = "InSpaceLow", BiomeSplit = false, Remaining = 4.0, Max = 8.0 }, new ExperimentSubjectRaw { Body = "Kerbin", Situation = "SrfLanded", BiomeSplit = true, BiomeKind = "map", Biomes = new List<(string, double?, double?)> { ("Shores", 3.0, 6.0), ("Grasslands", null, null) } } } }) },
             new EditorDrivesRaw { FileCapacity = 50, SampleCapacity = 1024, FileUnlimited = false, SampleUnlimited = false },
-            new VesselThermalRaw { SolarCrossSection = 4, BodyCrossSection = 3.5, BodyCrossSectionOrbitAverage = 3.2, SurfaceArea = 26, Emissivity = 0.9 });
+            new VesselThermalRaw { SolarCrossSection = 4, BodyCrossSection = 3.5, BodyCrossSectionOrbitAverage = 3.2, SurfaceArea = 26, Emissivity = 0.9 },
+            habitats: new[] { new KeyValuePair<string, EditorHabitatRaw>("1234", new EditorHabitatRaw { Pressurizable = false }) });
 
         var diagnostics = KerbalismCapture.BuildDiagnostics(new DiagnosticsRaw
         {
@@ -211,6 +212,7 @@ public class KerbalismWireParityTests
 
             [T("KerbalismEditorProcess")] = Entry(((Dictionary<string, object?>)editorPlan)["processes"], 0),
             [T("KerbalismEditorDevice")] = Entry(((Dictionary<string, object?>)editorPlan)["devices"], 0),
+            [T("KerbalismEditorHabitat")] = Entry(((Dictionary<string, object?>)editorPlan)["habitats"], 0),
             [T("KerbalismEditorExperiment")] = Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0),
             [T("KerbalismExperimentSubject")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0))["subjects"], 0),
             [T("KerbalismExperimentBiome")] = Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)Entry(((Dictionary<string, object?>)editorPlan)["experiments"], 0))["subjects"], 1))["biomes"], 0),

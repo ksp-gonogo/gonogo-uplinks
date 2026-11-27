@@ -15,6 +15,8 @@ namespace Gonogo.KerbalismUplink
     /// science retrieved at the space centre, which the game announces with
     /// <c>GameEvents.OnScienceRecieved</c>. A postfix on each of the three and a handler for the
     /// event bump <see cref="Value"/>; the cap does not change during a game.
+    /// Loading a game replaces every subject, so the count moves then too and
+    /// the subjects noted before it are let go.
     ///
     /// Reached by reflection only, as Kerbalism may not be installed. Where it cannot attach,
     /// <see cref="Attached"/> stays false and a reader must not keep a reading, as nothing says
@@ -78,6 +80,12 @@ namespace Gonogo.KerbalismUplink
         private sealed class ScienceListener
         {
             public void OnScience(float credit, ScienceSubject subject, ProtoVessel vessel, bool data) => Bump();
+
+            public void OnGameLoad(ConfigNode node)
+            {
+                Changes.Forget();
+                Bump();
+            }
         }
 
         private static bool _subscribed;
@@ -143,6 +151,7 @@ namespace Gonogo.KerbalismUplink
                     harmony.Patch(target, prefix: prefix, postfix: postfix);
                 }
                 Attached = true;
+                GameEvents.onGameStateLoad.Add(new ScienceListener().OnGameLoad);
                 SubscribeToScience();
                 return true;
             }

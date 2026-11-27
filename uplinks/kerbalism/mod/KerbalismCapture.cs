@@ -581,7 +581,8 @@ namespace Gonogo.KerbalismUplink
             EditorDrivesRaw? drives = null,
             VesselThermalRaw? thermal = null,
             ComfortRaw? comfort = null,
-            AntennaRaw? antennas = null) =>
+            AntennaRaw? antennas = null,
+            IEnumerable<KeyValuePair<string, EditorHabitatRaw>>? habitats = null) =>
             new(StringComparer.Ordinal)
             {
                 ["scene"] = scene,
@@ -670,6 +671,13 @@ namespace Gonogo.KerbalismUplink
                                     .ToList(),
                             })
                             .ToList(),
+                    })
+                    .ToList(),
+                ["habitats"] = habitats?
+                    .Select(h => (object)new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["partId"] = h.Key,
+                        ["pressurizable"] = h.Value.Pressurizable,
                     })
                     .ToList(),
                 ["driveFileCapacity"] = drives?.FileCapacity,

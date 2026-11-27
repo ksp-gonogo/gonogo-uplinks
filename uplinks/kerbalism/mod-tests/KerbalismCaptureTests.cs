@@ -487,6 +487,26 @@ public class KerbalismCaptureTests
     }
 
     [Fact]
+    public void BuildEditorPlan_says_which_habitats_can_hold_pressure_and_leaves_unread_ones_null()
+    {
+        var plan = KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1,
+            habitats: new[]
+            {
+                new KeyValuePair<string, EditorHabitatRaw>("7", new EditorHabitatRaw { Pressurizable = false }),
+                new KeyValuePair<string, EditorHabitatRaw>("8", new EditorHabitatRaw { Pressurizable = true }),
+                new KeyValuePair<string, EditorHabitatRaw>("9", new EditorHabitatRaw()),
+            });
+        var habitats = ((List<object>)plan["habitats"]!).Cast<Dictionary<string, object?>>().ToList();
+        Assert.Equal(new object?[] { "7", "8", "9" }, habitats.Select(h => h["partId"]).ToArray());
+        Assert.Equal(new object?[] { false, true, null }, habitats.Select(h => h["pressurizable"]).ToArray());
+
+        Assert.Empty((List<object>)KerbalismCapture.BuildEditorPlan(
+            "editor", 1, 1, habitats: new KeyValuePair<string, EditorHabitatRaw>[0])["habitats"]!);
+        Assert.Null(KerbalismCapture.BuildEditorPlan("editor", 1, 1)["habitats"]);
+    }
+
+    [Fact]
     public void BuildEditorPlan_carries_the_crafts_comfort_and_leaves_an_unread_one_null_not_empty()
     {
         var read = KerbalismCapture.BuildEditorPlan(

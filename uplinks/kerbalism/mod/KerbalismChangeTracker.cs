@@ -28,6 +28,12 @@ namespace Gonogo.KerbalismUplink
             }
         }
 
+        /// <summary>Lets go of every noted subject without reading it, for when the game that held them is gone.</summary>
+        public void Forget()
+        {
+            lock (_gate) _before.Clear();
+        }
+
         /// <summary>
         /// True if any noted subject now holds a figure other than the one noted, or one that cannot be
         /// read; forgets them all either way.

@@ -149,6 +149,12 @@ namespace Gonogo.KerbalismUplink
         public double? BodyCrossSectionOrbitAverage;
     }
 
+    /// <summary>One Kerbalism <c>Habitat</c> module on a craft: whether it can hold air pressure (<c>!Habitat.nonPressurizable</c>). Null when unread.</summary>
+    public sealed class EditorHabitatRaw
+    {
+        public bool? Pressurizable;
+    }
+
     /// <summary>The craft's drives in the editor: their summed file and sample space, and whether any is unlimited.</summary>
     public sealed class EditorDrivesRaw
     {

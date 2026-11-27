@@ -105,6 +105,7 @@ describe("the Supplies section of the Planning pane", () => {
       end: 0,
       capacity: 100,
       unknown: true,
+      unknownAfter: 31_883,
       projected: false,
       runsOutAt: 1_916,
       runsOutLatestAt: 29_934,
@@ -119,40 +120,140 @@ describe("the Supplies section of the Planning pane", () => {
     await mount();
     act(() => setPlanningResources(drained(29_934)));
     const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
-    expect(within(row).getAllByText("Not known")).toHaveLength(1);
+    expect(within(row).getByText("Not known after 1d 2h")).toBeTruthy();
+    expect(within(row).queryByText("Not known")).toBeNull();
     expect(row.textContent).toContain("31min 56s");
     expect(row.textContent).toContain("–");
   });
 
-  it("badges a crew mark only some flights reach as possible, in the crew lost row and its own, and writes a range whose ends write the same as that one moment", async () => {
-    const possible = {
+  it("reads a crew mark only some flights reach at its earliest alone with no word for it, and writes a range whose ends write the same as that one moment", async () => {
+    const reached = {
       ...series,
       marks: [
         ...series.marks,
-        { ut: 1_400, label: "Crew lost, WasteAtmosphere is too high", consequence: true, tone: "no-go", latestUt: 1_400.57, possible: true },
-        { ut: 1_600, label: "Crew lost, no Oxygen for breathing", consequence: true, tone: "no-go" },
+        { ut: 1_400, label: "Crew lost, WasteAtmosphere is too high", consequence: true, tone: "no-go", latestUt: 1_900, possible: true },
+        { ut: 1_600, label: "Crew lost, no Oxygen for breathing", consequence: true, tone: "no-go", latestUt: 1_600.57 },
       ],
     } as unknown as typeof series;
-    expect(crewLostAt(possible)).toMatchObject({ runsOutAt: 400, possible: true });
-    expect(crewMarks(possible)[0]).toMatchObject({
+    expect(crewLostAt(reached)).toMatchObject({ runsOutAt: 400 });
+    expect(crewLostAt(reached)).not.toHaveProperty("runsOutLatestAt");
+    expect(crewMarks(reached)[0]).toMatchObject({
       label: "Crew lost, WasteAtmosphere is too high",
       at: 400,
-      possible: true,
     });
-    expect(crewMarks(possible)[1]).not.toHaveProperty("possible");
+    expect(crewMarks(reached)[0]).not.toHaveProperty("latestAt");
     const { container } = await mount();
-    act(() => setPlanningResources(possible));
+    act(() => setPlanningResources(reached));
     const lost = screen.getByRole("rowheader", { name: "Crew lost" }).closest("tr") as HTMLElement;
-    expect(lost.textContent).toBe("Crew lost6min 40sPossible");
+    expect(lost.textContent).toBe("Crew lost6min\u00a040s");
     const cause = screen
       .getByRole("rowheader", { name: "Crew lost, WasteAtmosphere is too high" })
       .closest("tr") as HTMLElement;
-    expect(cause.textContent).toBe("Crew lost, WasteAtmosphere is too high6min 40sPossible");
-    const certain = screen
+    expect(cause.textContent).toBe("Crew lost, WasteAtmosphere is too high6min\u00a040s");
+    const same = screen
       .getByRole("rowheader", { name: "Crew lost, no Oxygen for breathing" })
       .closest("tr") as HTMLElement;
-    expect(within(certain).queryByText("Possible")).toBeNull();
+    expect(same.textContent).toBe("Crew lost, no Oxygen for breathing10min");
+    expect(container.textContent).not.toMatch(/possible/i);
     await expectNoA11yViolations(container);
+  });
+
+  it("keeps when a resource ran out where it only becomes not known afterwards, and still gives no figure for the end", async () => {
+    const first = series.samples[0]?.ut ?? 0;
+    const ranOutThenUnknown = {
+      ...series,
+      marks: [
+        ...series.marks,
+        { ut: first + 1794, latestUt: first + 3822, label: "Out of power", condition: "out-of-power", tone: "no-go" },
+        { ut: first + 31657, label: "ElectricCharge not known", condition: "unknown.ElectricCharge", tone: "caution" },
+      ],
+    } as unknown as typeof series;
+    expect(supplyRows(ranOutThenUnknown, SUPPLIES).find((r) => r.resource === "ElectricCharge")).toMatchObject({
+      unknown: true,
+      runsOutAt: 1794,
+      runsOutLatestAt: 3822,
+    });
+    await mount();
+    act(() => setPlanningResources(ranOutThenUnknown));
+    const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr");
+    expect(within(row as HTMLElement).getByText("Not known after 1d 2h")).toBeTruthy();
+    expect(within(row as HTMLElement).queryByText("Not known")).toBeNull();
+    expect((row as HTMLElement).textContent).toMatch(/29min 54s.*1h 3min/);
+  });
+
+  it("gives the earliest a resource can run out as or later where its latest end falls after it stops being known", () => {
+    const first = series.samples[0]?.ut ?? 0;
+    const straddling = {
+      ...series,
+      marks: [
+        ...series.marks,
+        { ut: first + 1794, latestUt: first + 3822, label: "Out of power", condition: "out-of-power", tone: "no-go" },
+        { ut: first + 2000, label: "ElectricCharge not known", condition: "unknown.ElectricCharge", tone: "caution" },
+      ],
+    } as unknown as typeof series;
+    const row = supplyRows(straddling, SUPPLIES).find((r) => r.resource === "ElectricCharge");
+    expect(row).toMatchObject({ unknown: true, runsOutAt: 1794, orLater: true });
+    expect(row?.runsOutLatestAt).toBeUndefined();
+  });
+
+  it("stays not known in both columns where a resource stops being known before it runs out", async () => {
+    const first = series.samples[0]?.ut ?? 0;
+    const unknownFirst = {
+      ...series,
+      marks: [
+        ...series.marks,
+        { ut: first + 100, label: "ElectricCharge not known", condition: "unknown.ElectricCharge", tone: "caution" },
+        { ut: first + 1794, label: "Out of power", condition: "out-of-power", tone: "no-go" },
+      ],
+    } as unknown as typeof series;
+    const row = supplyRows(unknownFirst, SUPPLIES).find((r) => r.resource === "ElectricCharge");
+    expect(row?.unknown).toBe(true);
+    expect(row?.unknownAfter).toBe(100);
+    expect(row?.runsOutAt).toBeUndefined();
+    await mount();
+    act(() => setPlanningResources(unknownFirst));
+    const drawn = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
+    expect(drawn.textContent).toBe("ElectricChargeNot known after 1min\u00a040sNot known");
+  });
+
+  it("gives what is left at the end of the plan, read between the samples either side of it, where the series runs on past the plan", () => {
+    expect(supplyRows({ ...series, planEndUt: 1150 }, SUPPLIES)).toEqual([
+      { resource: "ElectricCharge", end: 40, capacity: 100, projected: false },
+      { resource: "Food", end: 7, capacity: 10, runsOutAt: 500, projected: true },
+    ]);
+    const parted = {
+      samples: [
+        { ut: 0, amounts: { ElectricCharge: { current: 100, max: 100, low: 100, high: 100 } } },
+        { ut: 100, amounts: { ElectricCharge: { current: 60, max: 100, low: 20, high: 60 } } },
+      ],
+      marks: [],
+      planEndUt: 50,
+    };
+    expect(supplyRows(parted, SUPPLIES)[0]).toMatchObject({ end: 80, endBetween: [60, 80] });
+  });
+
+  it("gives the figure left at the end of the plan where the resource only stops being known after the plan", async () => {
+    const after = {
+      samples: [
+        { ut: 0, amounts: { ElectricCharge: { current: 16_050, max: 16_050 } } },
+        { ut: 46_800, amounts: { ElectricCharge: { current: 8_456, max: 16_050 } } },
+        { ut: 111_000, amounts: { ElectricCharge: { current: 4_715, max: 16_050 } } },
+      ],
+      marks: [
+        { ut: 58_624, label: "Electric Charge not known", condition: "unknown.ElectricCharge", tone: "caution" },
+      ],
+      planEndUt: 46_800,
+    } as unknown as typeof series;
+    expect(supplyRows(after, SUPPLIES)[0]).toMatchObject({ end: 8_456, unknown: true, endKnown: true });
+    await mount();
+    act(() => setPlanningResources(after));
+    const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
+    expect(row.textContent).toBe("ElectricCharge8456 of 16050 ECNot known");
+    /* Not known from inside the plan, the end of the plan has no figure. */
+    act(() => setPlanningResources({ ...after, planEndUt: 60_000 }));
+    expect(
+      (screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement).textContent,
+    ).toMatch(/^ElectricChargeNot known after /);
   });
 
   it("reads when charge runs out from the stock power model's mark, exact at each end, over the samples", () => {
@@ -229,6 +330,22 @@ describe("the Supplies section of the Planning pane", () => {
     });
     /* Nothing parted leaves the row as it was, with no range on it. */
     expect(supplyRows(series, SUPPLIES).find((r) => r.resource === "Food")?.endBetween).toBeUndefined();
+  });
+
+  it("gives one figure, not a range, where the two ends of what is left print the same", async () => {
+    const dust = {
+      ...series,
+      samples: series.samples.map((s, i, all) =>
+        i === all.length - 1
+          ? { ...s, amounts: { ...s.amounts, Food: { current: 0, max: 10, low: 0, high: 3.469446951953614e-18 } } }
+          : s,
+      ),
+    } as typeof series;
+    await mount();
+    act(() => setPlanningResources(dust));
+    const row = screen.getByRole("rowheader", { name: "Food" }).closest("tr") as HTMLElement;
+    expect(row.textContent).toMatch(/^Food0 of 10 units/);
+    expect(row.textContent).not.toMatch(/\d to \d/);
   });
 
   describe("a range of times, drawn by the Band", () => {
@@ -328,7 +445,7 @@ describe("the Supplies section of the Planning pane", () => {
     const supplies = screen.getByRole("table", {
       name: "Supplies through the predicted flight",
     });
-    expect(supplies.querySelectorAll("tr")[supplies.querySelectorAll("tr").length - 1].textContent).toContain("11min 40s");
+    expect(supplies.querySelectorAll("tr")[supplies.querySelectorAll("tr").length - 1].textContent).toContain("11min\u00a040s");
   });
 
   it("takes the crew lost from the failure marks only, not from a warning on the way or a breakdown that comes sooner", async () => {
@@ -348,7 +465,7 @@ describe("the Supplies section of the Planning pane", () => {
       name: "Supplies through the predicted flight",
     });
     const rows = supplies.querySelectorAll("tr");
-    expect(rows[rows.length - 1].textContent).toContain("11min 40s");
+    expect(rows[rows.length - 1].textContent).toContain("11min\u00a040s");
     expect(crewLostAt({ ...series, marks: [] })).toBeUndefined();
   });
 
@@ -385,6 +502,23 @@ describe("the Supplies section of the Planning pane", () => {
       const marked = crew([unknownAt("ElectricCharge", 1000)]);
       expect(crewLostAt(marked, FEEDERS)).toMatchObject({ runsOutAt: 700, atLatest: true });
       expect(crewMarks(marked, FEEDERS).map((m) => m.atLatest)).toEqual([true, true]);
+    });
+
+    it("is not given to a mark only some flights reach, which is read at its earliest", () => {
+      const marked = {
+        ...series,
+        marks: [
+          ...series.marks,
+          unknownAt("ElectricCharge", 1000),
+          { ut: 1700, label: "Crew lost, no Food for eating", consequence: true, tone: "no-go", possible: true, latestUt: 1900 },
+        ],
+      } as unknown as typeof series;
+      expect(crewLostAt(marked, FEEDERS)).toMatchObject({ runsOutAt: 700 });
+      expect(crewLostAt(marked, FEEDERS)?.atLatest).toBeUndefined();
+      expect(crewLostAt(marked, FEEDERS)?.runsOutLatestAt).toBeUndefined();
+      expect(crewMarks(marked, FEEDERS)).toEqual([
+        { label: "Crew lost, no Food for eating", at: 700 },
+      ]);
     });
 
     it("is a plain figure where the unknown store comes after it, or does not feed the crew", () => {

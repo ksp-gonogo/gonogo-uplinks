@@ -125,6 +125,10 @@
       "state": "text",
       "title": "text"
     },
+    "KerbalismEditorHabitat": {
+      "partId": "text",
+      "pressurizable": "flag"
+    },
     "KerbalismEditorPlan": {
       "antennaInternalDraw": "units/s",
       "antennaSendingDraw": "units/s",
@@ -596,6 +600,7 @@
     "KerbalismEditorPlan": {
       "devices": "KerbalismEditorDevice[]",
       "experiments": "KerbalismEditorExperiment[]",
+      "habitats": "KerbalismEditorHabitat[]",
       "processes": "KerbalismEditorProcess[]",
       "thermal": "KerbalismVesselThermal"
     },
@@ -644,6 +649,7 @@
     "kerbalism.editorPlan": {
       "devices": "KerbalismEditorDevice[]",
       "experiments": "KerbalismEditorExperiment[]",
+      "habitats": "KerbalismEditorHabitat[]",
       "processes": "KerbalismEditorProcess[]",
       "thermal": "KerbalismVesselThermal"
     },

@@ -34,9 +34,6 @@ export const STRESS_LIMIT = "Stress at its limit, a breakdown follows";
 const FLAGGED_DATA = "kerbalism.drive.flagged";
 /** A store that is empty until something on the craft first records and full from then on, which the sending at the most end runs by. */
 const SENDING_BEGUN = "kerbalism.sending.begun";
-/** What the plan says of sending data home in flight, where the link over the flight is not known. */
-export const SENDING_AS_RANGE =
-  "Sending data home is shown as a range, as the link over the flight is not known";
 /** What the plan says where the craft's transmit device is off. */
 export const SENDING_DEVICE_OFF =
   "Data is not sent while the transmit device is off, and the plan does not switch it on";
@@ -189,6 +186,8 @@ const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
  * - each process controller that is switched on, sized by the controller's
  *   pseudo-resource capacity, and each profile process that no controller
  *   gates (it runs on the whole craft), under their modifier keywords
+ * - a mark where a hidden capacity a process uses up runs out, such as a
+ *   radioisotope generator's, under the process's own title
  * - a mark where each supply the crew consumes runs out, and where the crew
  *   is lost after it: the rule's problem builds while the supply is gone, at
  *   its degeneration times its modifier keywords, so a temperature difference
@@ -735,8 +734,10 @@ function buildAt(
    * habitat's waste air is over the profile's threshold share of its air
    * capacity, where the keyword is 1, and not below it, where it is the
    * profile's factor, which must be 0 for the threshold to be the whole rule
-   * (Modifiers.cs). Any other rule with no input is a breakdown, which kills
-   * nobody, or is named as not predicted.
+   * (Modifiers.cs). It never builds where no habitat can hold pressure, and is
+   * named as not predicted where only some can or that was not read. Any other
+   * rule with no input is a breakdown, which kills nobody, or is named as not
+   * predicted.
    */
   function poisoning(rule: KerbalismRule): void {
     if (rule.breakdown) {
@@ -750,6 +751,18 @@ function buildAt(
     const air = totals.get("Atmosphere")?.capacity ?? 0;
     /* Kerbalism's poisoning is 0 on a craft with no habitat air (VesselHabitatInfo.cs), so the rule never builds there. */
     if (air <= 0) return;
+    /*
+     * Kerbalism counts the waste air of a habitat that can hold pressure and
+     * never that of one that cannot (VesselHabitatInfo.cs), so poisoning stays
+     * 0 on a craft with only the second kind. A craft with both shares its
+     * waste air between them in a way the wire does not give.
+     */
+    const sealed = knownPlan.habitats?.map((h) => h.pressurizable);
+    if (sealed?.length && sealed.every((can) => can === false)) return;
+    if (!sealed || sealed.some((can) => can !== true)) {
+      unpredicted(rule.title || rule.name);
+      return;
+    }
     const threshold = finite(profile?.environment?.poisoningThreshold);
     const factor = finite(profile?.environment?.poisoningFactor);
     const k = modifiersOf(rule.modifiers, craft, "poisoning");
@@ -892,6 +905,32 @@ function buildAt(
               resource: "ElectricCharge",
               stopsAtOrBelow: SCANNER_STOPS_BELOW_NEED * draw * PHYSICS_STEP,
               restartsAtShare: SCANNER_RESTARTS_AT,
+            },
+          }
+        : {}),
+      /*
+       * KerbalismScansat.cs HaltForStorage: a scanner whose megabytes do not
+       * fit on the drives is stopped, and does not hear a stop meanwhile. What
+       * did not fit stays owed (ScanCoverageStore's pending size) and goes
+       * onto the drives as they empty, and the scanner starts again once none
+       * is owed. The drives' data is counted only in the variant flown with
+       * the link's rate.
+       */
+      ...(scanner && linked
+        ? {
+            stopsWhenFull: {
+              resource: PREDICTION_DATA_TO_SEND,
+              ...(finite(device.scanType) === undefined
+                ? {}
+                : { owed: scanCovered(finite(device.scanType) ?? 0) }),
+            },
+          }
+        : {}),
+      ...(scanner
+        ? {
+            stopsBecause: {
+              short: "not enough charge",
+              ...(linked ? { full: "drives full" } : {}),
             },
           }
         : {}),
@@ -1496,11 +1535,6 @@ function buildAt(
       });
       return;
     }
-    /* The id starts with "range.", which the prediction reads as a notice to say only while some figure is drawn as a range: with the scanner off no figure is. */
-    gaps.set("range.transmission", {
-      id: "range.transmission",
-      label: SENDING_AS_RANGE,
-    });
     spread.used = true;
     if (linked) {
       /* A craft in flight holds files this store does not count. */
@@ -1869,14 +1903,23 @@ function buildAt(
       continue;
     }
     /* Only a supply runs out: a store the profile declares as no supply, such as a waste, starts empty and fills, so reaching nothing is where it begins and not an event. */
-    const supply = profile.resources?.[resource]?.isSupply !== false;
-    if (supply || single)
+    const hidden = resource.startsWith("_");
+    const supply = !hidden && profile.resources?.[resource]?.isSupply !== false;
+    /* A hidden capacity has no name an operator knows, so its running out goes by the process that uses it up, and only where the craft held some to use. */
+    const spender =
+      hidden && (totals.get(resource)?.amount ?? 0) > 0
+        ? (profile.processes ?? []).find((p) => p.inputs && resource in p.inputs)
+        : undefined;
+    const ranOut = supply
+      ? shown(resource)
+      : titled(spender?.title || spender?.name || "") || undefined;
+    if (ranOut || single)
       conditions.push({
         id: `out.${resource}`,
         resource,
         atOrBelow: 0,
         effects: [],
-        ...(supply ? { mark: `${shown(resource)} out` } : {}),
+        ...(ranOut ? { mark: `${ranOut} out` } : {}),
         ...(single ? { followedBy: followed(single) } : {}),
       });
     if (perKerbal)

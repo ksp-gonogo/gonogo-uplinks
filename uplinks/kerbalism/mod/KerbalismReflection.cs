@@ -529,6 +529,30 @@ namespace Gonogo.KerbalismUplink
         }
 
         /// <summary>
+        /// The enabled <c>Habitat</c> modules on the parts of the craft, each with
+        /// the id a plan names its part by and whether it can hold air pressure.
+        /// Null when the parts could not be read, which is not none.
+        /// </summary>
+        public List<KeyValuePair<string, EditorHabitatRaw>>? EditorHabitats(IEnumerable<Part>? parts, bool inFlight = false)
+        {
+            if (parts == null) return null;
+            var habitats = new List<KeyValuePair<string, EditorHabitatRaw>>();
+            foreach (var part in parts)
+            {
+                if (part?.Modules == null) continue;
+                foreach (PartModule pm in part.Modules)
+                {
+                    if (pm == null || !pm.isEnabled || pm.GetType().Name != "Habitat") continue;
+                    var non = MemberBool(pm, "nonPressurizable");
+                    habitats.Add(new KeyValuePair<string, EditorHabitatRaw>(
+                        PlanPartId(part, inFlight),
+                        new EditorHabitatRaw { Pressurizable = non == null ? (bool?)null : !non.Value }));
+                }
+            }
+            return habitats;
+        }
+
+        /// <summary>
         /// The ProcessController PartModules on the parts of the craft, each with
         /// its part's id as the parts Topic of that scene names it (see
         /// <see cref="PlanPartId"/>), so a prediction can join a process to its part.
@@ -679,11 +703,20 @@ namespace Gonogo.KerbalismUplink
                     }
                     else
                         continue;
+                    var deviceName = device?.GetType().Name;
+                    var deviceOrdinal = device != null && ordinals.TryGetValue(device, out var o) ? o : (int?)null;
+                    if (name == "KerbalismScansat" && device != null)
+                    {
+                        deviceName = KerbalismScannerSwitch.ScannerDeviceName;
+                        deviceOrdinal = KerbalismScannerSwitch.ScannerOrdinal(
+                            part.Modules.Cast<PartModule>(), device,
+                            m => m.GetType().Name, m => (int?)MemberDouble(m, "sensorType"));
+                    }
                     var raw = new EditorDeviceRaw
                     {
                         Module = name,
-                        Device = device?.GetType().Name,
-                        Ordinal = device != null && ordinals.TryGetValue(device, out var o) ? o : (int?)null,
+                        Device = deviceName,
+                        Ordinal = deviceOrdinal,
                         Title = part.partInfo?.title,
                         EcRate = name == "Deploy"
                             ? MemberDouble(pm, "extra_Deploy")
@@ -917,19 +950,27 @@ namespace Gonogo.KerbalismUplink
                     .FirstOrDefault(m => m.Name == "GetSubjectData" && m.GetParameters().Length == 2);
                 if (situationEnum == null || situationType == null || subjectOf == null || relevant == null || virtualRelevant == null) return null;
                 var result = new List<ExperimentSubjectRaw>();
+                var ignoresBodies = Member(info, "IgnoreBodyRestrictions") as bool? == true;
                 foreach (var name in bodies)
                 {
                     var body = FlightGlobals.Bodies.FirstOrDefault(b => b?.bodyName == name);
                     if (body == null) continue;
                     foreach (var situation in situations)
                     {
+                        /* ScienceDB makes no subject for a situation the body cannot have, unless the experiment ignores what bodies allow. */
+                        if (!ignoresBodies && !KerbalismSituations.OnBody(situation, body.hasSolidSurface, body.ocean, body.atmosphere))
+                            continue;
                         var value = Enum.Parse(situationEnum, situation);
                         var split = relevant.Invoke(null, new[] { value, info }) as bool?;
+                        var byVirtual = virtualRelevant.Invoke(null, new[] { value, info }) as bool?;
+                        /* Where the body's own biomes would split the subject and it has none to split by, there is the one subject with no biome. */
+                        if (split == true && byVirtual == false && !KerbalismSituations.SplitsByMap(body.BiomeMap?.Attributes?.Length))
+                            split = false;
                         if (split != false)
                         {
                             var row = new ExperimentSubjectRaw { Body = name, Situation = situation, BiomeSplit = split };
                             if (split == true)
-                                SplitBiomes(row, info, body, value, situationType, subjectOf, virtualRelevant.Invoke(null, new[] { value, info }) as bool?);
+                                SplitBiomes(row, info, body, value, situationType, subjectOf, byVirtual);
                             result.Add(row);
                             continue;
                         }
@@ -1333,7 +1374,9 @@ namespace Gonogo.KerbalismUplink
                 var bodyFlux = sim.GetMethod("BodyFlux", statics, null, new[] { typeof(CelestialBody), typeof(double) }, null);
                 foreach (var body in FlightGlobals.Bodies)
                 {
-                    if (body == null || body.referenceBody == body) continue;
+                    if (body == null) continue;
+                    /* A star orbits nothing and gives off no flux as a body beside its own light, so its body flux is left unread. Its air and its science heights are read like any body's. */
+                    var isStar = body.referenceBody == body;
                     var thermal = new BodyThermalRaw
                     {
                         Albedo = body.albedo,
@@ -1343,7 +1386,10 @@ namespace Gonogo.KerbalismUplink
                         FlyingAltitudeThreshold = body.scienceValues?.flyingAltitudeThreshold,
                         SpaceAltitudeThreshold = body.scienceValues?.spaceAltitudeThreshold,
                     };
-                    try { thermal.BodyFlux = ToDouble(bodyFlux?.Invoke(null, new object[] { body, 0.0 })); } catch { }
+                    if (!isStar)
+                    {
+                        try { thermal.BodyFlux = ToDouble(bodyFlux?.Invoke(null, new object[] { body, 0.0 })); } catch { }
+                    }
                     if (body.atmosphere && body.atmosphereDepth > 0.0)
                     {
                         /* The curve the game's own temperature reads, a hundred rows from the ground to the top of the air. */

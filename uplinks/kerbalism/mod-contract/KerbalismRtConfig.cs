@@ -132,6 +132,7 @@ public static class KerbalismRtConfig
             typeof(KerbalismEditorPlan),
             typeof(KerbalismEditorProcess),
             typeof(KerbalismEditorDevice),
+            typeof(KerbalismEditorHabitat),
             typeof(KerbalismEditorAction),
             typeof(KerbalismEditorExperiment),
             typeof(KerbalismRequirement),
