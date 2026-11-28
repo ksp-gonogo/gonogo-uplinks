@@ -17,7 +17,14 @@
 // it: zero impact on GroundTrack for non-SCANsat users.
 
 import { registerAugment, useStream, value } from "@ksp-gonogo/sitrep-sdk";
-import { NULL_DISPLAY, Unit, useWidgetScope } from "@ksp-gonogo/ui-kit";
+import {
+  LockScope,
+  type LockSummary,
+  NULL_DISPLAY,
+  Tooltip,
+  Unit,
+  useWidgetScope,
+} from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
 import { useMemo } from "react";
 import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
@@ -77,15 +84,22 @@ function coveragePanel(read: CoverageRead) {
       aria-label={`Scan coverage for ${bodyName}`}
       style={COVERAGE_COLUMN}
     >
+      {/* One lock scope per row: a scan type the save has not unlocked
+          (Alt Hi wants Advanced Electrics) replaces its own row, and the
+          others keep drawing. */}
       {COVERAGE_TYPES.map(({ type, label }) => (
-        <CoverageRow
+        <LockScope
           key={type}
-          bodyName={bodyName}
-          scanType={type}
-          label={label}
-          range={rangeByType.get(type)}
-          read={read}
-        />
+          fallback={(lock) => <LockedCoverageRow label={label} lock={lock} />}
+        >
+          <CoverageRow
+            bodyName={bodyName}
+            scanType={type}
+            label={label}
+            range={rangeByType.get(type)}
+            read={read}
+          />
+        </LockScope>
       ))}
     </section>
   );
@@ -155,7 +169,7 @@ function CoverageRow({
   const coverage = typeof pct === "number" ? pct : null;
   const filled = coverage == null ? null : Math.max(0, Math.min(100, coverage));
   return (
-    <div style={COVERAGE_GRID}>
+    <div style={COVERAGE_GRID} data-coverage-row="">
       <span style={LABEL}>{label}</span>
       {/* Track: a stadium rail with a filled sub-bar. The fill was a
           `::after` pseudo in styled-components; as an inline style it becomes
@@ -192,6 +206,23 @@ function CoverageRow({
     </div>
   );
 }
+/** A scan type the save has not unlocked: its label, then the sentence every lock notice reads. */
+function LockedCoverageRow({
+  label,
+  lock,
+}: Readonly<{ label: string; lock: LockSummary }>) {
+  const sentence =
+    lock.hint === undefined ? lock.reason : `${lock.reason}. ${lock.hint}`;
+  return (
+    <div style={COVERAGE_GRID} data-coverage-row="">
+      <span style={LABEL}>{label}</span>
+      <Tooltip text={lock.hint === undefined ? null : sentence} focusable>
+        <span style={LOCK_REASON}>{lock.reason}</span>
+      </Tooltip>
+    </div>
+  );
+}
+
 // Structural inline styles (CSS-var tokens): this is a bespoke coverage grid,
 // no reusable ui-kit primitive fits, so the layout stays local rather than
 // carrying styled-components into a consumer widget.
@@ -257,6 +288,18 @@ const COVERAGE_VALUE: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+const LOCK_REASON: CSSProperties = {
+  gridColumn: "2 / -1",
+  minWidth: 0,
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  fontSize: "var(--font-size-2xs)",
+  letterSpacing: "0.06em",
+  textTransform: "uppercase",
+  color: "var(--color-text-muted)",
+};
+
 // Per-variant colour is applied inline at the call site (best/in/idle).
 const CHIP: CSSProperties = {
   fontSize: "var(--font-size-2xs)",
@@ -270,6 +313,7 @@ registerAugment({
   id: "scansat-coverage-panel",
   augments: "ground-track.sections",
   requires: "scansat",
+  label: "Scan coverage",
   component: CoveragePanel,
   planning: CoveragePanelPlanning,
   owner: SCANSAT,

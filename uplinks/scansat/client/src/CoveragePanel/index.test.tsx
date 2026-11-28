@@ -14,7 +14,11 @@ import {
   waitFor,
   within,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import { NULL_DISPLAY, WidgetScopeProvider } from "@ksp-gonogo/ui-kit";
+import {
+  getAugmentsForSlot,
+  NULL_DISPLAY,
+  WidgetScopeProvider,
+} from "@ksp-gonogo/ui-kit";
 import {
   expectNoA11yViolations,
   visibleText,
@@ -86,6 +90,25 @@ function MappedBody({
 }
 
 const NO_PROPS: Record<string, never> = {};
+
+/** A `system.uplink.gates` report that holds one Topic behind an unresearched tech node, as the mod publishes it. */
+function lockedChannel(topic: string) {
+  return {
+    gates: [],
+    channels: [
+      {
+        topic,
+        verdict: {
+          // GateOutcome.Fail, refused as not unlocked, missing one tech node (UnlockKind.Tech).
+          outcome: 1,
+          errorCode: "notUnlocked",
+          detail: "",
+          missing: [{ kind: 0, id: "advElectrics", name: "Advanced Electrics" }],
+        },
+      },
+    ],
+  };
+}
 
 const renderedTrees: Array<() => void> = [];
 
@@ -327,4 +350,52 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     await expectNoA11yViolations(container);
   });
+  it("registers under the label a locked panel is titled with", () => {
+    const panel = getAugmentsForSlot("ground-track.sections").find(
+      (augment) => augment.id === "scansat-coverage-panel",
+    );
+    expect(panel?.label).toBe("Scan coverage");
+  });
+
+  it("locks only the row whose scan type the save has not unlocked, naming it", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
+    const meta = { quality: Quality.Loaded, source: "scansat" };
+    act(() => {
+      transport.emit("scansat.available", true, meta);
+    });
+    const panel = await screen.findByRole("region", {
+      name: /Scan coverage for Kerbin/i,
+    });
+    await waitFor(() =>
+      expect(transport.isSubscribed("scansat.coverage.Kerbin.1")).toBe(true),
+    );
+    act(() => {
+      transport.emit("system.uplink.gates", lockedChannel("scansat.coverage.Kerbin.2"), meta);
+    });
+    await waitFor(() =>
+      expect(visibleText(panel)).toContain("Missing tech: Advanced Electrics"),
+    );
+    act(() => {
+      transport.emit("scansat.coverage.Kerbin.1", 67.6, meta);
+      transport.emit("scansat.coverage.Kerbin.8", 29.6, meta);
+    });
+    await waitFor(() => expect(visibleText(panel)).toContain("68 %"));
+    const locked = within(panel).getByText("Missing tech: Advanced Electrics");
+    expect(locked.closest("[data-coverage-row]")?.textContent).toContain("Alt Hi");
+    expect(visibleText(panel)).toContain("68 %");
+    expect(visibleText(panel)).toContain("30 %");
+    expect(within(panel).getByText("Biome")).toBeInTheDocument();
+  });
+
 });
