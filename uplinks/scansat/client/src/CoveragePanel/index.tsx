@@ -16,13 +16,19 @@
 // `scansat.available` is live, so an install without SCANsat never mounts
 // it: zero impact on GroundTrack for non-SCANsat users.
 
-import { registerAugment, useStream, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  registerAugment,
+  SettingKind,
+  useStream,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   LockScope,
   type LockSummary,
   NULL_DISPLAY,
   Tooltip,
   Unit,
+  useAugmentSettings,
   useWidgetScope,
 } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
@@ -33,6 +39,8 @@ import type { SCANType } from "../schema.js";
 import { SCAN_TYPE } from "../schema.js";
 import { CoverageGrid } from "../Planning/scanModel.js";
 import { SCANSAT } from "../uplink.js";
+
+const COVERAGE_PANEL_ID = "scansat-coverage-panel";
 
 const COVERAGE_TYPES: { type: SCANType; label: string }[] = [
   { type: SCAN_TYPE.AltimetryHiRes, label: "Alt Hi" },
@@ -54,6 +62,7 @@ function coveragePanel(read: CoverageRead) {
   // props: `ground-track.sections` is the framework's universal segment now, and a
   // universal segment carries no props.
   const bodyName = useWidgetScope("ground-track")?.bodyName;
+  const show = useAugmentSettings(COVERAGE_PANEL_ID).values.show !== false;
 
   // Aggregate per-type range state across every scanning vessel on this
   // body: a type is "best" if any sensor is bestRange, "scanning" if any
@@ -74,7 +83,7 @@ function coveragePanel(read: CoverageRead) {
     return map;
   }, [scanningVessels, bodyName]);
 
-  if (!bodyName) return null;
+  if (!bodyName || !show) return null;
 
   return (
     // `<section>` for its implicit role="region" (a plain `<div role="region">`
@@ -310,12 +319,20 @@ const CHIP: CSSProperties = {
 };
 
 registerAugment({
-  id: "scansat-coverage-panel",
+  id: COVERAGE_PANEL_ID,
   augments: "ground-track.sections",
   requires: "scansat",
   label: "Scan coverage",
   component: CoveragePanel,
   planning: CoveragePanelPlanning,
+  settings: [
+    {
+      key: "show",
+      type: SettingKind.Bool,
+      label: "Show scan coverage",
+      default: true,
+    },
+  ],
   owner: SCANSAT,
 });
 

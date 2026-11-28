@@ -15,6 +15,7 @@ import {
   within,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
+  AugmentSettingsProvider,
   getAugmentsForSlot,
   NULL_DISPLAY,
   WidgetScopeProvider,
@@ -398,4 +399,46 @@ describe("CoveragePanel: ground-track.sections slot", () => {
     expect(within(panel).getByText("Biome")).toBeInTheDocument();
   });
 
+  it("draws nothing while the widget's Show scan coverage setting is off", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+
+    // Two Ground Tracks on one screen, one with the setting off: the one left on
+    // is the proof the panel had every chance to draw in the other.
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <AugmentSettingsProvider
+            settings={{ "scansat-coverage-panel": { show: false } }}
+            setAugmentSetting={() => {}}
+          >
+            <MappedBody bodyName="Mun">
+              <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+            </MappedBody>
+          </AugmentSettingsProvider>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
+    act(() => {
+      transport.emit("scansat.available", true, {
+        quality: Quality.Loaded,
+        source: "scansat",
+      });
+    });
+    await screen.findByRole("region", { name: /Scan coverage for Kerbin/i });
+    expect(screen.queryByRole("region", { name: /Scan coverage for Mun/i })).toBeNull();
+    expect(transport.isSubscribed("scansat.coverage.Mun.2")).toBe(false);
+  });
+
+  it("declares Show scan coverage as a setting that is on by default", () => {
+    const panel = getAugmentsForSlot("ground-track.sections").find(
+      (augment) => augment.id === "scansat-coverage-panel",
+    );
+    expect(panel?.settings).toEqual([
+      expect.objectContaining({ key: "show", label: "Show scan coverage", default: true }),
+    ]);
+  });
 });
