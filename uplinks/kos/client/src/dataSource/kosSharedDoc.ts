@@ -9,6 +9,7 @@ import {
   ChangeSet,
   EditorState,
   type Extension,
+  Text,
   type Transaction,
   type TransactionSpec,
 } from "@codemirror/state";
@@ -35,6 +36,15 @@ const PUSH_DELAY_MS = 30;
 
 /** Milliseconds between the cursor an open editor sends even when it has not moved, so the mod knows the screen is still there. */
 const HEARTBEAT_MS = 5000;
+
+/** Refusals as behind in a row, with no change received between them, after which this copy takes the mod's text again. */
+const BEHIND_LIMIT = 3;
+
+/** Milliseconds the push before the last refusal allowed waits, so changes still on their way over a slow link to the game arrive first. */
+const BEHIND_WAIT_MS = 500;
+
+/** The `reason` of the notice {@link KosSharedDoc.onPushRefused} hears when typing held over a lost link could not be merged into the shared text. */
+export const TYPING_NOT_MERGED = "typingNotMerged";
 
 /** How many received changes are kept to place another screen's cursor that was sent against an older version. */
 const KEPT_UPDATES = 500;
@@ -112,6 +122,9 @@ export class KosSharedDoc {
   private closed = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private rejoining = false;
+  /** Pushes refused as behind in a row, and the version this copy was at for them. */
+  private behindCount = 0;
+  private behindAt = -1;
   private readonly resetListeners = new Set<() => void>();
   private readonly renamedListeners = new Set<(from: string, to: string) => void>();
   private pathValue: string;
@@ -159,6 +172,11 @@ export class KosSharedDoc {
     return this.stateValue;
   }
 
+  /** Whether {@link close} has been called, which also rejects an {@link open} still waiting. */
+  get isClosed(): boolean {
+    return this.closed;
+  }
+
   /** Whether {@link open} has resolved, so {@link state} holds the text. */
   get isOpen(): boolean {
     return this.stateValue !== null;
@@ -204,6 +222,7 @@ export class KosSharedDoc {
     const event = await snapshot;
     this.takeSnapshot(event);
     if (held) this.putBack(held, event);
+    this.emitPresence();
     this.heartbeat = setInterval(() => {
       this.sendCursorNow();
       // Typing held while the link to the game was down goes out once it is back.
@@ -227,19 +246,18 @@ export class KosSharedDoc {
     this.revValue = event.rev ?? null;
     this.editedByList = event.editedBy ?? [];
     this.peerList = event.peers ?? [];
-    this.emitPresence();
   }
 
   /**
-   * Joins the shared text again after the mod answered that it is not open:
-   * it drops a text nobody is in and nothing is unsaved in, which a screen
-   * whose timers were slowed, such as a hidden browser tab, can come back to.
-   * Typing not yet sent is put back on top when the text did not change.
+   * Takes the mod's text again when this copy is out of step with it: the mod
+   * answered that the text is not open, it keeps refusing this copy's typing
+   * as behind, or a change from it was missed. Typing not yet sent is put back
+   * on top when the text it was made on is the mod's text.
    */
   private async rejoin(): Promise<void> {
     if (this.rejoining || this.closed || !this.stateValue) return;
     this.rejoining = true;
-    const held = unsent(this.stateValue);
+    this.behindCount = 0;
     try {
       const requestId = safeRandomUuid();
       const snapshot = this.wait(requestId);
@@ -247,9 +265,20 @@ export class KosSharedDoc {
         .dispatch("kos.doc.open", { requestId, path: this.path, clientId: this.clientId, name: this.name })
         .result.catch((error: unknown) => this.fail(requestId, error));
       const event = await snapshot;
+      /*
+       * Read once the snapshot is in rather than when the rejoin started: the stream is ordered, so every change sent
+       * before the snapshot has been received and rebased by now, and the typing is compared against that text.
+       */
+      const held = unsent(this.stateValue);
       this.takeSnapshot(event);
       this.putBack(held, event);
+      /*
+       * The editor takes the new state before anything else hears of it. A presence redraw sent first is a transaction
+       * on the new state that the editor, still on the old one, refuses with a throw, and an editor left on the old
+       * state puts the old text back with its next keystroke, so every push after it is refused as behind.
+       */
       for (const listener of this.resetListeners) listener();
+      this.emitPresence();
       this.schedulePush();
     } catch {
       // The next heartbeat tries again.
@@ -258,17 +287,40 @@ export class KosSharedDoc {
     }
   }
 
-  /** Puts typing not yet sent back on top of a fresh snapshot, when the snapshot is the text that typing was made on. */
+  /**
+   * Puts typing not yet sent back on top of a fresh snapshot, when the
+   * snapshot is the text that typing was made on. Typing the snapshot already
+   * holds, a push the mod applied whose answer was lost, is left out; any
+   * other typing is dropped and the push-refused listeners hear why.
+   */
   private putBack(held: Unsent, event: KosDocEvent): void {
-    if (held.pending.length === 0 || (event.text ?? "") !== held.syncedText) return;
+    if (held.pending.length === 0) return;
     let changes = held.pending[0]!.changes;
     for (const u of held.pending.slice(1)) changes = changes.compose(u.changes);
-    this.stateValue = this.state.update({ changes }).state;
-    this.schedulePush();
+    const text = event.text ?? "";
+    if (text === held.syncedText) {
+      this.stateValue = this.state.update({ changes }).state;
+      this.schedulePush();
+      return;
+    }
+    if (changes.apply(Text.of(held.syncedText.split("\n"))).toString() === text) return;
+    const notice = Object.assign(new Error(`${this.path}: typing held over a lost link could not be merged`), {
+      reason: TYPING_NOT_MERGED,
+    });
+    for (const listener of this.pushRefusedListeners) listener(notice);
   }
 
-  /** Applies a change made on this screen and sends it to the others. */
+  /**
+   * Applies a change made on this screen and sends it to the others. A
+   * transaction made on a state this copy has since replaced is not applied,
+   * since it would put that older text back; the reset listeners hear it so an
+   * editor drawn over the old state takes the current one.
+   */
   dispatch(spec: TransactionSpec | Transaction): void {
+    if ("startState" in spec && spec.startState !== this.state) {
+      for (const listener of this.resetListeners) listener();
+      return;
+    }
     const tr = "startState" in spec ? spec : this.state.update(spec);
     this.apply(tr);
     if (tr.docChanged) {
@@ -380,16 +432,16 @@ export class KosSharedDoc {
     for (const listener of this.listeners) listener(tr);
   }
 
-  private schedulePush(): void {
+  private schedulePush(delayMs = PUSH_DELAY_MS): void {
     if (this.pushTimer || this.closed) return;
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
       this.push();
-    }, PUSH_DELAY_MS);
+    }, delayMs);
   }
 
   private push(): void {
-    if (this.pushing || this.closed || !this.stateValue) return;
+    if (this.pushing || this.rejoining || this.closed || !this.stateValue) return;
     const updates = sendableUpdates(this.stateValue);
     if (updates.length === 0) return;
     this.pushing = true;
@@ -405,6 +457,7 @@ export class KosSharedDoc {
       .result.then(
         () => {
           this.pushing = false;
+          this.behindCount = 0;
         },
         (error: unknown) => {
           this.pushing = false;
@@ -414,10 +467,17 @@ export class KosSharedDoc {
             return;
           }
           if (reason === "kos.docBehind") {
-            // The changes it missed may already have arrived while this push
-            // was out, so push again from the rebased text rather than waiting
-            // for an arrival that has been and gone.
-            this.schedulePush();
+            /*
+             * The changes it missed may already have arrived while this push was out, so push again from the rebased
+             * text rather than waiting for an arrival that has been and gone. Refused again and again with nothing
+             * received between, this copy missed changes for good (lost with a dropped link, or the mod started the
+             * text again from version 0), so it takes the mod's text instead.
+             */
+            const at = this.stateValue ? getSyncedVersion(this.stateValue) : -1;
+            this.behindCount = at === this.behindAt ? this.behindCount + 1 : 1;
+            this.behindAt = at;
+            if (this.behindCount >= BEHIND_LIMIT) void this.rejoin();
+            else this.schedulePush(this.behindCount === BEHIND_LIMIT - 1 ? BEHIND_WAIT_MS : PUSH_DELAY_MS);
             return;
           }
           if (LINK_DOWN_CODES.has(codeOf(error) ?? "")) {
@@ -518,10 +578,17 @@ export class KosSharedDoc {
     const synced = getSyncedVersion(state);
     const start = event.version ?? 0;
     const all = (event.changes ?? []).map((c) => ChangeSet.fromJSON(JSON.parse(c)));
-    // A frame wholly before this copy's version was applied already; a frame
-    // after it means one was missed, which ReliableOrdered delivery rules out.
+    /*
+     * A frame wholly before this copy's version was applied already. A frame after it means one was missed: delivery is
+     * ordered only within one link to the game, so a frame sent while the link was down is gone and every later one
+     * would be skipped. This copy takes the mod's text instead.
+     */
     const skip = synced - start;
-    if (skip < 0 || skip >= all.length) return;
+    if (skip < 0) {
+      void this.rejoin();
+      return;
+    }
+    if (skip >= all.length) return;
     const updates: Update[] = all.slice(skip).map((changes) => ({ changes, clientID: event.clientId ?? "" }));
     updates.forEach((u, i) => {
       this.received.push({ version: synced + i, changes: u.changes });

@@ -180,6 +180,50 @@ namespace GonogoKosUplink.Tests.Headless
         }
 
         [Fact]
+        public void Files_LeavesAFileStillBeingWrittenAlone_UntilItHoldsStill()
+        {
+            var disk = Path.Combine(_folder, "flightlog.txt");
+            var start = DateTime.UtcNow.AddMinutes(-5);
+            Directory.CreateDirectory(_folder);
+            void Append(int seconds)
+            {
+                File.AppendAllText(disk, $"alt {seconds}\n");
+                File.SetLastWriteTimeUtc(disk, start.AddSeconds(seconds));
+            }
+
+            Append(0);
+            Assert.Single(_service.Files().Changes);
+            Append(1);
+            Append(2);
+            Assert.Empty(_service.Files().Changes);
+            Append(3);
+            Append(4);
+            Assert.Empty(_service.Files().Changes);
+
+            var settled = Assert.Single(_service.Files().Changes);
+            Assert.Equal(2, settled.Rev);
+            Assert.Equal(File.ReadAllText(disk), _service.Read("flightlog.txt", settled.Rev).Fields!["text"]);
+            Assert.Empty(_service.Files().Changes);
+        }
+
+        [Fact]
+        public void Files_DoesNotSettleAHeldFileThatWasModifiedAMomentAgo()
+        {
+            var disk = Path.Combine(_folder, "flightlog.txt");
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(disk, "alt 1\n");
+            Assert.Single(_service.Files().Changes);
+            File.AppendAllText(disk, "alt 2\n");
+            Assert.Empty(_service.Files().Changes);
+
+            Assert.Empty(_service.Files().Changes);
+
+            File.SetLastWriteTimeUtc(disk, DateTime.UtcNow.AddMinutes(-1));
+            Assert.Empty(_service.Files().Changes);
+            Assert.Single(_service.Files().Changes);
+        }
+
+        [Fact]
         public void Files_KeepsNoRevisionOfAFileTooLargeToOpen()
         {
             Directory.CreateDirectory(_folder);

@@ -19,7 +19,7 @@ import type { ComponentType, ReactNode } from "react";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import styled from "styled-components";
 import type { KosDocEvent, KosDocPeer, KosTraceFrame } from "../__generated__/contract.js";
-import { type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
+import { isPickablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
 import { KOS_DOC_TOPIC, KosSharedDoc } from "../dataSource/kosSharedDoc.js";
 import { KOS } from "../uplink.js";
 import { CodeEditor, editorExtensions } from "./CodeEditor.js";
@@ -211,6 +211,8 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
         await doc.open(carry);
         setDocs((m) => new Map(m));
       } catch (e) {
+        // Closed while opening, as by closing its tab, so nothing failed and the tab list is no longer this copy's to change.
+        if (doc.isClosed) return;
         doc.close();
         setDocs((m) => {
           if (m.get(path) !== doc) return m;
@@ -390,7 +392,9 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
     );
   }
 
-  const rows = entries ? treeRows(entries, collapsed) : [];
+  /* A dot folder such as .git holds tools' files, which are left out of the tree as they are from every picker. */
+  const listed = entries?.filter((e) => isPickablePath(e.path)) ?? null;
+  const rows = listed ? treeRows(listed, collapsed) : [];
   const ready = activeDoc?.isOpen ? activeDoc : undefined;
   const marks = ready ? ready.outsideMarks() : [];
   const clash = marks.some((m) => m.clash);
@@ -491,7 +495,7 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
               empty={
                 <>
                   {entries === null && <EmptyState layout="inline">Reading the Archive</EmptyState>}
-                  {entries?.length === 0 && <EmptyState layout="inline">The Archive is empty</EmptyState>}
+                  {listed?.length === 0 && <EmptyState layout="inline">The Archive is empty</EmptyState>}
                 </>
               }
               onToggle={(folder) =>

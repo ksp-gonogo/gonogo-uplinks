@@ -1,9 +1,11 @@
 import { render } from "@ksp-gonogo/sitrep-sdk/testing";
+import { EditorView } from "@codemirror/view";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodeEditor, editorExtensions } from "../ScriptEditor/CodeEditor.js";
 import { FakeKosUplink } from "../test/FakeKosUplink.js";
-import { KosSharedDoc } from "./kosSharedDoc.js";
+import type { TelemetryClient } from "@ksp-gonogo/sitrep-sdk";
+import { KosSharedDoc, TYPING_NOT_MERGED } from "./kosSharedDoc.js";
 
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
@@ -22,6 +24,26 @@ function random(seed: number) {
     s = (s * 1103515245 + 12345) & 0x7fffffff;
     return s / 0x7fffffff;
   };
+}
+
+/** A link to the game for one screen that loses the next `updates` frame of the shared text when told to, as a dropped link does. */
+function lossyLink(client: TelemetryClient) {
+  const state = { dropNext: false, dropped: 0 };
+  const link: TelemetryClient = {
+    subscribe: (topic, cb) =>
+      client.subscribe(topic, (value) => {
+        if (state.dropNext && topic === "kos.doc" && Reflect.get(value as object, "kind") === "updates") {
+          state.dropNext = false;
+          state.dropped++;
+          return;
+        }
+        cb(value);
+      }),
+    getValue: (topic) => client.getValue(topic),
+    dispatch: (...args) => client.dispatch(...args),
+    dispose: () => client.dispose(),
+  };
+  return { link, state };
 }
 
 describe("KosSharedDoc", () => {
@@ -367,5 +389,155 @@ describe("KosSharedDoc", () => {
     a.close();
     b.close();
   });
-});
 
+  it("takes the mod's text again when the mod started the text over at version 0, and its typing then gets through", async () => {
+    const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");
+    await a.open();
+    a.dispatch({ changes: { from: 0, insert: "// one\n" } });
+    await settled(a);
+    await a.save();
+    // The mod drops a saved text nobody is typing in, and another screen opening it starts it again at version 0.
+    fake.docs.drop("lib/staging.ks");
+    const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");
+    await b.open();
+    const sent: string[] = [];
+    const answered: boolean[] = [];
+    fake.transport.setCommandHandler((command, args) => {
+      const fields = (args ?? {}) as Record<string, unknown>;
+      const result = fake.docs.handle(command, fields);
+      if (fields.clientId === a.clientId && (command === "kos.doc.push" || command === "kos.doc.open")) {
+        sent.push(command);
+        if (command === "kos.doc.push") answered.push(result.success);
+      }
+      return result;
+    });
+
+    a.dispatch({ changes: { from: 0, insert: "X" } });
+    await settled(a);
+    await settle();
+
+    const firstOpen = sent.indexOf("kos.doc.open");
+    expect(firstOpen).toBeGreaterThan(0);
+    expect(sent.slice(0, firstOpen).every((c) => c === "kos.doc.push")).toBe(true);
+    expect(firstOpen).toBeLessThanOrEqual(3);
+    expect(answered[answered.length - 1]).toBe(true);
+    expect(fake.docs.textOf("lib/staging.ks")).toBe("X// one\nPARAMETER min_fuel.\nSTAGE.\n");
+    expect(a.state.doc.toString()).toBe(fake.docs.textOf("lib/staging.ks"));
+    expect(b.state.doc.toString()).toBe(a.state.doc.toString());
+    a.close();
+    b.close();
+  });
+
+  it("takes the mod's text again when a change from it was missed, so later changes are not skipped", async () => {
+    const { link, state } = lossyLink(fake.client);
+    const a = new KosSharedDoc(link, "lib/staging.ks", "Guidance");
+    const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");
+    await a.open();
+    await b.open();
+    let resets = 0;
+    a.onReset(() => resets++);
+
+    state.dropNext = true;
+    b.dispatch({ changes: { from: 0, insert: "1" } });
+    await settled(b);
+    await settle();
+    expect(state.dropped).toBe(1);
+    b.dispatch({ changes: { from: 0, insert: "2" } });
+    await settled(b);
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(resets).toBe(1);
+    expect(b.state.doc.toString()).toBe("21PARAMETER min_fuel.\nSTAGE.\n");
+    expect(a.state.doc.toString()).toBe(b.state.doc.toString());
+    a.close();
+    b.close();
+  });
+
+  it("says so when typing held while out of step cannot be merged into the mod's text", async () => {
+    const { link, state } = lossyLink(fake.client);
+    const a = new KosSharedDoc(link, "lib/staging.ks", "Guidance");
+    const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");
+    await a.open();
+    await b.open();
+    const refused: unknown[] = [];
+    a.onPushRefused((e) => refused.push(e));
+
+    state.dropNext = true;
+    b.dispatch({ changes: { from: 0, insert: "1" } });
+    await settled(b);
+    await settle();
+    a.dispatch({ changes: { from: a.state.doc.length, insert: "A" } });
+    await new Promise((r) => setTimeout(r, 900));
+
+    expect(refused.map((e) => Reflect.get(e as object, "reason"))).toEqual([TYPING_NOT_MERGED]);
+    expect(a.state.doc.toString()).toBe("1PARAMETER min_fuel.\nSTAGE.\n");
+    expect(a.unsavedLocal()).toBe(false);
+    a.close();
+    b.close();
+  });
+
+  /*
+   * The order of a forced 3 s drop on the real game: the screen typed and saved, the link went, the mod took the
+   * screen out when its topic went and dropped the saved text nobody was in, typing went on during and after the
+   * drop, and the first push over the new link was refused as not open. The rejoin's snapshot came back at version
+   * 0 with the saved file, and its presence event straight after it. The editor drew the old state through that,
+   * so every keystroke after it put the old text back under the shared copy and every push was refused as behind.
+   */
+  it("keeps the editor on the rejoined text after a dropped link, so typing from before, during and after reaches the mod", async () => {
+    const path = "deckcheck-1128.ks";
+    const before =
+      '// deck check scratch file, safe to delete\nprint "hello".\nprint 1. // before drop\nprint 2. // during drop\n' +
+      "print 3. // right after reconnect\nprint 4. // after settle\n";
+    fake.archive.disk.set(path, before);
+    const doc = new KosSharedDoc(fake.client, path, "Mission Control", editorExtensions({ current: () => {} }, path));
+    await doc.open();
+    const { container } = render(<CodeEditor doc={doc} />);
+    await act(async () => {});
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    const type = async (line: string) => {
+      for (const ch of line) {
+        act(() => {
+          const at = view.state.doc.length;
+          view.dispatch({ changes: { from: at, insert: ch }, selection: { anchor: at + 1 }, userEvent: "input.type" });
+        });
+      }
+      await act(() => new Promise((r) => setTimeout(r, 60)));
+    };
+    let linkDown = false;
+    const pushes: { version: unknown; answer: string }[] = [];
+    fake.transport.setCommandHandler((command, args) => {
+      const fields = (args ?? {}) as Record<string, unknown>;
+      if (linkDown) {
+        if (command === "kos.doc.push") pushes.push({ version: fields.version, answer: "noClient" });
+        throw { code: "noClient", message: "there is no connection to the game" };
+      }
+      const result = fake.docs.handle(command, fields);
+      if (command === "kos.doc.push") pushes.push({ version: fields.version, answer: result.reason ?? result.errorCode ?? "ok" });
+      return result;
+    });
+
+    await type("print 5. // before drop B\n");
+    await act(() => doc.save());
+    expect(fake.archive.disk.get(path)).toBe(`${before}print 5. // before drop B\n`);
+    expect(pushes.at(-1)).toEqual({ version: 0, answer: "ok" });
+
+    linkDown = true;
+    fake.docs.expire(path, doc.clientId);
+    fake.docs.drop(path);
+    await type("print 6. // during drop B\n");
+    linkDown = false;
+    await type("print 7. // right after reconnect B\n");
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    await type("print 8. // after settle B\n");
+    await act(() => new Promise((r) => setTimeout(r, 300)));
+
+    const want =
+      `${before}print 5. // before drop B\nprint 6. // during drop B\n` +
+      "print 7. // right after reconnect B\nprint 8. // after settle B\n";
+    expect(pushes.filter((p) => p.answer === "kos.docBehind")).toEqual([]);
+    expect(fake.docs.textOf(path)).toBe(want);
+    expect(view.state.doc.toString()).toBe(want);
+    expect(doc.unsavedLocal()).toBe(false);
+    doc.close();
+  });
+});

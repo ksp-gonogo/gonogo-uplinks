@@ -4,6 +4,7 @@ import {
   act,
   clearActionHandlers,
   createTestTelemetryClient,
+  fireEvent,
   screen,
   StubTransport,
   setupStreamFixture,
@@ -93,6 +94,20 @@ describe("Script Editor", () => {
     expect(screen.getByTitle("Guidance has this file open")).toBeTruthy();
   });
 
+  it("leaves dot folders such as .git out of the tree", async () => {
+    const { archive } = renderEditor();
+    archive.folders.add(".git");
+    archive.folders.add(".git/objects");
+    archive.disk.set(".git/config.txt", "core\n");
+    archive.disk.set(".git/objects/ab.txt", "blob\n");
+    archive.disk.set(".gitignore.txt", "*.log\n");
+    act(() => archive.publishFiles());
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("treeitem").map((r) => r.textContent)).toEqual(["lib/", "staging.ks", "launch.ks"]),
+    );
+  });
+
   it("sits in a panel with its title row, the editor filling the body", async () => {
     renderEditor();
 
@@ -159,6 +174,30 @@ describe("Script Editor", () => {
     await waitFor(() => expect(screen.getByText("rev 2")).toBeTruthy());
     expect(archive.disk.get("launch.ks")).toMatch(/^\/\/ launch\n/);
     expect(screen.queryByText(/Unsaved edits/)).toBeNull();
+  });
+
+  it("closes a tab whose file is still opening without a warning", async () => {
+    renderEditor();
+    // Closed in the same tick it is opened, before the mod can answer.
+    fireEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close file" }));
+    await settle();
+
+    expect(screen.queryByText(/The Archive did not answer/)).toBeNull();
+    expect(screen.queryByRole("tab", { name: "launch.ks" })).toBeNull();
+  });
+
+  it("keeps the tab of a file opened again straight after being closed while it was opening", async () => {
+    renderEditor();
+    const item = await screen.findByRole("treeitem", { name: "launch.ks" });
+    fireEvent.click(item);
+    fireEvent.click(screen.getByRole("button", { name: "Close file" }));
+    fireEvent.click(item);
+    await settle();
+
+    expect(screen.getByRole("tab", { name: "launch.ks" })).toBeTruthy();
+    expect(screen.queryByText(/The Archive did not answer/)).toBeNull();
+    await waitFor(() => editorView());
   });
 
   it("follows an open file renamed by another screen, and saves it under the new name", async () => {

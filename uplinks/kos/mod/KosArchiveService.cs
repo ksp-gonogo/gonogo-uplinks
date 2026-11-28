@@ -42,16 +42,30 @@ namespace Gonogo.KosUplink
         private readonly Func<double?> _nowUt;
         private readonly Func<long> _nowMs;
 
-        /// <summary>
-        /// The size and modified time each file had when a listing last read it,
-        /// so the next listing reads only the files that changed since.
-        /// </summary>
-        private readonly Dictionary<string, (long Size, long Ticks)> _listed = new Dictionary<string, (long Size, long Ticks)>(StringComparer.Ordinal);
+        /// <summary>What the last listing saw of each file, so the next one reads only what it has to.</summary>
+        private readonly Dictionary<string, Seen> _listed = new Dictionary<string, Seen>(StringComparer.Ordinal);
+
+        private struct Seen
+        {
+            public long Size;
+            public long Ticks;
+
+            /// <summary>The file differed from the listing before when it was last seen to differ, and has not been quiet since.</summary>
+            public bool Changing;
+
+            /// <summary>The file is changing from one listing to the next, so it waits to be read until it holds still.</summary>
+            public bool Held;
+
+            /// <summary>The file was read as it is now, long enough after its last write to need no second read.</summary>
+            public bool Done;
+        }
 
         /*
          * A file modified this recently is read again on the next listing: a
          * file system that keeps modified times to the second could hide a
-         * second write of the same size within it.
+         * second write of the same size within it. A held file also waits this
+         * long after its last write, so two listings close together do not take
+         * a pause between writes for the end of them.
          */
         private static readonly TimeSpan SettledAfter = TimeSpan.FromSeconds(2);
 
@@ -427,7 +441,10 @@ namespace Gonogo.KosUplink
         /// <summary>
         /// The newest revision of a listed file, after saving it as one if it
         /// changed outside Gonogo; null for a file whose name a file command
-        /// would refuse, such as one with a space in it.
+        /// would refuse, such as one with a space in it. A file that differs
+        /// from one listing to the next, such as a log being appended to, is
+        /// saved only once a listing finds it unchanged, and answers its last
+        /// saved revision until then.
         /// </summary>
         private KosRevision? NewestOf(string path, List<KosArchiveChange> changes)
         {
@@ -440,19 +457,34 @@ namespace Gonogo.KosUplink
             {
                 return null;
             }
-            var stamp = disk == null ? ((long, long)?)null : (disk.Length, disk.LastWriteTimeUtc.Ticks);
-            if (stamp == null || !_listed.TryGetValue(path, out var seen) || seen != stamp.Value)
+            if (disk == null)
+            {
+                _listed.Remove(path);
+                changes.AddRange(Adopt(path));
+                return _revisions.Newest(path);
+            }
+            var known = _listed.TryGetValue(path, out var seen);
+            var same = known && seen.Size == disk.Length && seen.Ticks == disk.LastWriteTimeUtc.Ticks;
+            if (same && seen.Done)
+            {
+                seen.Changing = false;
+                _listed[path] = seen;
+                return _revisions.Newest(path);
+            }
+            var settled = DateTime.UtcNow - disk.LastWriteTimeUtc > SettledAfter;
+            var held = same ? seen.Held && !settled : known && seen.Changing;
+            if (!held)
             {
                 changes.AddRange(Adopt(path));
-                if (stamp != null && DateTime.UtcNow - disk!.LastWriteTimeUtc > SettledAfter)
-                {
-                    _listed[path] = stamp.Value;
-                }
-                else
-                {
-                    _listed.Remove(path);
-                }
             }
+            _listed[path] = new Seen
+            {
+                Size = disk.Length,
+                Ticks = disk.LastWriteTimeUtc.Ticks,
+                Changing = !same || held,
+                Held = held,
+                Done = !held && settled,
+            };
             return _revisions.Newest(path);
         }
 

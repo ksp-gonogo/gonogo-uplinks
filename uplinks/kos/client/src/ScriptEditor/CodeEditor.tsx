@@ -73,7 +73,8 @@ export function CodeEditor({ doc, check = checkInGame }: { doc: KosSharedDoc; ch
     });
     const showPresence = () =>
       doc.dispatch({ effects: [setPresence.of(doc.presence()), setOutsideMarks.of(doc.outsideMarks())] });
-    const offTransaction = doc.onTransaction((tr) => view.update([tr]));
+    // A transaction on a state the view is not drawing means the shared text was replaced under it, so it takes the whole state.
+    const offTransaction = doc.onTransaction((tr) => (tr.startState === view.state ? view.update([tr]) : view.setState(doc.state)));
     const offPresence = doc.onPresence(showPresence);
     // After the screen rejoined the shared text, the editor draws the new state.
     const offReset = doc.onReset(() => {

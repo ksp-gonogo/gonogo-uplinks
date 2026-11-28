@@ -275,6 +275,102 @@ namespace GonogoKosUplink.Tests
             Assert.Equal(2, Last("outside")["baseRev"]);
         }
 
+        [Fact]
+        public void AnOutsideCreate_OfAFileOpenAsNewAndTyped_KeepsBothTexts()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => KosArchiveOutcome.Refused(CommandResult.Fail(KosErrorCodes.FileNotFound)));
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { KosLineMerge.ChangeJson("", "typed here") });
+
+            _docs.ApplyOutside("a.ks", Outside("made outside", "h1", 1));
+
+            Assert.Contains("typed here", _docs.TextOf("a.ks"));
+            Assert.Contains("made outside", _docs.TextOf("a.ks"));
+            var outside = Last("outside");
+            Assert.Null(outside["baseRev"]);
+            Assert.NotEqual(outside["version"], outside["savedVersion"]);
+        }
+
+        [Fact]
+        public void AnOutsideCreate_NeverTakesARevisionKeptBeforeTheFileWasGone_AsItsBase()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => KosArchiveOutcome.Refused(CommandResult.Fail(KosErrorCodes.FileNotFound)));
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { KosLineMerge.ChangeJson("", "typed here") });
+
+            _docs.ApplyOutside("a.ks", Outside("typed", "h3", 3, (2, "typed here")));
+
+            Assert.Contains("typed here", _docs.TextOf("a.ks"));
+            Assert.Null(Last("outside")["baseRev"]);
+        }
+
+        [Fact]
+        public void Deleted_WithUnsavedTyping_KeepsItForTheScreensOpen_AndTheNextSaveMakesTheFileAgain()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"!\"]]" });
+
+            _docs.Deleted("a.ks");
+            _docs.Save("s1", "a.ks", "Guidance", Write);
+
+            var write = Assert.Single(_writes);
+            Assert.Equal("abc!", write.Text);
+            Assert.Null(write.Hash);
+        }
+
+        [Fact]
+        public void Deleted_WithNothingUnsaved_CanStillBeSavedByAScreenThatHasItOpen()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+
+            _docs.Deleted("a.ks");
+
+            Assert.Equal("abc", _docs.TextOf("a.ks"));
+            Assert.Null(_docs.BaseHashOf("a.ks"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ADeletedFilesText_IsDroppedWhenTheLastScreenLeaves(bool typed)
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+            if (typed)
+            {
+                _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"!\"]]" });
+            }
+
+            _docs.Deleted("a.ks");
+            _docs.Close("a.ks", "c1");
+            _docs.Open("r2", "a.ks", "c2", "Flight Director", _ => File("new file", "h9", 9));
+
+            Assert.Equal("new file", _docs.TextOf("a.ks"));
+        }
+
+        [Fact]
+        public void Deleted_WithNoScreenInTheText_DropsItAtOnce()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"!\"]]" });
+            _docs.Close("a.ks", "c1");
+
+            _docs.Deleted("a.ks");
+
+            Assert.False(_docs.IsOpen("a.ks"));
+        }
+
+        [Fact]
+        public void ASaveAfterADelete_MakesTheTextKeptAgainWhenTheScreenLeavesUnsaved()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+            _docs.Deleted("a.ks");
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"!\"]]" });
+            _docs.Save("s1", "a.ks", "Guidance", Write);
+            _docs.Push("a.ks", "c1", "Guidance", 1, new[] { "[4,[0,\"?\"]]" });
+
+            _docs.Close("a.ks", "c1");
+
+            Assert.True(_docs.IsOpen("a.ks"));
+        }
+
         private static List<string> Names(Dictionary<string, object?> presence) =>
             ((List<Dictionary<string, object?>>)presence["peers"]!).Select(p => (string)p["name"]!).ToList();
 

@@ -43,7 +43,8 @@ namespace Gonogo.KosUplink
     /// <para>Every event goes out on <c>kos.doc</c>, which every screen hears,
     /// keyed by the file's path. A document stays open while any screen has it
     /// open, or while it holds edits nobody has saved, so closing a tab never
-    /// loses typing.</para>
+    /// loses typing. The text of a file deleted from the Archive lasts only as
+    /// long as a screen has it open.</para>
     /// </summary>
     public sealed class KosDocAuthority
     {
@@ -64,6 +65,7 @@ namespace Gonogo.KosUplink
             public int SavedVersion;
             public string? BaseHash;
             public int? Rev;
+            public bool FileDeleted;
             public readonly Dictionary<string, Peer> Peers = new Dictionary<string, Peer>(StringComparer.Ordinal);
             public readonly List<string> EditedBy = new List<string>();
         }
@@ -266,6 +268,7 @@ namespace Gonogo.KosUplink
                 return CommandResult.Fail(CommandErrorCode.WrongState, saved.Error);
             }
             doc.BaseHash = saved.Hash;
+            doc.FileDeleted = false;
             doc.SavedVersion = doc.Version;
             doc.Rev = saved.Rev;
             doc.EditedBy.Clear();
@@ -352,7 +355,8 @@ namespace Gonogo.KosUplink
         ///
         /// <para>An outside editor saves a whole file and does not say what it
         /// started from, so the base is the earlier revision closest to what it
-        /// saved. Nothing typed in Gonogo is lost: lines both sides changed keep
+        /// saved, or empty text for a shared text with unsaved typing and no
+        /// file behind it. Nothing typed in Gonogo is lost: lines both sides changed keep
         /// both versions and are marked as a clash. The next save writes the
         /// merged text.</para>
         /// </summary>
@@ -363,9 +367,11 @@ namespace Gonogo.KosUplink
                 return;
             }
             var baseRev = (int?)null;
-            var baseText = doc.Text;
+            // A text with no file behind it was typed from nothing, so no revision of that path is what it started from.
+            var onNoFile = doc.BaseHash == null;
+            var baseText = onNoFile && doc.Version != doc.SavedVersion ? "" : doc.Text;
             var best = int.MaxValue;
-            foreach (var (rev, text) in edit.Bases)
+            foreach (var (rev, text) in onNoFile ? Array.Empty<(int Rev, string Text)>() : edit.Bases)
             {
                 var distance = KosLineMerge.Distance(text, edit.Text);
                 if (distance < best)
@@ -395,6 +401,7 @@ namespace Gonogo.KosUplink
                 });
             }
             doc.BaseHash = edit.Hash;
+            doc.FileDeleted = false;
             doc.Rev = edit.Rev;
             if (!hadUnsaved && merged == edit.Text)
             {
@@ -437,9 +444,27 @@ namespace Gonogo.KosUplink
             });
         }
 
+        /// <summary>
+        /// Takes the file away from an open document once it is deleted from the
+        /// Archive. The screens that have it open keep the text, and a save makes
+        /// the file again. When the last of them leaves, the text goes too, so a
+        /// later file at that path does not open as this one.
+        /// </summary>
+        public void Deleted(string path)
+        {
+            if (!_docs.TryGetValue(path, out var doc))
+            {
+                return;
+            }
+            doc.BaseHash = null;
+            doc.Rev = null;
+            doc.FileDeleted = true;
+            DropIfIdle(path, doc);
+        }
+
         private void DropIfIdle(string path, Doc doc)
         {
-            if (doc.Peers.Count == 0 && doc.Version == doc.SavedVersion)
+            if (doc.Peers.Count == 0 && (doc.Version == doc.SavedVersion || doc.FileDeleted))
             {
                 _docs.Remove(path);
             }

@@ -1,4 +1,5 @@
 import { KosArchiveRefusal } from "../dataSource/kosArchive.js";
+import { TYPING_NOT_MERGED } from "../dataSource/kosSharedDoc.js";
 
 /** What the editor says of a file it cannot open: the Archive's own refusal of one, and the tip on its row. */
 export const NOT_EDITABLE = "Only .ks, .txt and .json files can be edited here.";
@@ -24,6 +25,7 @@ const REFUSALS: Record<string, string> = {
   "kos.badChange": "An edit could not be applied. Open the file again to keep editing.",
   "kos.notInEditor": "Files are chosen for a CPU only while the craft is in the VAB or SPH.",
   "kos.partNotFound": "That CPU is no longer on the craft.",
+  [TYPING_NOT_MERGED]: "Your typing from while the link to the game was down could not be merged and is not in the shared text.",
 };
 
 /** Every refusal sentence the editor can show, then the one it shows when the Archive does not answer. */

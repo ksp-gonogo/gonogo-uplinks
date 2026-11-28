@@ -254,6 +254,8 @@ namespace Gonogo.KosUplink
             {
                 var outcome = Archive.Files();
                 _announce(outcome.Changes);
+                // This list already holds the changes it found, so they call for no second one.
+                _filesStale = false;
                 if (outcome.Fields != null)
                 {
                     archiveFiles.Publish(outcome.Fields["files"], host.NowUt());
@@ -274,7 +276,15 @@ namespace Gonogo.KosUplink
             host.AddCommandHandler<KosArchiveWriteArgs, CommandResult>(KosChannels.ArchiveWriteCommand, a =>
                 ArchiveCommand(a?.RequestId, () => Archive.Write(a!.Path, a.Text, a.ExpectedHash, a.By)));
             host.AddCommandHandler<KosArchiveDeleteArgs, CommandResult>(KosChannels.ArchiveDeleteCommand, a =>
-                ArchiveCommand(a?.RequestId, () => Archive.Delete(a!.Path, a.ExpectedHash, a.By)));
+                ArchiveCommand(a?.RequestId, () =>
+                {
+                    var outcome = Archive.Delete(a!.Path, a.ExpectedHash, a.By);
+                    if (outcome.Fields != null)
+                    {
+                        _docs?.Deleted(a.Path);
+                    }
+                    return outcome;
+                }));
             host.AddCommandHandler<KosArchiveRenameArgs, CommandResult>(KosChannels.ArchiveRenameCommand, a =>
                 ArchiveCommand(a?.RequestId, () =>
                 {
