@@ -757,6 +757,21 @@ public class KerbalismReliabilityMapTests
         Assert.Equal("Mk1 Command Pod (UNPRESSURIZED) Reaction Wheel", parts[0].Title);
     }
 
+    [Fact]
+    public void Parts_drop_the_transparent_sort_key_from_the_title()
+    {
+        var parts = KerbalismReliabilityMap.Parts(
+            Captured(new ReliabilityPartRaw
+            {
+                PartId = "7",
+                Title = "<size=1><color=#00000000>19</color></size>Gravity Ring",
+            }),
+            ReliabilityCoverage.Modeled,
+            Prefs.RequireRepairKits);
+
+        Assert.Equal("Gravity Ring", parts[0].Title);
+    }
+
     /// <summary>
     /// The state Kerbalism calls "needs service": preventive, not yet broken. The
     /// old shape carried it in a field named NeedsRepair, so the roster printed the

@@ -717,7 +717,7 @@ namespace Gonogo.KerbalismUplink
                         Module = name,
                         Device = deviceName,
                         Ordinal = deviceOrdinal,
-                        Title = part.partInfo?.title,
+                        Title = KerbalismPartTitle.Plain(part.partInfo?.title),
                         EcRate = name == "Deploy"
                             ? MemberDouble(pm, "extra_Deploy")
                             : name == "Greenhouse"
@@ -2771,7 +2771,7 @@ namespace Gonogo.KerbalismUplink
             {
                 if (part?.Modules == null) continue;
                 var partId = part.flightID.ToString(CultureInfo.InvariantCulture);
-                var partName = part.partInfo?.title ?? part.partName ?? "";
+                var partName = KerbalismPartTitle.Plain(part.partInfo?.title) ?? part.partName ?? "";
 
                 foreach (PartModule pm in part.Modules)
                 {

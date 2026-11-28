@@ -49,6 +49,7 @@
          the half of it that can be checked without a save carrying life-support
          rules. -->
     <Compile Include="..\mod\KerbalismDeathClock.cs" />
+    <Compile Include="..\mod\KerbalismPartTitle.cs" />
     <Compile Include="..\mod\KerbalismReliabilityMap.cs" />
     <Compile Include="..\mod\KerbalismReliabilityTypes.cs" />
     <Compile Include="..\mod\KerbalismModSettings.cs" />

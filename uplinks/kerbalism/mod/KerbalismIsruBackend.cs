@@ -117,7 +117,7 @@ namespace Gonogo.KerbalismUplink
                     continue;
                 }
 
-                titles[part.flightID.ToString()] = part.partInfo != null ? part.partInfo.title : part.name;
+                titles[part.flightID.ToString()] = part.partInfo != null ? KerbalismPartTitle.Plain(part.partInfo.title) : part.name;
             }
 
             foreach (var entry in entries)
