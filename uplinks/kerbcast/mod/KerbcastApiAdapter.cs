@@ -128,7 +128,7 @@ namespace Gonogo.KerbcastUplink
             }
             catch (Exception)
             {
-                return "no save loaded";
+                return NotInScene;
             }
         }
 
@@ -219,10 +219,14 @@ namespace Gonogo.KerbcastUplink
                 : kerbcast.Command.SetAim(flightId, Aim.Vessel(subjectPersistentId, 0.0, false), KerbcastAuthority.Owner).ToString();
         }
 
+        /// <summary>Why the throttle is unavailable while Kerbcast is not running, which is every scene but flight and the Space Center.</summary>
+        private const string NotInScene = "Kerbcast runs only in flight and at the Space Center";
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static string? ThrottleUnavailableCore()
         {
-            if (KerbcastApi.Instance != null && !KerbcastApi.Supports(ApiFeature.Throttle))
+            if (KerbcastApi.Instance == null) return NotInScene;
+            if (!KerbcastApi.Supports(ApiFeature.Throttle))
             {
                 return "this Kerbcast has no main-render throttle";
             }

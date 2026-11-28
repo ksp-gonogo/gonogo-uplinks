@@ -61,6 +61,12 @@ public class KerbcastApiAdapterTests
     }
 
     [Fact]
+    public void TheThrottleOutsideKerbcastsScenesSaysSoRatherThanThatNoSaveIsLoaded()
+    {
+        Assert.Equal("Kerbcast runs only in flight and at the Space Center", new KerbcastApiAdapter().ThrottleUnavailable());
+    }
+
+    [Fact]
     public void AKerbcastWithoutCraftIdentityListsNoCamerasRatherThanThrowing()
     {
         using var kc = RecordingKerbcast.Install();
