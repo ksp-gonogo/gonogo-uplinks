@@ -100,6 +100,27 @@ namespace Gonogo.KosUplink
             return null;
         }
 
+        /// <summary>
+        /// The refusal for <paramref name="path"/> as a folder, or null: the
+        /// segment rules of <see cref="PathRefusal"/>, and a last name that does
+        /// not end in a file extension, so a folder is never taken for a file.
+        /// </summary>
+        public static CommandResult? FolderRefusal(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return BadPath("the path is empty");
+            }
+            var probe = PathRefusal(path + ".ks");
+            if (probe != null)
+            {
+                return probe;
+            }
+            return Extensions.Contains(Extension(path!))
+                ? BadPath("a folder name may not end in .ks, .ksm, .txt or .json")
+                : null;
+        }
+
         /// <summary>The refusal for <paramref name="newPath"/> as the target of renaming <paramref name="path"/>, or null.</summary>
         public static CommandResult? RenameRefusal(string path, string? newPath)
         {

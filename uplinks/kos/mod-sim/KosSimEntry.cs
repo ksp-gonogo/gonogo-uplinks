@@ -15,6 +15,7 @@ namespace Gonogo.KosUplink.Sim
     /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c></item>
     /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c></item>
     /// <item><c>close</c> with <c>session</c></item>
+    /// <item><c>check</c> with <c>text</c> and an optional <c>path</c>: compiles the text without running it, needing no session, and answers <c>diagnostics</c>, each a 1-based <c>line</c>, a 1-based <c>column</c> or null, and kOS's <c>message</c></item>
     /// </list>
     /// A request that fails answers <c>error</c>.
     /// </summary>
@@ -117,6 +118,20 @@ namespace Gonogo.KosUplink.Sim
                         ["command"] = result.Command == null ? null : Wire(result.Command),
                         ["events"] = result.Events.Select(Wire).ToList(),
                         ["running"] = result.Running,
+                    };
+                }
+                case "check":
+                {
+                    var path = Text(body, "path");
+                    var found = SimCheck.Diagnose(Text(body, "text"), path == "" ? "script.ks" : path);
+                    return new Dictionary<string, object?>
+                    {
+                        ["diagnostics"] = found.Select(d => (object?)new Dictionary<string, object?>
+                        {
+                            ["line"] = d.Line,
+                            ["column"] = d.Column,
+                            ["message"] = d.Message,
+                        }).ToList(),
                     };
                 }
                 case "closeAll":

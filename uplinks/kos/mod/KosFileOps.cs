@@ -199,6 +199,64 @@ namespace Gonogo.KosUplink
         }
 
         /// <summary>
+        /// Every file on the volume, at every depth, with its size and content
+        /// hash, as the fields of a <c>kos.files.hashes</c> answer. A file larger
+        /// than a file command carries is listed with no hash.
+        /// </summary>
+        public static KosFileOutcome Hashes(Volume volume, string volumeName)
+        {
+            try
+            {
+                var files = new List<(string Path, long Size, string? Hash)>();
+                AppendHashes(volume.Root, "", files);
+                var sb = new System.Text.StringBuilder("[");
+                for (var i = 0; i < files.Count; i++)
+                {
+                    if (i > 0)
+                    {
+                        sb.Append(',');
+                    }
+                    sb.Append("{\"path\":").Append(KosJsonText.Quote(files[i].Path))
+                        .Append(",\"size\":").Append(files[i].Size.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                        .Append(",\"hash\":").Append(files[i].Hash == null ? "null" : KosJsonText.Quote(files[i].Hash!))
+                        .Append('}');
+                }
+                sb.Append(']');
+                return KosFileOutcome.Answered(new Dictionary<string, object?>
+                {
+                    ["op"] = "hashes",
+                    ["volume"] = volumeName,
+                    ["files"] = sb.ToString(),
+                });
+            }
+            catch (Exception e) when (IsFileError(e))
+            {
+                return Failed(volumeName, "", e);
+            }
+        }
+
+        private static void AppendHashes(VolumeDirectory folder, string prefix, List<(string Path, long Size, string? Hash)> files)
+        {
+            var items = folder.List();
+            var names = new List<string>(items.Keys);
+            names.Sort(StringComparer.Ordinal);
+            foreach (var name in names)
+            {
+                var item = items[name];
+                var path = prefix + item.Name;
+                if (item is VolumeDirectory child)
+                {
+                    AppendHashes(child, path + "/", files);
+                }
+                else if (item is VolumeFile file)
+                {
+                    var bytes = item.Size <= KosFileRules.MaxFileBytes ? file.ReadAll().Bytes : null;
+                    files.Add((path, item.Size, bytes == null ? null : KosFileRules.Hash(bytes)));
+                }
+            }
+        }
+
+        /// <summary>
         /// The refusal for what is at <paramref name="path"/> now, or null with
         /// <paramref name="bytes"/> set to the file's bytes, or to null when no
         /// file is there.

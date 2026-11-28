@@ -99,6 +99,10 @@ export class FakeKosUplink {
   readonly archive = new FakeKosArchive(this.transport);
   /** Milliseconds a CPU's answer takes to come back: a command's crossing to the craft and its reply's back. */
   latencyMs = 0;
+  /** Makes `kos.files.hashes` refused, as a CPU that cannot list its drive. */
+  refuseHashes = false;
+  /** Drive paths listed with no hash, as the mod lists a file larger than a file command carries. */
+  readonly unhashed = new Set<string>();
   /** Each CPU's own drive (`1:`), by coreId: path to text. */
   readonly drives = new Map<number, Map<string, string>>();
   /** The shared-text authority the `kos.doc.*` commands reach. */
@@ -240,10 +244,11 @@ export class FakeKosUplink {
       setTimeout(() => this.respondFields(coreId, requestId, fields), this.latencyMs);
     switch (command) {
       case "kos.files.hashes":
+        if (this.refuseHashes) return { success: false, errorCode: "wrongState", reason: "kos.noLink" };
         answer({
           op: "hashes",
           volume: "1:",
-          files: JSON.stringify([...drive].map(([p, t]) => ({ path: p, size: t.length, hash: hashOf(t) }))),
+          files: JSON.stringify([...drive].map(([p, t]) => ({ path: p, size: t.length, hash: this.unhashed.has(p) ? null : hashOf(t) }))),
         });
         return { success: true };
       case "kos.files.read": {

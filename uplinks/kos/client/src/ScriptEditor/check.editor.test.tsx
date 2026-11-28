@@ -1,0 +1,57 @@
+import { EditorView } from "@codemirror/view";
+import { render, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KosSharedDoc } from "../dataSource/kosSharedDoc.js";
+import { FakeKosUplink } from "../test/FakeKosUplink.js";
+import type { KosDiagnostic } from "./check.js";
+import { CodeEditor, editorExtensions } from "./CodeEditor.js";
+
+describe("the Script Editor checking a script as it is typed", () => {
+  let fake: FakeKosUplink;
+
+  beforeEach(() => {
+    fake = FakeKosUplink.install();
+    fake.archive.disk.set("launch.ks", "print 1.\n");
+    fake.archive.disk.set("notes.txt", "set x to .\n");
+  });
+
+  afterEach(() => FakeKosUplink.uninstall());
+
+  async function open(path: string, check: (text: string) => Promise<readonly KosDiagnostic[]>) {
+    const doc = new KosSharedDoc(fake.client, path, "Mission Control", editorExtensions({ current: () => {} }, path));
+    await doc.open();
+    const { container, unmount } = render(<CodeEditor doc={doc} check={check} />);
+    await act(async () => {});
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    return { doc, view, container, unmount };
+  }
+
+  it("draws kOS's problem on its line once typing stops, and clears it once the text compiles", async () => {
+    const check = vi.fn(async (text: string): Promise<readonly KosDiagnostic[]> =>
+      text.includes("set x to .") ? [{ line: 2, column: 10, message: "Unexpected token '.' found." }] : [],
+    );
+    const { doc, view, container, unmount } = await open("launch.ks", check);
+    await waitFor(() => expect(check).toHaveBeenCalledWith("print 1.\n", "launch.ks"));
+
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "set x to ." }, userEvent: "input.type" }));
+    await waitFor(() => expect(container.querySelector(".cm-kosDiagnostic__note")?.textContent).toBe("Unexpected token '.' found."));
+    expect(container.querySelector(".cm-kosDiagnosticLine")?.textContent).toContain("set x to .");
+
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "\nset y to 1." }, userEvent: "input.type" }));
+    act(() => view.dispatch({ changes: { from: 9, to: 19, insert: "set x to 2." }, userEvent: "input.type" }));
+    await waitFor(() => expect(container.querySelector(".cm-kosDiagnostic__note")).toBeNull());
+    unmount();
+    doc.close();
+  });
+
+  it("does not check a file that is not kerboscript", async () => {
+    const check = vi.fn(async () => []);
+    const { doc, unmount } = await open("notes.txt", check);
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+
+    expect(check).not.toHaveBeenCalled();
+    unmount();
+    doc.close();
+  });
+});
