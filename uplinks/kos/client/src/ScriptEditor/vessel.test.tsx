@@ -64,6 +64,18 @@ describe("Script Editor with a craft", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toBe("flight"));
   });
 
+  it("says a file whose copy raised an error at launch failed to copy, not that the Archive lacked it", async () => {
+    const { cpus } = renderWithCraft();
+    act(() => cpus.setCpus([{ number: 7, tagname: "flight", failedAtLaunch: ["launch.ks"] }]));
+
+    await userEvent.click(await screen.findByRole("button", { name: "CPUs for launch.ks" }));
+    const menu = await screen.findByRole("group", { name: "CPUs for launch.ks" });
+
+    await waitFor(() => expect(menu.textContent).toContain("copy failed at launch"));
+    expect(menu.textContent).not.toContain("not in the Archive at launch");
+    expect((within(menu).getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  });
+
   it("names the first CPU holding a file and counts the rest, so two names never run past the column", async () => {
     const { cpus, archive } = renderWithCraft();
     act(() => cpus.setCpus([{ number: 7, tagname: "flight" }, { number: 8, tagname: "upper" }]));

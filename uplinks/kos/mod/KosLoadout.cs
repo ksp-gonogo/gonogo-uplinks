@@ -8,6 +8,60 @@ using Sitrep.Contract;
 
 namespace Gonogo.KosUplink
 {
+    /// <summary>What copying one chosen file onto a CPU's drive at launch came to.</summary>
+    public enum KosLaunchFile
+    {
+        Copied,
+        NoRoom,
+        Missing,
+    }
+
+    /// <summary>The chosen files that did not reach a CPU's drive at launch, by why.</summary>
+    public sealed class KosLaunchCopy
+    {
+        public List<string> NoRoom { get; } = new List<string>();
+
+        public List<string> Missing { get; } = new List<string>();
+
+        /// <summary>The files whose copy threw, so why they are not on the drive is not known.</summary>
+        public List<string> Failed { get; } = new List<string>();
+
+        /// <summary>Copies each path in turn through <paramref name="copy"/>; one that throws is reported to <paramref name="threw"/> and the rest are still copied.</summary>
+        public static KosLaunchCopy Run(IEnumerable<string> paths, Func<string, KosLaunchFile> copy, Action<string, Exception> threw)
+        {
+            var result = new KosLaunchCopy();
+            foreach (var path in paths)
+            {
+                try
+                {
+                    var outcome = copy(path);
+                    if (outcome == KosLaunchFile.NoRoom)
+                    {
+                        result.NoRoom.Add(path);
+                    }
+                    else if (outcome == KosLaunchFile.Missing)
+                    {
+                        result.Missing.Add(path);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    result.Failed.Add(path);
+                    threw(path, ex);
+                }
+            }
+            return result;
+        }
+    }
+
+    /// <summary>The craft whose CPUs <c>kos.loadout</c> lists.</summary>
+    public enum KosLoadoutSource
+    {
+        None,
+        Editor,
+        Flight,
+    }
+
     /// <summary>
     /// The files a CPU on a craft being built takes at launch, as kept in the
     /// loadout part module's persistent field, and the kOS boot file paths
@@ -67,11 +121,14 @@ namespace Gonogo.KosUplink
         public static string BootFileOf(string? archivePath) =>
             string.IsNullOrEmpty(archivePath) ? NoBootFile : "/" + archivePath!.TrimStart('/');
 
+        /// <summary>The kOS <c>nameTag</c> value for a name tag the command was given: trimmed, and empty for none.</summary>
+        public static string NameTagOf(string? tag) => (tag ?? "").Trim();
+
         /// <summary>The refusal for a boot file path, or null when it may be set. Null itself is allowed, and means none.</summary>
         public static CommandResult? BootRefusal(string? path) => path == null ? null : KosFileRules.PathRefusal(path);
 
         /// <summary>The <c>kos.loadout</c> wire shape of one CPU, field for field with <see cref="KosLoadoutCpu"/>.</summary>
-        public static Dictionary<string, object?> Wire(string partId, string part, string? tag, string? bootFile, long capacity, string? files) =>
+        public static Dictionary<string, object?> Wire(string partId, string part, string? tag, string? bootFile, long capacity, string? files, bool inFlight) =>
             new Dictionary<string, object?>
             {
                 ["partId"] = partId,
@@ -80,6 +137,11 @@ namespace Gonogo.KosUplink
                 ["bootFile"] = ArchivePathOfBoot(bootFile),
                 ["capacity"] = capacity,
                 ["files"] = Parse(files).ToArray(),
+                ["inFlight"] = inFlight,
             };
+
+        /// <summary>Which craft's CPUs <c>kos.loadout</c> lists in a scene: the one being built in the editor, the active one in flight, or none.</summary>
+        public static KosLoadoutSource SourceOf(bool inEditor, bool inFlight) =>
+            inEditor ? KosLoadoutSource.Editor : inFlight ? KosLoadoutSource.Flight : KosLoadoutSource.None;
     }
 }

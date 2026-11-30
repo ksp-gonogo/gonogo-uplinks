@@ -20,6 +20,8 @@ export interface VesselCpu {
   noRoomAtLaunch: readonly string[];
   /** The files chosen for this CPU in the VAB or SPH that were not in the Archive at launch. */
   missingAtLaunch: readonly string[];
+  /** The files chosen for this CPU in the VAB or SPH whose copy raised an error at launch. */
+  failedAtLaunch: readonly string[];
 }
 
 /** Where a file stands on one CPU. Null is not on it, and nothing on its way. */
@@ -31,7 +33,8 @@ export type CpuState =
   /** `held` is a file the CPU lists with nothing to compare, otherwise the CPU has not said what it holds. */
   | { kind: "unknown"; held: boolean }
   | { kind: "no-room" }
-  | { kind: "missing" };
+  | { kind: "missing" }
+  | { kind: "copy-failed" };
 
 interface PendingOp {
   id: number;
@@ -100,6 +103,7 @@ export function useVesselCpus(): VesselCpu[] {
             part: p.partName ?? null,
             noRoomAtLaunch: p.noRoomAtLaunch ?? [],
             missingAtLaunch: p.missingAtLaunch ?? [],
+            failedAtLaunch: p.failedAtLaunch ?? [],
           })),
         ),
       ),
@@ -202,6 +206,7 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
       const cpu = cpus.find((c) => c.tag === tag);
       if (cpu?.noRoomAtLaunch.includes(entry.path)) return { kind: "no-room" };
       if (cpu?.missingAtLaunch.includes(entry.path)) return { kind: "missing" };
+      if (cpu?.failedAtLaunch.includes(entry.path)) return { kind: "copy-failed" };
       return files ? null : { kind: "unknown", held: false };
     }
     if (copy.hash === null || entry.hash === null) return { kind: "unknown", held: true };
@@ -320,6 +325,7 @@ const STATE_WORDS = {
   unknown: "not known",
   "no-room": "did not fit at launch",
   missing: "not in the Archive at launch",
+  "copy-failed": "copy failed at launch",
 } as const;
 
 const STATE_TONE = {
@@ -330,6 +336,7 @@ const STATE_TONE = {
   unknown: "neutral",
   "no-room": "caution",
   missing: "caution",
+  "copy-failed": "caution",
 } as const;
 
 function stateWords(state: CpuState): string {
@@ -430,7 +437,7 @@ export function CpuColumn({ entry, vessel }: { entry: KosArchiveEntry; vessel: V
             </MenuHead>
             {states.map(({ c, st }) => {
               const busy = st?.kind === "sending" || st?.kind === "removing";
-              const checked = st !== null && (st.kind !== "unknown" || st.held) && st.kind !== "removing" && st.kind !== "no-room" && st.kind !== "missing";
+              const checked = st !== null && (st.kind !== "unknown" || st.held) && st.kind !== "removing" && st.kind !== "no-room" && st.kind !== "missing" && st.kind !== "copy-failed";
               const unlisted = st?.kind === "unknown" && !st.held;
               const uncomparable = st?.kind === "unknown" && st.held;
               const blocked = c.tag ? vessel.blocked(c.tag) : undefined;

@@ -3,8 +3,10 @@
   "vocabulary": [
     "%",
     "1",
+    "Hz",
     "K",
     "Mit",
+    "W",
     "W/m²",
     "bit",
     "bit/s",
@@ -216,6 +218,7 @@
       "bootFile": "text",
       "capacity": "n/a",
       "files": "text",
+      "inFlight": "flag",
       "part": "text",
       "partId": "id",
       "tag": "text"
@@ -224,6 +227,10 @@
       "on": "flag",
       "partId": "id",
       "path": "text"
+    },
+    "KosLoadoutTagArgs": {
+      "partId": "id",
+      "tag": "text"
     },
     "KosLogEntry": {
       "coreId": "id",
@@ -238,6 +245,7 @@
     "KosProcessorInfo": {
       "bootFilePath": "text",
       "coreId": "id",
+      "failedAtLaunch": "text",
       "hasBooted": "flag",
       "missingAtLaunch": "text",
       "noRoomAtLaunch": "text",
@@ -337,6 +345,7 @@
       "bootFile": "text",
       "capacity": "n/a",
       "files": "text",
+      "inFlight": "flag",
       "part": "text",
       "partId": "id",
       "tag": "text"
@@ -344,6 +353,7 @@
     "kos.processors": {
       "bootFilePath": "text",
       "coreId": "id",
+      "failedAtLaunch": "text",
       "hasBooted": "flag",
       "missingAtLaunch": "text",
       "noRoomAtLaunch": "text",

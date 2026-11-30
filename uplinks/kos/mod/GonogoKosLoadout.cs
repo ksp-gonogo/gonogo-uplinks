@@ -1,8 +1,6 @@
 // GonogoKosUplink: GPLv3. See GonogoKosUplink.csproj's header comment for the
 // licence/linkage rationale.
 
-using System;
-using System.Collections.Generic;
 using kOS.Module;
 using kOS.Safe.Encapsulation;
 using kOS.Safe.Persistence;
@@ -16,8 +14,8 @@ namespace Gonogo.KosUplink
     /// GonogoKosUplink.cfg adds it to every part with a <c>kOSProcessor</c>,
     /// after kOS's own module, so the files are kept with the saved craft.
     /// The first time the part starts in flight it copies each file from the
-    /// Archive onto the CPU's drive, and keeps which ones did not fit or were
-    /// not found.
+    /// Archive onto the CPU's drive, and keeps which ones did not fit, were
+    /// not found or could not be copied.
     /// </summary>
     public sealed class GonogoKosLoadout : PartModule
     {
@@ -36,6 +34,10 @@ namespace Gonogo.KosUplink
         /// <summary>The paths that were not in the Archive at launch.</summary>
         [KSPField(isPersistant = true)]
         public string missing = "";
+
+        /// <summary>The paths whose copy threw at launch.</summary>
+        [KSPField(isPersistant = true)]
+        public string failed = "";
 
         /*
          * kOS's own OnStart has made the drive and copied the boot file by the
@@ -63,39 +65,35 @@ namespace Gonogo.KosUplink
                 return;
             }
             var archive = processor.Archive ?? new Archive(SafeHouse.ArchiveFolder);
-            var noRoomList = new List<string>();
-            var missingList = new List<string>();
             var boot = SafeHouse.Config.StartOnArchive ? null : KosLoadout.ArchivePathOfBoot(processor.bootFile);
-            foreach (var path in wanted)
+            if (boot != null)
             {
-                if (path == boot)
-                {
-                    // kOS has copied its boot file onto the drive already.
-                    continue;
-                }
-                try
+                // kOS has copied its boot file onto the drive already.
+                wanted.Remove(boot);
+            }
+            // Held as object for the lambda to capture: a closure field typed with a kOS type stops the plugin loading (see KosPluginLoadTests).
+            object from = archive;
+            object to = disk;
+            var result = KosLaunchCopy.Run(
+                wanted,
+                path =>
                 {
                     var volumePath = VolumePath.FromString("/" + path);
-                    if (!(archive.Open(volumePath) is VolumeFile source))
+                    if (!(((Archive)from).Open(volumePath) is VolumeFile source))
                     {
-                        missingList.Add(path);
-                        continue;
+                        return KosLaunchFile.Missing;
                     }
                     var content = source.ReadAll();
-                    if (!disk.IsRoomFor(volumePath, content) || disk.SaveFile(volumePath, content) == null)
-                    {
-                        noRoomList.Add(path);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogError("[Gonogo.KosUplink] copying " + path + " onto " + part.partInfo?.title + " at launch threw: " + ex);
-                    missingList.Add(path);
-                }
-            }
+                    var drive = (Volume)to;
+                    return drive.IsRoomFor(volumePath, content) && drive.SaveFile(volumePath, content) != null
+                        ? KosLaunchFile.Copied
+                        : KosLaunchFile.NoRoom;
+                },
+                (path, ex) => Debug.LogError("[Gonogo.KosUplink] copying " + path + " onto " + part.partInfo?.title + " at launch threw: " + ex));
             copied = true;
-            noRoom = KosLoadout.Join(noRoomList);
-            missing = KosLoadout.Join(missingList);
+            noRoom = KosLoadout.Join(result.NoRoom);
+            missing = KosLoadout.Join(result.Missing);
+            failed = KosLoadout.Join(result.Failed);
         }
     }
 }

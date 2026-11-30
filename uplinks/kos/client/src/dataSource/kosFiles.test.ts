@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { KosProcessorInfo, KosRunResult } from "../__generated__/contract.js";
 import { isKosScriptError } from "../shared/KosScriptError.js";
 import { KosDataSource } from "./kos.js";
+import { hashesAnswer } from "./kosFiles.js";
 
 interface Sent {
   command: string;
@@ -41,7 +42,7 @@ function setup(reply: (command: string) => unknown = () => ({ success: true })) 
   const source = new KosDataSource({ callTimeoutMs: 500, cpuWaitMs: 200 });
   source.attachTelemetryClient(client);
   transport.emit("kos.processors", [
-    { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY" },
+    { coreId: 4, tag: "cpu-a", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [], failedAtLaunch: [] },
   ] satisfies KosProcessorInfo[]);
 
   const answer = (
@@ -61,6 +62,14 @@ function setup(reply: (command: string) => unknown = () => ({ success: true })) 
   };
   return { source, sent, answer, transport };
 }
+
+describe("a drive's file hashes", () => {
+  it("leaves a size the mod did not give as not known, never nought", () => {
+    const files = JSON.stringify([{ path: "a.ks", hash: "h" }, { path: "b.ks", size: 0, hash: "i" }]);
+
+    expect(hashesAnswer({ files }).map((f) => f.size)).toEqual([null, 0]);
+  });
+});
 
 describe("KosDataSource file commands", () => {
   afterEach(() => {

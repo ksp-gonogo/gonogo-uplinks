@@ -37,8 +37,20 @@ namespace Gonogo.KosUplink.Sim
         int stagedThisTick;
         bool started;
         ProgramStart? waiting;
+        readonly HashSet<string> removedNodes = new();
 
         public CraftState State { get; private set; } = new();
+
+        /// <summary>The last key state of a packed review, which the next packed review's first key builds on.</summary>
+        public Dictionary<string, object?>? LastKey { get; set; }
+
+        /// <summary>The plan's manoeuvre nodes still in the flight plan, soonest first: those a script has removed are gone for good.</summary>
+        public List<NodeState> Nodes => State.Nodes.Where(n => !removedNodes.Contains(n.Id)).ToList();
+
+        /// <summary>Takes a node out of the flight plan, as REMOVE does in the game.</summary>
+        public void RemoveNode(string id) => removedNodes.Add(id);
+
+        public bool Removed(string id) => removedNodes.Contains(id);
 
         /// <summary>
         /// Sets up the CPUs. <paramref name="archiveDir"/> is the player's Archive
@@ -144,8 +156,8 @@ namespace Gonogo.KosUplink.Sim
         CraftCommand Merged()
         {
             var command = new CraftCommand();
-            var throttle = cpus.Where(c => c.Locked.Contains("THROTTLE")).ToList();
-            var steering = cpus.Where(c => c.Locked.Contains("STEERING")).ToList();
+            var throttle = cpus.Where(c => !c.Parked && c.Locked.Contains("THROTTLE")).ToList();
+            var steering = cpus.Where(c => !c.Parked && c.Locked.Contains("STEERING")).ToList();
             if (throttle.Count > 0)
             {
                 command.HoldsThrottle = true;
@@ -161,6 +173,7 @@ namespace Gonogo.KosUplink.Sim
             foreach (var cpu in cpus)
             {
                 command.Stage += cpu.Stages;
+                command.WillStage |= cpu.WillStage;
                 command.Parachutes |= cpu.Parachutes;
                 command.ActionGroups.AddRange(cpu.ActionGroups);
             }
@@ -185,7 +198,7 @@ namespace Gonogo.KosUplink.Sim
         }
 
         /// <summary>The kinds of event that change what the craft or the plan does, so a review stops at the tick of one.</summary>
-        static readonly HashSet<string> Turning = new() { "stage", "lock", "unlock", "start", "end", "idle", "waits", "error", "conflict" };
+        static readonly HashSet<string> Turning = new() { "stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "error", "conflict" };
 
         /// <summary>
         /// Steps the CPUs through <paramref name="states"/> while the command they

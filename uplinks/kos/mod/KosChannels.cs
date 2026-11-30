@@ -12,6 +12,14 @@ namespace Gonogo.KosUplink
     /// </summary>
     public static class KosChannels
     {
+        /// <summary>
+        /// Static channel: whether this Uplink bound to the installed kOS. The
+        /// presence gate a client part declares <c>requires: "kos"</c> against,
+        /// so it is answered on the ground, needs no processor, and says false
+        /// rather than nothing when kOS is absent. Payload = <c>bool</c>.
+        /// </summary>
+        public const string AvailableTopic = "kos.available";
+
         /// <summary>Static channel: the list of live CPUs (was the telnet menu-scrape). Payload = <c>List&lt;KosProcessorInfo&gt;</c>.</summary>
         public const string ProcessorsTopic = "kos.processors";
 
@@ -193,6 +201,9 @@ namespace Gonogo.KosUplink
 
         /// <summary>Command: set a CPU's boot file in the VAB or SPH (<see cref="Sitrep.Contract.KosLoadoutBootArgs"/>).</summary>
         public const string LoadoutBootCommand = "kos.loadout.boot";
+
+        /// <summary>Command: set a CPU's name tag in the VAB or SPH (<see cref="Sitrep.Contract.KosLoadoutTagArgs"/>).</summary>
+        public const string LoadoutTagCommand = "kos.loadout.tag";
 
         /// <summary>The topic one screen holds while it has a shared text open.</summary>
         public static string DocHereTopic(string clientId) => DocHerePrefix + clientId;

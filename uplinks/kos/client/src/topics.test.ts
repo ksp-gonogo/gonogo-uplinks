@@ -73,7 +73,7 @@ describe("kos.processors Topic (relocated out of Sitrep.Contract)", () => {
           // field, which is how the contract types it.
           bootFilePath: undefined,
           hasBooted: true,
-          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
+          processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [], failedAtLaunch: [],
           partName: "Probe Core",
         },
       ] satisfies KosProcessorInfo[],
@@ -125,6 +125,7 @@ describe("registerTopicUnits: the Topic-keyed half", () => {
       processorMode: "text",
       noRoomAtLaunch: "text",
       missingAtLaunch: "text",
+      failedAtLaunch: "text",
       tag: "text",
     });
   });

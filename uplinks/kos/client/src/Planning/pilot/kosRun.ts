@@ -8,6 +8,7 @@ import type {
   PilotRun,
   PilotState,
 } from "@ksp-gonogo/sitrep-sdk";
+import { pack } from "./pack.js";
 
 /** The Flight Plan step for one CPU's boot file, pinned at the head of the plan. */
 export const BOOT_FILE_STEP = "kos.boot-file";
@@ -15,6 +16,10 @@ export const BOOT_FILE_STEP = "kos.boot-file";
 export const BOOT_FILES_STEP = "kos.boot-files";
 /** The Flight Plan step that runs a file on a CPU when the predicted flight reaches it. */
 export const SCRIPT_STEP = "kos.script";
+/** The Flight Plan step that holds the plan until a file run on a CPU has ended. */
+export const WAIT_SCRIPT_STEP = "kos.wait-script";
+/** Core's Flight Plan step that fires an action group, which a script waiting on that group waits for. */
+export const ACTION_GROUP_STEP = "action-group";
 
 /** Seconds the first look-ahead covers, and the most any covers. */
 export const AHEAD_FIRST = 1;
@@ -22,6 +27,8 @@ export const AHEAD_MOST = 60;
 /** How far a script's throttle and steering may drift before the prediction asks kOS again. */
 export const THROTTLE_TOLERANCE = 0.01;
 export const STEERING_DEGREES = 0.5;
+/** Seconds a script may sit at a wait the plan has already given before the wait counts as one it never leaves: a script is told of it at its next look. */
+export const GIVEN_WITHIN = 0.5;
 
 interface WireSteering {
   kind: "heading" | "prograde" | "retrograde" | "direction";
@@ -37,6 +44,7 @@ export interface WireCommand {
   holdsThrottle: boolean;
   holdsSteering: boolean;
   steering: WireSteering | null;
+  willStage?: boolean;
   stage?: number;
   parachutes?: boolean;
   actionGroups?: number[];
@@ -75,6 +83,7 @@ const carried = (c: WireCommand): WireCommand => ({
   holdsThrottle: c.holdsThrottle,
   holdsSteering: c.holdsSteering,
   steering: c.steering,
+  willStage: c.willStage === true,
 });
 
 const STATUS = {
@@ -86,7 +95,54 @@ const STATUS = {
 
 /** The predicted craft at one step, as the kOS simulation reads it. */
 function wireState(s: PilotState) {
-  return {
+  /* Built as one object with its optional fields added after, since the prediction keeps one for every look until it is reviewed. */
+  const wire: {
+    t: number;
+    body: string;
+    bodyMu: number;
+    bodyRadius: number;
+    rotationPeriod: number | null;
+    altitude: number;
+    apoapsis: number;
+    periapsis: number;
+    timeToApoapsis: number | null;
+    timeToPeriapsis: number | null;
+    verticalSpeed: number;
+    surfaceSpeed: number;
+    orbitalSpeed: number;
+    latitude: number;
+    longitude: number;
+    mass: number;
+    availableThrust: number;
+    pressure: number;
+    dynamicPressure: number;
+    heading: number;
+    pitch: number;
+    stage: number;
+    stageResources: PilotState["stageResources"];
+    status: (typeof STATUS)[keyof typeof STATUS];
+    actionGroups?: number[];
+    position: PilotState["position"];
+    velocity: PilotState["velocity"];
+    surfaceVelocity: PilotState["surfaceVelocity"];
+    target?: {
+      name: string;
+      kind: string;
+      position: unknown;
+      velocity: unknown;
+      orbit?: unknown;
+    };
+    nodes?: {
+      id: string;
+      at: number;
+      burnVector: unknown;
+      prograde: number;
+      normal: number;
+      radial: number;
+    }[];
+    start?: { cpu: string; file: string; args: (string | number)[] };
+    planGroups?: number[];
+  } = {
     t: s.t,
     body: s.body,
     bodyMu: s.bodyMu,
@@ -114,35 +170,30 @@ function wireState(s: PilotState) {
     position: s.position,
     velocity: s.velocity,
     surfaceVelocity: s.surfaceVelocity,
-    ...(s.target
-      ? {
-          target: {
-            name: s.target.name,
-            kind: s.target.kind,
-            position: s.target.position,
-            velocity: s.target.velocity,
-            ...(s.target.orbit ? { orbit: s.target.orbit } : {}),
-          },
-        }
-      : {}),
-    ...(s.nodes
-      ? {
-          nodes: s.nodes.map((n) => ({
-            id: n.id,
-            at: n.at,
-            burnVector: n.burnVector,
-            prograde: n.prograde,
-            normal: n.normal,
-            radial: n.radial,
-          })),
-        }
-      : {}),
   };
+  if (s.actionGroups) wire.actionGroups = [...s.actionGroups];
+  if (s.target) {
+    wire.target = {
+      name: s.target.name,
+      kind: s.target.kind,
+      position: s.target.position,
+      velocity: s.target.velocity,
+    };
+    if (s.target.orbit) wire.target.orbit = s.target.orbit;
+  }
+  if (s.nodes)
+    wire.nodes = s.nodes.map((n) => ({
+      id: n.id,
+      at: n.at,
+      burnVector: n.burnVector,
+      prograde: n.prograde,
+      normal: n.normal,
+      radial: n.radial,
+    }));
+  return wire;
 }
 
-type WireState = ReturnType<typeof wireState> & {
-  start?: { cpu: string; file: string; args: (string | number)[] };
-};
+type WireState = ReturnType<typeof wireState>;
 
 /** A script's command as the prediction's pilot command: what it holds, and the controls it leaves to the plan. */
 function toPilot(c: WireCommand, ahead?: number): PilotCommand {
@@ -150,7 +201,7 @@ function toPilot(c: WireCommand, ahead?: number): PilotCommand {
   if (!c.holdsThrottle) leaves.push("throttle");
   if (!c.holdsSteering) leaves.push("attitude");
   const s = c.steering;
-  return {
+  const command: PilotCommand = {
     throttle: c.holdsThrottle ? c.throttle : 0,
     ...(c.holdsSteering && s
       ? {
@@ -168,6 +219,8 @@ function toPilot(c: WireCommand, ahead?: number): PilotCommand {
     ...(c.actionGroups?.length ? { actionGroups: c.actionGroups } : {}),
     ...(ahead !== undefined ? { ahead } : {}),
   };
+  if (c.willStage) command.willStage = true;
+  return command;
 }
 
 /** The file a kOS event names, as the player wrote it: without the drive kOS puts before it. */
@@ -186,11 +239,13 @@ export function markOf(e: WireEvent): PilotEvent | undefined {
       return { t: e.t, kind, text: `${file} ${verb} the ${e.text}` };
     }
     case "start":
-      return { t: e.t, kind: "note", text: `${file} runs on ${e.cpu}` };
+      return { t: e.t, kind: "note", text: `${file} runs on ${e.cpu}`, source: file };
     case "idle":
       return { t: e.t, kind: "note", text: `${file} runs, holding nothing` };
     case "end":
       return { t: e.t, kind: "note", text: `${file} ends on ${e.cpu}` };
+    case "parked":
+      return { t: e.t, kind: "note", text: `${file} waits for nothing on ${e.cpu}` };
     case "conflict":
       return {
         t: e.t,
@@ -198,16 +253,47 @@ export function markOf(e: WireEvent): PilotEvent | undefined {
         text: `${e.cpu.split(",").join(" and ")} both hold the ${e.text}`,
       };
     case "error":
-      return { t: e.t, kind: "error", text: stopText(e) };
-    case "waits":
+      /* A value the prediction does not carry stops it with nothing wrong in the script, so what it would do is not known. */
+      return { t: e.t, kind: "error", text: stopText(e), ...(e.line > 0 ? { line: e.line } : {}), ...(e.gap ? { unknown: true as const } : {}) };
+    case "waiting": {
+      const on = waitedOn(e.text);
+      return { t: e.t, kind: "note", text: stopText({ ...e, text: `waiting for ${spoken(on)}` }), waits: on, source: file };
+    }
+    case "waits": {
+      const on = waitedOn(e.text);
       return {
         t: e.t,
         kind: "action",
-        text: `${file} waits for ${e.text === "node" ? "a maneuver node" : "a target"}`,
+        text: `${file} waits for ${spoken(on)}`,
+        waits: on,
+        source: file,
       };
+    }
+    /* An event of the script's that says nothing on the Timeline, and ends its wait. */
+    case "resumes":
+      return { t: e.t, kind: "note", text: `${file} goes on from ${spoken(waitedOn(e.text))}`, source: file };
     default:
       return undefined;
   }
+}
+
+/** The events after which a script does nothing more. */
+const ENDS: ReadonlySet<string> = new Set(["end", "error", "waiting", "parked"]);
+
+/** What a script waits on, from the simulation's word for it: "maneuver node", "target" or "action group 1". */
+const waitedOn = (what: string) => {
+  const group = groupOf(what);
+  if (group !== undefined) return `action group ${group}`;
+  return what === "node" ? "maneuver node" : "target";
+};
+
+/** {@link waitedOn} as it reads in a sentence. */
+const spoken = (on: string) => (on.startsWith("action group") ? on : `a ${on}`);
+
+/** The number of the action group the simulation names as "AG1", or `undefined` for anything else. */
+function groupOf(what: string): number | undefined {
+  const m = /^AG(\d+)$/.exec(what);
+  return m ? Number(m[1]) : undefined;
 }
 
 /** Why a script stopped, with the file and line it stopped at. */
@@ -216,11 +302,49 @@ export const stopText = (e: WireEvent) =>
     ? `${fileOf(e.file)}, line ${e.line}: ${e.text}`
     : `${fileOf(e.file) || e.cpu}: ${e.text}`;
 
-interface ScriptStep {
+/**
+ * What a kOS run begins with: the name tags of the CPUs on the craft in the
+ * VAB or SPH, or null while they are not known.
+ */
+export interface KosPilotSettings {
+  tags: readonly string[] | null;
+}
+
+/** What a boot step writes for a CPU with no name tag. */
+export const NO_TAG = "No name tag";
+
+/** Why a script step cannot run, in the words the kOS simulation stops a script with. */
+export const noCpuText = (tag: string) => `No CPU with the name tag ${tag} on this craft`;
+
+/** A file of a plan step, on a CPU, with the step's place in the plan. */
+interface FileStep {
   id: string;
+  index: number;
   cpu: string;
   file: string;
+}
+
+interface ScriptStep extends FileStep {
   args: (string | number)[];
+}
+
+/** The program a CPU runs. */
+interface Program {
+  file: string;
+  /* The place in the plan of the step that started it, or -1 when no step is known to have. */
+  from: number;
+  /* What it waits on that the plan could give, and since when. */
+  waits?: { on: string; t: number };
+  /* True once it can never end. */
+  never?: true;
+}
+
+const keyOf = (cpu: string, file: string) => `${cpu}\n${file}`;
+
+/** The CPUs a boot step names, each with the file it boots, from its `boots` input. */
+function bootsOf(boots: PilotPlanStep["inputs"][string] | undefined): [cpu: string, file: string][] {
+  if (typeof boots !== "string") return [];
+  return (JSON.parse(boots) as [string, string][]).map(([cpu, file]) => [cpu, fileOf(file)]);
 }
 
 /**
@@ -229,6 +353,10 @@ interface ScriptStep {
  * step at once from the command it holds, and has the scripts look over the
  * steps flown since at each review: where a script changed what it does, the
  * prediction goes back to that step and flies it again with the new command.
+ *
+ * A boot or script step is reached as its script starts, and holds nothing
+ * after that. A "Wait for script" step holds the plan until its script ends,
+ * and says the plan stalls on it once that script can no longer end.
  */
 export class KosRun implements PilotRun {
   readonly covers = new Set<string>();
@@ -236,8 +364,13 @@ export class KosRun implements PilotRun {
   readonly events: PilotEvent[] = [];
   private gap: string | undefined;
   private ended = false;
+  /* Set when nothing on the plan can run on the craft's CPUs, so the simulation in the game is never opened. */
+  private readonly idle: boolean = false;
 
   private session: number | undefined;
+  /* Set when the simulation takes packed reviews, with the last key state sent to it. */
+  private packs = false;
+  private lastKey: Record<string, unknown> | undefined;
   private held: WireCommand = NONE;
   private window: WireState[] = [];
   /* The step of the window where a program start was sent, so a review that goes back before it sends it again. */
@@ -248,34 +381,66 @@ export class KosRun implements PilotRun {
   private pending: WireEvent[] = [];
   private ahead = AHEAD_FIRST;
   private running: string[] = [];
-  private readonly boots: string[] = [];
-  private readonly bootFiles = new Set<string>();
-  private readonly released = new Set<string>();
-  private readonly targets: string[] = [];
-  private readonly burns: string[] = [];
+
+  private readonly boots: { id: string; index: number }[] = [];
+  private readonly bootFiles = new Map<string, string>();
+  private readonly booted = new Set<string>();
   private readonly scripts: ScriptStep[] = [];
+  private readonly waits: FileStep[] = [];
+  /* The plan's steps that give a script something it can wait for, by the simulation's word for it. */
+  private readonly givers: { id: string; index: number; what: string }[] = [];
+  /* The action groups the plan's steps fire, by number, sent to the simulation so a script waiting on one waits for its step. */
+  private readonly planGroups: number[] = [];
   private readonly started = new Set<string>();
   /* The controls each script holds now, by file, so each of its events can say what it holds from there. */
   private readonly holding = new Map<string, Set<"throttle" | "attitude">>();
+  private readonly programs = new Map<string, Program>();
+  /* The files that have ended on a CPU and not been started on it again. */
+  private readonly done = new Set<string>();
+  /* The files left holding a control for good. */
+  private readonly keeping = new Set<string>();
+  /* The CPUs whose program stopped on an error and have not been given another. */
+  private readonly failed = new Set<string>();
+  /* The files that stopped on an error on a CPU and have not been started on it again. */
+  private readonly errored = new Set<string>();
+  /* Set once a script stops on an error while holding a control: nobody flies the craft from then. */
+  private abandoned = false;
+  /* The CPUs whose program never ends, so nothing else can be run on them. */
+  private readonly taken = new Set<string>();
+  /* The step of this pilot's the plan was in at the last look, and when it came to the Wait it is at. */
+  private at: string | undefined;
+  private since: { id: string; t: number } | undefined;
+  private readonly stalls = new Set<string>();
 
   constructor(
     plan: readonly PilotPlanStep[],
     private readonly link: PilotLink,
+    tags: readonly string[] | null = null,
   ) {
-    for (const s of plan) {
+    for (const [index, s] of plan.entries()) {
+      const file = { id: s.id, index, cpu: String(s.inputs.cpu ?? ""), file: fileOf(String(s.inputs.file ?? "")) };
       if (s.kind === BOOT_FILE_STEP || s.kind === BOOT_FILES_STEP) {
         this.covers.add(s.id);
-        this.boots.push(s.id);
-        for (const entry of String(s.inputs.files ?? "").split(", "))
-          this.bootFiles.add(fileOf(entry.split(" · ").at(-1) ?? ""));
+        this.boots.push({ id: s.id, index });
+        for (const [cpu, boot] of bootsOf(s.inputs.boots)) this.bootFiles.set(cpu, boot);
       }
-      if (s.kind === "target") this.targets.push(s.id);
-      if (s.kind === "burn") this.burns.push(s.id);
+      if (s.kind === "target") this.givers.push({ id: s.id, index, what: "target" });
+      if (s.kind === "burn") this.givers.push({ id: s.id, index, what: "node" });
+      if (s.kind === ACTION_GROUP_STEP) {
+        /* Read as core reads the step: a whole group number, 1 when it holds none. */
+        const g = typeof s.inputs.group === "number" && Number.isFinite(s.inputs.group) ? s.inputs.group : 1;
+        const group = Math.max(1, Math.round(g));
+        if (!this.planGroups.includes(group)) this.planGroups.push(group);
+        this.givers.push({ id: s.id, index, what: `AG${group}` });
+      }
+      if (s.kind === WAIT_SCRIPT_STEP) {
+        this.covers.add(s.id);
+        this.waits.push(file);
+      }
       if (s.kind === SCRIPT_STEP) {
         this.covers.add(s.id);
         this.scripts.push({
-          id: s.id,
-          cpu: String(s.inputs.cpu ?? ""),
+          ...file,
           file: String(s.inputs.file ?? ""),
           args: String(s.inputs.args ?? "")
             .split(",")
@@ -285,6 +450,19 @@ export class KosRun implements PilotRun {
         });
       }
     }
+    /*
+     * With the craft's CPUs known and none to run a step on, nothing would
+     * come of opening the simulation in the game but its traffic. Each step is
+     * left unreached with its fault, so the plan's card says why it is not met.
+     */
+    if (tags === null || this.boots.length > 0 || this.waits.length > 0) return;
+    const cpus = new Set(tags);
+    if (this.scripts.some((s) => cpus.has(s.cpu))) return;
+    this.idle = true;
+    this.ended = true;
+    /* A step whose CPU is not chosen yet names no CPU to be missing. */
+    for (const s of this.scripts)
+      if (s.cpu !== "") this.events.push({ t: 0, kind: "error", text: noCpuText(s.cpu), step: s.id });
   }
 
   /* Until the steps before a change are flown again, the run is as it was then. */
@@ -302,59 +480,112 @@ export class KosRun implements PilotRun {
   }
 
   get finished(): boolean {
-    return this.settled && this.ended;
+    return this.settled && this.ended && !this.abandoned;
+  }
+
+  /*
+   * Stalled at a Wait for a script that can no longer end, or at a script step
+   * whose CPU never ends what it runs. Between its own steps, stalled while a
+   * script holds a control for good, which keeps the plan's pilot from a step
+   * that needs it, and once nobody is to fly the craft.
+   */
+  get stalled(): boolean {
+    if (!this.settled) return false;
+    if (this.at === undefined) return this.abandoned || this.keeping.size > 0;
+    if (this.stalls.has(this.at)) return true;
+    return this.scripts.some((s) => s.id === this.at && this.started.has(s.id) && !this.reached.has(s.id) && this.taken.has(s.cpu));
   }
 
   step(state: PilotState): PilotCommand | Promise<PilotCommand> {
+    if (this.idle) return toPilot(NONE);
+    this.at = state.step;
     if (this.replay > 0) {
       this.replay--;
-      return toPilot(carried(this.held));
+      return this.command(carried(this.held));
     }
     if (this.next) {
       const c = this.next;
       this.next = undefined;
       this.held = c;
-      this.take(this.pending);
+      this.take(this.pending, state.t);
       this.pending = [];
-      return toPilot(c, this.ahead);
+      this.arrive(state);
+      return this.command(c, this.ahead);
     }
+    this.arrive(state);
+    /* A step whose CPU is not chosen yet runs nothing, and its step is left unreached. */
     const script = this.scripts.find(
-      (s) => s.id === state.step && !this.started.has(s.id),
+      (s) => s.id === state.step && !this.started.has(s.id) && s.cpu !== "",
     );
     if (script) this.started.add(script.id);
-    const wire: WireState = {
-      ...wireState(state),
-      ...(script
-        ? { start: { cpu: script.cpu, file: script.file, args: script.args } }
-        : {}),
-    };
+    const wire = wireState(state);
+    if (script)
+      wire.start = { cpu: script.cpu, file: script.file, args: script.args };
+    if (this.planGroups.length > 0) wire.planGroups = this.planGroups;
     if (this.session === undefined) return this.open(wire);
     if (script) this.startAt = { index: this.window.length, id: script.id };
     this.window.push(wire);
-    return toPilot(carried(this.held), this.ahead);
+    return this.command(carried(this.held), this.ahead);
+  }
+
+  /*
+   * What the craft is asked. Once nobody is to fly it, every control is kept
+   * from the plan's pilot: what another script still holds stands, and the
+   * rest is let alone with the throttle closed.
+   */
+  private command(c: WireCommand, ahead?: number): PilotCommand {
+    const command = toPilot(c, ahead);
+    if (!this.abandoned) return command;
+    command.leaves = [];
+    command.abandoned = true;
+    delete command.willStage;
+    return command;
+  }
+
+  /* The plan come to a Wait: reached at once where its script has already ended. */
+  private arrive(state: PilotState): void {
+    /* Asked at every look, so it is looked for without a function to allocate. */
+    let wait: FileStep | undefined;
+    for (let i = 0; i < this.waits.length && !wait; i++)
+      if (this.waits[i].id === state.step) wait = this.waits[i];
+    if (!wait || this.reached.has(wait.id)) return;
+    if (this.since?.id !== wait.id) this.since = { id: wait.id, t: state.t };
+    if (this.done.has(keyOf(wait.cpu, wait.file))) {
+      this.reached.set(wait.id, state.t);
+      this.settleEnd();
+    }
   }
 
   private async open(first: WireState): Promise<PilotCommand> {
-    const opened = (await this.link.send({ op: "open" })) as {
-      session?: number;
-      error?: string;
-    };
+    let opened: { session?: number; packs?: boolean; error?: string };
+    try {
+      opened = (await this.link.send({ op: "open" })) as typeof opened;
+    } catch (e) {
+      opened = { error: e instanceof Error ? e.message : String(e) };
+    }
     if (opened.error || opened.session === undefined) {
       this.gap = opened.error ?? "kOS did not open a simulation";
       return toPilot(NONE);
     }
     this.session = opened.session;
+    this.packs = opened.packs === true;
     const answer = await this.ask([first]);
-    this.take(answer.events);
+    this.take(answer.events, first.t);
     if (answer.command) this.held = answer.command;
-    return toPilot(answer.command ?? carried(this.held), this.ahead);
+    return this.command(answer.command ?? carried(this.held), this.ahead);
   }
 
   private async ask(states: WireState[]): Promise<ReviewAnswer> {
+    let sent: { states: unknown[] } & Record<string, unknown> = { states };
+    if (this.packs) {
+      const { packed, last } = pack(states, this.lastKey);
+      this.lastKey = last;
+      sent = { ...packed };
+    }
     const answer = (await this.link.send({
       op: "review",
       session: this.session,
-      states,
+      ...sent,
       held: carried(this.held),
       throttleTolerance: THROTTLE_TOLERANCE,
       steeringDegrees: STEERING_DEGREES,
@@ -381,69 +612,159 @@ export class KosRun implements PilotRun {
       this.ahead = AHEAD_FIRST;
       return { held: answer.held };
     }
-    this.take(answer.events);
+    this.take(answer.events, states[states.length - 1].t);
     this.ahead = Math.min(AHEAD_MOST, this.ahead * 2);
     return { held: states.length };
   }
 
-  /*
-   * A kOS step holds the plan until its script ends or lets go of every
-   * control, or runs holding nothing, or waits on a target a later step picks.
-   * The plan's next step then flies while the script runs on.
-   */
-  private take(events: readonly WireEvent[]): void {
-    for (const e of events) {
-      const mark = markOf(e);
-      if (mark) this.events.push(this.withHolds(e, mark));
-      const file = fileOf(e.file);
-      if (e.kind === "error" && e.gap) {
-        this.gap ??= stopText(e);
-        continue;
-      }
-      const lets =
-        e.kind === "end" ||
-        e.kind === "error" ||
-        e.kind === "idle" ||
-        (e.kind === "unlock" && (this.holding.get(file)?.size ?? 0) === 0) ||
-        (e.kind === "waits" &&
-          e.text === "target" &&
-          this.targets.some((id) => !this.reached.has(id))) ||
-        (e.kind === "waits" &&
-          e.text === "node" &&
-          this.burns.some((id) => !this.reached.has(id)));
-      if (lets) this.release(file, e.t);
-    }
-    this.ended =
-      this.running.length === 0 &&
-      this.scripts.every((s) => this.reached.has(s.id));
+  /* Applies what the scripts did up to the run second `now`, then says what the plan's steps have come to. */
+  private take(events: readonly WireEvent[], now: number): void {
+    for (const e of events) this.apply(e);
+    this.judgeWait(now);
+    this.settleEnd();
   }
 
-  private release(file: string, t: number): void {
-    const script = this.scripts.find(
-      (s) =>
-        this.started.has(s.id) &&
-        !this.reached.has(s.id) &&
-        fileOf(s.file) === file,
-    );
-    if (script) this.reached.set(script.id, t);
-    if (!this.bootFiles.has(file)) return;
-    this.released.add(file);
-    if ([...this.bootFiles].every((f) => this.released.has(f)))
-      for (const id of this.boots) if (!this.reached.has(id)) this.reached.set(id, t);
+  private apply(e: WireEvent): void {
+    const file = fileOf(e.file);
+    /* kOS releases a stopped program's locks after saying why it stopped, which is no sign of it running. */
+    if (this.failed.has(e.cpu) && e.kind !== "start") return;
+    if (e.kind === "start") {
+      this.failed.delete(e.cpu);
+      this.errored.delete(keyOf(e.cpu, file));
+      const step = this.scripts.find((s) => this.started.has(s.id) && !this.reached.has(s.id) && s.cpu === e.cpu && fileOf(s.file) === file);
+      if (step) this.reached.set(step.id, e.t);
+      this.programs.set(e.cpu, { file, from: step?.index ?? -1 });
+      this.done.delete(keyOf(e.cpu, file));
+    }
+    this.boot(e);
+    const program = this.programs.get(e.cpu);
+    /* An event from a file the program runs is the program's: it is what the CPU was given to run, and what a step names. */
+    const source = program?.file ?? file;
+    /* Read before the error's own mark, which lets go of everything the script held. */
+    if (e.kind === "error" && !e.gap && this.holding.get(source)?.size) this.abandoned = true;
+    const mark = markOf(e);
+    if (mark) this.events.push(this.marked(e, mark, source, program));
+    if (e.kind === "error" && e.gap) {
+      this.gap ??= stopText(e);
+      return;
+    }
+    if (e.kind === "keeps") this.keeping.add(source);
+    if (e.kind === "keeps" || e.kind === "parked" || e.kind === "waiting") this.taken.add(e.cpu);
+    if (e.kind === "error") {
+      this.failed.add(e.cpu);
+      /* A start the CPU refused, or whose file would not compile, ran its step. */
+      const step = this.scripts.find((s) => this.started.has(s.id) && !this.reached.has(s.id) && s.cpu === e.cpu && fileOf(s.file) === file);
+      if (step) this.reached.set(step.id, e.t);
+    }
+    if (e.kind === "error") {
+      this.programs.delete(e.cpu);
+      this.fails(e, source);
+      return;
+    }
+    if (e.kind === "end") {
+      this.done.add(keyOf(e.cpu, source));
+      this.programs.delete(e.cpu);
+      const wait = this.waits.find((w) => w.id === this.since?.id);
+      if (wait && this.since && !this.reached.has(wait.id) && this.done.has(keyOf(wait.cpu, wait.file)))
+        this.reached.set(wait.id, Math.max(e.t, this.since.t));
+      return;
+    }
+    if (!program) return;
+    if (e.kind === "waits") program.waits = { on: waitedOn(e.text), t: e.t };
+    if (e.kind === "resumes") program.waits = undefined;
+    if (e.kind === "waiting") program.waits = { on: waitedOn(e.text), t: e.t };
+    if (e.kind === "keeps" || e.kind === "parked") program.waits = undefined;
+    if (e.kind === "keeps" || e.kind === "parked" || e.kind === "waiting") program.never = true;
+  }
+
+  /* A script stopped on an error never ends, so each Wait the plan has for it stalls from here. */
+  private fails(e: WireEvent, source: string): void {
+    this.errored.add(keyOf(e.cpu, source));
+    for (const wait of this.waits)
+      if (wait.cpu === e.cpu && wait.file === source && !this.reached.has(wait.id)) this.stallAt(wait, e.t);
+  }
+
+  private stallAt(wait: FileStep, t: number, waits?: string): void {
+    if (this.stalls.has(wait.id)) return;
+    this.stalls.add(wait.id);
+    this.events.push({
+      t,
+      kind: "note",
+      text: `${wait.file}: stalls`,
+      step: wait.id,
+      stalls: true,
+      source: wait.file,
+      runner: wait.cpu,
+      ...(waits ? { waits } : {}),
+    });
+  }
+
+  /*
+   * The boot step is reached once every CPU it names has been heard from: a
+   * boot file is started with the simulation, and says nothing of its start
+   * but the first thing it does.
+   */
+  private boot(e: WireEvent): void {
+    const file = this.bootFiles.get(e.cpu);
+    if (file === undefined || this.booted.has(e.cpu) || e.kind === "conflict") return;
+    this.booted.add(e.cpu);
+    if (!this.programs.has(e.cpu)) this.programs.set(e.cpu, { file, from: this.boots[0]?.index ?? -1 });
+    if (this.booted.size < this.bootFiles.size) return;
+    for (const b of this.boots) if (!this.reached.has(b.id)) this.reached.set(b.id, e.t);
+  }
+
+  /* A mark with whose it is, what its script holds from then on, and the step that gives what it waits for. */
+  private marked(e: WireEvent, mark: PilotEvent, source: string, program: Program | undefined): PilotEvent {
+    if (e.kind === "conflict") return mark;
+    const whose = { ...mark, ...(mark.source !== undefined ? { source } : {}), runner: e.cpu };
+    const given = e.kind === "waits" ? this.giver(e.cpu, program, e.text) : undefined;
+    return this.withHolds(e, source, given === undefined ? whose : { ...whose, givenBy: given });
+  }
+
+  /* The first step after the one that started the program that gives `what`, ahead of any Wait for that program, which nothing after it can release. */
+  private giver(cpu: string, program: Program | undefined, what: string): string | undefined {
+    if (!program) return undefined;
+    const wait = this.waits.find((w) => w.index > program.from && w.cpu === cpu && w.file === program.file);
+    return this.givers.find((g) => g.what === what && g.index > program.from && g.index < (wait?.index ?? Number.POSITIVE_INFINITY))?.id;
+  }
+
+  /*
+   * The plan stalls on a Wait once nothing still to come before it can let its
+   * script end: the script can never end, waits for something the plan is not
+   * about to give, or was never started.
+   */
+  private judgeWait(now: number): void {
+    const since = this.since;
+    const wait = this.waits.find((w) => w.id === since?.id);
+    if (!since || !wait || this.reached.has(wait.id) || this.errored.has(keyOf(wait.cpu, wait.file))) return;
+    const found = this.programs.get(wait.cpu);
+    const program = found?.file === wait.file ? found : undefined;
+    const late = (t: number) => now - Math.max(t, since.t) > GIVEN_WITHIN;
+    const stalled = program
+      ? program.never === true || (program.waits !== undefined && late(program.waits.t))
+      : late(since.t);
+    if (!stalled) {
+      this.stalls.delete(wait.id);
+      return;
+    }
+    this.stallAt(wait, now, program?.waits?.on);
+  }
+
+  private settleEnd(): void {
+    this.ended = this.running.length === 0 && [...this.covers].every((id) => this.reached.has(id));
   }
 
   /* An event with what its script holds from then on, for the events that change it. */
-  private withHolds(e: WireEvent, mark: PilotEvent): PilotEvent {
-    const source = fileOf(e.file);
+  private withHolds(e: WireEvent, source: string, mark: PilotEvent): PilotEvent {
     if (!source) return mark;
     const control = e.text === "throttle" ? "throttle" : "attitude";
     const holds = this.holding.get(source) ?? new Set();
     if (e.kind === "lock") holds.add(control);
     else if (e.kind === "unlock") holds.delete(control);
-    else if (e.kind === "end" || e.kind === "error") holds.clear();
+    else if (ENDS.has(e.kind)) holds.clear();
     else if (e.kind !== "idle") return mark;
     this.holding.set(source, holds);
-    const ends = e.kind === "end" || e.kind === "error";
+    const ends = ENDS.has(e.kind);
     return { ...mark, holds: [...holds], source, ...(ends ? { ends: true } : {}) };
   }
 
@@ -477,9 +798,10 @@ const IDLE: PilotRun = {
 export const kosPilot: Pilot = {
   id: "kos",
   alongside: true,
-  begin(plan, _hand, flying, _settings, link?: PilotLink): PilotRun {
+  begin(plan, _hand, flying, settings, link?: PilotLink): PilotRun {
     if (flying || !link) return IDLE;
-    const run = new KosRun(plan, link);
+    const tags = (settings as Partial<KosPilotSettings> | undefined)?.tags;
+    const run = new KosRun(plan, link, Array.isArray(tags) ? tags : null);
     return run.covers.size > 0 ? run : IDLE;
   },
 };

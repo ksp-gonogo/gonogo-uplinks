@@ -48,6 +48,16 @@ export interface KosArchiveWritten extends KosArchiveRevision {
   path: string;
 }
 
+/* Folders whose names start with a dot, such as .git, hold tools' files and nothing a CPU is meant to carry. */
+export function isPickablePath(path: string): boolean {
+  return !path.split("/").some((segment) => segment.startsWith("."));
+}
+
+/** Whether a CPU can run the file at this Archive path: a .ks or .ksm one outside every dot folder, as kOS's RUNPATH takes them. */
+export function isRunnablePath(path: string): boolean {
+  return isPickablePath(path) && /\.(ks|ksm)$/i.test(path);
+}
+
 /** A refusal the mod answered an Archive command with: nothing was changed. */
 export class KosArchiveRefusal extends Error {
   constructor(

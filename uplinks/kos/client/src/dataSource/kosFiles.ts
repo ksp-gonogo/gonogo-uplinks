@@ -1,5 +1,6 @@
 import type {
   KosFilesDeleteArgs,
+  KosFilesHashesArgs,
   KosFilesListArgs,
   KosFilesReadArgs,
   KosFilesRenameArgs,
@@ -18,7 +19,28 @@ export type KosFileCall =
   | { command: "kos.files.read"; args: Omit<KosFilesReadArgs, Addressed> }
   | { command: "kos.files.write"; args: Omit<KosFilesWriteArgs, Addressed> }
   | { command: "kos.files.delete"; args: Omit<KosFilesDeleteArgs, Addressed> }
-  | { command: "kos.files.rename"; args: Omit<KosFilesRenameArgs, Addressed> };
+  | { command: "kos.files.rename"; args: Omit<KosFilesRenameArgs, Addressed> }
+  | { command: "kos.files.hashes"; args: Omit<KosFilesHashesArgs, Addressed> };
+
+/** One file on a CPU volume, with its content hash; null for one larger than a file command carries. */
+export interface KosFileHash {
+  /** The file's path inside the volume, such as `lib/launch.ks`. */
+  path: string;
+  /** In bytes; null when the mod gave no size. */
+  size: number | null;
+  hash: string | null;
+}
+
+export function hashesAnswer(fields: KosData): KosFileHash[] {
+  const c = "kos.files.hashes";
+  const parsed: unknown = JSON.parse(field(c, fields, "files", "string"));
+  if (!Array.isArray(parsed)) throw new Error(`${c}: "files" is not a list, so it could not be read`);
+  return parsed.flatMap((e): KosFileHash[] =>
+    typeof e === "object" && e !== null && typeof e.path === "string"
+      ? [{ path: e.path, size: typeof e.size === "number" ? e.size : null, hash: typeof e.hash === "string" ? e.hash : null }]
+      : [],
+  );
+}
 
 /**
  * One file's text as a CPU volume holds it, with the content hash a later

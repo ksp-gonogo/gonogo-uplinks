@@ -7,13 +7,14 @@ using Sitrep.Contract;
 namespace Gonogo.KosUplink;
 
 /// <summary>
-/// One kOS CPU on the craft being built in the VAB or SPH, with the Archive
-/// files it will be given at launch and its boot file. The list holds every
-/// CPU part on the craft in the editor, and is empty in every other scene.
-/// The files are kept on the part, so they travel with the saved craft; when
-/// the craft launches, each one is copied from the Archive onto the CPU's own
-/// drive before the CPU runs its boot file. Used by a script editor to choose
-/// which files each CPU carries.
+/// One kOS CPU on the craft being built in the VAB or SPH, or on the active
+/// craft in flight, with the Archive files it is given at launch and its boot
+/// file. The list holds every CPU part on the craft in the editor, or on the
+/// active craft in flight with <see cref="InFlight"/> true, and is empty in
+/// every other scene. The files are kept on the part, so they travel with the
+/// saved craft; when the craft launches, each one is copied from the Archive
+/// onto the CPU's own drive before the CPU runs its boot file. Used by a
+/// script editor to choose which files each CPU carries.
 /// </summary>
 [SitrepContract]
 #if SITREP_CODEGEN
@@ -45,6 +46,10 @@ public class KosLoadoutCpu
     /// <summary>The Archive paths copied onto the drive at launch, in the order they were chosen.</summary>
     [SitrepUnit(Units.Text)]
     public List<string> Files { get; set; } = new List<string>();
+
+    /// <summary>True for a CPU of the active craft in flight, which the <c>kos.loadout.*</c> commands refuse to change; false for one on the craft being built.</summary>
+    [SitrepUnit(Units.Flag)]
+    public bool InFlight { get; set; }
 }
 
 /// <summary>
@@ -96,4 +101,26 @@ public class KosLoadoutBootArgs
     /// <summary>The Archive path of the boot file, such as <c>boot/launch.ks</c>, or null for none.</summary>
     [SitrepUnit(Units.Text)]
     public string? Path { get; set; }
+}
+
+/// <summary>
+/// Args for the <c>kos.loadout.tag</c> command: sets the name tag of a CPU on
+/// the craft being built, the name its scripts and terminal know it by, as
+/// kOS's own "Change Name Tag" part menu does. Refused outside the VAB and
+/// SPH. Not delayed, as <see cref="KosLoadoutFileArgs"/> is not.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("kos.loadout.tag")]
+public class KosLoadoutTagArgs
+{
+    /// <summary>The CPU part, by its <see cref="KosLoadoutCpu.PartId"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string PartId { get; set; } = "";
+
+    /// <summary>The name tag, such as <c>flight</c>, with spaces at either end dropped; null or blank for none.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Tag { get; set; }
 }

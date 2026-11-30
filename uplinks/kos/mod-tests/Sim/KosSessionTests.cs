@@ -30,6 +30,15 @@ namespace Gonogo.KosUplink.Tests.Sim
             Status = tick == 0 ? "PRELAUNCH" : "FLYING",
         };
 
+        /// <summary>The craft held on the pad, ticked every 0.02 s.</summary>
+        static CraftState Pad(int tick)
+        {
+            var state = At(tick);
+            state.Altitude = 70;
+            state.Status = "PRELAUNCH";
+            return state;
+        }
+
         static List<SimEvent> Fly(KosSession session, int ticks, Func<int, CraftState>? at = null)
         {
             var events = new List<SimEvent>();
@@ -40,6 +49,100 @@ namespace Gonogo.KosUplink.Tests.Sim
             var result = session.Review(Array.Empty<CraftState>(), new CraftCommand(), 0, 0);
             events.AddRange(result.Events);
             return events;
+        }
+
+        [Theory]
+        /* Running or in a timed wait, with a stage in its code: it is going to stage, whether or not it has locked anything. */
+        [InlineData("lock throttle to 1.\nwait 3.\nstage.\n", true)]
+        [InlineData("wait 3.\nstage.\n", true)]
+        [InlineData("until false {\n  wait 0.1.\n  if altitude < 0 { stage. }\n}\n", true)]
+        [InlineData("function go { stage. }\nwait 3.\ngo().\n", true)]
+        /* No stage in its code. */
+        [InlineData("lock throttle to 1.\nwait 3.\nprint \"stage\".\n", false)]
+        /* Held on a condition, parked or ended, whatever it would do afterwards. */
+        [InlineData("lock throttle to 1.\nwait until ag1.\nstage.\n", false)]
+        [InlineData("wait until altitude > 100000.\nstage.\n", false)]
+        [InlineData("when altitude > 100000 then { stage. }\nwait until false.\n", false)]
+        [InlineData("print \"done\".\n", false)]
+        public void A_script_that_is_going_to_stage_says_so_while_it_runs(string script, bool will)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", script)) }, null);
+            var command = new CraftCommand();
+
+            for (var i = 0; i < 20; i++)
+            {
+                command = session.Step(Pad(i));
+                if (i == 0)
+                {
+                    /* A program just started has run none of its own code yet, so it may be going to stage. */
+                    Assert.True(command.WillStage);
+                }
+            }
+
+            Assert.Equal(will, command.WillStage);
+        }
+
+        [Fact]
+        public void Until_a_program_has_run_some_of_its_own_code_it_may_be_going_to_stage()
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", "wait 3.\n")) }, null);
+
+            var told = Enumerable.Range(0, 12).Select(i => (session.Step(Pad(i)).WillStage, Heard: session.Review(Array.Empty<CraftState>(), new CraftCommand(), 0, 0).Events.Count)).ToList();
+
+            /* Held off from the first tick until the file, which has no stage in it, is the code running, however long that takes. */
+            Assert.True(told[0].WillStage);
+            Assert.False(told[^1].WillStage);
+            Assert.True(told.FindIndex(t => !t.WillStage) <= told.FindIndex(t => t.Heard > 0));
+        }
+
+        [Fact]
+        public void A_file_run_by_a_script_counts_from_when_it_loads()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks",
+                    ("boot/s.ks", "wait 0.4.\nrunpath(\"/later.ks\").\n"),
+                    ("later.ks", "wait 3.\nstage.\n")),
+            }, null);
+            var told = new List<bool>();
+
+            for (var i = 0; i < 40; i++)
+            {
+                told.Add(session.Step(Pad(i)).WillStage);
+            }
+
+            Assert.False(told[15]);
+            Assert.True(told[39]);
+        }
+
+        [Fact]
+        public void A_review_stops_where_a_script_starts_being_held_on_a_condition()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "wait 0.4.\nwait until ag1.\nstage.\n")),
+            }, null);
+            var held = new CraftCommand();
+            for (var i = 0; i < 10; i++)
+            {
+                held = session.Step(Pad(i));
+            }
+            Assert.True(held.WillStage);
+
+            var ticks = Enumerable.Range(10, 100).Select(Pad).ToList();
+            var result = session.Review(ticks, held.Carried(), 0.01, 0.5);
+
+            Assert.True(result.Held < 20);
+            Assert.False(result.Command!.WillStage);
+        }
+
+        [Fact]
+        public void Nothing_says_it_is_going_to_stage_once_the_craft_has_left_the_pad()
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", "wait 3.\nstage.\n")) }, null);
+
+            Assert.True(session.Step(At(0)).WillStage);
+            Assert.False(session.Step(At(1)).WillStage);
         }
 
         [Fact]
@@ -227,6 +330,56 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void A_node_the_plan_has_flown_keeps_asking_for_what_is_left_of_it_as_the_craft_burns_on()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/n.ks", ("boot/n.ks",
+                    "wait until hasnode.\nset nd to nextnode.\nwait until nd:deltav:mag < 0.5.\n" +
+                    "print round(nd:prograde, 1) + \" \" + round(nd:deltav:mag, 1).\n")),
+            }, null);
+
+            var events = Fly(session, 20, i =>
+            {
+                var s = At(i);
+                s.Position = new Vec(700_000, 0, 0);
+                s.Velocity = new Vec(0, 2_000 + i, 0);
+                if (i < 5)
+                {
+                    s.Nodes.Add(new NodeState { Id = "node:a", At = 0.1, BurnVector = new Vec(0, 10 - i, 0), Prograde = 10 - i });
+                }
+                return s;
+            });
+
+            var printed = Assert.Single(events, e => e.Kind == "print").Text.Split(' ');
+            Assert.InRange(double.Parse(printed[0]), 0, 0.5);
+            Assert.InRange(double.Parse(printed[1]), 0, 0.5);
+        }
+
+        [Fact]
+        public void REMOVE_takes_a_node_out_of_the_flight_plan_as_in_the_game()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/n.ks", ("boot/n.ks",
+                    "wait until hasnode.\nset nd to nextnode.\nremove nd.\nwait 0.\nprint hasnode + \" \" + allnodes:length + \" \" + nd:prograde.\n" +
+                    "print nd:deltav.\n")),
+            }, null);
+
+            var events = Fly(session, 10, i =>
+            {
+                var s = At(i);
+                s.Nodes.Add(new NodeState { Id = "node:a", At = 600, BurnVector = new Vec(0, 10, 0), Prograde = 10 });
+                return s;
+            });
+
+            Assert.Equal("False 0 10", Assert.Single(events, e => e.Kind == "print").Text.Trim());
+            var stop = Assert.Single(events, e => e.Kind == "error");
+            Assert.False(stop.Gap);
+            Assert.Equal("Must attach node first", stop.Text);
+        }
+
+        [Fact]
         public void With_no_node_a_script_waits_for_one_and_NEXTNODE_is_the_games_own_error()
         {
             var session = new KosSession(new[]
@@ -240,6 +393,224 @@ namespace Gonogo.KosUplink.Tests.Sim
             var stop = Assert.Single(events, e => e.Kind == "error");
             Assert.False(stop.Gap);
             Assert.Equal("No maneuver nodes present!", stop.Text);
+        }
+
+        /// <summary>The craft of <see cref="At"/>, with the action groups the plan fires and those that are on.</summary>
+        static Func<int, CraftState> Groups(int from, int[] plan, params int[] on) => i =>
+        {
+            var s = At(i + from);
+            s.PlanGroups = new List<int>(plan);
+            s.ActionGroups = new HashSet<int>(on);
+            return s;
+        };
+
+        [Fact]
+        public void A_script_waiting_for_an_action_group_a_plan_step_fires_says_so_and_runs_on_once_it_is_on()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/g.ks", ("boot/g.ks", "lock throttle to 1.\nwait until ag1.\nstage.\nwait 5.\n")),
+            }, null);
+
+            var waiting = Fly(session, 10, Groups(0, new[] { 1 }));
+            var fired = Fly(session, 10, Groups(10, new[] { 1 }, 1));
+
+            var waits = Assert.Single(waiting, e => e.Kind == "waits");
+            Assert.Equal("AG1", waits.Text);
+            Assert.Equal(2, waits.Line);
+            Assert.DoesNotContain(waiting, e => e.Kind == "waiting" || e.Kind == "stage");
+            Assert.Contains(fired, e => e.Kind == "stage");
+        }
+
+        /// <summary>A condition, the groups the plan fires, in its order, and the groups it waits for in turn as they come on.</summary>
+        public static TheoryData<string, int[], string[]> Given => new()
+        {
+            { "ag1 or ag2", new[] { 1, 2 }, new[] { "AG1" } },
+            { "ag1 or ag2", new[] { 2, 1 }, new[] { "AG2" } },
+            { "ag1 or ag2", new[] { 2 }, new[] { "AG2" } },
+            { "ag1 and ag2", new[] { 1, 2 }, new[] { "AG1", "AG2" } },
+            { "ag1 and (ag2 or ag3)", new[] { 1, 3 }, new[] { "AG1", "AG3" } },
+            { "ag1 and not ag3", new[] { 1 }, new[] { "AG1" } },
+        };
+
+        [Theory]
+        [MemberData(nameof(Given))]
+        public void A_wait_on_several_groups_waits_once_for_each_the_plan_still_has_to_give(string condition, int[] plan, string[] waits)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/g.ks", ("boot/g.ks", "wait until " + condition + ".\nprint \"on\".\nwait 5.\n")) }, null);
+            var on = new List<int>();
+            for (var k = 0; k < waits.Length; k++)
+            {
+                var events = Fly(session, 20, Groups(20 * k, plan, on.ToArray()));
+                Assert.Equal(waits[k], Assert.Single(events, e => e.Kind == "waits").Text);
+                Assert.DoesNotContain(events, e => e.Kind == "waiting" || (e.Kind == "print" && e.Text.Contains("on")));
+                on.Add(int.Parse(waits[k].Substring(2)));
+            }
+
+            var last = Fly(session, 20, Groups(20 * waits.Length, plan, on.ToArray()));
+
+            Assert.Contains(last, e => e.Kind == "print" && e.Text.Contains("on"));
+            Assert.Single(last, e => e.Kind == "resumes");
+        }
+
+        [Theory]
+        [InlineData("ag1 and ag2", new[] { 1 }, "AG2")]
+        [InlineData("ag1 and ag2", new[] { 2 }, "AG1")]
+        [InlineData("ag1 or ag2", new[] { 3 }, "AG1")]
+        [InlineData("(ag1 or ag2) and ag3", new[] { 1, 2 }, "AG3")]
+        public void A_wait_on_several_groups_the_plan_cannot_satisfy_ends_there_naming_one_it_does_not_fire(string condition, int[] plan, string missing)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/g.ks", ("boot/g.ks", "wait until " + condition + ".\nwait 5.\n")) }, null);
+
+            var events = Fly(session, 20, Groups(0, plan));
+
+            Assert.Equal(missing, Assert.Single(events, e => e.Kind == "waiting").Text);
+            Assert.DoesNotContain(events, e => e.Kind == "waits");
+            Assert.Empty(session.Running);
+        }
+
+        [Fact]
+        public void A_program_that_can_never_act_again_is_parked_once_and_no_longer_counts_as_running()
+        {
+            foreach (var script in new[] { "wait until false.\n", "lock throttle to 1.\nwait 0.1.\nunlock throttle.\nwait until false.\n", "when ag1 then { print 1. }\nwait until false.\n" })
+            {
+                var session = new KosSession(new[] { Cpu("flight", "boot/p.ks", ("boot/p.ks", script)) }, null);
+
+                var events = Fly(session, 30, Groups(0, new[] { 1 }, 1));
+
+                Assert.EndsWith("boot/p.ks", Assert.Single(events, e => e.Kind == "parked").File);
+                Assert.DoesNotContain(events, e => e.Kind is "end" or "waiting");
+                Assert.Empty(session.Running);
+            }
+        }
+
+        [Theory]
+        [InlineData("when ag2 then { stage. }\nwait until false.\n")]
+        [InlineData("on ag2 { stage. }\nwait until false.\n")]
+        [InlineData("lock steering to prograde.\nwait until false.\n")]
+        [InlineData("lock throttle to 0.5.\nwhen ag2 then { stage. }\nwait until false.\n")]
+        [InlineData("wait until ship:altitude > 1000000.\n")]
+        [InlineData("until false { wait 0.1. }\n")]
+        [InlineData("wait 60.\n")]
+        public void A_program_that_may_still_act_is_not_parked(string script)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/p.ks", ("boot/p.ks", script)) }, null);
+
+            var events = Fly(session, 60, Groups(0, new[] { 2 }));
+
+            Assert.DoesNotContain(events, e => e.Kind == "parked");
+            Assert.Equal(new[] { "flight" }, session.Running);
+        }
+
+        [Theory]
+        [InlineData("lock steering to prograde.\nwait until false.\n", true)]
+        [InlineData("lock throttle to 0.\nlock steering to prograde.\nwait until false.\n", true)]
+        [InlineData("lock steering to prograde.\nwhen ag2 then { unlock steering. }\nwait until false.\n", false)]
+        [InlineData("lock steering to prograde.\nwait 60.\n", false)]
+        [InlineData("lock steering to prograde.\nwait until ship:altitude > 1000000.\n", false)]
+        public void A_program_left_holding_a_control_for_good_says_so_once_and_goes_on_holding_it(string script, bool holds)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/p.ks", ("boot/p.ks", script)) }, null);
+
+            var events = Fly(session, 60, Groups(0, new[] { 2 }));
+
+            Assert.Equal(holds ? 1 : 0, events.Count(e => e.Kind == "keeps"));
+            Assert.DoesNotContain(events, e => e.Kind is "parked" or "unlock" or "end");
+            Assert.Equal(new[] { "flight" }, session.Running);
+            Assert.True(session.Step(Groups(60, new[] { 2 })(0)).HoldsSteering);
+        }
+
+        public static TheoryData<string, string, string> Waits => new()
+        {
+            { "wait until ag1.", "AG1", "group" },
+            { "wait until hasnode.", "node", "node" },
+            { "wait until hastarget.", "target", "target" },
+            { "wait until ag1 or ship:altitude > 100000.", "AG1", "altitude" },
+            { "wait until hasnode or ship:altitude > 100000.", "node", "altitude" },
+        };
+
+        [Theory]
+        [MemberData(nameof(Waits))]
+        public void A_script_says_once_when_what_it_waited_for_comes_though_it_then_does_nothing(string wait, string what, string given)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/w.ks", ("boot/w.ks", wait + "\nwait until false.\n")) }, null);
+
+            var waiting = Fly(session, 10, Groups(0, new[] { 1 }));
+            var came = Fly(session, 10, i =>
+            {
+                var s = Groups(10, new[] { 1 }, given == "group" ? new[] { 1 } : Array.Empty<int>())(i);
+                if (given == "node")
+                {
+                    s.Nodes.Add(new NodeState { Id = "n", At = 600, BurnVector = new Vec(50, 0, 0), Prograde = 50 });
+                }
+                if (given == "target")
+                {
+                    s.Target = new TargetState { Name = "Mun", Position = new Vec(3000, 4000, 0), Velocity = new Vec(0, 0, 0) };
+                }
+                if (given == "altitude")
+                {
+                    s.Altitude = 200_000;
+                }
+                return s;
+            });
+
+            Assert.Equal(what, Assert.Single(waiting, e => e.Kind == "waits").Text);
+            Assert.DoesNotContain(waiting, e => e.Kind == "resumes");
+            var resumes = Assert.Single(came, e => e.Kind == "resumes");
+            Assert.Equal(what, resumes.Text);
+            Assert.EndsWith("boot/w.ks", resumes.File);
+            Assert.DoesNotContain(came, e => e.Kind == "waits");
+        }
+
+        [Fact]
+        public void A_script_waiting_for_an_action_group_no_plan_step_fires_ends_there_and_lets_go_of_the_craft()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/g.ks", ("boot/g.ks", "lock throttle to 1.\nwait until ag3.\nstage.\nwait 5.\n")),
+            }, null);
+
+            var events = Fly(session, 10, Groups(0, new[] { 1 }));
+            var command = session.Step(Groups(10, new[] { 1 }, 3)(0));
+            var after = Fly(session, 10, Groups(11, new[] { 1 }, 3));
+
+            var end = Assert.Single(events, e => e.Kind == "waiting");
+            Assert.Equal("AG3", end.Text);
+            Assert.EndsWith("boot/g.ks", end.File);
+            Assert.Equal(2, end.Line);
+            Assert.DoesNotContain(events, e => e.Kind is "waits" or "end" or "unlock" or "error");
+            Assert.Empty(session.Running);
+            Assert.False(command.HoldsThrottle);
+            Assert.Empty(after);
+        }
+
+        [Fact]
+        public void An_ON_trigger_or_an_IF_on_an_action_group_is_not_a_wait()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/o.ks", ("boot/o.ks", "on ag1 { stage. }\nlock throttle to 1.\nif ag2 { print \"no\". }\nwait 0.2.\nprint \"done\".\nwait 5.\n")),
+            }, null);
+
+            var events = Fly(session, 30, Groups(0, Array.Empty<int>()));
+
+            Assert.DoesNotContain(events, e => e.Kind is "waits" or "waiting");
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("done"));
+        }
+
+        [Fact]
+        public void A_wait_on_an_action_group_or_another_reading_is_left_to_kOS_when_no_plan_step_fires_the_group()
+        {
+            const string script = "wait until ag1 or ship:altitude > 75.\nprint \"up\".\nwait 5.\n";
+            var unplanned = new KosSession(new[] { Cpu("flight", "boot/c.ks", ("boot/c.ks", script)) }, null);
+            var planned = new KosSession(new[] { Cpu("flight", "boot/c.ks", ("boot/c.ks", script)) }, null);
+
+            var alone = Fly(unplanned, 20, Groups(0, Array.Empty<int>()));
+            var stepped = Fly(planned, 5, Groups(0, new[] { 1 }));
+
+            Assert.DoesNotContain(alone, e => e.Kind is "waits" or "waiting");
+            Assert.Contains(alone, e => e.Kind == "print" && e.Text.Contains("up"));
+            Assert.Contains(stepped, e => e.Kind == "waits" && e.Text == "AG1");
         }
 
         [Fact]

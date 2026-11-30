@@ -40,6 +40,8 @@ namespace Gonogo.KosUplink.Sim
         public string Status = "PRELAUNCH";
         /// <summary>The action groups that are on, by number, as the plan has switched them.</summary>
         public HashSet<int> ActionGroups = new();
+        /// <summary>The action groups a step of the plan fires, by number, so a script waiting on one of them waits for that step.</summary>
+        public List<int> PlanGroups = new();
         /// <summary>A program the plan starts on a CPU at this tick, as a player typing RUNPATH in its terminal.</summary>
         public ProgramStart? Start;
         /// <summary>The craft's place and velocity about the body's centre, and its velocity through the air, on the prediction's axes (z toward the north pole).</summary>
@@ -163,6 +165,8 @@ namespace Gonogo.KosUplink.Sim
         public bool HoldsThrottle;
         /// <summary>True while a script has the steering locked.</summary>
         public bool HoldsSteering;
+        /// <summary>True while a script is going to stage, by <see cref="SimCpu.WillStage"/>.</summary>
+        public bool WillStage;
         public int Stage;
         public bool Parachutes;
         public List<int> ActionGroups = new();
@@ -174,7 +178,7 @@ namespace Gonogo.KosUplink.Sim
             {
                 return true;
             }
-            if (HoldsThrottle != held.HoldsThrottle || HoldsSteering != held.HoldsSteering)
+            if (HoldsThrottle != held.HoldsThrottle || HoldsSteering != held.HoldsSteering || WillStage != held.WillStage)
             {
                 return true;
             }
@@ -192,6 +196,7 @@ namespace Gonogo.KosUplink.Sim
             Steering = Steering,
             HoldsThrottle = HoldsThrottle,
             HoldsSteering = HoldsSteering,
+            WillStage = WillStage,
         };
     }
 
@@ -202,7 +207,7 @@ namespace Gonogo.KosUplink.Sim
     public sealed class SimEvent
     {
         public double T;
-        /// <summary>"stage", "lock", "unlock", "print", "start", "end", "idle", "waits", "error", "conflict" or "note".</summary>
+        /// <summary>"stage", "lock", "unlock", "print", "start", "end", "idle", "waits", "resumes", "waiting", "parked", "keeps", "error", "conflict" or "note". "resumes" ends a "waits". "waiting" ends a program at a wait for an action group no step of the plan fires. "parked" is a program that can never act again, holding nothing, and "keeps" one that goes on holding the controls it names.</summary>
         public string Kind = "";
         /// <summary>For an error: true when it is a value the prediction does not carry, rather than a fault in the script the game would also stop on.</summary>
         public bool Gap;

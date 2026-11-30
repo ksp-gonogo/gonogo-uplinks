@@ -17,8 +17,10 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"
@@ -256,6 +258,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     bootFile: "text",
     capacity: "n/a",
     files: "text",
+    inFlight: "flag",
     part: "text",
     partId: "id",
     tag: "text",
@@ -264,6 +267,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     on: "flag",
     partId: "id",
     path: "text",
+  },
+  "KosLoadoutTagArgs": {
+    partId: "id",
+    tag: "text",
   },
   "KosLogEntry": {
     coreId: "id",
@@ -278,6 +285,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KosProcessorInfo": {
     bootFilePath: "text",
     coreId: "id",
+    failedAtLaunch: "text",
     hasBooted: "flag",
     missingAtLaunch: "text",
     noRoomAtLaunch: "text",
@@ -382,6 +390,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     bootFile: "text",
     capacity: "n/a",
     files: "text",
+    inFlight: "flag",
     part: "text",
     partId: "id",
     tag: "text",
@@ -389,6 +398,7 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "kos.processors": {
     bootFilePath: "text",
     coreId: "id",
+    failedAtLaunch: "text",
     hasBooted: "flag",
     missingAtLaunch: "text",
     noRoomAtLaunch: "text",

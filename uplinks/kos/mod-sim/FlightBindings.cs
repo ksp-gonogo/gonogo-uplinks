@@ -91,14 +91,14 @@ namespace Gonogo.KosUplink.Sim
                 : throw new KOSException("No target set"));
             mgr.AddGetter("HASNODE", () =>
             {
-                var has = session.State.Nodes.Count > 0;
+                var has = session.Nodes.Count > 0;
                 cpu.Waits("node", !has);
                 return new BooleanValue(has);
             });
-            mgr.AddGetter("NEXTNODE", () => session.State.Nodes.Count > 0
-                ? new Node(session, session.State.Nodes[0])
+            mgr.AddGetter("NEXTNODE", () => session.Nodes.FirstOrDefault() is NodeState next
+                ? new Node(session, next)
                 : throw new KOSException("No maneuver nodes present!"));
-            mgr.AddGetter("ALLNODES", () => ListValue.CreateList(session.State.Nodes.Select(n => new Node(session, n))));
+            mgr.AddGetter("ALLNODES", () => ListValue.CreateList(session.Nodes.Select(n => new Node(session, n))));
             mgr.AddGetter("CORE", () => new KOSProcessor(cpu, cpu));
             foreach (var kind in new[] { ("PROGRADE", "prograde", "orbit"), ("RETROGRADE", "retrograde", "orbit"), ("SRFPROGRADE", "prograde", "surface"), ("SRFRETROGRADE", "retrograde", "surface") })
             {
@@ -108,7 +108,12 @@ namespace Gonogo.KosUplink.Sim
             for (var i = 1; i <= 10; i++)
             {
                 var n = i;
-                mgr.AddGetter("AG" + n, () => new BooleanValue(session.State.ActionGroups.Contains(n)));
+                mgr.AddGetter("AG" + n, () =>
+                {
+                    var on = session.State.ActionGroups.Contains(n);
+                    cpu.WaitsForGroup(n, on);
+                    return new BooleanValue(on);
+                });
             }
 
             mgr.AddSetter("THROTTLE", v => cpu.Throttle = Math.Max(0, Math.Min(1, Convert.ToDouble(v))));
@@ -394,28 +399,79 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>
     /// A manoeuvre node of the plan. Each suffix reads the node as it is at
     /// that tick, so a script that keeps the node in a variable sees its Δv
-    /// shrink as the craft burns toward it.
+    /// shrink as the craft burns toward it. A node the plan has flown stays
+    /// in the game until it is removed, asking for the velocity it aimed at
+    /// less the craft's velocity now. A removed node keeps the time and
+    /// components it last read, and its Δv is kOS's own error.
     /// </summary>
     sealed class Node : Answered
     {
+        readonly KosSession session;
         readonly string id;
         NodeState last;
+        Vec seenAt;
+        NodeState? removed;
         protected override string Path => "NODE";
 
         public Node(KosSession s, NodeState node)
         {
+            session = s;
             id = node.Id;
             last = node;
-            NodeState Now() => last = s.State.Nodes.FirstOrDefault(n => n.Id == id) ?? last;
+            seenAt = s.State.Velocity;
             AddSuffix("ETA", new Suffix<ScalarValue>(() => Now().At - s.State.T));
             AddSuffix("TIME", new Suffix<ScalarValue>(() => Now().At));
-            AddSuffix(new[] { "DELTAV", "BURNVECTOR" }, new Suffix<Vector>(() => new Vector(Now().BurnVector)));
+            AddSuffix(new[] { "DELTAV", "BURNVECTOR" }, new Suffix<Vector>(() => s.Removed(id)
+                ? throw new KOSException("Must attach node first")
+                : new Vector(Now().BurnVector)));
             AddSuffix("PROGRADE", new Suffix<ScalarValue>(() => Now().Prograde));
             AddSuffix("NORMAL", new Suffix<ScalarValue>(() => Now().Normal));
             AddSuffix("RADIALOUT", new Suffix<ScalarValue>(() => Now().Radial));
         }
 
         public override string ToString() => $"NODE({last.At:0}, {last.Prograde:0.#}, {last.Normal:0.#}, {last.Radial:0.#})";
+
+        NodeState Now()
+        {
+            if (session.Removed(id))
+            {
+                return removed ??= last;
+            }
+            if (session.State.Nodes.FirstOrDefault(n => n.Id == id) is NodeState listed)
+            {
+                seenAt = session.State.Velocity;
+                return last = listed;
+            }
+            return Left(session.State, last, seenAt);
+        }
+
+        /// <summary>REMOVE: takes this node out of the flight plan, keeping what it last read.</summary>
+        public void Remove()
+        {
+            if (!session.Removed(id))
+            {
+                removed = Now();
+                session.RemoveNode(id);
+            }
+        }
+
+        /* What is left of a node last listed when the craft's velocity was `seenAt`, along the craft's orbit as it is now. */
+        static NodeState Left(CraftState now, NodeState listed, Vec seenAt)
+        {
+            var burn = listed.BurnVector - (now.Velocity - seenAt);
+            var prograde = now.Velocity.Normalized;
+            var normal = Vec.Cross(now.Position, now.Velocity).Normalized;
+            var radial = Vec.Cross(prograde, normal).Normalized;
+            return new NodeState
+            {
+                Id = listed.Id,
+                At = listed.At,
+                BurnVector = burn,
+                Prograde = Vec.Dot(burn, prograde),
+                Normal = Vec.Dot(burn, normal),
+                Radial = Vec.Dot(burn, radial),
+            };
+        }
     }
 
     /// <summary>TARGET:ORBIT: the target's own orbit about its body.</summary>

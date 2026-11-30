@@ -61,4 +61,8 @@ public class KosProcessorInfo
     /// <summary>The Archive paths chosen for this CPU in the VAB or SPH that were not in the Archive when the craft launched, so nothing was copied for them. Empty when every one was found or none was chosen.</summary>
     [SitrepUnit(Units.Text)]
     public List<string> MissingAtLaunch { get; set; } = new List<string>();
+
+    /// <summary>The Archive paths chosen for this CPU in the VAB or SPH whose copy onto its drive raised an error when the craft launched. Empty when no copy raised one or none was chosen.</summary>
+    [SitrepUnit(Units.Text)]
+    public List<string> FailedAtLaunch { get; set; } = new List<string>();
 }

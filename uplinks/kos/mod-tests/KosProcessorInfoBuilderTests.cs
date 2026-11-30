@@ -45,10 +45,12 @@ namespace GonogoKosUplink.Tests
             var none = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", null);
             Assert.Equal(new string[0], none["noRoomAtLaunch"]);
             Assert.Equal(new string[0], none["missingAtLaunch"]);
+            Assert.Equal(new string[0], none["failedAtLaunch"]);
 
-            var some = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", null, new[] { "big.ks" }, new[] { "gone.ks" });
+            var some = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", null, new[] { "big.ks" }, new[] { "gone.ks" }, new[] { "bad.ks" });
             Assert.Equal(new[] { "big.ks" }, some["noRoomAtLaunch"]);
             Assert.Equal(new[] { "gone.ks" }, some["missingAtLaunch"]);
+            Assert.Equal(new[] { "bad.ks" }, some["failedAtLaunch"]);
         }
 
         [Fact]
@@ -56,7 +58,7 @@ namespace GonogoKosUplink.Tests
         {
             var entry = KosProcessorInfoBuilder.Build(1, "a", true, null, "READY", "Probe Core");
 
-            var expected = new[] { "coreId", "tag", "hasBooted", "bootFilePath", "processorMode", "partName", "noRoomAtLaunch", "missingAtLaunch" };
+            var expected = new[] { "coreId", "tag", "hasBooted", "bootFilePath", "processorMode", "partName", "noRoomAtLaunch", "missingAtLaunch", "failedAtLaunch" };
             Assert.Equal(expected.Length, entry.Count);
             foreach (var key in expected)
             {

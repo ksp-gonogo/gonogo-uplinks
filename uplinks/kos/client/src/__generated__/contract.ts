@@ -284,6 +284,12 @@ export interface KosProcessorInfo
 	* every one was found or none was chosen.
 	*/
 	missingAtLaunch: string[];
+	/**
+	* The Archive paths chosen for this CPU in the VAB or SPH whose copy onto its
+	* drive raised an error when the craft launched. Empty when no copy raised one
+	* or none was chosen.
+	*/
+	failedAtLaunch: string[];
 }
 /**
 * Args for the `kos.doc.open` command: joins one Archive file's shared text,
@@ -656,13 +662,14 @@ export interface KosFilesHashesArgs
 	volume: string;
 }
 /**
-* One kOS CPU on the craft being built in the VAB or SPH, with the Archive
-* files it will be given at launch and its boot file. The list holds every CPU
-* part on the craft in the editor, and is empty in every other scene. The
-* files are kept on the part, so they travel with the saved craft; when the
-* craft launches, each one is copied from the Archive onto the CPU's own drive
-* before the CPU runs its boot file. Used by a script editor to choose which
-* files each CPU carries.
+* One kOS CPU on the craft being built in the VAB or SPH, or on the active
+* craft in flight, with the Archive files it is given at launch and its boot
+* file. The list holds every CPU part on the craft in the editor, or on the
+* active craft in flight with `KosLoadoutCpu.inFlight` true, and is empty in
+* every other scene. The files are kept on the part, so they travel with the
+* saved craft; when the craft launches, each one is copied from the Archive
+* onto the CPU's own drive before the CPU runs its boot file. Used by a script
+* editor to choose which files each CPU carries.
 */
 export interface KosLoadoutCpu
 {
@@ -690,6 +697,11 @@ export interface KosLoadoutCpu
 	* chosen.
 	*/
 	files: string[];
+	/**
+	* True for a CPU of the active craft in flight, which the `kos.loadout.*`
+	* commands refuse to change; false for one on the craft being built.
+	*/
+	inFlight: boolean;
 }
 /**
 * Args for the `kos.loadout.file` command: adds one Archive file to the files
@@ -727,6 +739,22 @@ export interface KosLoadoutBootArgs
 	* none.
 	*/
 	path?: string;
+}
+/**
+* Args for the `kos.loadout.tag` command: sets the name tag of a CPU on the
+* craft being built, the name its scripts and terminal know it by, as kOS's
+* own "Change Name Tag" part menu does. Refused outside the VAB and SPH. Not
+* delayed, as `KosLoadoutFileArgs` is not.
+*/
+export interface KosLoadoutTagArgs
+{
+	/** The CPU part, by its `KosLoadoutCpu.partId`. */
+	partId: string;
+	/**
+	* The name tag, such as `flight`, with spaces at either end dropped; null or
+	* blank for none.
+	*/
+	tag?: string;
 }
 /**
 * The electric charge the kOS processors on the craft in the vehicle editor

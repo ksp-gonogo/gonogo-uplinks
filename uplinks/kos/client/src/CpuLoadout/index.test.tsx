@@ -9,7 +9,7 @@ const CX = "CX-4181 Scriptable Control System";
 const KR = "KR-2042 b Scriptable Control System";
 
 /* The section with a craft of two CPUs in the VAB, one of them with no name tag. */
-function renderSection() {
+function renderSection({ archiveRead = true } = {}) {
   const fake = FakeKosUplink.install();
   fake.setCpus([]);
   const { archive } = fake;
@@ -21,6 +21,8 @@ function renderSection() {
   archive.disk.set("lib/telemetry.ks", "x".repeat(6000));
   archive.folders.add(".git");
   archive.disk.set(".git/config.txt", "core\n");
+  archive.disk.set("launch.ks.ver", "3\n");
+  archive.disk.set("flight.log", "T+0 lift-off\n");
   archive.disk.set("lib/.stversions.txt", "x\n");
   fake.setLoadout([
     { partId: "1", part: CX, tag: "flight", bootFile: null, capacity: 10000, files: [] },
@@ -32,7 +34,7 @@ function renderSection() {
       <CpuLoadout reportStatus={reportStatus} />
     </TelemetryProvider>,
   );
-  act(() => archive.publishFiles());
+  if (archiveRead) act(() => archive.publishFiles());
   return { fake, reportStatus, ...view };
 }
 
@@ -71,6 +73,19 @@ describe("kOS CPUs in the Planning pane", () => {
     expect(within(flight).queryByRole("group", { name: "Add a file to flight" })).toBeNull();
   });
 
+  it("offers only the files a CPU can run, as the kOS script step's file picker does", async () => {
+    renderSection();
+    const flight = await screen.findByRole("region", { name: `flight, ${CX}` });
+    await userEvent.click(within(flight).getByRole("button", { name: "Add file" }));
+    const picker = within(flight).getByRole("group", { name: "Add a file to flight" });
+    const names = within(within(picker).getByRole("tree", { name: "Archive" }))
+      .getAllByRole("treeitem")
+      .map((t) => t.textContent);
+    expect(names).toContain("launch.ks");
+    expect(names).not.toContain("launch.ks.ver");
+    expect(names).not.toContain("flight.log");
+  });
+
   it("makes one of a CPU's files its boot file, and removing that file clears it", async () => {
     const { fake } = renderSection();
     act(() =>
@@ -107,6 +122,31 @@ describe("kOS CPUs in the Planning pane", () => {
     expect(reportStatus).toHaveBeenLastCalledWith({ label: "Files do not fit", tone: "caution" });
   });
 
+  it("says the bytes are not known, never nought, before the Archive has given the files' sizes", async () => {
+    const { fake, reportStatus } = renderSection({ archiveRead: false });
+    act(() => fake.setLoadout([{ partId: "1", part: CX, tag: "flight", bootFile: null, capacity: 10000, files: ["launch.ks"] }]));
+
+    const flight = await screen.findByRole("region", { name: `flight, ${CX}` });
+
+    await waitFor(() => expect(flight.textContent).toContain("Size not known, drive 10000 bytes"));
+    expect(flight.textContent).not.toContain("0 of 10000 bytes");
+    expect(reportStatus).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("still says a drive is too small when the sizes it has already exceed it, with another not known", async () => {
+    const { fake, reportStatus } = renderSection();
+    act(() =>
+      fake.setLoadout([
+        { partId: "2", part: KR, tag: null, bootFile: null, capacity: 5000, files: ["lib/telemetry.ks", "gone.ks"] },
+      ]),
+    );
+
+    const untagged = await screen.findByRole("region", { name: `No name tag, ${KR}` });
+
+    await waitFor(() => expect(untagged.textContent).toContain("Size not known, drive 5000 bytesdoes not fit"));
+    expect(reportStatus).toHaveBeenLastCalledWith({ label: "Files do not fit", tone: "caution" });
+  });
+
   it("leaves folders and files whose names start with a dot out of the picker", async () => {
     renderSection();
     const flight = await screen.findByRole("region", { name: `flight, ${CX}` });
@@ -132,5 +172,70 @@ describe("kOS CPUs in the Planning pane", () => {
     const item = within(flight).getByRole("treeitem", { name: "launch.ksadded" });
     await userEvent.click(item);
     expect(fake.loadout[0]?.files).toEqual(["launch.ks"]);
+  });
+
+  it("names a CPU from its card, sending the name tag on Enter and on leaving the field", async () => {
+    const { fake } = renderSection();
+    const untagged = await screen.findByRole("region", { name: `No name tag, ${KR}` });
+    const field = within(untagged).getByRole("textbox", { name: "Name tag" });
+    expect((field as HTMLInputElement).placeholder).toBe("No name tag");
+
+    await userEvent.type(field, "  lander {Enter}");
+
+    await waitFor(() => expect(fake.loadout[1]?.tag).toBe("lander"));
+    const lander = await screen.findByRole("region", { name: `lander, ${KR}` });
+    const named = within(lander).getByRole("textbox", { name: "Name tag" });
+    expect((named as HTMLInputElement).value).toBe("lander");
+
+    await userEvent.clear(named);
+    await userEvent.tab();
+    await waitFor(() => expect(fake.loadout[1]?.tag).toBeNull());
+    expect(fake.transport.sentCommands.filter((c) => c.command === "kos.loadout.tag").map((c) => c.args)).toEqual([
+      { partId: "2", tag: "lander" },
+      { partId: "2", tag: null },
+    ]);
+  });
+
+  it("sends a name tag once when Enter is followed by leaving the field before the game has echoed it", async () => {
+    const { fake } = renderSection();
+    const untagged = await screen.findByRole("region", { name: `No name tag, ${KR}` });
+    fake.holdLoadout = true;
+    const field = within(untagged).getByRole("textbox", { name: "Name tag" });
+    const sent = () => fake.transport.sentCommands.filter((c) => c.command === "kos.loadout.tag").map((c) => c.args);
+
+    await userEvent.type(field, "lander{Enter}");
+    await userEvent.tab();
+    expect(sent()).toEqual([{ partId: "2", tag: "lander" }]);
+
+    // Emptied again before any echo is a change from the name on its way, so it is sent.
+    await userEvent.clear(field);
+    await userEvent.tab();
+    expect(sent()).toEqual([
+      { partId: "2", tag: "lander" },
+      { partId: "2", tag: null },
+    ]);
+  });
+
+  it("sends a refused name tag again when the operator asks again", async () => {
+    const { fake } = renderSection();
+    const untagged = await screen.findByRole("region", { name: `No name tag, ${KR}` });
+    fake.refuseLoadout = true;
+    const field = within(untagged).getByRole("textbox", { name: "Name tag" });
+
+    await userEvent.type(field, "lander{Enter}");
+    await screen.findByRole("alert");
+    await userEvent.type(field, "{Enter}");
+
+    await waitFor(() => expect(fake.transport.sentCommands.filter((c) => c.command === "kos.loadout.tag")).toHaveLength(2));
+  });
+
+  it("leaves out the CPUs of a craft in flight, whose files are chosen only in the editor", async () => {
+    const { fake } = renderSection();
+    await screen.findByRole("region", { name: `flight, ${CX}` });
+
+    act(() => fake.setLoadout([{ partId: "1", part: CX, tag: "flight", bootFile: "boot/start.ks", capacity: 10000, files: [], inFlight: true }]));
+
+    expect(await screen.findByText("No kOS CPU on the craft")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: `flight, ${CX}` })).toBeNull();
   });
 });

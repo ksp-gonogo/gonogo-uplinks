@@ -197,6 +197,10 @@ namespace Gonogo.KosUplink
         /// <summary>The kOS/Unity-touching body of <see cref="Register"/>: see <c>KosExtension.Ksp.cs</c>.</summary>
         partial void RegisterKspBindings(IUplinkHost host);
 
+        /// <summary>Publishes the <c>kos.available</c> presence gate: true once the version guard has bound kOS, false when this Uplink went inert.</summary>
+        internal static void PublishAvailability(IUplinkHost host, bool bound) =>
+            host.AddChannelSource(KosChannels.AvailableTopic, _ => bound);
+
         /// <summary>
         /// Every kOS channel and command needs a CPU, and a CPU needs a part
         /// this career has researched: core's part-module evaluator names the
@@ -234,6 +238,16 @@ namespace Gonogo.KosUplink
             },
             Channels = new List<ChannelDeclaration>
             {
+                // Whether kOS is here: a ground-side fact about the install,
+                // so TrueNow and needing no researched processor.
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.AvailableTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
+                },
                 // CPU listing: vessel-derived (which CPUs exist), rides the
                 // delay clock like every other vessel-sourced channel.
                 new ChannelDeclaration
@@ -360,6 +374,7 @@ namespace Gonogo.KosUplink
                 // Archive, so a choice made in the editor is not delayed.
                 new CommandDeclaration { Command = KosChannels.LoadoutFileCommand, Subject = KosChannels.LoadoutTopic, Requires = NeedsProcessor },
                 new CommandDeclaration { Command = KosChannels.LoadoutBootCommand, Subject = KosChannels.LoadoutTopic, Requires = NeedsProcessor },
+                new CommandDeclaration { Command = KosChannels.LoadoutTagCommand, Subject = KosChannels.LoadoutTopic, Requires = NeedsProcessor },
             },
             ErrorCodes = ErrorCodeCatalog.Of(typeof(KosErrorCodes)),
             Namespaces = new[]
@@ -564,7 +579,7 @@ namespace Gonogo.KosUplink
                 var flattened = new List<Dictionary<string, object?>>(capture.List.Count);
                 foreach (var p in capture.List)
                 {
-                    flattened.Add(KosProcessorInfoBuilder.Build(p.CoreId, p.Tag, p.HasBooted, p.BootFilePath, p.ProcessorMode, p.PartName, p.NoRoomAtLaunch, p.MissingAtLaunch));
+                    flattened.Add(KosProcessorInfoBuilder.Build(p.CoreId, p.Tag, p.HasBooted, p.BootFilePath, p.ProcessorMode, p.PartName, p.NoRoomAtLaunch, p.MissingAtLaunch, p.FailedAtLaunch));
                 }
                 _processorsPublisher?.Publish(flattened, capture.Ut);
 

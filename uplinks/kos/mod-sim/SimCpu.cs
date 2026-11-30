@@ -33,6 +33,9 @@ namespace Gonogo.KosUplink.Sim
         static readonly FieldInfo? YieldsField = typeof(CPU).GetField("yields", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly FieldInfo? ThreadEvent = typeof(YiedFinishedThreadedDetector).GetField("childThreadEvent", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly Regex CompileError = new(@"(\S+) line:(\d+) col:\d+ ([^\n]*)");
+        static readonly Regex GroupRead = new(@"^push \$ag([1-9]|10)$", RegexOptions.IgnoreCase);
+        /* The furthest a WAIT UNTIL's branch back to its wait can sit past the instruction reading an action group. */
+        const int ConditionReach = 64;
 
         public readonly KosSession Session;
         public readonly string Tag;
@@ -51,9 +54,19 @@ namespace Gonogo.KosUplink.Sim
         readonly SimProcessor processor;
         bool booted;
         bool running;
+        /* Set when the program stopped at a wait for an action group no step of the plan fires, or at one that never ends with nothing left to act. */
+        bool parked;
         /* Ticks the program has run since it started, to say once when it runs holding nothing. */
         int ranTicks;
+        int idleTicks;
+        /* True once the program the CPU was last booted or given has run some of its own code, or has ended. */
+        bool underWay;
+        /* The program last looked through for a stage, how long it was then, and what was found. */
+        (List<Opcode>? Program, int Length, bool Stages) looked;
         string? waitingFor;
+        /* The first and last instruction of the WAIT UNTIL the script waits in, or -1 when it reads what it waits on some other way. */
+        int waitTop = -1;
+        int waitEnd = -1;
         /* The file the CPU's program was started from, named on its end. */
         string program = "";
         double lastT;
@@ -140,7 +153,10 @@ namespace Gonogo.KosUplink.Sim
         }
 
         /// <summary>True while a program runs on this CPU, rather than its terminal waiting for one.</summary>
-        public bool Running => running;
+        public bool Running => running && !parked;
+
+        /// <summary>True once the program stopped for good, at a wait for an action group no step of the plan fires or at WAIT UNTIL FALSE with no trigger set: it holds no control from then on.</summary>
+        public bool Parked => parked;
 
         /// <summary>True once the CPU has been started, from its boot file or a program run on it.</summary>
         public bool Booted => booted;
@@ -156,6 +172,7 @@ namespace Gonogo.KosUplink.Sim
                 return;
             }
             booted = true;
+            underWay = false;
             lastT = Session.State.T;
             program = processor.BootFilePath?.ToString() ?? "";
             ranTicks = 0;
@@ -221,6 +238,7 @@ namespace Gonogo.KosUplink.Sim
             }
             program = file;
             ranTicks = 0;
+            underWay = false;
             Session.Add(new SimEvent { T = Session.State.T, Kind = "start", Text = file, Cpu = Tag, File = file });
             return true;
         }
@@ -231,8 +249,9 @@ namespace Gonogo.KosUplink.Sim
             Stages = 0;
             Parachutes = false;
             ActionGroups.Clear();
-            if (Error != null || !booted)
+            if (Error != null || !booted || parked)
             {
+                WillStage = false;
                 return;
             }
             var dt = Math.Max(0, Session.State.T - lastT);
@@ -241,9 +260,26 @@ namespace Gonogo.KosUplink.Sim
             WaitForCompile();
             var context = cpu.GetCurrentContext();
             var inProgram = context != null && context != cpu.GetInterpreterContext();
+            if (inProgram && OutOfItsWait())
+            {
+                Resumes();
+            }
             if (inProgram && !running)
             {
                 running = true;
+            }
+            /* Looked at on two ticks running: a trigger set in the last one is in the list by the next. */
+            idleTicks = inProgram && CanNeverAct() ? idleTicks + 1 : 0;
+            if (idleTicks == 2 && Locked.Count > 0)
+            {
+                Session.Add(new SimEvent { T = Session.State.T, Kind = "keeps", Text = string.Join(" ", Locked).ToLowerInvariant(), Cpu = Tag, File = program });
+            }
+            else if (idleTicks == 2)
+            {
+                parked = true;
+                WillStage = false;
+                Session.Add(new SimEvent { T = Session.State.T, Kind = "parked", Text = "waits for nothing", Cpu = Tag, File = program });
+                return;
             }
             if (inProgram && ++ranTicks == 3 && Locked.Count == 0)
             {
@@ -254,9 +290,53 @@ namespace Gonogo.KosUplink.Sim
                 running = false;
                 if (Error == null)
                 {
+                    underWay = true;
                     Session.Add(new SimEvent { T = Session.State.T, Kind = "end", Text = "program ended", Cpu = Tag, File = program });
                 }
             }
+            LookForAStage();
+        }
+
+        /// <summary>
+        /// True on the pad while the CPU is going to stage: its program, running
+        /// or in a timed wait, has a call to STAGE in the code kOS has loaded
+        /// for it. False while it sits in a WAIT UNTIL, once it has ended or
+        /// parked, and once the craft has left the pad. A program that has yet to
+        /// run any of its own code counts, since what it holds is not read yet.
+        /// </summary>
+        public bool WillStage { get; private set; }
+
+        void LookForAStage()
+        {
+            if (Error != null || parked || Session.State.Status != "PRELAUNCH")
+            {
+                WillStage = false;
+                return;
+            }
+            /* While a file compiles, kOS runs only its own start up code, whose source is named in brackets. */
+            var running = Where().Item1;
+            underWay |= running != "" && !running.StartsWith("[", StringComparison.Ordinal);
+            if (!underWay)
+            {
+                WillStage = true;
+                return;
+            }
+            /* A trigger running at the tick's end says nothing about where the program itself stands. */
+            if (cpu.CurrentPriority != InterruptPriority.Normal)
+            {
+                return;
+            }
+            if (cpu.GetCurrentContext() is not ProgramContext context || context == cpu.GetInterpreterContext() || WaitUntil(out _, out _) != null)
+            {
+                WillStage = false;
+                return;
+            }
+            var code = context.Program;
+            if (looked.Program != code || looked.Length != code.Count)
+            {
+                looked = (code, code.Count, code.Exists(op => op is OpcodeCall call && call.ToString().Contains("stage()")));
+            }
+            WillStage = looked.Stages;
         }
 
         /*
@@ -281,19 +361,246 @@ namespace Gonogo.KosUplink.Sim
             }
         }
 
-        /// <summary>Says once when the script starts waiting on something the plan can supply, a target or a manoeuvre node, and forgets it once it has it.</summary>
+        /// <summary>Says once when the script starts waiting on something the plan can supply, a target, a manoeuvre node or an action group, and once when it has it.</summary>
         public void Waits(string what, bool waiting)
         {
             if (waiting && waitingFor != what)
             {
                 waitingFor = what;
+                WaitUntil(out waitTop, out waitEnd);
                 Event("waits", what);
             }
             else if (!waiting && waitingFor == what)
             {
-                waitingFor = null;
+                Resumes();
             }
         }
+
+        void Resumes()
+        {
+            var what = waitingFor;
+            waitingFor = null;
+            if (what != null)
+            {
+                Event("resumes", what);
+            }
+        }
+
+        /* A wait that something else in its condition ended never reads what it waited on again, so it is over once the program is out of its loop. */
+        bool OutOfItsWait()
+        {
+            return waitingFor != null && waitTop >= 0
+                && cpu.GetCurrentContext() is ProgramContext context
+                && (context.InstructionPointer < waitTop || context.InstructionPointer > waitEnd);
+        }
+
+        /// <summary>
+        /// Called on each read of an action group. A WAIT UNTIL of the program
+        /// reading the group off waits for the plan's steps when those can make
+        /// its condition true, and says which group it waits for next: the first
+        /// the plan fires, of those it reads, that is off. When nothing the plan
+        /// fires can, a wait on action groups alone ends the program there as
+        /// "waiting", naming a group the plan does not fire, and the CPU holds
+        /// nothing from then on. A wait that also reads anything else is left to kOS.
+        /// </summary>
+        public void WaitsForGroup(int group, bool on)
+        {
+            if (on)
+            {
+                Waits("AG" + group, false);
+                return;
+            }
+            /* The rest of the tick that parks a program still reads the other groups of its condition. */
+            if (parked)
+            {
+                return;
+            }
+            var wait = WaitUntil(out var top, out var end);
+            if (wait == null)
+            {
+                return;
+            }
+            var program = ((ProgramContext)cpu.GetCurrentContext()).Program;
+            var read = GroupsRead(program, top + 2, end);
+            var off = read.FindAll(g => !Session.State.ActionGroups.Contains(g));
+            var given = Session.State.PlanGroups.FindAll(off.Contains);
+            if (!wait.Value)
+            {
+                if (given.Count > 0)
+                {
+                    Waits("AG" + given[0], true);
+                }
+            }
+            else if (CanBeMet(program, top + 2, end, given))
+            {
+                Waits("AG" + given[0], true);
+            }
+            else
+            {
+                var missing = off.FindIndex(g => !given.Contains(g));
+                Event("waiting", "AG" + (missing < 0 ? group : off[missing]));
+                parked = true;
+                Locked.Clear();
+                Throttle = 0;
+                Steering = null;
+            }
+        }
+
+        /*
+         * True for a program at WAIT UNTIL FALSE with no WHEN and no ON set, which
+         * kOS runs as triggers beside the wait. Nothing the craft or the plan does
+         * can make it act again. A lock on a control is a trigger of its own
+         * priority: the program keeps the control, as it was, for good.
+         */
+        bool CanNeverAct()
+        {
+            if (cpu.CurrentPriority != InterruptPriority.Normal
+                || cpu.GetCurrentContext() is not ProgramContext context
+                || WaitUntil(out var top, out var end) == null)
+            {
+                return false;
+            }
+            for (var k = 0; k < context.ActiveTriggerCount(); k++)
+            {
+                if (context.GetTriggerByIndex(k).Priority != InterruptPriority.RecurringControl || Locked.Count == 0)
+                {
+                    return false;
+                }
+            }
+            return end == top + 3 && context.Program[top + 2].ToString() == "push False";
+        }
+
+        static List<int> GroupsRead(List<Opcode> program, int from, int to)
+        {
+            var groups = new List<int>();
+            for (var k = from; k < to; k++)
+            {
+                var read = GroupRead.Match(program[k].ToString());
+                if (read.Success && !groups.Contains(int.Parse(read.Groups[1].Value)))
+                {
+                    groups.Add(int.Parse(read.Groups[1].Value));
+                }
+            }
+            return groups;
+        }
+
+        /* Whether the condition is true with some of the groups the plan gives on, the others as they are now. */
+        bool CanBeMet(List<Opcode> program, int from, int to, List<int> given)
+        {
+            for (var some = 1; some < 1 << given.Count; some++)
+            {
+                var on = new HashSet<int>(Session.State.ActionGroups);
+                for (var k = 0; k < given.Count; k++)
+                {
+                    if ((some & (1 << k)) != 0)
+                    {
+                        on.Add(given[k]);
+                    }
+                }
+                if (Holds(program, from, to, on))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /* Runs the instructions of a condition on action groups alone, as GroupsOnly admits them, with the groups in `on` on. They only branch forward. */
+        static bool Holds(List<Opcode> program, int from, int to, HashSet<int> on)
+        {
+            var stack = new Stack<bool>();
+            for (var k = from; k < to;)
+            {
+                var op = program[k];
+                var step = 1;
+                switch (op)
+                {
+                    case OpcodePush:
+                        var read = GroupRead.Match(op.ToString());
+                        stack.Push(read.Success ? on.Contains(int.Parse(read.Groups[1].Value)) : Truth(op.ToString()));
+                        break;
+                    case OpcodeBranchIfTrue branch:
+                        step = stack.Pop() ? branch.Distance : 1;
+                        break;
+                    case OpcodeBranchIfFalse branch:
+                        step = stack.Pop() ? 1 : branch.Distance;
+                        break;
+                    case OpcodeBranchJump branch:
+                        step = branch.Distance;
+                        break;
+                    case OpcodeLogicNot:
+                        stack.Push(!stack.Pop());
+                        break;
+                    case OpcodeLogicAnd:
+                        stack.Push(stack.Pop() & stack.Pop());
+                        break;
+                    case OpcodeLogicOr:
+                        stack.Push(stack.Pop() | stack.Pop());
+                        break;
+                }
+                k += step;
+            }
+            return stack.Count > 0 && stack.Pop();
+        }
+
+        /* A literal in a condition, as kOS reads it for its truth. */
+        static bool Truth(string push) => push != "push False" && push != "push 0";
+
+        /*
+         * kOS compiles WAIT UNTIL as a push of 0 and a wait, then the condition,
+         * then a branch back to that push while it is false. An AND or OR inside
+         * the condition branches forward, so the first backward branch after the
+         * running instruction is the loop's. A trigger runs above normal priority
+         * and cannot wait, so its reads are never a wait. Answers null when the
+         * read is not in a WAIT UNTIL, else whether the condition reads nothing
+         * but action groups.
+         */
+        bool? WaitUntil(out int first, out int last)
+        {
+            first = last = -1;
+            if (cpu.CurrentPriority != InterruptPriority.Normal || cpu.GetCurrentContext() is not ProgramContext context || context == cpu.GetInterpreterContext())
+            {
+                return null;
+            }
+            var program = context.Program;
+            var at = context.InstructionPointer;
+            for (var i = at; i < program.Count && i <= at + ConditionReach; i++)
+            {
+                var op = program[i];
+                if (op is OpcodeWait)
+                {
+                    return null;
+                }
+                if (op is not OpcodeBranchIfFalse branch || branch.Distance >= 0)
+                {
+                    continue;
+                }
+                var top = i + branch.Distance;
+                if (top < 0 || top + 2 > at || program[top] is not OpcodePush || program[top + 1] is not OpcodeWait)
+                {
+                    return null;
+                }
+                first = top;
+                last = i;
+                for (var k = top + 2; k < i; k++)
+                {
+                    if (!GroupsOnly(program[k]))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            return null;
+        }
+
+        /* True for an instruction a condition on action groups alone is made of: their reads, literals, logic and the branches of AND and OR. */
+        static bool GroupsOnly(Opcode op) => op switch
+        {
+            OpcodePush => !op.ToString().StartsWith("push $", StringComparison.Ordinal) || GroupRead.IsMatch(op.ToString()),
+            BranchOpcode or OpcodeLogicNot or OpcodeLogicToBool or OpcodeLogicAnd or OpcodeLogicOr => true,
+            _ => false,
+        };
 
         /// <summary>Releases or takes a lock, as kOS does when a script locks or unlocks a control or its program ends.</summary>
         public void FlyByWire(string control, bool enabled)

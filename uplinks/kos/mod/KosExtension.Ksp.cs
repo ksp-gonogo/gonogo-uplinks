@@ -85,6 +85,7 @@ namespace Gonogo.KosUplink
                 // every other Health() state (see KosHealth.Evaluate) since
                 // the uplink never samples past this point.
                 _unavailableReason = guard.Reason ?? "kOS unavailable";
+                PublishAvailability(host, false);
                 // Still publish an empty CPU list so the client can render a
                 // definite "no kOS" rather than a hang. Always empty on this
                 // path, so the element type is nominal, kept as the same
@@ -95,6 +96,8 @@ namespace Gonogo.KosUplink
                 host.AddChannelSource(KosChannels.ProcessorsTopic, _ => new List<Dictionary<string, object?>>());
                 return;
             }
+
+            PublishAvailability(host, true);
 
             // kos.processors: capture AllInstances() on the main thread, hand
             // the plain list to the Courier to publish (spec §2/§5).
@@ -667,6 +670,7 @@ namespace Gonogo.KosUplink
                     PartName = p.part?.partInfo?.title,
                     NoRoomAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.noRoom),
                     MissingAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.missing),
+                    FailedAtLaunch = KosLoadout.Parse(p.part?.Modules.GetModule<GonogoKosLoadout>()?.failed),
                 });
             }
             // Carry the capture UT alongside the list (mirrors

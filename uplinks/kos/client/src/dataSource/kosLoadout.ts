@@ -11,13 +11,14 @@ export type LoadoutCpu = Pick<KosLoadoutCpu, "partId" | "part" | "capacity" | "f
   bootFile: string | null;
 };
 
-function parse(payload: unknown): LoadoutCpu[] {
+/** The CPUs of the craft being built in a `kos.loadout` payload, leaving out those of a craft in flight. */
+export function parseLoadout(payload: unknown): LoadoutCpu[] {
   if (!Array.isArray(payload)) return [];
   const rows: unknown[] = payload;
   return rows.flatMap((row) => {
     if (typeof row !== "object" || row === null) return [];
     const r = row as Record<string, unknown>;
-    if (typeof r.partId !== "string") return [];
+    if (typeof r.partId !== "string" || r.inFlight === true) return [];
     return [
       {
         partId: r.partId,
@@ -31,12 +32,18 @@ function parse(payload: unknown): LoadoutCpu[] {
   });
 }
 
-/** The CPUs of the craft being built, from `kos.loadout`. Empty outside the VAB and SPH, or with no stream. */
+/** The files a CPU takes at launch with its boot file, the boot file first. */
+export function filesOf(cpu: LoadoutCpu): string[] {
+  const rest = cpu.files.filter((f) => f !== cpu.bootFile);
+  return cpu.bootFile ? [cpu.bootFile, ...rest] : rest;
+}
+
+/** The CPUs of the craft being built, from `kos.loadout`, leaving out those of a craft in flight. Empty outside the VAB and SPH, or with no stream. */
 export function useLoadout(client: TelemetryClient | undefined): LoadoutCpu[] {
   const [cpus, setCpus] = useState<LoadoutCpu[]>([]);
   useEffect(() => {
     if (!client) return;
-    return client.subscribe(KOS_LOADOUT_TOPIC, (payload) => setCpus(parse(payload)));
+    return client.subscribe(KOS_LOADOUT_TOPIC, (payload) => setCpus(parseLoadout(payload)));
   }, [client]);
   return cpus;
 }
@@ -66,6 +73,11 @@ async function send(client: TelemetryClient, command: string, args: Record<strin
 /** Gives the CPU `path` at launch, or takes it off. */
 export function setLoadoutFile(client: TelemetryClient, partId: string, path: string, on: boolean): Promise<void> {
   return send(client, "kos.loadout.file", { partId, path, on });
+}
+
+/** Sets the CPU's name tag, or clears it with null. */
+export function setLoadoutTag(client: TelemetryClient, partId: string, tag: string | null): Promise<void> {
+  return send(client, "kos.loadout.tag", { partId, tag });
 }
 
 /** Makes `path` the CPU's boot file, or clears it with null. */

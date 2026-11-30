@@ -33,7 +33,8 @@ namespace Gonogo.KosUplink
         /// </summary>
         public static Dictionary<string, object?> Build(
             int coreId, string? tag, bool hasBooted, string? bootFilePath, string processorMode,
-            string? partName, IReadOnlyList<string>? noRoomAtLaunch = null, IReadOnlyList<string>? missingAtLaunch = null) =>
+            string? partName, IReadOnlyList<string>? noRoomAtLaunch = null, IReadOnlyList<string>? missingAtLaunch = null,
+            IReadOnlyList<string>? failedAtLaunch = null) =>
             new Dictionary<string, object?>
             {
                 ["coreId"] = coreId,
@@ -44,6 +45,7 @@ namespace Gonogo.KosUplink
                 ["partName"] = partName,
                 ["noRoomAtLaunch"] = (noRoomAtLaunch ?? System.Array.Empty<string>()).ToArray(),
                 ["missingAtLaunch"] = (missingAtLaunch ?? System.Array.Empty<string>()).ToArray(),
+                ["failedAtLaunch"] = (failedAtLaunch ?? System.Array.Empty<string>()).ToArray(),
             };
     }
 }

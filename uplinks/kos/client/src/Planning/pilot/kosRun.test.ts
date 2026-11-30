@@ -1,12 +1,18 @@
 import type { PilotLink, PilotPlanStep, PilotState } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
+import { cpuStates } from "../cpuStates.js";
 import { bootStep } from "../pinned.js";
 import {
+  ACTION_GROUP_STEP,
   BOOT_FILE_STEP,
+  BOOT_FILES_STEP,
   KosRun,
+  kosPilot,
   markOf,
+  noCpuText,
   type ReviewAnswer,
   SCRIPT_STEP,
+  WAIT_SCRIPT_STEP,
   type WireCommand,
 } from "./kosRun.js";
 
@@ -25,6 +31,7 @@ const state = (t: number, step?: string): PilotState =>
 
 const FULL: WireCommand = { throttle: 1, holdsThrottle: true, holdsSteering: false, steering: null };
 const HALF: WireCommand = { ...FULL, throttle: 0.5 };
+const NONE_HELD: WireCommand = { throttle: 0, holdsThrottle: false, holdsSteering: false, steering: null };
 
 /** A stand-in for the game's kOS: answers each review from `decide`, which says where the scripts change their command. */
 function link(decide: (states: { t: number; start?: unknown }[], call: number) => Partial<ReviewAnswer>) {
@@ -43,10 +50,24 @@ function link(decide: (states: { t: number; start?: unknown }[], call: number) =
   return { link: l, sent };
 }
 
-const boot: PilotPlanStep = { id: "boot", kind: BOOT_FILE_STEP, inputs: { files: "flight · boot/launch.ks" } };
+const boot: PilotPlanStep = { id: "boot", kind: BOOT_FILE_STEP, inputs: { boots: JSON.stringify([["flight", "boot/launch.ks"]]) } };
 
 describe("a predicted run flown by the craft's kOS", () => {
-  it("opens a simulation and flies the boot file's first command, holding the plan while the script holds a control", async () => {
+  it("claims no state for a script step's CPU where the game refuses the simulation outside the VAB and SPH", async () => {
+    const refused = "kOS refused the simulation: the game is not in the VAB or SPH";
+    const run = new KosRun(
+      [{ id: "s", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "node.ks" } }],
+      { send: () => Promise.reject(new Error(refused)) },
+    );
+
+    for (const t of [0, 1, 2]) await run.step(state(t, "s"));
+
+    expect(run.cannotFollow).toBe(refused);
+    expect(run.reached.has("s")).toBe(false);
+    expect(cpuStates(run.events.map((e) => ({ ...e, ut: e.t })), 100).get("flight")).toBeUndefined();
+  });
+
+  it("opens a simulation and flies the boot file's first command", async () => {
     const { link: l, sent } = link(() => ({
       held: 0,
       command: FULL,
@@ -58,7 +79,16 @@ describe("a predicted run flown by the craft's kOS", () => {
 
     expect(sent.map((m) => m.op)).toEqual(["open", "review"]);
     expect(command).toMatchObject({ throttle: 1, leaves: ["attitude"], ahead: 1 });
-    expect(run.reached.has("boot")).toBe(false);
+    expect(run.reached.get("boot")).toBe(0);
+  });
+
+  it("says on its command that a script is going to stage", async () => {
+    for (const willStage of [true, false]) {
+      const { link: l } = link(() => ({ held: 0, command: { ...FULL, willStage } }));
+      const run = new KosRun([boot], l);
+      const command = await run.step(state(0));
+      expect((command as { willStage?: boolean }).willStage).toBe(willStage ? true : undefined);
+    }
   });
 
   it("sends the picked target to the simulation with whether it is a craft and its own orbit", async () => {
@@ -84,35 +114,65 @@ describe("a predicted run flown by the craft's kOS", () => {
     expect(review.states[0].nodes).toEqual([node]);
   });
 
-  it("moves the plan on when a script waits for a node a later burn of the plan makes", async () => {
-    const ev = { t: 0.5, kind: "waits", text: "node", cpu: "flight", file: "1:/boot/launch.ks", line: 1 };
-    const later: PilotPlanStep = { id: "node:a", kind: "burn", inputs: { at: 600, prograde: 10, normal: 0, radial: 0 } };
-    for (const [plan, at] of [
-      [[boot, later], 0.5],
-      [[boot], undefined],
+  it("takes a parked script as one that has stopped running and holds nothing, so the run is done", async () => {
+    const { link: l } = link(() => ({ held: 0, command: FULL, events: [{ t: 3, kind: "parked", text: "", cpu: "flight", file: "1:/boot/launch.ks", line: 1 }], running: [] }));
+    const run = new KosRun([boot], l);
+    await run.step(state(0));
+    expect(run.reached.get("boot")).toBe(3);
+    expect(run.finished).toBe(true);
+    expect(run.events.at(-1)).toMatchObject({ t: 3, kind: "note", source: "boot/launch.ks", holds: [], ends: true });
+  });
+
+  it("has stalled at a script step whose CPU never ends what it runs, though its own file has not started", async () => {
+    const step: PilotPlanStep = { id: "s", kind: "kos.script", inputs: { cpu: "flight", file: "0:/later.ks" } };
+    for (const [kind, cpu, stalled] of [
+      ["parked", "flight", true],
+      ["waiting", "flight", true],
+      ["keeps", "flight", true],
+      ["parked", "other", false],
     ] as const) {
-      const { link: l } = link(() => ({ held: 0, command: FULL, events: [ev] }));
-      const run = new KosRun([...plan], l);
-      await run.step(state(0));
-      expect(run.reached.get("boot")).toBe(at);
+      const ev = { t: 1, kind, text: "AG1", cpu, file: "1:/boot/launch.ks", line: 1 };
+      const { link: l } = link(() => ({ held: 0, command: FULL, events: [ev], running: [] }));
+      const run = new KosRun([boot, step], l);
+      await run.step({ ...state(0), step: "s" } as unknown as PilotState);
+      expect(run.stalled).toBe(stalled);
+    }
+  });
+
+  it("says when a script goes on from what it waited for, as its source's event and no mark of its own", () => {
+    for (const text of ["AG1", "node", "target"]) {
+      const said = markOf({ t: 9, kind: "resumes", text, cpu: "flight", file: "1:/boot/launch.ks", line: 3 });
+      expect(said).toMatchObject({ t: 9, kind: "note", source: "boot/launch.ks" });
+      expect(said?.waits).toBeUndefined();
+      expect(said?.holds).toBeUndefined();
     }
   });
 
   it("marks when a script starts to wait for a target or a manoeuvre node", () => {
     const ev = (text: string) => ({ t: 4, kind: "waits", text, cpu: "flight", file: "1:/rendezvous-craft.ks", line: 3 });
-    expect(markOf(ev("target"))).toEqual({ t: 4, kind: "action", text: "rendezvous-craft.ks waits for a target" });
-    expect(markOf(ev("node"))).toEqual({ t: 4, kind: "action", text: "rendezvous-craft.ks waits for a maneuver node" });
+    for (const [text, on] of [
+      ["target", "target"],
+      ["node", "maneuver node"],
+    ])
+      expect(markOf(ev(text))).toEqual({
+        t: 4,
+        kind: "action",
+        text: `rendezvous-craft.ks waits for a ${on}`,
+        waits: on,
+        source: "rendezvous-craft.ks",
+      });
   });
 
-  it("moves the plan on when the boot file lets go of every control, runs holding nothing or ends", async () => {
-    const ev = (t: number, kind: string, text: string) => ({ t, kind, text, cpu: "flight", file: "1:/boot/launch.ks", line: 2 });
+  it("is reached as the boot file starts, and for several as the last of them does", async () => {
+    const both: PilotPlanStep = { id: "boot", kind: BOOT_FILES_STEP, inputs: { boots: JSON.stringify([["flight", "boot/launch.ks"], ["", "boot/log.ks"]]) } };
+    const first = { t: 0.04, kind: "lock", text: "throttle", cpu: "flight", file: "1:/boot/launch.ks", line: 2 };
+    const second = { t: 0.06, kind: "idle", text: "holds nothing", cpu: "", file: "1:/boot/log.ks", line: 0 };
     for (const [events, at] of [
-      [[ev(0, "lock", "throttle"), ev(7, "unlock", "throttle")], 7],
-      [[ev(0.06, "idle", "holds nothing")], 0.06],
-      [[ev(0, "lock", "throttle"), ev(9, "end", "program ended")], 9],
+      [[first], undefined],
+      [[first, second], 0.06],
     ] as const) {
-      const { link: l } = link(() => ({ held: 0, command: FULL, events: [...events] }));
-      const run = new KosRun([boot], l);
+      const { link: l } = link(() => ({ held: 0, command: FULL, events: [...events], running: ["flight"] }));
+      const run = new KosRun([both], l);
       await run.step(state(0));
       expect(run.reached.get("boot")).toBe(at);
     }
@@ -170,34 +230,27 @@ describe("a predicted run flown by the craft's kOS", () => {
     ]);
   });
 
-  it("reaches a kOS script step when its own file ends on its CPU, not when the boot file does", async () => {
-    const script: PilotPlanStep = { id: "k", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "circ.ks" } };
+  it("reaches a kOS script step as its own file starts on its CPU, and holds nothing after that", async () => {
+    const script: PilotPlanStep = { id: "k", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "0:/circ.ks" } };
+    const start = (t: number, cpu: string, file: string) => ({ t, kind: "start", text: file, cpu, file, line: 0 });
     const { link: l } = link((states, call) =>
       call === 1
-        ? {
-            held: 0,
-            command: FULL,
-            events: [
-              { t: 4, kind: "end", text: "program ended", cpu: "flight", file: "/boot/launch.ks", line: 0 },
-              { t: states[0].t, kind: "end", text: "program ended", cpu: "flight", file: "circ.ks", line: 0 },
-            ],
-          }
+        ? { held: states.length, events: [start(5, "lander", "0:/circ.ks"), start(5, "flight", "0:/other.ks"), start(6, "flight", "0:/circ.ks")] }
         : {},
     );
-    const run = new KosRun([boot, script], l);
+    const run = new KosRun([script], l);
     await run.step(state(0));
 
     run.step(state(5, "k"));
+    run.step(state(6, "k"));
     await run.review();
-    run.step(state(5, "k"));
 
-    expect(run.reached.get("k")).toBe(5);
-    expect(run.finished).toBe(true);
+    expect(run.reached.get("k")).toBe(6);
   });
 });
 
 describe("a fault in the player's script", () => {
-  it("stops that script as the game would, and the run flies on", async () => {
+  it("stops that script as the game would, and the flight goes on where it held nothing", async () => {
     const { link: l } = link(() => ({
       held: 0,
       command: FULL,
@@ -208,7 +261,72 @@ describe("a fault in the player's script", () => {
     expect(run.error).toBeUndefined();
     expect(run.cannotFollow).toBeUndefined();
     expect(run.reached.get("boot")).toBe(3);
-    expect(run.events.at(-1)).toMatchObject({ kind: "error", text: "boot/launch.ks, line 5: No target set", ends: true });
+    expect(run.events.at(-1)).toMatchObject({ kind: "error", text: "boot/launch.ks, line 5: No target set", ends: true, line: 5 });
+  });
+});
+
+describe("a script stopped by an error", () => {
+  const e = (t: number, kind: string, text: string, cpu = "flight") => ({ t, kind, text, cpu, file: "1:/boot/launch.ks", line: 5 });
+
+  /** The command and the run as the review that finds the error leaves them. */
+  async function failedWith(events: ReturnType<typeof e>[], command: WireCommand) {
+    const { link: l } = link(() => ({ held: 0, command, events, running: [] }));
+    const run = new KosRun([boot], l);
+    const first = await run.step(state(0));
+    return { run, first, next: run.step(state(0.02)) };
+  }
+
+  it.each(["throttle", "steering"])("leaves nobody to fly where it held the %s", async (control) => {
+    const { run, first, next } = await failedWith(
+      [e(0, "lock", control), e(5, "error", "No target set"), e(5, "unlock", control)],
+      NONE_HELD,
+    );
+    for (const command of [first, next]) expect(command).toMatchObject({ throttle: 0, leaves: [], abandoned: true });
+    expect(next).not.toHaveProperty("attitude");
+    expect(run.finished).toBe(false);
+    /* Nothing flies the plan's steps from here, so the run is not followed for days. */
+    expect(run.stalled).toBe(true);
+  });
+
+  it("leaves what a script on another CPU still holds as it is", async () => {
+    const other: WireCommand = { throttle: 0.5, holdsThrottle: true, holdsSteering: false, steering: null };
+    const { first } = await failedWith([e(0, "lock", "steering"), e(5, "error", "No target set")], other);
+    expect(first).toMatchObject({ throttle: 0.5, leaves: [], abandoned: true });
+  });
+
+  it("leaves the flight alone where it held nothing", async () => {
+    const { first } = await failedWith([e(0, "idle", "holds nothing"), e(5, "error", "No target set")], NONE_HELD);
+    expect(first).toMatchObject({ leaves: ["throttle", "attitude"] });
+    expect(first).not.toHaveProperty("abandoned");
+  });
+
+  it("is stopped for good, whatever kOS says of its locks afterwards", async () => {
+    const at = (t: number, kind: string, text: string) => ({ t, kind, text, cpu: "flight", file: "1:/boot/launch.ks", line: 5 });
+    const { link: l } = link(() => ({
+      held: 0,
+      command: NONE_HELD,
+      events: [at(0, "lock", "throttle"), at(5, "error", "Tried to push Infinity into the stack."), at(5, "unlock", "throttle"), at(5, "unlock", "steering")],
+    }));
+    const run = new KosRun([boot], l);
+
+    await run.step(state(0));
+
+    expect(run.events.map((e) => e.kind)).toEqual(["throttle", "error"]);
+    expect(run.events.at(-1)).toMatchObject({ ends: true, holds: [] });
+  });
+
+  it("is heard again once the CPU is given another program", async () => {
+    const at = (t: number, kind: string, text: string, file = "1:/boot/launch.ks") => ({ t, kind, text, cpu: "flight", file, line: 5 });
+    const { link: l } = link(() => ({
+      held: 0,
+      command: NONE_HELD,
+      events: [at(1, "error", "No target set"), at(2, "start", "0:/next.ks", "0:/next.ks"), at(3, "lock", "throttle", "0:/next.ks")],
+    }));
+    const run = new KosRun([boot], l);
+
+    await run.step(state(0));
+
+    expect(run.events.at(-1)).toMatchObject({ kind: "throttle", source: "next.ks" });
   });
 });
 
@@ -236,17 +354,42 @@ describe("what a script holds, for the Flight Plan's conflicts", () => {
 
 describe("the boot files step", () => {
   it("names each CPU's boot file, as one step for one CPU or several", () => {
-    const cpu = (tag: string | null, bootFile: string | null) => ({ partId: tag ?? "x", part: "CX-4181", tag, bootFile, capacity: 10_000, files: [] });
+    const cpu = (tag: string | null, bootFile: string | null) => ({ partId: tag ?? "x", part: "CX-4181", tag, bootFile, capacity: 10_000, files: [], inFlight: false });
 
     expect(bootStep([cpu("flight", null)])).toEqual([]);
     expect(bootStep([cpu("flight", "boot/launch.ks"), cpu("probe", null)])).toEqual([
-      expect.objectContaining({ kind: "kos.boot-file", inputs: { files: "flight · boot/launch.ks" }, reason: "Remove the boot file in kOS CPUs to remove this step" }),
+      expect.objectContaining({ kind: "kos.boot-file", inputs: expect.objectContaining({ files: "flight · boot/launch.ks" }), reason: "Remove the boot file in kOS CPUs to remove this step" }),
     ]);
     expect(bootStep([cpu("flight", "boot/launch.ks"), cpu(null, "land.ks")])[0]).toMatchObject({
       kind: "kos.boot-files",
-      inputs: { files: "flight · boot/launch.ks, No name tag · land.ks" },
+      inputs: expect.objectContaining({ files: "flight · boot/launch.ks, No name tag · land.ks" }),
       reason: "Remove the boot files in kOS CPUs to remove this step",
     });
+  });
+
+  it("gives the run each CPU and its file whole, whatever punctuation the names hold", async () => {
+    const cpus = [
+      ["flight, left", "boot/launch.ks"],
+      ["probe · 2", "boot/climb, then hold.ks"],
+      ["No name tag", "boot/log · 2.ks"],
+    ] as const;
+    const [pinned] = bootStep(cpus.map(([tag, bootFile]) => ({ partId: tag, part: "CX-4181", tag, bootFile, capacity: 10_000, files: [], inFlight: false })));
+    const { link: l } = link(() => ({
+      held: 0,
+      command: FULL,
+      events: cpus.map(([tag, file], t) => ({ t, kind: "print", text: "up", cpu: tag, file: `1:/${file}`, line: 1 })),
+    }));
+    const run = new KosRun([{ id: "boot", kind: pinned!.kind, inputs: pinned!.inputs }], l);
+
+    await run.step(state(0));
+
+    expect(run.reached.get("boot")).toBe(cpus.length - 1);
+  });
+
+  it("stays pinned in flight, where the craft still boots the file", () => {
+    const flying = { partId: "1", part: "CX-4181", tag: "flight", bootFile: "boot/launch.ks", capacity: 10_000, files: [], inFlight: true };
+
+    expect(bootStep([flying])).toEqual([expect.objectContaining({ kind: "kos.boot-file", inputs: expect.objectContaining({ files: "flight · boot/launch.ks" }) })]);
   });
 });
 
@@ -259,5 +402,236 @@ describe("the Timeline's marks of a script", () => {
     expect(markOf(e("stage", "stage 1"))?.text).toBe("boot/launch.ks: stage");
     expect(markOf({ ...e("conflict", "throttle"), cpu: "flight,lander" })?.text).toBe("flight and lander both hold the throttle");
     expect(markOf(e("print", "hello"))).toBeUndefined();
+  });
+});
+
+describe("a kOS script step on a craft without the CPU it names", () => {
+  const script: PilotPlanStep = { id: "s1", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "launch.ks" } };
+
+  it("opens no simulation when the craft's CPUs are known and none has the name, and leaves the step unreached with why", async () => {
+    const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+    const run = kosPilot.begin([script], undefined, false, { tags: [] }, l);
+
+    const command = await run.step(state(0, "s1"));
+
+    expect(sent).toEqual([]);
+    expect(command).toMatchObject({ throttle: 0, leaves: ["throttle", "attitude"] });
+    expect(run.covers.has("s1")).toBe(true);
+    expect(run.reached.has("s1")).toBe(false);
+    expect(run.finished).toBe(true);
+    expect(run.events).toEqual([{ t: 0, kind: "error", text: noCpuText("flight"), step: "s1" }]);
+    expect(noCpuText("flight")).toBe("No CPU with the name tag flight on this craft");
+  });
+
+  it("opens the simulation as before while the craft's CPUs are not known, or when a CPU has the name", async () => {
+    for (const settings of [undefined, { tags: null }, { tags: ["lander", "flight"] }]) {
+      const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+      const run = kosPilot.begin([script], undefined, false, settings, l);
+      await run.step(state(0, "s1"));
+      expect(sent.map((m) => m.op)).toEqual(["open", "review"]);
+      expect(run.events.filter((e) => e.kind === "error")).toEqual([]);
+    }
+  });
+
+  it("still opens the simulation for a boot file, which the simulation itself stops the misnamed step for", async () => {
+    const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+    const run = kosPilot.begin([boot, script], undefined, false, { tags: ["lander"] }, l);
+    await run.step(state(0));
+    expect(sent.map((m) => m.op)).toEqual(["open", "review"]);
+  });
+});
+
+describe("a kOS script step whose CPU is not chosen yet", () => {
+  const unnamed: PilotPlanStep = { id: "s1", kind: SCRIPT_STEP, inputs: { cpu: "", file: "" } };
+
+  it("says nothing of a CPU with no name, and starts no script, whether or not the craft's CPUs are known", async () => {
+    for (const settings of [{ tags: ["flight"] }, { tags: null }]) {
+      const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+      const run = kosPilot.begin([boot, unnamed], undefined, false, settings, l);
+      await run.step(state(0, "s1"));
+      expect(run.events.filter((e) => e.kind === "error")).toEqual([]);
+      expect(sent.some((m) => (m.states as { start?: unknown }[] | undefined)?.some((st) => st.start))).toBe(false);
+      expect(run.reached.has("s1")).toBe(false);
+    }
+    const { link: l } = link(() => ({ held: 0, command: FULL }));
+    const alone = kosPilot.begin([unnamed], undefined, false, { tags: ["flight"] }, l);
+    await alone.step(state(0, "s1"));
+    expect(alone.events).toEqual([]);
+  });
+});
+
+describe("a script waiting for an action group", () => {
+  const ag = (group: number): PilotPlanStep => ({ id: `ag${group}`, kind: ACTION_GROUP_STEP, inputs: { group, label: "Action group", armed: "no", when: "none" } });
+  const at = (t: number, kind: string, text: string) => ({ t, kind, text, cpu: "flight", file: "1:/boot/launch.ks", line: 2 });
+
+  it("sends the simulation the groups the plan's steps fire and the groups on at each step", async () => {
+    const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+    const run = new KosRun([boot, ag(1), ag(4)], l);
+
+    await run.step({ ...state(0), actionGroups: [1] } as PilotState);
+
+    const review = sent.find((m) => m.op === "review") as { states: Record<string, unknown>[] };
+    expect(review.states[0]).toMatchObject({ planGroups: [1, 4], actionGroups: [1] });
+  });
+
+  it("sends neither when the plan fires no group and the prediction does not track them", async () => {
+    const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+    const run = new KosRun([boot], l);
+
+    await run.step(state(0));
+
+    const review = sent.find((m) => m.op === "review") as { states: Record<string, unknown>[] };
+    expect(review.states[0]).not.toHaveProperty("planGroups");
+    expect(review.states[0]).not.toHaveProperty("actionGroups");
+  });
+
+  it("names the action group step that gives what is waited for, the script holding what it held", async () => {
+    const { link: l } = link(() => ({ held: 0, command: FULL, events: [at(0, "lock", "throttle"), at(0.5, "waits", "AG1")], running: ["flight"] }));
+    const run = new KosRun([boot, ag(1)], l);
+
+    const command = await run.step(state(0));
+
+    expect(command).toMatchObject({ throttle: 1, leaves: ["attitude"] });
+    expect(run.finished).toBe(false);
+    expect(run.events.at(-1)).toMatchObject({ kind: "action", text: "boot/launch.ks waits for action group 1", waits: "action group 1", givenBy: "ag1", runner: "flight" });
+  });
+
+  it("ends the script at the wait when no step fires the group, naming its file and line, and the run is done", async () => {
+    const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events: [at(0, "lock", "throttle"), at(0.5, "waiting", "AG3")], running: [] }));
+    const run = new KosRun([boot, ag(1)], l);
+
+    await run.step(state(0));
+
+    expect(run.finished).toBe(true);
+    expect(run.error).toBeUndefined();
+    expect(run.cannotFollow).toBeUndefined();
+    expect(run.events.at(-1)).toEqual({
+      t: 0.5,
+      kind: "note",
+      text: "boot/launch.ks, line 2: waiting for action group 3",
+      waits: "action group 3",
+      source: "boot/launch.ks",
+      runner: "flight",
+      holds: [],
+      ends: true,
+    });
+  });
+});
+
+describe("a Wait for script step", () => {
+  const FILE = "boot/launch.ks";
+  const waitFor: PilotPlanStep = { id: "w", kind: WAIT_SCRIPT_STEP, inputs: { cpu: "flight", file: `0:/${FILE}` } };
+  const node: PilotPlanStep = { id: "node:a", kind: "burn", inputs: { at: 600, prograde: 10, normal: 0, radial: 0 } };
+  const group: PilotPlanStep = { id: "ag1", kind: ACTION_GROUP_STEP, inputs: { group: 1 } };
+  const ev = (t: number, kind: string, text = "") => ({ t, kind, text, cpu: "flight", file: `1:/${FILE}`, line: 2 });
+
+  /** A run of `plan` over a kOS whose script does `events`, flown to the Wait at `at` and on through `times`. */
+  async function waiting(plan: PilotPlanStep[], events: ReturnType<typeof ev>[], times: number[], at = 1) {
+    const { link: l } = link((states) => ({
+      held: states.length,
+      events: events.filter((e) => states.some((s) => s.t === e.t)),
+      running: ["flight"],
+    }));
+    const run = new KosRun(plan, l);
+    for (const t of [...new Set([0, ...events.map((e) => e.t).filter((t) => t < at)])]) {
+      await run.step(state(t));
+      await run.review();
+    }
+    for (const t of times) {
+      await run.step(state(t, "w"));
+      await run.review();
+    }
+    return run;
+  }
+  const stallOf = (run: KosRun) => run.events.find((e) => e.stalls);
+
+  it("holds the plan while its script runs, and is reached when the script ends", async () => {
+    const run = await waiting([boot, waitFor], [ev(0, "idle"), ev(5, "end")], [1, 2]);
+    expect(run.reached.has("w")).toBe(false);
+    expect(run.finished).toBe(false);
+    expect(run.stalled).toBe(false);
+
+    await run.step(state(5, "w"));
+    await run.review();
+
+    expect(run.reached.get("w")).toBe(5);
+  });
+
+  it("is reached as the plan comes to it where the script has already ended", async () => {
+    const run = await waiting([boot, waitFor], [ev(0, "end")], [3]);
+    expect(run.reached.get("w")).toBe(3);
+  });
+
+  it("is not reached when its script stops on an error, and the plan stalls on it", async () => {
+    const run = await waiting([boot, waitFor], [ev(0, "idle"), ev(4, "error", "No target set")], [1, 4, 6]);
+    expect(run.reached.has("w")).toBe(false);
+    expect(run.stalled).toBe(true);
+    expect(run.finished).toBe(false);
+    expect(run.events.filter((e) => e.stalls)).toEqual([expect.objectContaining({ t: 4, step: "w", source: FILE })]);
+  });
+
+  it("is marked as the script stops, before the plan has come to it", async () => {
+    const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events: [ev(0, "idle"), ev(4, "error", "No target set")], running: [] }));
+    const run = new KosRun([boot, node, waitFor], l);
+    await run.step(state(0));
+    expect(stallOf(run)).toMatchObject({ step: "w", source: FILE });
+    expect(run.finished).toBe(false);
+  });
+
+  it("stalls once its script waits for what no step before it gives, naming it", async () => {
+    for (const plan of [[boot, waitFor], [boot, waitFor, group]]) {
+      const run = await waiting(plan, [ev(0, "idle"), ev(0.5, "waits", "AG1")], [1, 2, 3]);
+      expect(run.stalled).toBe(true);
+      expect(run.reached.has("w")).toBe(false);
+      expect(run.finished).toBe(false);
+      expect(run.events.filter((e) => e.stalls)).toEqual([
+        expect.objectContaining({ kind: "note", step: "w", source: FILE, waits: "action group 1" }),
+      ]);
+      expect(run.events.find((e) => e.kind === "action")?.givenBy).toBeUndefined();
+    }
+  });
+
+  it("stalls on a node only a later Maneuver step gives, and gives no step the wait", async () => {
+    const run = await waiting([boot, waitFor, node], [ev(0, "idle"), ev(0.5, "waits", "node")], [1, 3]);
+    expect(stallOf(run)).toMatchObject({ step: "w", waits: "maneuver node" });
+    expect(run.events.find((e) => e.kind === "action")?.givenBy).toBeUndefined();
+  });
+
+  it("does not stall where a step before it gives what is waited for, which the script is a look in getting", async () => {
+    const run = await waiting([boot, group, waitFor], [ev(0, "idle"), ev(0.5, "waits", "AG1"), ev(1.4, "resumes", "AG1")], [1, 1.4, 3]);
+    expect(run.events.find((e) => e.kind === "action")?.givenBy).toBe("ag1");
+    expect(run.stalled).toBe(false);
+    expect(stallOf(run)).toBeUndefined();
+  });
+
+  it.each([
+    ["parks for good", "parked", "", undefined],
+    ["holds a control for good", "keeps", "steering", undefined],
+    ["stops at a wait nothing gives", "waiting", "AG3", "action group 3"],
+  ])("stalls on a script that %s", async (_what, kind, text, waits) => {
+    const run = await waiting([boot, waitFor], [ev(0, "idle"), ev(0.5, kind, text)], [1]);
+    expect(run.stalled).toBe(true);
+    expect(stallOf(run)).toMatchObject({ step: "w", source: FILE });
+    expect(stallOf(run)?.waits).toBe(waits);
+  });
+
+  it("stalls on a script nothing before it starts", async () => {
+    const other: PilotPlanStep = { id: "w", kind: WAIT_SCRIPT_STEP, inputs: { cpu: "flight", file: "never.ks" } };
+    const run = await waiting([boot, other], [ev(0, "idle")], [1, 3]);
+    expect(run.stalled).toBe(true);
+    expect(stallOf(run)).toMatchObject({ step: "w", source: "never.ks" });
+  });
+
+  it("lets the run be bounded while a script holds a control for good through a step the plan flies, and not through a wait for another script", async () => {
+    const lander = { ...ev(0, "idle"), cpu: "lander", file: "1:/boot/hold.ks" };
+    const both: PilotPlanStep = { id: "boot", kind: BOOT_FILES_STEP, inputs: { boots: JSON.stringify([["flight", FILE], ["lander", "boot/hold.ks"]]) } };
+    const events = [ev(0, "idle"), lander, { ...lander, t: 0.5, kind: "keeps", text: "steering" }];
+    const run = await waiting([both, waitFor], events, [1, 3]);
+    expect(run.stalled).toBe(false);
+
+    await run.step(state(4));
+    await run.review();
+
+    expect(run.stalled).toBe(true);
   });
 });

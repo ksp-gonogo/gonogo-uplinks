@@ -47,6 +47,7 @@ export interface FakeKosCpu {
   part?: string;
   noRoomAtLaunch?: string[];
   missingAtLaunch?: string[];
+  failedAtLaunch?: string[];
 }
 
 export interface FakeKosInvocation {
@@ -116,6 +117,7 @@ export class FakeKosUplink {
     // Dummy always-on subscriber: see the class doc comment above.
     this.client.subscribe("kos.processors", () => {});
     this.client.subscribe("kos.loadout", () => {});
+    this.client.subscribe("spaceCenter.scene", () => {});
     this.transport.setCommandHandler((command, args) =>
       this.handleCommand(command, args),
     );
@@ -136,27 +138,44 @@ export class FakeKosUplink {
           partName: c.part,
           noRoomAtLaunch: c.noRoomAtLaunch ?? [],
           missingAtLaunch: c.missingAtLaunch ?? [],
+          failedAtLaunch: c.failedAtLaunch ?? [],
         }),
       ),
     );
   }
 
-  /** The kOS CPUs of a craft being built in the VAB, as `kos.loadout` sends them; empty outside the editor. */
+  /** The kOS CPUs of a craft being built in the VAB or flying, as `kos.loadout` sends them; empty in every other scene. */
   loadout: KosLoadoutCpu[] = [];
 
-  /** Puts a craft in the VAB with these CPUs, or takes it out with none. */
-  setLoadout(cpus: KosLoadoutCpu[]): void {
-    this.loadout = cpus.map((c) => ({ ...c, files: [...c.files] }));
+  /**
+   * Puts a craft in the VAB with these CPUs, or in flight where they are all
+   * marked `inFlight`, publishing the scene to match. No CPUs leaves the scene
+   * as it was.
+   */
+  setLoadout(cpus: (Omit<KosLoadoutCpu, "inFlight"> & { inFlight?: boolean })[]): void {
+    this.loadout = cpus.map((c) => ({ ...c, files: [...c.files], inFlight: c.inFlight ?? false }));
+    if (this.loadout.length > 0)
+      this.transport.emit("spaceCenter.scene", { scene: this.loadout.every((c) => c.inFlight) ? "Flight" : "Editor" });
     this.transport.emit("kos.loadout", this.loadout);
   }
 
+  /** Accepts `kos.loadout.*` commands without publishing their effect yet, as one whose result is still on its way. */
+  holdLoadout = false;
+  /** Refuses `kos.loadout.*` commands. */
+  refuseLoadout = false;
+
   private handleLoadout(command: string, args: Record<string, unknown>): CommandResult {
-    const cpu = this.loadout.find((c) => c.partId === args.partId);
-    if (this.loadout.length === 0) return { success: false, errorCode: "wrongState", reason: "kos.notInEditor" };
+    if (this.refuseLoadout) return { success: false, errorCode: "wrongState", reason: "kos.notInEditor" };
+    if (this.holdLoadout) return { success: true };
+    const building = this.loadout.filter((c) => !c.inFlight);
+    const cpu = building.find((c) => c.partId === args.partId);
+    if (building.length === 0) return { success: false, errorCode: "wrongState", reason: "kos.notInEditor" };
     if (!cpu) return { success: false, errorCode: "notFound", reason: "kos.partNotFound" };
     if (command === "kos.loadout.file" && typeof args.path === "string") {
       cpu.files = cpu.files.filter((f) => f !== args.path);
       if (args.on === true) cpu.files.push(args.path);
+    } else if (command === "kos.loadout.tag") {
+      cpu.tag = typeof args.tag === "string" && args.tag.trim() !== "" ? args.tag.trim() : null;
     } else if (command === "kos.loadout.boot") {
       const path = typeof args.path === "string" ? args.path : null;
       cpu.bootFile = path;

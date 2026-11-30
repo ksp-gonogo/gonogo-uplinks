@@ -76,7 +76,7 @@ describe("KosDataSource.executeScript: Uplink cutover", () => {
         coreId: 4,
         tag: "datastream",
         hasBooted: true,
-        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
+        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [], failedAtLaunch: [],
       },
     ] satisfies KosProcessorInfo[]);
 
@@ -149,7 +149,7 @@ describe("kos.ts module: registerUplinkHandle('kos', ...) registration", () => {
         coreId: 7,
         tag: "datastream",
         hasBooted: true,
-        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [],
+        processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [], failedAtLaunch: [],
       },
     ] satisfies KosProcessorInfo[]);
 
@@ -198,7 +198,7 @@ describe("kos.ts module: registerUplinkHandle('kos', ...) registration", () => {
       const source = makeSource();
       source.executeScript("ascent", "0:/priming.ks", []).catch(() => {});
       transport.emit("kos.processors", [
-        { coreId: 9, tag: "ascent", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [] },
+        { coreId: 9, tag: "ascent", hasBooted: true, processorMode: "READY", noRoomAtLaunch: [], missingAtLaunch: [], failedAtLaunch: [] },
       ] satisfies KosProcessorInfo[]);
       return { transport, source, sent };
     }

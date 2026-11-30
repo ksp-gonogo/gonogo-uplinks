@@ -1,4 +1,9 @@
-import { getActiveTelemetryClient, type TelemetryClient } from "@ksp-gonogo/sitrep-sdk";
+import {
+  CommandErrorCode,
+  describeErrorCode,
+  getActiveTelemetryClient,
+  type TelemetryClient,
+} from "@ksp-gonogo/sitrep-sdk";
 
 /** Seconds a request to the kOS simulation waits for its answer before the run is stopped. */
 const ANSWER_SECONDS = 30;
@@ -27,10 +32,21 @@ function listen(client: TelemetryClient): void {
   listening = { client, stop };
 }
 
-/** Why the game refused a request, from the reason it gave. */
+/** Why the game refused a request, in words the operator reads rather than the refusal's code. */
 function refusal(e: unknown): string {
-  const reason = typeof e === "object" && e !== null ? Reflect.get(e, "reason") : undefined;
-  return typeof reason === "string" && reason !== "" ? reason : "kOS refused the simulation";
+  const field = (name: string): string | undefined => {
+    const v = typeof e === "object" && e !== null ? Reflect.get(e, name) : undefined;
+    return typeof v === "string" && v !== "" ? v : undefined;
+  };
+  const code = field("errorCode");
+  if (code === CommandErrorCode.NotUnlocked)
+    return "kOS is not researched in this save, so its steps are not predicted";
+  const reason = field("reason");
+  const why =
+    field("detail") ??
+    (reason ? describeErrorCode(reason)?.sentence : undefined) ??
+    (code ? describeErrorCode(code)?.sentence : undefined);
+  return why ? `kOS refused the simulation: ${why}` : "kOS refused the simulation";
 }
 
 /**

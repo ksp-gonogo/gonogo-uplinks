@@ -15,7 +15,7 @@ namespace Gonogo.KosUplink
     /// <summary>
     /// The CPUs of the craft being built in the VAB or SPH, on
     /// <c>kos.loadout</c>, and the <c>kos.loadout.*</c> commands that choose
-    /// the files each one takes at launch and its boot file.
+    /// the files each one takes at launch, its boot file and its name tag.
     /// </summary>
     public sealed partial class KosExtension
     {
@@ -40,15 +40,20 @@ namespace Gonogo.KosUplink
                 a == null
                     ? CommandResult.Fail(CommandErrorCode.NotFound)
                     : KosLoadout.BootRefusal(a.Path) ?? RunOnMainThread(() => OnLoadoutPart(a.PartId, file: null, on: false, boot: KosLoadout.BootFileOf(a.Path))));
+            host.AddCommandHandler<KosLoadoutTagArgs, CommandResult>(KosChannels.LoadoutTagCommand, a =>
+                a == null
+                    ? CommandResult.Fail(CommandErrorCode.NotFound)
+                    : RunOnMainThread(() => OnLoadoutPart(a.PartId, file: null, on: false, boot: null, tag: KosLoadout.NameTagOf(a.Tag))));
         }
 
         /// <summary>
         /// Adds <paramref name="file"/> to one CPU part of the craft being
-        /// built or takes it off, or sets its kOS <c>bootFile</c> to
-        /// <paramref name="boot"/>, then has the game take the craft as
+        /// built or takes it off, sets its kOS <c>bootFile</c> to
+        /// <paramref name="boot"/>, or sets its name tag to
+        /// <paramref name="tag"/>, then has the game take the craft as
         /// changed. Main thread.
         /// </summary>
-        private CommandResult OnLoadoutPart(string partId, string? file, bool on, string? boot)
+        private CommandResult OnLoadoutPart(string partId, string? file, bool on, string? boot, string? tag = null)
         {
             var editor = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch : null;
             var ship = editor?.ship;
@@ -64,7 +69,8 @@ namespace Gonogo.KosUplink
                 }
                 var module = part.Modules.GetModule<GonogoKosLoadout>();
                 var processor = part.Modules.GetModule<kOSProcessor>();
-                if (module == null || processor == null)
+                var nameTag = part.Modules.GetModule<KOSNameTag>();
+                if (module == null || processor == null || (tag != null && nameTag == null))
                 {
                     break;
                 }
@@ -88,6 +94,10 @@ namespace Gonogo.KosUplink
                 {
                     processor.bootFile = boot;
                     RefreshBootMenu(processor);
+                }
+                if (tag != null)
+                {
+                    nameTag!.nameTag = tag;
                 }
                 /*
                  * The game launches the craft from a copy it keeps of the craft
@@ -224,7 +234,7 @@ namespace Gonogo.KosUplink
             return order;
         }
 
-        /// <summary>Sends the craft's CPUs as <see cref="KosLoadoutSend"/> says, read once a second in the editor and once on leaving it. Main thread.</summary>
+        /// <summary>Sends the craft's CPUs as <see cref="KosLoadoutSend"/> says, read once a second in the editor and in flight, and once on leaving them. Main thread.</summary>
         private void PollLoadout(double dt)
         {
             _sinceLoadoutCheck += dt;
@@ -241,20 +251,29 @@ namespace Gonogo.KosUplink
             }
         }
 
-        /// <summary>Every CPU part of the craft being built that carries the loadout module; empty outside the editor. Main thread.</summary>
+        /// <summary>
+        /// Every CPU part of the craft being built that carries the loadout
+        /// module, or every CPU part of the active craft in flight, so the boot
+        /// file it flies with is still known there; empty in every other scene.
+        /// Main thread.
+        /// </summary>
         private static List<Dictionary<string, object?>> CaptureLoadout()
         {
             var list = new List<Dictionary<string, object?>>();
-            var ship = HighLogic.LoadedSceneIsEditor ? EditorLogic.fetch?.ship : null;
-            if (ship == null)
+            var source = KosLoadout.SourceOf(HighLogic.LoadedSceneIsEditor, HighLogic.LoadedSceneIsFlight);
+            var parts = source == KosLoadoutSource.Editor
+                ? EditorLogic.fetch?.ship?.parts
+                : source == KosLoadoutSource.Flight ? FlightGlobals.ActiveVessel?.parts : null;
+            if (parts == null)
             {
                 return list;
             }
-            foreach (var part in ship.parts)
+            var inFlight = source == KosLoadoutSource.Flight;
+            foreach (var part in parts)
             {
                 var processor = part?.Modules.GetModule<kOSProcessor>();
                 var module = part?.Modules.GetModule<GonogoKosLoadout>();
-                if (part == null || processor == null || module == null)
+                if (part == null || processor == null || (module == null && !inFlight))
                 {
                     continue;
                 }
@@ -264,7 +283,8 @@ namespace Gonogo.KosUplink
                     part.Modules.GetModule<KOSNameTag>()?.nameTag,
                     processor.bootFile,
                     processor.diskSpace,
-                    module.files));
+                    module?.files,
+                    inFlight));
             }
             return list;
         }
@@ -275,7 +295,7 @@ namespace Gonogo.KosUplink
             var parts = new List<string>(list.Count);
             foreach (var cpu in list)
             {
-                parts.Add(string.Join("\u0001", cpu["partId"], cpu["part"], cpu["tag"], cpu["bootFile"], cpu["capacity"], string.Join(";", (string[])cpu["files"]!)));
+                parts.Add(string.Join("\u0001", cpu["partId"], cpu["part"], cpu["tag"], cpu["bootFile"], cpu["capacity"], string.Join(";", (string[])cpu["files"]!), cpu["inFlight"]));
             }
             return string.Join("\u0002", parts);
         }

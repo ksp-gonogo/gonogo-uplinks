@@ -12,8 +12,8 @@ namespace Gonogo.KosUplink.Sim
     ///
     /// Requests, by <c>op</c>:
     /// <list type="bullet">
-    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c></item>
-    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c></item>
+    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, and <c>packs</c> true for a simulation that takes packed reviews</item>
+    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks</item>
     /// <item><c>close</c> with <c>session</c></item>
     /// <item><c>check</c> with <c>text</c> and an optional <c>path</c>: compiles the text without running it, needing no session, and answers <c>diagnostics</c>, each a 1-based <c>line</c>, a 1-based <c>column</c> or null, and kOS's <c>message</c></item>
     /// </list>
@@ -23,18 +23,34 @@ namespace Gonogo.KosUplink.Sim
     {
         static readonly object Gate = new();
         /// <summary>
-        /// The most sessions kept at once. A predicted run is not told when the
-        /// prediction is done with it, so opening one more drops the session used
-        /// longest ago: twice the eight runs a prediction flies together.
+        /// The most sessions kept before an open starts dropping abandoned ones:
+        /// about twice the 33 runs a prediction can fly at once (four workers
+        /// sharing batches of eight, plus the main run).
         /// </summary>
-        public const int MaxSessions = 16;
+        public const int MaxSessions = 64;
+
+        /// <summary>
+        /// The most sessions open at all. Past <see cref="MaxSessions"/> an open
+        /// drops only a session idle for <see cref="IdleMilliseconds"/>; if none is,
+        /// the open is refused up to here, so a run still flying is never dropped
+        /// and memory stays bounded.
+        /// </summary>
+        public const int HardLimit = 256;
+
+        /// <summary>How long a session goes unused before it counts as abandoned by a prediction that never closed it.</summary>
+        public const long IdleMilliseconds = 60_000;
+
+        /// <summary>The clock idleness is read from, in milliseconds. Replaced by tests.</summary>
+        public static Func<long> Clock = Real;
+
+        /// <summary>The real clock, in milliseconds from an arbitrary start.</summary>
+        public static long Real() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency;
 
         static readonly Dictionary<int, KosSession> Sessions = new();
         static readonly Dictionary<int, long> LastUsed = new();
         static int next = 1;
         /* Every session numbered below this was opened before the editor was last left. */
         static int retiredBelow = 1;
-        static long uses;
 
         /// <summary>How many sessions are open, for the host to know when its thread can stop.</summary>
         public static int Open
@@ -95,21 +111,37 @@ namespace Gonogo.KosUplink.Sim
                     var cpus = List(body, "cpus").Select(c => Cpu((Dictionary<string, object?>)c!)).ToList();
                     var archive = body.TryGetValue("archive", out var a) ? a as string : null;
                     var session = new KosSession(cpus, archive);
+                    var now = Clock();
                     while (Sessions.Count >= MaxSessions)
                     {
-                        var oldest = LastUsed.OrderBy(kv => kv.Value).First().Key;
-                        Sessions.Remove(oldest);
-                        LastUsed.Remove(oldest);
+                        var oldest = LastUsed.OrderBy(kv => kv.Value).First();
+                        if (now - oldest.Value < IdleMilliseconds)
+                        {
+                            break;
+                        }
+                        Sessions.Remove(oldest.Key);
+                        LastUsed.Remove(oldest.Key);
+                    }
+                    if (Sessions.Count >= HardLimit)
+                    {
+                        throw new InvalidOperationException($"{HardLimit} simulation sessions are open and all are in use");
                     }
                     var id = next++;
                     Sessions[id] = session;
-                    LastUsed[id] = ++uses;
-                    return new Dictionary<string, object?> { ["session"] = id };
+                    LastUsed[id] = now;
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true };
                 }
                 case "review":
                 {
                     var session = Session(body);
-                    var states = List(body, "states").Select(s => State((Dictionary<string, object?>)s!)).ToList();
+                    var raw = List(body, "states");
+                    if (body.ContainsKey("ticks"))
+                    {
+                        var last = session.LastKey;
+                        raw = SimPacking.Unpack(raw, List(body, "ticks"), List(body, "at"), ref last).Cast<object?>().ToList();
+                        session.LastKey = last;
+                    }
+                    var states = raw.Select(s => State((Dictionary<string, object?>)s!)).ToList();
                     var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
                     var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5));
                     return new Dictionary<string, object?>
@@ -159,7 +191,7 @@ namespace Gonogo.KosUplink.Sim
             {
                 throw new KeyNotFoundException($"no session {id}");
             }
-            LastUsed[id] = ++uses;
+            LastUsed[id] = Clock();
             return s;
         }
 
@@ -265,6 +297,13 @@ namespace Gonogo.KosUplink.Sim
                     state.ActionGroups.Add((int)d);
                 }
             }
+            foreach (var g in List(o, "planGroups"))
+            {
+                if (g is double d)
+                {
+                    state.PlanGroups.Add((int)d);
+                }
+            }
             if (o.TryGetValue("start", out var s) && s is Dictionary<string, object?> start)
             {
                 state.Start = new ProgramStart
@@ -293,6 +332,7 @@ namespace Gonogo.KosUplink.Sim
                 Throttle = Number(o, "throttle", 0),
                 HoldsThrottle = o.TryGetValue("holdsThrottle", out var t) && t is true,
                 HoldsSteering = o.TryGetValue("holdsSteering", out var st) && st is true,
+                WillStage = o.TryGetValue("willStage", out var w) && w is true,
                 Steering = o.TryGetValue("steering", out var s) && s is Dictionary<string, object?> steering
                     ? new Steering { Kind = Text(steering, "kind"), Frame = Text(steering, "frame"), Heading = Number(steering, "heading", 0), Pitch = Number(steering, "pitch", 0), Vector = Vector(steering, "vector") }
                     : null,
@@ -304,6 +344,7 @@ namespace Gonogo.KosUplink.Sim
             ["throttle"] = c.Throttle,
             ["holdsThrottle"] = c.HoldsThrottle,
             ["holdsSteering"] = c.HoldsSteering,
+            ["willStage"] = c.WillStage,
             ["steering"] = c.Steering == null ? null : new Dictionary<string, object?>
             {
                 ["kind"] = c.Steering.Kind,

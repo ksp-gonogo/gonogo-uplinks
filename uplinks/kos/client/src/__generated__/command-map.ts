@@ -67,6 +67,7 @@ import type {
   KosKeystrokeArgs,
   KosLoadoutBootArgs,
   KosLoadoutFileArgs,
+  KosLoadoutTagArgs,
   KosRunArgs,
   KosSimArgs,
   KosTerminalCloseArgs,
@@ -99,6 +100,7 @@ export interface GeneratedCommandArgsMap {
   "kos.keystroke": KosKeystrokeArgs;
   "kos.loadout.boot": KosLoadoutBootArgs;
   "kos.loadout.file": KosLoadoutFileArgs;
+  "kos.loadout.tag": KosLoadoutTagArgs;
   "kos.run": KosRunArgs;
   "kos.sim": KosSimArgs;
   "kos.terminal.close": KosTerminalCloseArgs;
@@ -128,6 +130,7 @@ export interface GeneratedCommandReplyMap {
   "kos.keystroke": CommandResult;
   "kos.loadout.boot": CommandResult;
   "kos.loadout.file": CommandResult;
+  "kos.loadout.tag": CommandResult;
   "kos.run": CommandResult;
   "kos.sim": CommandResult;
   "kos.terminal.close": CommandResult;
@@ -167,6 +170,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "kos.keystroke": "CommandResult",
   "kos.loadout.boot": "CommandResult",
   "kos.loadout.file": "CommandResult",
+  "kos.loadout.tag": "CommandResult",
   "kos.run": "CommandResult",
   "kos.sim": "CommandResult",
   "kos.terminal.close": "CommandResult",
@@ -241,6 +245,7 @@ export const GENERATED_COMMAND_RAIL = {
   "kos.keystroke": { replies: true, delayed: true },
   "kos.loadout.boot": { replies: true, delayed: true },
   "kos.loadout.file": { replies: true, delayed: true },
+  "kos.loadout.tag": { replies: true, delayed: true },
   "kos.run": { replies: true, delayed: true },
   "kos.sim": { replies: true, delayed: true },
   "kos.terminal.close": { replies: true, delayed: true },
@@ -270,6 +275,7 @@ export const GENERATED_COMMAND_IDS = [
   "kos.keystroke",
   "kos.loadout.boot",
   "kos.loadout.file",
+  "kos.loadout.tag",
   "kos.run",
   "kos.sim",
   "kos.terminal.close",

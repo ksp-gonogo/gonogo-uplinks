@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Gonogo.KosUplink;
 using Sitrep.Contract;
+using Sitrep.Contract.TestSupport;
 using Xunit;
 
 namespace GonogoKosUplink.Tests
@@ -127,8 +128,9 @@ namespace GonogoKosUplink.Tests
         {
             var manifest = new KosExtension().Manifest;
 
-            Assert.NotEmpty(manifest.Channels.Where(c => !IsArchive(c.Topic)));
-            Assert.All(manifest.Channels.Where(c => !IsArchive(c.Topic)), c => Assert.True(NeedsProcessor(c.Requires), c.Topic));
+            var cpuChannels = manifest.Channels.Where(c => !IsArchive(c.Topic) && c.Topic != KosChannels.AvailableTopic).ToList();
+            Assert.NotEmpty(cpuChannels);
+            Assert.All(cpuChannels, c => Assert.True(NeedsProcessor(c.Requires), c.Topic));
             Assert.All(manifest.Commands.Where(c => !IsArchive(c.Command)), c => Assert.True(NeedsProcessor(c.Requires), c.Command));
         }
 
@@ -159,6 +161,37 @@ namespace GonogoKosUplink.Tests
                 Assert.False(NeedsProcessor(c.Requires), c.Command);
                 Assert.Contains(c.Subject, channels.Select(ch => ch.Topic));
             });
+        }
+
+        /// <summary>
+        /// A client part that declares <c>requires: "kos"</c>, such as the
+        /// processors' draw in Planning's prediction, is built only once
+        /// <c>kos.available</c> has said true, so the manifest declares it as
+        /// a ground-side fact that needs no researched processor.
+        /// </summary>
+        [Fact]
+        public void TheManifest_DeclaresThePresenceGate_AsAGroundSideFact()
+        {
+            var manifest = new KosExtension().Manifest;
+            var gate = Assert.Single(manifest.Channels, c => c.Topic == "kos.available");
+
+            Assert.Equal(KosChannels.AvailableTopic, gate.Topic);
+            Assert.Equal(SampleKind.Discrete, gate.Kind);
+            Assert.Equal(Delivery.LossyLatest, gate.Delivery);
+            Assert.Equal(DelayRole.TrueNow, gate.Delay);
+            Assert.False(NeedsProcessor(gate.Requires));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ThePresenceGate_PublishesWhetherKosBound(bool bound)
+        {
+            var host = new StarvationProbeHost(new Kernel());
+
+            KosExtension.PublishAvailability(host, bound);
+
+            Assert.Equal(bound, host.ChannelSources[KosChannels.AvailableTopic](null));
         }
     }
 }

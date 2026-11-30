@@ -1,11 +1,13 @@
 import type { TelemetryClient } from "@ksp-gonogo/sitrep-sdk";
-import { registerAugment, useTelemetryClientOptional } from "@ksp-gonogo/sitrep-sdk";
-import { Badge, Button, CloseIcon, EmptyState, IconButton, SearchBox, Tag } from "@ksp-gonogo/ui-kit";
-import { useEffect, useMemo, useState } from "react";
+import { registerAugment, usePlanningPilotEvents, useTelemetryClientOptional, useViewUt } from "@ksp-gonogo/sitrep-sdk";
+import { Badge, Button, CloseIcon, EmptyState, IconButton, SearchBox, Tag, TextField } from "@ksp-gonogo/ui-kit";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
-import { type LoadoutCpu, setLoadoutBoot, setLoadoutFile, useLoadout } from "../dataSource/kosLoadout.js";
+import { isPickablePath, isRunnablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
+import { filesOf, type LoadoutCpu, setLoadoutBoot, setLoadoutFile, setLoadoutTag, useLoadout } from "../dataSource/kosLoadout.js";
 import { ArchiveTree, treeRows } from "../ScriptEditor/ArchiveTree.js";
+import { CpuStateList } from "../Planning/CpuStateList.js";
+import { cpuStates } from "../Planning/cpuStates.js";
 import { messageFor } from "../ScriptEditor/messages.js";
 
 /*
@@ -23,15 +25,20 @@ export interface ModeSectionProps {
   reportStatus: (status: SectionStatus | undefined) => void;
 }
 
-/** The files a CPU takes at launch with its boot file, the boot file first. */
-export function filesOf(cpu: LoadoutCpu): string[] {
-  const rest = cpu.files.filter((f) => f !== cpu.bootFile);
-  return cpu.bootFile ? [cpu.bootFile, ...rest] : rest;
-}
-
-/** The bytes the CPU's files take, from the Archive's sizes; a file the Archive has no size for counts as nothing. */
-export function bytesChosen(cpu: LoadoutCpu, sizes: ReadonlyMap<string, number>): number {
-  return filesOf(cpu).reduce((total, path) => total + (sizes.get(path) ?? 0), 0);
+/**
+ * The bytes the CPU's files take, from the Archive's sizes. `atLeast` is the
+ * sum of the sizes known, and `complete` says whether every file had one, so
+ * that the sum is the whole.
+ */
+export function bytesChosen(cpu: LoadoutCpu, sizes: ReadonlyMap<string, number>): { atLeast: number; complete: boolean } {
+  let atLeast = 0;
+  let complete = true;
+  for (const path of filesOf(cpu)) {
+    const size = sizes.get(path);
+    if (size === undefined) complete = false;
+    else atLeast += size;
+  }
+  return { atLeast, complete };
 }
 
 const cpuName = (cpu: LoadoutCpu) => cpu.tag ?? "No name tag";
@@ -64,7 +71,7 @@ export function CpuLoadout({ reportStatus }: ModeSectionProps) {
     () => new Map((entries ?? []).flatMap((e) => (e.size != null ? [[e.path, e.size] as const] : []))),
     [entries],
   );
-  const overfull = cpus.some((c) => bytesChosen(c, sizes) > c.capacity);
+  const overfull = cpus.some((c) => bytesChosen(c, sizes).atLeast > c.capacity);
 
   useEffect(() => {
     reportStatus(overfull ? { label: "Files do not fit", tone: "caution" } : undefined);
@@ -74,6 +81,7 @@ export function CpuLoadout({ reportStatus }: ModeSectionProps) {
   if (cpus.length === 0) return <EmptyState layout="inline">No kOS CPU on the craft</EmptyState>;
   return (
     <List>
+      <CpusAtCursor cpus={cpus} />
       {error && (
         <ErrorRow role="alert">
           <span>{error}</span>
@@ -96,6 +104,15 @@ export function CpuLoadout({ reportStatus }: ModeSectionProps) {
   );
 }
 
+/** What each CPU's script is doing at the Timeline's moment of the predicted flight. Nothing while no script of the flight has run. */
+function CpusAtCursor({ cpus }: { cpus: readonly LoadoutCpu[] }) {
+  const events = usePlanningPilotEvents();
+  const at = useViewUt();
+  if (!events || at === undefined) return null;
+  if (!events.some((e) => e.runner !== undefined)) return null;
+  return <CpuStateList cpus={cpus.map((c) => c.tag ?? "")} states={cpuStates(events, Number(at))} />;
+}
+
 function CpuCard({
   cpu,
   client,
@@ -111,6 +128,13 @@ function CpuCard({
 }) {
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tag, setTag] = useState(cpu.tag ?? "");
+  /** The name last sent and not yet echoed, so leaving the field after Enter sends nothing further. */
+  const sentTag = useRef<string>();
+  useEffect(() => {
+    sentTag.current = undefined;
+    setTag(cpu.tag ?? "");
+  }, [cpu.tag]);
   const files = filesOf(cpu);
   const used = bytesChosen(cpu, sizes);
   const act = async (work: () => Promise<void>) => {
@@ -129,6 +153,19 @@ function CpuCard({
       if (cpu.files.includes(path)) await setLoadoutFile(client, cpu.partId, path, false);
     });
   const makeBoot = (path: string) => act(() => setLoadoutBoot(client, cpu.partId, path));
+  const rename = () => {
+    const next = tag.trim();
+    if (next === (sentTag.current ?? cpu.tag ?? "")) return;
+    sentTag.current = next;
+    void act(async () => {
+      try {
+        await setLoadoutTag(client, cpu.partId, next === "" ? null : next);
+      } catch (e) {
+        if (sentTag.current === next) sentTag.current = undefined;
+        throw e;
+      }
+    });
+  };
   const add = (path: string) =>
     act(async () => {
       await setLoadoutFile(client, cpu.partId, path, true);
@@ -141,14 +178,25 @@ function CpuCard({
         <span className="tag">{cpuName(cpu)}</span>
         <span className="part">{cpu.part}</span>
         <span className="drive">
-          {`${used} of ${cpu.capacity} bytes`}
-          {used > cpu.capacity && (
+          {used.complete
+            ? `${used.atLeast} of ${cpu.capacity} bytes`
+            : `Size not known, drive ${cpu.capacity} bytes`}
+          {used.atLeast > cpu.capacity && (
             <Badge size="sm" tone="caution">
               does not fit
             </Badge>
           )}
         </span>
       </CpuHead>
+      <NameTag
+        onSubmit={(e) => {
+          e.preventDefault();
+          rename();
+        }}
+        onBlur={rename}
+      >
+        <TextField label="Name tag" value={tag} onChange={setTag} placeholder="No name tag" />
+      </NameTag>
       {files.length === 0 ? (
         <p className="none">No files at launch</p>
       ) : (
@@ -196,9 +244,9 @@ function CpuCard({
   );
 }
 
-/* Folders whose names start with a dot, such as .git, hold tools' files and nothing a CPU is meant to carry. */
+/** Whether the Archive entry is one a CPU may be given: a file it can run, by {@link isRunnablePath}, the rule the kOS script step's file picker keeps too. A folder is kept so the tree can open it. */
 export function isPickable(entry: KosArchiveEntry): boolean {
-  return !entry.path.split("/").some((segment) => segment.startsWith("."));
+  return entry.isDir ? isPickablePath(entry.path) : isRunnablePath(entry.path);
 }
 
 /** The Archive's files to add one from, searched by any part of its path, in the Script Editor's own tree. */
@@ -315,6 +363,11 @@ const CpuHead = styled.div`
     width: 100%;
     color: var(--color-text-muted);
   }
+`;
+
+/* Enter sends the name tag, as leaving the field does. */
+const NameTag = styled.form`
+  width: 100%;
 `;
 
 const Files = styled.ul`

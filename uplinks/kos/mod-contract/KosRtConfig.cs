@@ -136,6 +136,7 @@ public static class KosRtConfig
             typeof(KosLoadoutCpu),
             typeof(KosLoadoutFileArgs),
             typeof(KosLoadoutBootArgs),
+            typeof(KosLoadoutTagArgs),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

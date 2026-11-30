@@ -97,7 +97,7 @@ namespace Gonogo.KosUplink.Sim
             "add", "addalarm", "allwaypoints", "angleaxis", "body", "bodyatmosphere", "bodyexists", "bounds", "buildlist",
             "career", "clearguis", "clearvecdraws", "createorbit", "deletealarm", "edit", "getvoice", "gui",
             "highlight", "hsv", "hsva", "hudtext", "latlng", "listalarms", "lookdirup", "node", "note", "orbitat",
-            "positionat", "printlist", "q", "r", "remove", "rgb", "rgba", "rotatefromto", "slidenote",
+            "positionat", "printlist", "q", "r", "rgb", "rgba", "rotatefromto", "slidenote",
             "stopallvoices", "time", "timespan", "timestamp", "transfer", "transferall",
             "vecdraw", "vecdrawargs", "velocityat", "vessel", "waypoint",
         };
@@ -117,6 +117,7 @@ namespace Gonogo.KosUplink.Sim
             ["vectorangle"] = TwoVectorFunction.Angle(),
             ["vxcl"] = TwoVectorFunction.Exclude(),
             ["warpto"] = new WarpToFunction(),
+            ["remove"] = new RemoveFunction(),
             ["vectorexclude"] = TwoVectorFunction.Exclude(),
         };
     }
@@ -178,6 +179,21 @@ namespace Gonogo.KosUplink.Sim
                 PopValueAssert(shared);
             }
             AssertArgBottomAndConsume(shared);
+        }
+    }
+
+    /// <summary>REMOVE(node): takes a manoeuvre node out of the flight plan. Anything else stops the script, as kOS's cast to a node does.</summary>
+    sealed class RemoveFunction : SafeFunctionBase
+    {
+        public override void Execute(SafeSharedObjects shared)
+        {
+            var value = PopValueAssert(shared);
+            AssertArgBottomAndConsume(shared);
+            if (value is not Node node)
+            {
+                throw new KOSException($"REMOVE takes a maneuver node, not {value}");
+            }
+            node.Remove();
         }
     }
 
