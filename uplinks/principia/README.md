@@ -36,7 +36,6 @@ The libration points of a body pair, with your craft's offset.
 | Actions an input can be bound to | Cycle Pair (`cycle-pair`): Step to the next body pair, with Auto in the cycle |
 | Default size, in grid units | 6 × 10 |
 | Smallest size, in grid units | 4 × 7 |
-| Scenes | 11 |
 
 </details>
 
@@ -57,7 +56,7 @@ The libration points of a body pair, with your craft's offset.
 | Uplink id | `principia` |
 | Wraps | Principia (manual) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -117,14 +116,14 @@ The libration points of a body pair, with your craft's offset.
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `principia-flight-plan` | `maneuver-planner.sections` | – |  | 8 |  |
-| `principia-plan-slots` | `maneuver-planner.sections` | – |  | 3 |  |
-| `principia-orbit-analysis` | `orbit-view.sections` | – |  | 6 |  |
-| `principia-coast-analysis` | `maneuver-planner.sections` | – |  | 3 |  |
-| `principia-burn-editor` | `maneuver-planner.sections` | – |  | 3 |  |
-| `principia-plan-composer` | `maneuver-planner.sections` | – |  | 5 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `principia-flight-plan` | `maneuver-planner.sections` | — |  |  |
+| `principia-plan-slots` | `maneuver-planner.sections` | — |  |  |
+| `principia-orbit-analysis` | `orbit-view.sections` | — |  |  |
+| `principia-coast-analysis` | `maneuver-planner.sections` | — |  |  |
+| `principia-burn-editor` | `maneuver-planner.sections` | — |  |  |
+| `principia-plan-composer` | `maneuver-planner.sections` | — |  |  |
 
 </details>
 

@@ -88,7 +88,7 @@ describe("the scan steps", () => {
   it("write their target as the body and the coverage with its unit", () => {
     const high = SCAN_KINDS[1];
     const target = high.target?.({ body: "Mun", coverage: 50 });
-    expect(target).toBe("Mun · 50 %");
+    expect(target).toBe("Mun · 50%");
   });
 
   it("write what they wait for when no coverage is asked for", () => {
@@ -393,7 +393,7 @@ describe("the figures under a scan step's card", () => {
   it("writes the target as a percentage", () => {
     expect(
       meter("Coverage at the end")(step("scansat.scan.biome", { body: "Mun", coverage: 60 }), { from: 0, to: 1 }),
-    ).toBe("60 %");
+    ).toBe("60%");
   });
 
   it("states what a step with no coverage asked for waits for, and gives no target", () => {

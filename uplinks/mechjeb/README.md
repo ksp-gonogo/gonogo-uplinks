@@ -35,7 +35,6 @@ Engage MechJeb's ascent autopilot, node execution or landing.
 | Actions an input can be bound to | Engage ascent autopilot (`engage-ascent`): Commands the ascent autopilot to fly to the set target altitude; Execute next node (`execute-node`): Commands execution of the next maneuver node; Land at target (`land-at-target`): Commands an autopilot landing at the selected target |
 | Default size, in grid units | 5 × 7 |
 | Smallest size, in grid units | 4 × 5 |
-| Scenes | 3 |
 
 </details>
 
@@ -49,7 +48,16 @@ Engage MechJeb's ascent autopilot, node execution or landing.
 | Uplink id | `mechjeb` |
 | Wraps | MechJeb2 (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
+
+</details>
+
+<details>
+<summary>Topics</summary>
+
+| Topic | Payload | Delivery | Delay |
+| --- | --- | --- | --- |
+| `mechjeb.editorAscent` | `MechJebEditorAscent` | lossy-latest | true-now |
 
 </details>
 
@@ -65,7 +73,16 @@ Engage MechJeb's ascent autopilot, node execution or landing.
 | Args | Fields |
 | --- | --- |
 | `MechJebAscentArgs` | `targetAltitudeKm` km |
-| `MechJebNoArgs` | – |
+| `MechJebNoArgs` | — |
+
+</details>
+
+<details>
+<summary>Contributions</summary>
+
+| Contribution | Into | Computed from | Presence |
+| --- | --- | --- | --- |
+| `mechjeb:mechjeb-ascent-step` | `flight-plan.steps` | — |  |
 
 </details>
 

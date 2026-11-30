@@ -32,9 +32,9 @@ Run a kerboscript on a kOS CPU and see the result.
 | --- | --- |
 | Widget id | `kos-script-runner` |
 | Reads, as dotted paths (a Topic id or a field of its payload) | `kos.processors` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 10 × 9 |
 | Smallest size, in grid units | 6 × 7 |
-| Scenes | 2 |
 
 </details>
 
@@ -50,10 +50,26 @@ The live terminal of a kOS CPU.
 | | |
 | --- | --- |
 | Widget id | `kos-terminal` |
-| Reads, as dotted paths (a Topic id or a field of its payload) | `kos.processors` |
+| Reads, as dotted paths (a Topic id or a field of its payload) | `kos.processors`, `kos.scripts` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 18 × 15 |
 | Smallest size, in grid units | 8 × 6 |
-| Scenes | 4 |
+
+</details>
+
+### Script Editor
+
+Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.
+
+<details>
+<summary>Widget details</summary>
+
+| | |
+| --- | --- |
+| Widget id | `kos-script-editor` |
+| Actions an input can be bound to | Save the open file (`save`): Saves the file open in the editor to the Archive, with every screen's edits in it |
+| Default size, in grid units | 18 × 16 |
+| Smallest size, in grid units | 10 × 10 |
 
 </details>
 
@@ -67,7 +83,7 @@ The live terminal of a kOS CPU.
 | Uplink id | `kos` |
 | Wraps | kOS (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -76,13 +92,29 @@ The live terminal of a kOS CPU.
 
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
+| `kos.archive.changed` | `KosArchiveChange` | reliable-ordered | delayed |
+| `kos.archive.files` | `KosArchiveEntry[]` | lossy-latest | delayed |
+| `kos.archive.result` | `KosArchiveResult` | reliable-ordered | delayed |
+| `kos.doc` | `KosDocEvent` | reliable-ordered | delayed |
+| `kos.loadout` | `KosLoadoutCpu[]` | lossy-latest | delayed |
 | `kos.processors` | `KosProcessorInfo[]` | lossy-latest | delayed |
+| `kos.scripts` | `KosCpuScripts[]` | lossy-latest | delayed |
+| `kos.sim.result` | `KosSimResult` | reliable-ordered | delayed |
+| `kos.available` | — | lossy-latest | true-now |
+| `kos.editor.power` | — | lossy-latest | delayed |
+| `kos.vessel.power` | — | lossy-latest | delayed |
 
 | Payload | Fields |
 | --- | --- |
+| `KosDocPeer` | `anchor` n/a, `clientId` id, `head` n/a, `name` text, `version` n/a |
+| `KosDocRegion` | `clash` flag, `from` n/a, `to` n/a |
 | `KosLogEntry` | `coreId` id, `requestId` id, `seq` n/a |
-| `KosRunResult` | `coreId` id, `dropped` n/a, `ended` flag, `error` text, `logged` n/a, `requestId` id |
+| `KosProcessorDraw` | `on` flag, `partId` id, `rate` units/s |
+| `KosRunResult` | `coreId` id, `dropped` n/a, `ended` flag, `error` text, `logged` n/a, `requestId` id, `trace` KosTraceFrame[] |
+| `KosScriptEnd` | `at` ut, `errorFile` text, `how` text, `line` n/a, `message` text, `script` text |
+| `KosScriptWait` | `actionGroups` n/a, `kind` text |
 | `KosTerminalFrame` | `chunk` text, `coreId` id, `fullRepaint` flag |
+| `KosTraceFrame` | `column` n/a, `line` n/a, `path` text, `rev` n/a, `savedDuringRun` n/a |
 
 </details>
 
@@ -91,31 +123,73 @@ The live terminal of a kOS CPU.
 
 | Command | Args | Result |
 | --- | --- | --- |
+| `kos.archive.delete` | `KosArchiveDeleteArgs` | `CommandResult` |
+| `kos.archive.mkdir` | `KosArchiveMkdirArgs` | `CommandResult` |
+| `kos.archive.read` | `KosArchiveReadArgs` | `CommandResult` |
+| `kos.archive.rename` | `KosArchiveRenameArgs` | `CommandResult` |
+| `kos.archive.revisions` | `KosArchiveRevisionsArgs` | `CommandResult` |
+| `kos.archive.write` | `KosArchiveWriteArgs` | `CommandResult` |
 | `kos.cancel` | `KosCancelArgs` | `CommandResult` |
+| `kos.doc.close` | `KosDocCloseArgs` | `CommandResult` |
+| `kos.doc.cursor` | `KosDocCursorArgs` | `CommandResult` |
+| `kos.doc.open` | `KosDocOpenArgs` | `CommandResult` |
+| `kos.doc.push` | `KosDocPushArgs` | `CommandResult` |
+| `kos.doc.save` | `KosDocSaveArgs` | `CommandResult` |
 | `kos.files.delete` | `KosFilesDeleteArgs` | `CommandResult` |
+| `kos.files.hashes` | `KosFilesHashesArgs` | `CommandResult` |
 | `kos.files.list` | `KosFilesListArgs` | `CommandResult` |
 | `kos.files.read` | `KosFilesReadArgs` | `CommandResult` |
 | `kos.files.rename` | `KosFilesRenameArgs` | `CommandResult` |
 | `kos.files.write` | `KosFilesWriteArgs` | `CommandResult` |
 | `kos.keystroke` | `KosKeystrokeArgs` | `CommandResult` |
+| `kos.loadout.boot` | `KosLoadoutBootArgs` | `CommandResult` |
+| `kos.loadout.file` | `KosLoadoutFileArgs` | `CommandResult` |
+| `kos.loadout.tag` | `KosLoadoutTagArgs` | `CommandResult` |
 | `kos.run` | `KosRunArgs` | `CommandResult` |
+| `kos.sim` | `KosSimArgs` | `CommandResult` |
 | `kos.terminal.close` | `KosTerminalCloseArgs` | `CommandResult` |
 | `kos.terminal.open` | `KosTerminalOpenArgs` | `CommandResult` |
 | `kos.terminal.resize` | `KosTerminalResizeArgs` | `CommandResult` |
 
 | Args | Fields |
 | --- | --- |
+| `KosArchiveDeleteArgs` | `by` text, `expectedHash` id, `path` text, `requestId` id |
+| `KosArchiveMkdirArgs` | `by` text, `path` text, `requestId` id |
+| `KosArchiveReadArgs` | `path` text, `requestId` id, `rev` n/a |
+| `KosArchiveRenameArgs` | `by` text, `expectedHash` id, `newPath` text, `path` text, `requestId` id |
+| `KosArchiveRevisionsArgs` | `path` text, `requestId` id |
+| `KosArchiveWriteArgs` | `by` text, `expectedHash` id, `path` text, `requestId` id, `text` text |
 | `KosCancelArgs` | `coreId` id, `requestId` id |
+| `KosDocCloseArgs` | `clientId` id, `path` text |
+| `KosDocCursorArgs` | `anchor` n/a, `clientId` id, `head` n/a, `name` text, `path` text, `version` n/a |
+| `KosDocOpenArgs` | `clientId` id, `name` text, `path` text, `requestId` id |
+| `KosDocPushArgs` | `changes` text, `clientId` id, `name` text, `path` text, `version` n/a |
+| `KosDocSaveArgs` | `by` text, `path` text, `requestId` id |
 | `KosFilesDeleteArgs` | `coreId` id, `expectedHash` id, `path` text, `requestId` id, `volume` text |
+| `KosFilesHashesArgs` | `coreId` id, `requestId` id, `volume` text |
 | `KosFilesListArgs` | `coreId` id, `requestId` id, `volume` text |
 | `KosFilesReadArgs` | `coreId` id, `path` text, `requestId` id, `volume` text |
 | `KosFilesRenameArgs` | `coreId` id, `expectedHash` id, `newPath` text, `path` text, `requestId` id, `volume` text |
 | `KosFilesWriteArgs` | `coreId` id, `expectedHash` id, `path` text, `requestId` id, `text` text, `volume` text |
 | `KosKeystrokeArgs` | `chars` text, `coreId` id, `leaseToken` id |
-| `KosRunArgs` | `copyToLocal` flag, `coreId` id, `path` text, `requestId` id |
+| `KosLoadoutBootArgs` | `partId` id, `path` text |
+| `KosLoadoutFileArgs` | `on` flag, `partId` id, `path` text |
+| `KosLoadoutTagArgs` | `partId` id, `tag` text |
+| `KosRunArgs` | `copyToLocal` flag, `coreId` id, `path` text, `requestId` id, `text` text |
+| `KosSimArgs` | `body` text, `requestId` id |
 | `KosTerminalCloseArgs` | `coreId` id, `leaseToken` id |
 | `KosTerminalOpenArgs` | `coreId` id, `leaseToken` id |
 | `KosTerminalResizeArgs` | `cols` count, `coreId` id, `leaseToken` id, `rows` count |
+
+</details>
+
+<details>
+<summary>Contributions</summary>
+
+| Contribution | Into | Computed from | Presence |
+| --- | --- | --- | --- |
+| `kos:kos-plan-steps` | `flight-plan.steps` | — |  |
+| `kos:kos-boot-step` | `flight-plan.pinned-steps` | `kos.loadout` |  |
 
 </details>
 
@@ -139,6 +213,12 @@ The live terminal of a kOS CPU.
 | `kos.fileNotFound` | `notFound` | there is no file at that path | There is no file at the path a read, delete or rename named. |
 | `kos.notAFile` | `wrongState` | that path is a directory, not a file | The path names a directory, and file commands act on files only. |
 | `kos.hashRequired` | `range` | a delete or rename needs the hash the file was read with | A delete or rename names the hash the last read of the file answered with, and this one named none. |
+| `kos.revisionNotFound` | `notFound` | there is no saved revision with that number | The file has no saved revision with the number a read asked for: it was never saved, or is older than the revisions kept. |
+| `kos.docNotOpen` | `notFound` | the file is not open for shared editing | The file is not open for shared editing: open it with `kos.doc.open` first. |
+| `kos.docBehind` | `wrongState` | the shared text has newer changes | The shared text has taken changes the push was not made against. Apply them, rebase, and push again. |
+| `kos.badChange` | `range` | the change does not fit the shared text | A pushed change does not fit the shared text it names, so none of the push was applied. |
+| `kos.notInEditor` | `wrongState` | files are chosen for a CPU only in the VAB or SPH | The command chooses files for a craft being built, and the game is not in the VAB or SPH. |
+| `kos.partNotFound` | `notFound` | there is no kOS CPU with that part id on the craft | No kOS CPU on the craft being built has the part id named: it was removed, or the craft changed. |
 
 </details>
 

@@ -143,11 +143,11 @@ describe("crew-status.meters contribution", () => {
     expect(meter.getAttribute("aria-valuetext")).toMatch(/^90\b/);
     // The `.survival` slot is meter-only now: no badge restating the same
     // rule name/percentage underneath it (that used to render literally as
-    // "Radiation dose 90 %" text of its own, the exact redundant-restatement
+    // "Radiation dose 90%" text of its own, the exact redundant-restatement
     // bug this augment used to have; the consequence badge moved to
     // CrewSurvivalBadgeAugment, tested separately below).
     expect(screen.queryByText(/critical/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/radiation dose 90 %/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/radiation dose 90%/i)).not.toBeInTheDocument();
   });
 
   it("renders every rule as its own meter, not just the worst", async () => {

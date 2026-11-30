@@ -33,7 +33,9 @@
         "ship-systems.life-support"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {
@@ -69,7 +71,9 @@
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {

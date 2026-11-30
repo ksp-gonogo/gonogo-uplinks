@@ -204,18 +204,18 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     // `visibleText`, not `getByText`: the coverage figure renders through
     // <Unit> now, which puts the number and its symbol in separate elements
-    // with a thin space between, so no single node holds "46 %".
-    await waitFor(() => expect(visibleText(panel)).toContain("46 %")); // AltHiRes
-    expect(visibleText(panel)).toContain("68 %"); // AltLoRes
-    expect(visibleText(panel)).toContain("30 %"); // Biome
+    // with a thin space between, so no single node holds "46%".
+    await waitFor(() => expect(visibleText(panel)).toContain("46%")); // AltHiRes
+    expect(visibleText(panel)).toContain("68%"); // AltLoRes
+    expect(visibleText(panel)).toContain("30%"); // Biome
     // AltHiRes sensor is bestRange → "best"; Biome sensor inRange → "scan".
     expect(within(panel).getByText("best")).toBeInTheDocument();
     expect(within(panel).getAllByText("scan").length).toBeGreaterThan(0);
   });
 
-  it("draws the null token, not 0 %, for a scan type whose coverage was not read", async () => {
+  it("draws the null token, not 0%, for a scan type whose coverage was not read", async () => {
     // The mod publishes null on scansat.coverage.<body>.<type> when SCANsat
-    // refused the percentage. Read as 0 % it says this body is untouched, and
+    // refused the percentage. Read as 0% it says this body is untouched, and
     // that is the figure an operator plans a mapping campaign around: they fly
     // a survey that may already be done.
     const transport = new StubTransport();
@@ -247,10 +247,10 @@ describe("CoveragePanel: ground-track.sections slot", () => {
       transport.emit("scansat.coverage.Kerbin.1", 0, meta);
     });
 
-    // One real 0 % on the panel (AltLoRes) and no second one standing in for
+    // One real 0% on the panel (AltLoRes) and no second one standing in for
     // the type nobody read.
     await waitFor(() =>
-      expect(visibleText(panel).match(/0 %/g) ?? []).toHaveLength(1),
+      expect(visibleText(panel).match(/0%/g) ?? []).toHaveLength(1),
     );
     expect(visibleText(panel)).toContain(NULL_DISPLAY);
   });
@@ -283,7 +283,7 @@ describe("CoveragePanel: ground-track.sections slot", () => {
       transport.emit("scansat.scanningVessels", [vessel({ body: "Mun" })], meta);
       transport.emit("scansat.coverage.Kerbin.2", 12, meta);
     });
-    await waitFor(() => expect(visibleText(panel)).toContain("12 %"));
+    await waitFor(() => expect(visibleText(panel)).toContain("12%"));
     // The Mun vessel's sensors must not reach Kerbin's chips. The list IS fed
     // and the panel IS subscribed by this point, so an empty chip row is the
     // body filter working rather than a read that never landed.
@@ -391,11 +391,11 @@ describe("CoveragePanel: ground-track.sections slot", () => {
       transport.emit("scansat.coverage.Kerbin.1", 67.6, meta);
       transport.emit("scansat.coverage.Kerbin.8", 29.6, meta);
     });
-    await waitFor(() => expect(visibleText(panel)).toContain("68 %"));
+    await waitFor(() => expect(visibleText(panel)).toContain("68%"));
     const locked = within(panel).getByText("Missing tech: Advanced Electrics");
     expect(locked.closest("[data-coverage-row]")?.textContent).toContain("Alt Hi");
-    expect(visibleText(panel)).toContain("68 %");
-    expect(visibleText(panel)).toContain("30 %");
+    expect(visibleText(panel)).toContain("68%");
+    expect(visibleText(panel)).toContain("30%");
     expect(within(panel).getByText("Biome")).toBeInTheDocument();
   });
 

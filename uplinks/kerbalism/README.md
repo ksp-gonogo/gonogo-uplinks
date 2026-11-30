@@ -33,9 +33,9 @@ Kerbalism resources, habitat, wear and radiation for your vessel.
 | Widget id | `ship-systems` |
 | Reads | `kerbalism.profile`, `kerbalism.lifesupport`, `vessel.resources`, `vessel.crew`, `vessel.identity` |
 | Slots of its own | `ship-systems.life-support` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 12 × 24 |
 | Smallest size, in grid units | 4 × 5 |
-| Scenes | 6 |
 
 </details>
 
@@ -53,9 +53,9 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | Widget id | `space-weather` |
 | Reads | `kerbalism.spaceweather` |
 | Also reads, if the mod publishes them | `vessel.flight` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 8 × 11 |
 | Smallest size, in grid units | 3 × 4 |
-| Scenes | 8 |
 
 </details>
 
@@ -77,7 +77,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | Uplink id | `kerbalism` |
 | Wraps | Kerbalism (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -87,6 +87,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
 | `kerbalism.crew` | `KerbalismCrewEntry[]` | lossy-latest | delayed |
+| `kerbalism.editorPlan` | `KerbalismEditorPlan` | lossy-latest | true-now |
 | `kerbalism.eva` | `KerbalismEva` | lossy-latest | delayed |
 | `kerbalism.features` | `KerbalismFeatures` | lossy-latest | true-now |
 | `kerbalism.lifesupport` | `KerbalismLifeSupport` | lossy-latest | delayed |
@@ -95,35 +96,46 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | `kerbalism.reliabilityParts` | `KerbalismReliabilityPart[]` | lossy-latest | delayed |
 | `kerbalism.spaceweather` | `KerbalismSpaceWeather` | lossy-latest | delayed |
 | `kerbalism.transmission` | `KerbalismTransmission` | lossy-latest | delayed |
-| `kerbalism.available` | – | lossy-latest | true-now |
-| `kerbalism.diagnostics` | – | lossy-latest | delayed |
+| `kerbalism.available` | — | lossy-latest | true-now |
+| `kerbalism.diagnostics` | — | lossy-latest | delayed |
 
 | Payload | Fields |
 | --- | --- |
-| `KerbalismCrewRule` | `degenPerSec` units/s, `fatalThreshold` units, `name` text, `problem` units |
+| `KerbalismBodyThermal` | `airAltitudes` m, `airTemperatures` K, `albedo` ratio, `atmosphereDepth` m, `bodyFlux` W/m², `flyingAltitudeThreshold` m, `ocean` flag, `spaceAltitudeThreshold` m, `surfaceTemperature` K |
+| `KerbalismCrewRule` | `degenPerSec` units/s, `drawFactor` 1, `factorsNotRead` text, `fatalThreshold` units, `gainFactor` 1, `name` text, `problem` units |
 | `KerbalismDevice` | `id` text, `name` text, `partName` text, `status` text |
+| `KerbalismEditorAction` | `label` text, `sets` text |
+| `KerbalismEditorDevice` | `actionLabel` text, `deployActions` KerbalismEditorAction[], `deployDevice` text, `deployOrdinal` count, `deployed` flag, `device` text, `ecRate` units/s, `harvestType` count, `minPressure` kPa, `module` text, `ordinal` count, `partId` text, `researcherAboard` flag, `running` flag, `scanDataSize` MB, `scanType` count, `title` text |
+| `KerbalismEditorExperiment` | `actions` KerbalismEditorAction[], `bodies` text, `dataSize` MB, `ecRate` units/s, `fullResultSeconds` s, `isSample` flag, `ordinal` count, `partId` text, `requirements` KerbalismRequirement[], `situations` text, `state` text, `subjects` KerbalismExperimentSubject[], `title` text |
+| `KerbalismEditorHabitat` | `partId` text, `pressurizable` flag |
+| `KerbalismEditorProcess` | `actionLabel` text, `module` text, `ordinal` count, `partId` text, `resource` text, `running` flag, `valveIndex` count |
+| `KerbalismEnvironment` | `backgroundFlux` W/m², `bodies` *KerbalismBodyThermal, `comfortCallHome` ratio, `comfortExercise` ratio, `comfortFirmGround` ratio, `comfortLivingSpace` m³, `comfortNotAlone` ratio, `comfortPanorama` ratio, `comfortPlants` ratio, `homeBody` text, `poisoningFactor` 1, `poisoningThreshold` ratio, `pressureFactor` 1, `starFlux` W/m², `starFluxDistance` m, `stefanBoltzmann` W/m²/K⁴, `stressBreakdownRate` 1, `stressBreakdowns` flag, `stressExperienceBonus` ratio, `survivalRange` K, `survivalTemperature` K, `transmitScience` flag, `transmitterActiveEcFactor` 1, `transmitterPassiveEcFactor` 1 |
 | `KerbalismEvaRule` | `fatalThreshold` units, `name` text, `problem` units |
+| `KerbalismExperimentBiome` | `biome` text, `scienceMax` science, `scienceRemaining` science |
+| `KerbalismExperimentSubject` | `biomeKind` text, `biomeSplit` flag, `biomes` KerbalismExperimentBiome[], `body` text, `scienceMax` science, `scienceRemaining` science, `situation` text |
 | `KerbalismGreenhouseEntry` | `active` flag, `artificial` W/m², `cropResource` text, `ecRateMaxPerSec` units/s, `foodRatePerSec` units/s, `issue` text, `lampEcDrawPerSec` units/s, `lightToleranceWm2` W/m², `natural` W/m², `pressureTolerance` ratio, `radiationToleranceRadPerSec` rad/s |
 | `KerbalismHabitat` | `comfort` ratio, `evaSafe` flag, `livingSpace` ratio, `poisoning` ratio, `pressure` ratio, `pressureKpa` kPa, `shielding` ratio, `surface` m², `volume` m³ |
 | `KerbalismIsruConverterExtension` | `broken` flag, `capacity` units, `processToken` text, `title` text, `valveIndex` count |
 | `KerbalismIsruDrillExtension` | `ecRate` units/s, `harvestType` text, `issue` text, `sourceMassRemaining` t, `sourceMassThreshold` t |
 | `KerbalismLogEntry` | `level` enum, `message` text |
-| `KerbalismProcessDef` | `dumpValves` text, `inputs` units/s, `modifiers` text, `name` text, `outputs` units/s |
+| `KerbalismProcessDef` | `dumpAlways` flag, `dumpValves` text, `inputs` units/s, `modifiers` text, `name` text, `outputs` units/s, `title` text |
 | `KerbalismProcessEntry` | `broken` flag, `capacity` units, `envModifier` 1, `flightId` id, `resource` text, `running` flag, `title` text, `valveIndex` count |
 | `KerbalismReliabilityBudget` | `consumed` ratio, `id` id, `kind` enum, `label` text, `limitSeconds` s, `usedSeconds` s |
 | `KerbalismRepairCostItem` | `name` id, `quantity` count |
 | `KerbalismRepairOutcome` | `kitsFrom` id, `kitsUsed` count, `repaired` flag |
+| `KerbalismRequirement` | `name` text, `text` text, `value` 1 |
 | `KerbalismResource` | `amount` units, `capacity` units, `rate` units/s |
 | `KerbalismResourceDef` | `density` kg/m³, `displayName` text, `flowMode` text, `flowModeOrdinal` enum, `isSupply` flag, `lowThreshold` ratio |
-| `KerbalismRuleDef` | `breakdown` flag, `degeneration` units/s, `fatalThreshold` units, `input` text, `interval` s, `modifiers` text, `name` text, `output` text, `rate` units, `ratePerSecond` units/s |
+| `KerbalismRuleDef` | `breakdown` flag, `dangerThreshold` units, `degeneration` units/s, `fatalThreshold` units, `individuality` 1, `input` text, `interval` s, `lifetime` flag, `modifiers` text, `name` text, `output` text, `rate` units, `ratePerSecond` units/s, `ratio` 1, `title` text, `variance` 1, `warningThreshold` units |
 | `KerbalismScienceBreakdownExt` | `percentCollectedTotal` ratio, `scienceCollectedInFlight` science, `scienceRemainingTotal` science, `timesCompleted` count |
 | `KerbalismScienceExperimentExt` | `analyze` flag, `dataSizeMB` MB, `kind` id, `sampleMass` t, `sampleSlotsTotal` count, `sampleSlotsUsed` count, `sciencePerMB` science/MB, `sendFlagged` flag, `storageCapacityMB` MB, `storageUsedMB` MB, `transmitRateMBps` MB/s, `transmitting` flag |
 | `KerbalismScienceInstrumentExt` | `bodyCoveragePercent` %, `dataRateMBps` MB/s, `ecRate` units/s, `expStatus` id, `issue` text, `kind` id, `powerDisabled` flag, `prodFactor` ratio, `progressFraction` ratio, `remainingSampleMass` t, `runningState` id, `scanning` flag, `sciencePerMB` science/MB, `secondsToComplete` s, `waitingReason` text |
-| `KerbalismScienceLabExt` | `analysisRateMBps` MB/s, `effectiveRateMBps` MB/s, `status` id |
+| `KerbalismScienceLabExt` | `analysisRateMBps` MB/s, `cleaner` flag, `ecRate` units/s, `effectiveRateMBps` MB/s, `researcher` text, `status` id |
 | `KerbalismScript` | `deviceCount` count, `states` KerbalismScriptState[], `type` enum |
 | `KerbalismScriptState` | `deviceId` id, `on` flag |
 | `KerbalismStarInfo` | `direction.x` 1, `direction.y` 1, `direction.z` 1, `distance` m, `star` text |
 | `KerbalismStormEntry` | `dist` m, `star` text, `stormDuration` s, `stormState` count, `stormTime` ut, `targetKind` enum, `targetName` text |
+| `KerbalismVesselThermal` | `bodyCrossSection` m², `bodyCrossSectionOrbitAverage` m², `emissivity` ratio, `solarCrossSection` m², `surfaceArea` m² |
 
 </details>
 
@@ -154,15 +166,15 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `life-support-greenhouse` | `ship-systems.life-support` | – |  | 1 |  |
-| `crew-status-radiation-summary` | `crew-status.summary` | – | only while `kerbalism` | 0 |  |
-| `power-systems-kerbalism` | `power-systems.sections` | – |  | 1 |  |
-| `crew-status-survival-badge` | `crew-status.row-badges` | `kerbalism.lifesupport` | only while `kerbalism` | 0 |  |
-| `science-data-aboard-row-file-manager` | `science-data.aboard-row` | – | only while `kerbalism` | 3 |  |
-| `experiments-instrument-progress` | `experiments.instrument` | – | only while `kerbalism` | 2 |  |
-| `kerbalism-reliability-updates` | `vessel-catalog.updates` | – | only while `kerbalism` | 2 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `life-support-greenhouse` | `ship-systems.life-support` | — |  |  |
+| `crew-status-radiation-summary` | `crew-status.summary` | — | only while `kerbalism` |  |
+| `power-systems-kerbalism` | `power-systems.sections` | — |  |  |
+| `crew-status-survival-badge` | `crew-status.row-badges` | `kerbalism.lifesupport` | only while `kerbalism` |  |
+| `science-data-aboard-row-file-manager` | `science-data.aboard-row` | — | only while `kerbalism` |  |
+| `experiments-instrument-progress` | `experiments.instrument` | — | only while `kerbalism` |  |
+| `kerbalism-reliability-updates` | `vessel-catalog.updates` | — | only while `kerbalism` |  |
 
 </details>
 
@@ -172,6 +184,9 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | Contribution | Into | Computed from | Presence |
 | --- | --- | --- | --- |
 | `kerbalism:ship-systems-badge` | `ship-systems.badges` | `processor:kerbalism:ship-systems` | only while `kerbalism` |
+| `kerbalism:kerbalism-plan-steps` | `flight-plan.steps` | — | only while `kerbalism` |
+| `kerbalism:kerbalism-plan-figures` | `flight-plan.plan-figures` | — | only while `kerbalism` |
+| `kerbalism:kerbalism-step-figures` | `flight-plan.step-figures` | — | only while `kerbalism` |
 | `kerbalism:crew-survival-meters` | `crew-status.meters` | `processor:kerbalism:crew-survival`, `processor:kerbalism:crew-rule-readings` | only while `kerbalism` |
 | `kerbalism:crew-survival-badge` | `crew-status.badges` | `processor:kerbalism:crew-survival` | only while `kerbalism` |
 | `kerbalism:crew-survival-band-badge` | `crew-status.badges` | `processor:kerbalism:crew-rule-readings`, `processor:kerbalism:crew-survival` | only while `kerbalism` |

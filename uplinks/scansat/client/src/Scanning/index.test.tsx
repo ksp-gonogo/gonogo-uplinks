@@ -163,17 +163,17 @@ describe("ScanningComponent", () => {
     });
     // `visibleText`, not `findByText`: these render through <Unit>, which puts
     // the number and its symbol in separate elements with a thin space
-    // between, so no single node holds "12.3 %".
-    await waitFor(() => expect(visibleText()).toContain("12.3 %"));
-    expect(visibleText()).toContain("34.5 %");
-    expect(visibleText()).toContain("56.7 %");
-    expect(visibleText()).toContain("78.9 %");
-    expect(visibleText()).toContain("91.0 %");
+    // between, so no single node holds "12.3%".
+    await waitFor(() => expect(visibleText()).toContain("12.3%"));
+    expect(visibleText()).toContain("34.5%");
+    expect(visibleText()).toContain("56.7%");
+    expect(visibleText()).toContain("78.9%");
+    expect(visibleText()).toContain("91.0%");
   });
 
-  it("draws no coverage bar and no 0 % for a scan type whose coverage was not read", async () => {
+  it("draws no coverage bar and no 0% for a scan type whose coverage was not read", async () => {
     // The mod publishes null on scansat.coverage.<body>.<type> when SCANsat
-    // refused the percentage. Drawn as 0 % with an empty bar it says this body
+    // refused the percentage. Drawn as 0% with an empty bar it says this body
     // is untouched, and that is the figure an operator plans a mapping
     // campaign around: they fly a survey that may already be done.
     renderScanning(<ScanningComponent config={{}} id="scanning" />);
@@ -193,7 +193,7 @@ describe("ScanningComponent", () => {
       transport.emit("scansat.coverage.Kerbin.256", 91.0);
     });
 
-    await waitFor(() => expect(visibleText()).toContain("56.7 %"));
+    await waitFor(() => expect(visibleText()).toContain("56.7%"));
     // A bar per readable type, and none for the one nobody read.
     expect(screen.getAllByRole("meter")).toHaveLength(4);
     expect(
@@ -202,7 +202,7 @@ describe("ScanningComponent", () => {
       }),
     ).toBeNull();
     // The real zero still reads as a zero, and there is only the one.
-    expect(visibleText().match(/0\.0 %/g) ?? []).toHaveLength(1);
+    expect(visibleText().match(/0\.0%/g) ?? []).toHaveLength(1);
   });
 
   it("draws the null token for a tracked vessel whose name was not read", async () => {

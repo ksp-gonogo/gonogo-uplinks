@@ -131,7 +131,7 @@ function meterParts(tree: HTMLElement, label: string) {
 
 /**
  * The dose meter two minutes after contact loss. The crew model has carried
- * Jebediah's dose from 78 % to 83 %, and the meter must not draw that 83 % as
+ * Jebediah's dose from 78% to 83%, and the meter must not draw that 83% as
  * though anybody observed it: the bar stays at the last observation, marked,
  * and the model's figure is the pair of marks on the track.
  */

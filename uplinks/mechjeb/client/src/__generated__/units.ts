@@ -17,8 +17,10 @@
 export type KnownSitrepUnit =
   | "%"
   | "1"
+  | "Hz"
   | "K"
   | "Mit"
+  | "W"
   | "W/m²"
   | "bit"
   | "bit/s"

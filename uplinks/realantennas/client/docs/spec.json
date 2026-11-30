@@ -143,6 +143,10 @@
           "unit": "dB"
         },
         {
+          "name": "idlePowerDrawEc",
+          "unit": "units/s"
+        },
+        {
           "name": "index",
           "unit": "count"
         },
@@ -230,6 +234,47 @@
       }
     },
     {
+      "id": "realantennas.commsModel",
+      "payload": "RealAntennasCommsModel",
+      "array": false,
+      "fields": [
+        {
+          "name": "minRelayTechLevel",
+          "unit": "count"
+        },
+        {
+          "name": "nodes",
+          "shape": "RealAntennasModelNode[]"
+        },
+        {
+          "name": "occluders",
+          "shape": "RealAntennasModelBody[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "realantennas.editor.antennaFigures",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "realantennas.editor.power",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
       "id": "realantennas.fleet",
       "payload": "RealAntennasFleetRow",
       "array": true,
@@ -305,6 +350,24 @@
         "delivery": "lossy-latest",
         "delay": "delayed"
       }
+    },
+    {
+      "id": "realantennas.stations.antennaFigures",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "realantennas.vessel.antennaFigures",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
     }
   ],
   "nestedPayloads": [
@@ -334,6 +397,23 @@
       ]
     },
     {
+      "name": "RealAntennasEditorAntenna",
+      "fields": [
+        {
+          "name": "condition",
+          "unit": "text"
+        },
+        {
+          "name": "idlePowerDrawEc",
+          "unit": "units/s"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
       "name": "RealAntennasLastBorrow",
       "fields": [
         {
@@ -351,6 +431,316 @@
         {
           "name": "turnedUt",
           "unit": "ut"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasModelAntenna",
+      "fields": [
+        {
+          "name": "aim",
+          "unit": "enum"
+        },
+        {
+          "name": "aimAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "aimAzimuth",
+          "unit": "°"
+        },
+        {
+          "name": "aimBodyIndex",
+          "unit": "count"
+        },
+        {
+          "name": "aimElevation",
+          "unit": "°"
+        },
+        {
+          "name": "aimForward",
+          "unit": "°"
+        },
+        {
+          "name": "aimLabel",
+          "unit": "text"
+        },
+        {
+          "name": "aimLatitude",
+          "unit": "°"
+        },
+        {
+          "name": "aimLongitude",
+          "unit": "°"
+        },
+        {
+          "name": "aimNodeId",
+          "unit": "id"
+        },
+        {
+          "name": "band",
+          "unit": "text"
+        },
+        {
+          "name": "beamwidthDegrees",
+          "unit": "°"
+        },
+        {
+          "name": "beamwidthRadians",
+          "unit": "rad"
+        },
+        {
+          "name": "codingRate",
+          "unit": "ratio"
+        },
+        {
+          "name": "dishId",
+          "unit": "id"
+        },
+        {
+          "name": "encoderName",
+          "unit": "text"
+        },
+        {
+          "name": "encoderRequiredEbN0Db",
+          "unit": "dB"
+        },
+        {
+          "name": "encoderTechLevel",
+          "unit": "count"
+        },
+        {
+          "name": "frequencyHz",
+          "unit": "Hz"
+        },
+        {
+          "name": "gainDbi",
+          "unit": "dB"
+        },
+        {
+          "name": "groundBodyIndex",
+          "unit": "count"
+        },
+        {
+          "name": "id",
+          "unit": "id"
+        },
+        {
+          "name": "minSymbolRateHz",
+          "unit": "Hz"
+        },
+        {
+          "name": "modulationBits",
+          "unit": "count"
+        },
+        {
+          "name": "noiseTemperatureKelvin",
+          "unit": "K"
+        },
+        {
+          "name": "powerDrawEc",
+          "unit": "units/s"
+        },
+        {
+          "name": "requiredEbN0Db",
+          "unit": "dB"
+        },
+        {
+          "name": "steerable",
+          "unit": "flag"
+        },
+        {
+          "name": "symbolRateHz",
+          "unit": "Hz"
+        },
+        {
+          "name": "techLevel",
+          "unit": "count"
+        },
+        {
+          "name": "txPowerDbm",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasModelBody",
+      "fields": [
+        {
+          "name": "bodyIndex",
+          "unit": "count"
+        },
+        {
+          "name": "isStar",
+          "unit": "flag"
+        },
+        {
+          "name": "radiusMeters",
+          "unit": "m"
+        },
+        {
+          "name": "temperatureInQuestion",
+          "unit": "flag"
+        },
+        {
+          "name": "temperatureKelvin",
+          "unit": "K"
+        },
+        {
+          "name": "thermal",
+          "shape": "RealAntennasModelThermal"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasModelNode",
+      "fields": [
+        {
+          "name": "antennas",
+          "shape": "RealAntennasModelAntenna[]"
+        },
+        {
+          "name": "bodyIndex",
+          "unit": "count"
+        },
+        {
+          "name": "id",
+          "unit": "id"
+        },
+        {
+          "name": "isGroundStation",
+          "unit": "flag"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasModelThermal",
+      "fields": [
+        {
+          "name": "albedo",
+          "unit": "ratio"
+        },
+        {
+          "name": "atmosphereTemperature",
+          "unit": "K"
+        },
+        {
+          "name": "coreTemperatureOffset",
+          "unit": "K"
+        },
+        {
+          "name": "hasAtmosphere",
+          "unit": "flag"
+        },
+        {
+          "name": "isSun",
+          "unit": "flag"
+        },
+        {
+          "name": "solarLuminosity",
+          "unit": "W"
+        },
+        {
+          "name": "stefanBoltzmann",
+          "unit": "W/m²/K⁴"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasPlanAntenna",
+      "fields": [
+        {
+          "name": "antennaId",
+          "unit": "id"
+        },
+        {
+          "name": "band",
+          "unit": "text"
+        },
+        {
+          "name": "beamwidth",
+          "unit": "°"
+        },
+        {
+          "name": "codingRate",
+          "unit": "ratio"
+        },
+        {
+          "name": "encoderName",
+          "unit": "text"
+        },
+        {
+          "name": "encoderRequiredEbN0",
+          "unit": "dB"
+        },
+        {
+          "name": "encoderTechLevel",
+          "unit": "count"
+        },
+        {
+          "name": "frequency",
+          "unit": "Hz"
+        },
+        {
+          "name": "gain",
+          "unit": "dB"
+        },
+        {
+          "name": "microwaveTemperature",
+          "unit": "K"
+        },
+        {
+          "name": "minSymbolRate",
+          "unit": "Hz"
+        },
+        {
+          "name": "modulationBits",
+          "unit": "count"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "powerDrawEc",
+          "unit": "units/s"
+        },
+        {
+          "name": "steerable",
+          "unit": "flag"
+        },
+        {
+          "name": "symbolRate",
+          "unit": "Hz"
+        },
+        {
+          "name": "techLevel",
+          "unit": "count"
+        },
+        {
+          "name": "txPowerDbm",
+          "unit": "dB"
+        }
+      ]
+    },
+    {
+      "name": "RealAntennasStationFigures",
+      "fields": [
+        {
+          "name": "antennas",
+          "shape": "RealAntennasPlanAntenna[]"
+        },
+        {
+          "name": "bodyName",
+          "unit": "text"
+        },
+        {
+          "name": "id",
+          "unit": "id"
+        },
+        {
+          "name": "name",
+          "unit": "text"
         }
       ]
     },
@@ -619,7 +1009,8 @@
         "realantennas.antennaChains",
         "realantennas.retargeting",
         "trackingStation.bodies",
-        "trackingStation.catalog"
+        "trackingStation.catalog",
+        "commandCentre.roster"
       ],
       "requires": "realantennas",
       "suppressesVanillaBase": false,

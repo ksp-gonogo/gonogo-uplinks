@@ -33,7 +33,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=testflight-v
 | Uplink id | `testflight` |
 | Wraps | TestFlight (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -44,7 +44,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=testflight-v
 | --- | --- | --- | --- |
 | `testflight.reliability` | `TestFlightReliabilitySummary` | lossy-latest | delayed |
 | `testflight.reliabilityParts` | `TestFlightReliabilityPart[]` | lossy-latest | delayed |
-| `testflight.available` | – | lossy-latest | true-now |
+| `testflight.available` | — | lossy-latest | true-now |
 
 | Payload | Fields |
 | --- | --- |
@@ -69,9 +69,9 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=testflight-v
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `testflight-reliability-updates` | `vessel-catalog.updates` | – | only while `testflight` | 2 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `testflight-reliability-updates` | `vessel-catalog.updates` | — | only while `testflight` |  |
 
 </details>
 

@@ -2006,7 +2006,7 @@ describe("CameraFeed: signal quality badge", () => {
     });
 
     await screen.findByRole("button", { name: /starboard cam/i });
-    await waitFor(() => expect(visibleText()).toContain("100 %"));
+    await waitFor(() => expect(visibleText()).toContain("100%"));
     expect(screen.queryByLabelText(/signal delay/i)).toBeNull();
     expect(visibleText()).not.toContain("3.8");
   });
@@ -2026,9 +2026,9 @@ describe("CameraFeed: signal quality badge", () => {
     // whole reading. The accessible name is the SPOKEN form, which is the
     // point of routing it through speakQuantity: a screen reader announcing
     // "72 percent" beats one announcing "72 percent-sign".
-    await waitFor(() => expect(headerText()).toContain("SIGNAL 72 %"));
+    await waitFor(() => expect(headerText()).toContain("SIGNAL 72%"));
     expect(frameText()).toMatch(/starboard cam/i);
-    expect(frameText()).not.toContain("72 %");
+    expect(frameText()).not.toContain("72%");
   });
 
   it("shows a clear no-signal state when comm.connected is false", async () => {
@@ -2045,7 +2045,7 @@ describe("CameraFeed: signal quality badge", () => {
     expect(frameText()).toMatch(/starboard cam/i);
     expect(frameText()).not.toContain("NO LINK");
     // The stale strength percentage is not shown alongside a lost link.
-    expect(visibleText()).not.toContain("72 %");
+    expect(visibleText()).not.toContain("72%");
   });
 
   it("covers the picture with static while the link is lost and uncovers it when the link returns", async () => {
@@ -2059,7 +2059,7 @@ describe("CameraFeed: signal quality badge", () => {
     act(() => {
       emitComms(stream, { signalStrength: 1.0, connected: true });
     });
-    await waitFor(() => expect(headerText()).toContain("SIGNAL 100 %"));
+    await waitFor(() => expect(headerText()).toContain("SIGNAL 100%"));
     expect(covered()).toBeNull();
 
     act(() => {
@@ -2085,7 +2085,7 @@ describe("CameraFeed: signal quality badge", () => {
       act(() => {
         emitComms(stream, { signalStrength: 1.0, connected: true });
       });
-      await waitFor(() => expect(headerText()).toContain("SIGNAL 100 %"));
+      await waitFor(() => expect(headerText()).toContain("SIGNAL 100%"));
       return stream;
     }
 
@@ -2172,7 +2172,7 @@ describe("CameraFeed: signal quality badge", () => {
     act(() => {
       emitComms(stream, { signalStrength: 1.0, connected: true });
     });
-    await waitFor(() => expect(headerText()).toContain("SIGNAL 100 %"));
+    await waitFor(() => expect(headerText()).toContain("SIGNAL 100%"));
 
     act(() => {
       sidecar.setCameras([]);

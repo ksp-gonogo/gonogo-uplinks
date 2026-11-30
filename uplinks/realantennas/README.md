@@ -33,7 +33,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realantennas-v
 | Uplink id | `realantennas` |
 | Wraps | RealAntennas (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -46,17 +46,29 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realantennas-v
 | `comms.linkMargin` | `CommsLinkMargin` | lossy-latest | delayed |
 | `realantennas.antennaChains` | `RealAntennasAntennaChain[]` | lossy-latest | delayed |
 | `realantennas.antennas` | `RealAntennasAntennaState[]` | lossy-latest | delayed |
+| `realantennas.commsModel` | `RealAntennasCommsModel` | lossy-latest | delayed |
 | `realantennas.fleet` | `RealAntennasFleetRow[]` | lossy-latest | delayed |
 | `realantennas.hopRates` | `RealAntennasHopRate[]` | lossy-latest | delayed |
 | `realantennas.retargeting` | `RealAntennasVesselRetargeting[]` | lossy-latest | delayed |
-| `realantennas.available` | – | lossy-latest | true-now |
+| `realantennas.available` | — | lossy-latest | true-now |
+| `realantennas.editor.antennaFigures` | — | lossy-latest | delayed |
+| `realantennas.editor.power` | — | lossy-latest | delayed |
+| `realantennas.stations.antennaFigures` | — | lossy-latest | delayed |
+| `realantennas.vessel.antennaFigures` | — | lossy-latest | delayed |
 
 | Payload | Fields |
 | --- | --- |
 | `RealAntennasBorrowedDish` | `dishId` id, `dishName` text, `peerId` id, `previousAim` text, `sinceUt` ut |
+| `RealAntennasEditorAntenna` | `condition` text, `idlePowerDrawEc` units/s, `partId` id |
 | `RealAntennasHopExt` | `band` text, `beamwidth` °, `codingRate` ratio, `encoder` text, `modulationBits` count, `powerDrawEc` units/s, `requiredEbN0` dB, `reverseBitsPerSec` bit/s, `rxAntennaId` id, `techLevel` count, `txAntennaId` id |
 | `RealAntennasLastBorrow` | `endedUt` ut, `outcome` text, `peerId` id, `turnedUt` ut |
+| `RealAntennasModelAntenna` | `aim` enum, `aimAltitude` m, `aimAzimuth` °, `aimBodyIndex` count, `aimElevation` °, `aimForward` °, `aimLabel` text, `aimLatitude` °, `aimLongitude` °, `aimNodeId` id, `band` text, `beamwidthDegrees` °, `beamwidthRadians` rad, `codingRate` ratio, `dishId` id, `encoderName` text, `encoderRequiredEbN0Db` dB, `encoderTechLevel` count, `frequencyHz` Hz, `gainDbi` dB, `groundBodyIndex` count, `id` id, `minSymbolRateHz` Hz, `modulationBits` count, `noiseTemperatureKelvin` K, `powerDrawEc` units/s, `requiredEbN0Db` dB, `steerable` flag, `symbolRateHz` Hz, `techLevel` count, `txPowerDbm` dB |
+| `RealAntennasModelBody` | `bodyIndex` count, `isStar` flag, `radiusMeters` m, `temperatureInQuestion` flag, `temperatureKelvin` K, `thermal` RealAntennasModelThermal |
+| `RealAntennasModelNode` | `antennas` RealAntennasModelAntenna[], `bodyIndex` count, `id` id, `isGroundStation` flag |
+| `RealAntennasModelThermal` | `albedo` ratio, `atmosphereTemperature` K, `coreTemperatureOffset` K, `hasAtmosphere` flag, `isSun` flag, `solarLuminosity` W, `stefanBoltzmann` W/m²/K⁴ |
+| `RealAntennasPlanAntenna` | `antennaId` id, `band` text, `beamwidth` °, `codingRate` ratio, `encoderName` text, `encoderRequiredEbN0` dB, `encoderTechLevel` count, `frequency` Hz, `gain` dB, `microwaveTemperature` K, `minSymbolRate` Hz, `modulationBits` count, `partId` id, `powerDrawEc` units/s, `steerable` flag, `symbolRate` Hz, `techLevel` count, `txPowerDbm` dB |
 | `RealAntennasStationExt` | `antennaCount` count, `techLevel` count |
+| `RealAntennasStationFigures` | `antennas` RealAntennasPlanAntenna[], `bodyName` text, `id` id, `name` text |
 | `RealAntennasTargetStep` | `altitude` m, `azimuth` °, `bodyName` text, `elevation` °, `forward` °, `latitude` °, `longitude` °, `mode` text, `vesselId` id |
 | `RealAntennasTargetStepArgs` | `altitude` m, `azimuth` °, `bodyName` text, `elevation` °, `forward` °, `latitude` °, `longitude` °, `mode` text, `vesselId` id |
 
@@ -84,11 +96,11 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realantennas-v
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `realantennas-comm-signal-badge` | `comm-signal.badges` | `comms.path`, `comms.link` | only while `realantennas` | 0 |  |
-| `realantennas-comm-signal-section` | `comm-signal.sections` | `comms.linkMargin`, `comms.path`, `comms.link` | only while `realantennas` | 3 |  |
-| `realantennas-comm-signal-antenna-targets` | `comm-signal.sections` | `realantennas.antennas`, `realantennas.antennaChains`, `realantennas.retargeting`, `trackingStation.bodies`, `trackingStation.catalog` | only while `realantennas` | 1 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `realantennas-comm-signal-badge` | `comm-signal.badges` | `comms.path`, `comms.link` | only while `realantennas` |  |
+| `realantennas-comm-signal-section` | `comm-signal.sections` | `comms.linkMargin`, `comms.path`, `comms.link` | only while `realantennas` |  |
+| `realantennas-comm-signal-antenna-targets` | `comm-signal.sections` | `realantennas.antennas`, `realantennas.antennaChains`, `realantennas.retargeting`, `trackingStation.bodies`, `trackingStation.catalog`, `commandCentre.roster` | only while `realantennas` |  |
 
 </details>
 

@@ -32,9 +32,9 @@ Angle of attack, stall, lift and drag from FAR.
 | --- | --- |
 | Widget id | `aerodynamics` |
 | Reads | `aero.state` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 4 × 7 |
 | Smallest size, in grid units | 4 × 5 |
-| Scenes | 4 |
 
 </details>
 
@@ -54,7 +54,7 @@ Angle of attack, stall, lift and drag from FAR.
 | Uplink id | `aero` |
 | Wraps | Ferram Aerospace Research (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -63,8 +63,15 @@ Angle of attack, stall, lift and drag from FAR.
 
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
+| `aero.editorTables` | `AeroEditorTables` | lossy-latest | delayed |
 | `aero.state` | `AeroState` | lossy-latest | delayed |
-| `aero.available` | – | lossy-latest | true-now |
+| `aero.available` | — | lossy-latest | true-now |
+| `aero.tables.available` | — | lossy-latest | true-now |
+
+| Payload | Fields |
+| --- | --- |
+| `AeroConfigTable` | `angleOfAttackAxis` °, `base` text, `commandAxis` 1, `densityAxis` kg/m³, `densityIncrement` text, `holdOutError` ratio, `machAxis` 1, `noseAxis.x` 1, `noseAxis.y` 1, `noseAxis.z` 1, `partIds` id, `pitch` text, `referencePoint.x` m, `referencePoint.y` m, `referencePoint.z` m, `rightAxis.x` 1, `rightAxis.y` 1, `rightAxis.z` 1, `sideslipAxis` °, `upAxis.x` 1, `upAxis.y` 1, `upAxis.z` 1 |
+| `AeroParachuteSpec` | `deployAltitude` m, `deployedArea` m², `minPressure` kPa, `partId` id, `preDeployedArea` m² |
 
 </details>
 

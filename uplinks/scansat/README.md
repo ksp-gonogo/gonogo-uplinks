@@ -33,9 +33,9 @@ SCANsat coverage of the current body, with your scanning vessels and anomalies.
 | Widget id | `scanning` |
 | Reads, as dotted paths (a Topic id or a field of its payload) | `scansat.available`, `scansat.scanningVessels`, `vessel.identity`, `trackingStation.bodies`, `vessel.surface`, `vessel.flight` |
 | Slots of its own | `scanning.sections` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 6 × 10 |
 | Smallest size, in grid units | 4 × 4 |
-| Scenes | 2 |
 
 </details>
 
@@ -56,7 +56,7 @@ SCANsat coverage of the current body, with your scanning vessels and anomalies.
 | Uplink id | `scansat` |
 | Wraps | SCANsat (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -65,13 +65,16 @@ SCANsat coverage of the current body, with your scanning vessels and anomalies.
 
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
+| `scansat.editor.scanners` | `ScansatEditorScanners` | lossy-latest | delayed |
 | `scansat.scanningVessels` | `ScanningVesselEntry[]` | lossy-latest | delayed |
 | `scansat.science` | `ScanScienceEntry[]` | lossy-latest | delayed |
-| `scansat.available` | – | lossy-latest | true-now |
+| `scansat.vessel.scanners` | `ScansatVesselScanners` | lossy-latest | delayed |
+| `scansat.available` | — | lossy-latest | true-now |
 
 | Payload | Fields |
 | --- | --- |
 | `ScanAnomalyEntry` | `detail` flag, `known` flag, `latitude` °, `longitude` °, `name` text |
+| `ScansatScannerRow` | `bestAlt` m, `fov` °, `lit` flag, `maxAlt` m, `minAlt` m, `partId` id, `partTitle` text, `rate` units/s, `requireLight` flag, `scanning` flag, `startAction` text, `startEvent` text, `stopAction` text, `stopEvent` text, `toggleAction` text, `types` id |
 | `ScanSensorEntry` | `bestAlt` m, `bestRange` flag, `fov` °, `inRange` flag, `maxAlt` m, `minAlt` m, `type` id |
 | `ScanTrackColor` | `a` count, `b` count, `g` count, `r` count |
 
@@ -80,13 +83,16 @@ SCANsat coverage of the current body, with your scanning vessels and anomalies.
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `scansat:biome` | `ground-track.base` | – | only while `scansat` | 1 | replaces the host surface; adds `show` (1) |
-| `scansat-footprint-overlay` | `ground-track.overlay` | – | only while `scansat` | 1 |  |
-| `scansat-coverage-panel` | `ground-track.sections` | – | only while `scansat` | 1 |  |
-| `scansat:altimetry` | `ground-track.base` | – | only while `scansat` | 1 | replaces the host surface; adds `show` (1) |
-| `scansat-coverage-sync` | `ground-track.overlay` | – | only while `scansat` | 0 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `scansat:biome` | `ground-track.base` | — | only while `scansat` | replaces the host surface; adds `show` (1) |
+| `scansat-footprint-overlay` | `ground-track.overlay` | — | only while `scansat` | adds `show` (1) |
+| `scansat-predicted-heat` | `ground-track.predicted` | `trackingStation.bodies` | only while `scansat` |  |
+| `scansat-predicted-legend` | `ground-track.sections` | — | only while `scansat` |  |
+| `scansat-scan-badge` | `ground-track.actions` | — | only while `scansat` |  |
+| `scansat-coverage-panel` | `ground-track.sections` | — | only while `scansat` | adds `show` (1) |
+| `scansat:altimetry` | `ground-track.base` | — | only while `scansat` | replaces the host surface; adds `show` (1) |
+| `scansat-coverage-sync` | `ground-track.overlay` | — | only while `scansat` |  |
 
 </details>
 
@@ -96,6 +102,8 @@ SCANsat coverage of the current body, with your scanning vessels and anomalies.
 | Contribution | Into | Computed from | Presence |
 | --- | --- | --- | --- |
 | `scansat:science-instruments` | `experiments.instruments` | `scansat.science`, `processor:scansat:science-reading` | only while `scansat` |
+| `scansat:scansat-plan-steps` | `flight-plan.steps` | — | only while `scansat` |
+| `scansat:scansat-plan-step-meters` | `flight-plan.step-meters` | — |  |
 
 </details>
 

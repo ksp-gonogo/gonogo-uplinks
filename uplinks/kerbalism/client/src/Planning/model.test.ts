@@ -695,7 +695,7 @@ describe("Kerbalism's model of a craft in the editor", () => {
         ],
         spreading(0.01),
       );
-      const water = (model: typeof m) =>
+      const water = (model: ReturnType<typeof aboard> | undefined) =>
         model?.resources?.find((r) => r.resource === "Water")?.perSecond;
       expect(water(m)).toBeCloseTo(-0.0005 * 2, 12);
       expect(water(m?.bounds?.least)).toBeCloseTo(-0.0005 * 1.99, 12);

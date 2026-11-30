@@ -799,6 +799,37 @@
       }
     },
     {
+      "id": "rp1.editorAvionics",
+      "payload": "Rp1EditorAvionics",
+      "array": false,
+      "fields": [
+        {
+          "name": "commandPartIds",
+          "unit": "id"
+        },
+        {
+          "name": "nearAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "nearBody",
+          "unit": "text"
+        },
+        {
+          "name": "units",
+          "shape": "Rp1EditorAvionicsUnit[]"
+        },
+        {
+          "name": "unknownCommandPartIds",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    },
+    {
       "id": "rp1.facilities",
       "payload": "Rp1FacilityEntry",
       "array": true,
@@ -2011,6 +2042,51 @@
       ]
     },
     {
+      "name": "Rp1EditorAvionicsUnit",
+      "fields": [
+        {
+          "name": "allowsAxial",
+          "unit": "flag"
+        },
+        {
+          "name": "crewed",
+          "unit": "flag"
+        },
+        {
+          "name": "dead",
+          "unit": "flag"
+        },
+        {
+          "name": "disabledPower",
+          "unit": "kW"
+        },
+        {
+          "name": "enabledPower",
+          "unit": "kW"
+        },
+        {
+          "name": "interplanetary",
+          "unit": "flag"
+        },
+        {
+          "name": "massLimit",
+          "unit": "t"
+        },
+        {
+          "name": "partId",
+          "unit": "text"
+        },
+        {
+          "name": "systemEnabled",
+          "unit": "flag"
+        },
+        {
+          "name": "toggleable",
+          "unit": "flag"
+        }
+      ]
+    },
+    {
       "name": "Rp1FacilityUpgradeRate",
       "fields": [
         {
@@ -3197,7 +3273,9 @@
         "rp1-vehicle-assembly.sections"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": true,
       "defaultSize": {

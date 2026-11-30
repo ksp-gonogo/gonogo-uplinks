@@ -31,6 +31,10 @@
           "unit": "ut"
         },
         {
+          "name": "experienceLevel",
+          "unit": "count"
+        },
+        {
           "name": "name",
           "unit": "text"
         },
@@ -59,6 +63,101 @@
       "disposition": {
         "delivery": "lossy-latest",
         "delay": "delayed"
+      }
+    },
+    {
+      "id": "kerbalism.editorPlan",
+      "payload": "KerbalismEditorPlan",
+      "array": false,
+      "fields": [
+        {
+          "name": "antennaInternalDraw",
+          "unit": "units/s"
+        },
+        {
+          "name": "antennaSendingDraw",
+          "unit": "units/s"
+        },
+        {
+          "name": "antennasNotRead",
+          "unit": "text"
+        },
+        {
+          "name": "comfortBonuses",
+          "unit": "text"
+        },
+        {
+          "name": "crewCapacity",
+          "unit": "count"
+        },
+        {
+          "name": "crewCount",
+          "unit": "count"
+        },
+        {
+          "name": "devices",
+          "shape": "KerbalismEditorDevice[]"
+        },
+        {
+          "name": "driveFileCapacity",
+          "unit": "MB"
+        },
+        {
+          "name": "driveFileUnlimited",
+          "unit": "flag"
+        },
+        {
+          "name": "driveSampleCapacity",
+          "unit": "MB"
+        },
+        {
+          "name": "driveSampleUnlimited",
+          "unit": "flag"
+        },
+        {
+          "name": "experiments",
+          "shape": "KerbalismEditorExperiment[]"
+        },
+        {
+          "name": "gravityRingDeployed",
+          "unit": "flag"
+        },
+        {
+          "name": "habitats",
+          "shape": "KerbalismEditorHabitat[]"
+        },
+        {
+          "name": "hasComms",
+          "unit": "flag"
+        },
+        {
+          "name": "processes",
+          "shape": "KerbalismEditorProcess[]"
+        },
+        {
+          "name": "realAntennasIdleDraw",
+          "unit": "units/s"
+        },
+        {
+          "name": "realAntennasSendingDrawLeast",
+          "unit": "units/s"
+        },
+        {
+          "name": "realAntennasSendingDrawMost",
+          "unit": "units/s"
+        },
+        {
+          "name": "scene",
+          "unit": "text"
+        },
+        {
+          "name": "thermal",
+          "shape": "KerbalismVesselThermal"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
       }
     },
     {
@@ -191,6 +290,10 @@
       "payload": "KerbalismProfile",
       "array": false,
       "fields": [
+        {
+          "name": "environment",
+          "shape": "KerbalismEnvironment"
+        },
         {
           "name": "name",
           "unit": "text"
@@ -392,6 +495,26 @@
           "unit": "bit/s"
         },
         {
+          "name": "deviceTransmit",
+          "unit": "flag"
+        },
+        {
+          "name": "ecActive",
+          "unit": "units/s"
+        },
+        {
+          "name": "ecIdle",
+          "unit": "units/s"
+        },
+        {
+          "name": "flaggedData",
+          "unit": "MB"
+        },
+        {
+          "name": "linked",
+          "unit": "flag"
+        },
+        {
           "name": "scienceTransmitted",
           "unit": "science"
         },
@@ -408,6 +531,47 @@
   ],
   "nestedPayloads": [
     {
+      "name": "KerbalismBodyThermal",
+      "fields": [
+        {
+          "name": "airAltitudes",
+          "unit": "m"
+        },
+        {
+          "name": "airTemperatures",
+          "unit": "K"
+        },
+        {
+          "name": "albedo",
+          "unit": "ratio"
+        },
+        {
+          "name": "atmosphereDepth",
+          "unit": "m"
+        },
+        {
+          "name": "bodyFlux",
+          "unit": "W/m²"
+        },
+        {
+          "name": "flyingAltitudeThreshold",
+          "unit": "m"
+        },
+        {
+          "name": "ocean",
+          "unit": "flag"
+        },
+        {
+          "name": "spaceAltitudeThreshold",
+          "unit": "m"
+        },
+        {
+          "name": "surfaceTemperature",
+          "unit": "K"
+        }
+      ]
+    },
+    {
       "name": "KerbalismCrewRule",
       "fields": [
         {
@@ -415,8 +579,20 @@
           "unit": "units/s"
         },
         {
+          "name": "drawFactor",
+          "unit": "1"
+        },
+        {
+          "name": "factorsNotRead",
+          "unit": "text"
+        },
+        {
           "name": "fatalThreshold",
           "unit": "units"
+        },
+        {
+          "name": "gainFactor",
+          "unit": "1"
         },
         {
           "name": "name",
@@ -450,6 +626,296 @@
       ]
     },
     {
+      "name": "KerbalismEditorAction",
+      "fields": [
+        {
+          "name": "label",
+          "unit": "text"
+        },
+        {
+          "name": "sets",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismEditorDevice",
+      "fields": [
+        {
+          "name": "actionLabel",
+          "unit": "text"
+        },
+        {
+          "name": "deployActions",
+          "shape": "KerbalismEditorAction[]"
+        },
+        {
+          "name": "deployDevice",
+          "unit": "text"
+        },
+        {
+          "name": "deployOrdinal",
+          "unit": "count"
+        },
+        {
+          "name": "deployed",
+          "unit": "flag"
+        },
+        {
+          "name": "device",
+          "unit": "text"
+        },
+        {
+          "name": "ecRate",
+          "unit": "units/s"
+        },
+        {
+          "name": "harvestType",
+          "unit": "count"
+        },
+        {
+          "name": "minPressure",
+          "unit": "kPa"
+        },
+        {
+          "name": "module",
+          "unit": "text"
+        },
+        {
+          "name": "ordinal",
+          "unit": "count"
+        },
+        {
+          "name": "partId",
+          "unit": "text"
+        },
+        {
+          "name": "researcherAboard",
+          "unit": "flag"
+        },
+        {
+          "name": "running",
+          "unit": "flag"
+        },
+        {
+          "name": "scanDataSize",
+          "unit": "MB"
+        },
+        {
+          "name": "scanType",
+          "unit": "count"
+        },
+        {
+          "name": "title",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismEditorExperiment",
+      "fields": [
+        {
+          "name": "actions",
+          "shape": "KerbalismEditorAction[]"
+        },
+        {
+          "name": "bodies",
+          "unit": "text"
+        },
+        {
+          "name": "dataSize",
+          "unit": "MB"
+        },
+        {
+          "name": "ecRate",
+          "unit": "units/s"
+        },
+        {
+          "name": "fullResultSeconds",
+          "unit": "s"
+        },
+        {
+          "name": "isSample",
+          "unit": "flag"
+        },
+        {
+          "name": "ordinal",
+          "unit": "count"
+        },
+        {
+          "name": "partId",
+          "unit": "text"
+        },
+        {
+          "name": "requirements",
+          "shape": "KerbalismRequirement[]"
+        },
+        {
+          "name": "situations",
+          "unit": "text"
+        },
+        {
+          "name": "state",
+          "unit": "text"
+        },
+        {
+          "name": "subjects",
+          "shape": "KerbalismExperimentSubject[]"
+        },
+        {
+          "name": "title",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismEditorHabitat",
+      "fields": [
+        {
+          "name": "partId",
+          "unit": "text"
+        },
+        {
+          "name": "pressurizable",
+          "unit": "flag"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismEditorProcess",
+      "fields": [
+        {
+          "name": "actionLabel",
+          "unit": "text"
+        },
+        {
+          "name": "module",
+          "unit": "text"
+        },
+        {
+          "name": "ordinal",
+          "unit": "count"
+        },
+        {
+          "name": "partId",
+          "unit": "text"
+        },
+        {
+          "name": "resource",
+          "unit": "text"
+        },
+        {
+          "name": "running",
+          "unit": "flag"
+        },
+        {
+          "name": "valveIndex",
+          "unit": "count"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismEnvironment",
+      "fields": [
+        {
+          "name": "backgroundFlux",
+          "unit": "W/m²"
+        },
+        {
+          "name": "bodies",
+          "shape": "*KerbalismBodyThermal"
+        },
+        {
+          "name": "comfortCallHome",
+          "unit": "ratio"
+        },
+        {
+          "name": "comfortExercise",
+          "unit": "ratio"
+        },
+        {
+          "name": "comfortFirmGround",
+          "unit": "ratio"
+        },
+        {
+          "name": "comfortLivingSpace",
+          "unit": "m³"
+        },
+        {
+          "name": "comfortNotAlone",
+          "unit": "ratio"
+        },
+        {
+          "name": "comfortPanorama",
+          "unit": "ratio"
+        },
+        {
+          "name": "comfortPlants",
+          "unit": "ratio"
+        },
+        {
+          "name": "homeBody",
+          "unit": "text"
+        },
+        {
+          "name": "poisoningFactor",
+          "unit": "1"
+        },
+        {
+          "name": "poisoningThreshold",
+          "unit": "ratio"
+        },
+        {
+          "name": "pressureFactor",
+          "unit": "1"
+        },
+        {
+          "name": "starFlux",
+          "unit": "W/m²"
+        },
+        {
+          "name": "starFluxDistance",
+          "unit": "m"
+        },
+        {
+          "name": "stefanBoltzmann",
+          "unit": "W/m²/K⁴"
+        },
+        {
+          "name": "stressBreakdownRate",
+          "unit": "1"
+        },
+        {
+          "name": "stressBreakdowns",
+          "unit": "flag"
+        },
+        {
+          "name": "stressExperienceBonus",
+          "unit": "ratio"
+        },
+        {
+          "name": "survivalRange",
+          "unit": "K"
+        },
+        {
+          "name": "survivalTemperature",
+          "unit": "K"
+        },
+        {
+          "name": "transmitScience",
+          "unit": "flag"
+        },
+        {
+          "name": "transmitterActiveEcFactor",
+          "unit": "1"
+        },
+        {
+          "name": "transmitterPassiveEcFactor",
+          "unit": "1"
+        }
+      ]
+    },
+    {
       "name": "KerbalismEvaRule",
       "fields": [
         {
@@ -463,6 +929,56 @@
         {
           "name": "problem",
           "unit": "units"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismExperimentBiome",
+      "fields": [
+        {
+          "name": "biome",
+          "unit": "text"
+        },
+        {
+          "name": "scienceMax",
+          "unit": "science"
+        },
+        {
+          "name": "scienceRemaining",
+          "unit": "science"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismExperimentSubject",
+      "fields": [
+        {
+          "name": "biomeKind",
+          "unit": "text"
+        },
+        {
+          "name": "biomeSplit",
+          "unit": "flag"
+        },
+        {
+          "name": "biomes",
+          "shape": "KerbalismExperimentBiome[]"
+        },
+        {
+          "name": "body",
+          "unit": "text"
+        },
+        {
+          "name": "scienceMax",
+          "unit": "science"
+        },
+        {
+          "name": "scienceRemaining",
+          "unit": "science"
+        },
+        {
+          "name": "situation",
+          "unit": "text"
         }
       ]
     },
@@ -573,6 +1089,10 @@
       "name": "KerbalismProcessDef",
       "fields": [
         {
+          "name": "dumpAlways",
+          "unit": "flag"
+        },
+        {
           "name": "dumpValves",
           "unit": "text"
         },
@@ -591,6 +1111,10 @@
         {
           "name": "outputs",
           "unit": "units/s"
+        },
+        {
+          "name": "title",
+          "unit": "text"
         }
       ]
     },
@@ -674,6 +1198,23 @@
       ]
     },
     {
+      "name": "KerbalismRequirement",
+      "fields": [
+        {
+          "name": "name",
+          "unit": "text"
+        },
+        {
+          "name": "text",
+          "unit": "text"
+        },
+        {
+          "name": "value",
+          "unit": "1"
+        }
+      ]
+    },
+    {
       "name": "KerbalismResource",
       "fields": [
         {
@@ -727,6 +1268,10 @@
           "unit": "flag"
         },
         {
+          "name": "dangerThreshold",
+          "unit": "units"
+        },
+        {
           "name": "degeneration",
           "unit": "units/s"
         },
@@ -735,12 +1280,20 @@
           "unit": "units"
         },
         {
+          "name": "individuality",
+          "unit": "1"
+        },
+        {
           "name": "input",
           "unit": "text"
         },
         {
           "name": "interval",
           "unit": "s"
+        },
+        {
+          "name": "lifetime",
+          "unit": "flag"
         },
         {
           "name": "modifiers",
@@ -761,6 +1314,22 @@
         {
           "name": "ratePerSecond",
           "unit": "units/s"
+        },
+        {
+          "name": "ratio",
+          "unit": "1"
+        },
+        {
+          "name": "title",
+          "unit": "text"
+        },
+        {
+          "name": "variance",
+          "unit": "1"
+        },
+        {
+          "name": "warningThreshold",
+          "unit": "units"
         }
       ]
     },
@@ -849,6 +1418,31 @@
         {
           "name": "targetName",
           "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KerbalismVesselThermal",
+      "fields": [
+        {
+          "name": "bodyCrossSection",
+          "unit": "m²"
+        },
+        {
+          "name": "bodyCrossSectionOrbitAverage",
+          "unit": "m²"
+        },
+        {
+          "name": "emissivity",
+          "unit": "ratio"
+        },
+        {
+          "name": "solarCrossSection",
+          "unit": "m²"
+        },
+        {
+          "name": "surfaceArea",
+          "unit": "m²"
         }
       ]
     }
@@ -1068,8 +1662,20 @@
           "unit": "MB/s"
         },
         {
+          "name": "cleaner",
+          "unit": "flag"
+        },
+        {
+          "name": "ecRate",
+          "unit": "units/s"
+        },
+        {
           "name": "effectiveRateMBps",
           "unit": "MB/s"
+        },
+        {
+          "name": "researcher",
+          "unit": "text"
         },
         {
           "name": "status",
@@ -1221,7 +1827,9 @@
         "ship-systems.life-support"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {
@@ -1257,7 +1865,9 @@
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {
@@ -1374,6 +1984,27 @@
       "deps": [
         "processor:kerbalism:crew-survival"
       ],
+      "requires": "kerbalism",
+      "settings": []
+    },
+    {
+      "id": "kerbalism:kerbalism-plan-figures",
+      "contributes": "flight-plan.plan-figures",
+      "deps": [],
+      "requires": "kerbalism",
+      "settings": []
+    },
+    {
+      "id": "kerbalism:kerbalism-plan-steps",
+      "contributes": "flight-plan.steps",
+      "deps": [],
+      "requires": "kerbalism",
+      "settings": []
+    },
+    {
+      "id": "kerbalism:kerbalism-step-figures",
+      "contributes": "flight-plan.step-figures",
+      "deps": [],
       "requires": "kerbalism",
       "settings": []
     },

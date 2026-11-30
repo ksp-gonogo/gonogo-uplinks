@@ -35,9 +35,9 @@ A live view from a camera on the active craft.
 | Also reads, if the mod publishes them | `kerbcast.cameras`, `kerbcast.lens.<flightId>` |
 | Actions an input can be bound to | Next camera (`next-camera`): Switch to the next available camera, persisting the choice to the widget config (wraps round at the end of the list); Previous camera (`prev-camera`): Switch to the previous available camera (wraps round); Zoom in (`zoom-in`): Held: zooms in, field of view falling. Live, this drives the camera; above the staged delay threshold it turns the staged zoom wheel across its whole range in six seconds and sends nothing until the commit; Zoom out (`zoom-out`): Held: zooms out, field of view rising. Live, this drives the camera; above the staged delay threshold it turns the staged zoom wheel across its whole range in six seconds and sends nothing until the commit; Pan yaw axis (`pan-yaw`): Analog yaw rate, -1..1. Positive = right. Live, this is the camera's pan rate at up to its max pan speed; above the staged delay threshold it turns the staged yaw wheel at up to 30 degrees per second, clamped to the camera's yaw envelope, and sends nothing until the commit; Pan pitch axis (`pan-pitch`): Analog pitch rate, -1..1. Positive = up. Live, this is the camera's pan rate at up to its max pan speed; above the staged delay threshold it turns the staged pitch wheel at up to 30 degrees per second, clamped to the camera's pitch envelope, and sends nothing until the commit. A camera with no pitch envelope does not move either way |
 | Slots of its own | `camera-feed.overlay` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 9 × 8 |
 | Smallest size, in grid units | 7 × 6 |
-| Scenes | 7 |
 
 </details>
 
@@ -57,7 +57,7 @@ A live view from a camera on the active craft.
 | Uplink id | `kerbcast` |
 | Wraps | kerbcast (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -68,7 +68,7 @@ A live view from a camera on the active craft.
 | --- | --- | --- | --- |
 | `kerbcast.cameras` | `KerbcastCameraEntry[]` | lossy-latest | delayed |
 | `kerbcast.craftKnowledge` | `KerbcastCraftKnowledgeEntry[]` | lossy-latest | true-now |
-| `kerbcast.available` | – | lossy-latest | true-now |
+| `kerbcast.available` | — | lossy-latest | true-now |
 
 </details>
 
@@ -94,10 +94,10 @@ A live view from a camera on the active craft.
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `kerbcast-crew-avatar` | `crew-status.avatar` | – | only while `kerbcast` | 0 |  |
-| `kerbcast-docking-camera` | `rendezvous.camera` | `kerbcast.cameras` | only while `kerbcast` | 1 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `kerbcast-crew-avatar` | `crew-status.avatar` | — | only while `kerbcast` |  |
+| `kerbcast-docking-camera` | `rendezvous.camera` | `kerbcast.cameras` | only while `kerbcast` |  |
 
 </details>
 

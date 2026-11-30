@@ -35,7 +35,9 @@
         "rp1-vehicle-assembly.sections"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": true,
       "defaultSize": {

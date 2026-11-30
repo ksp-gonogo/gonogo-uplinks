@@ -2,6 +2,9 @@
   "id": "aero",
   "name": "Ferram Aerospace Research",
   "description": "Adds Ferram Aerospace Research's own aerodynamics data to the dashboard, including through its own Aerodynamics widget.",
+  "widgets": [
+    "aerodynamics"
+  ],
   "author": "jpeps",
   "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
   "mod": {
@@ -12,8 +15,8 @@
   "minAppVersion": "0.0.0",
   "apiVersion": "7.0.0",
   "contractMajor": 52,
-  "contractMinor": 2,
+  "contractMinor": 12,
   "bundleUrl": "aero/aero.client.js",
   "integrity": "",
-  "sdkVersion": "1.0.0"
+  "sdkVersion": "1.0.0-pin.g7bc5113ceb43"
 }

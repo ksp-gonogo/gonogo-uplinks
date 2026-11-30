@@ -33,7 +33,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realfuels-v
 | Uplink id | `realfuels` |
 | Wraps | RealFuels (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -44,7 +44,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realfuels-v
 | --- | --- | --- | --- |
 | `realfuels.boiloff` | `RealFuelsBoiloff` | lossy-latest | delayed |
 | `realfuels.engines` | `RealFuelsEngines` | lossy-latest | delayed |
-| `realfuels.available` | – | lossy-latest | true-now |
+| `realfuels.available` | — | lossy-latest | true-now |
 
 | Payload | Fields |
 | --- | --- |
@@ -55,9 +55,9 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realfuels-v
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `realfuels-fuel-status-section` | `fuel-status.sections` | `realfuels.engines`, `realfuels.boiloff` | only while `realfuels` | 3 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `realfuels-fuel-status-section` | `fuel-status.sections` | `realfuels.engines`, `realfuels.boiloff` | only while `realfuels` |  |
 
 </details>
 

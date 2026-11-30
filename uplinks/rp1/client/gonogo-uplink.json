@@ -2,6 +2,9 @@
   "id": "rp1",
   "name": "RP-1",
   "description": "Adds the RP-1 career to the dashboard: Programs, build queues, research.",
+  "widgets": [
+    "rp1-vehicle-assembly"
+  ],
   "author": "jpeps",
   "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
   "mod": {
@@ -12,8 +15,8 @@
   "minAppVersion": "0.0.0",
   "apiVersion": "7.0.0",
   "contractMajor": 52,
-  "contractMinor": 2,
+  "contractMinor": 12,
   "bundleUrl": "rp1/rp1.client.js",
   "integrity": "",
-  "sdkVersion": "1.0.0"
+  "sdkVersion": "1.0.0-pin.g7bc5113ceb43"
 }

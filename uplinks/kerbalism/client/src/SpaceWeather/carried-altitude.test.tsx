@@ -8,7 +8,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { renderWidget } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import recorded from "./__fixtures__/space-weather-climb.run.json" with { type: "json" };
+import recorded from "./recordings/space-weather-climb.run.json" with { type: "json" };
 // Importing the real module runs its module-load registerComponent(...), which
 // is what the registry lookup below and `renderWidget` both read.
 import "./index.js";

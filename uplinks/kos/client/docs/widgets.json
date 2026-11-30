@@ -1,6 +1,44 @@
 {
   "widgets": [
     {
+      "id": "kos-script-editor",
+      "name": "Script Editor",
+      "description": "Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.",
+      "tags": [
+        "kos",
+        "control"
+      ],
+      "channels": [],
+      "optionalChannels": [],
+      "commands": [],
+      "channelFamilies": [],
+      "optionalChannelFamilies": [],
+      "readsFromConfig": false,
+      "dataRequirements": [],
+      "fields": [],
+      "actions": [
+        {
+          "id": "save",
+          "label": "Save the open file",
+          "description": "Saves the file open in the editor to the Archive, with every screen's edits in it."
+        }
+      ],
+      "augmentSlots": [],
+      "contributionSlots": [],
+      "requires": [],
+      "replaces": null,
+      "pushable": false,
+      "defaultSize": {
+        "w": 18,
+        "h": 16
+      },
+      "minSize": {
+        "w": 10,
+        "h": 10
+      },
+      "tiny": false
+    },
+    {
       "id": "kos-script-runner",
       "name": "kOS Script Runner",
       "description": "Run a kerboscript on a kOS CPU and see the result.",
@@ -21,7 +59,9 @@
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {
@@ -50,13 +90,16 @@
       "optionalChannelFamilies": [],
       "readsFromConfig": false,
       "dataRequirements": [
-        "kos.processors"
+        "kos.processors",
+        "kos.scripts"
       ],
       "fields": [],
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {

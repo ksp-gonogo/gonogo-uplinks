@@ -33,9 +33,9 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | Widget id | `rp1-vehicle-assembly` |
 | Reads, as dotted paths (a Topic id or a field of its payload) | `rp1.available`, `rp1.warehouse`, `rp1.buildQueue`, `rp1.buildable`, `rp1.complexes`, `rp1.pads`, `rp1.operations`, `rp1.buildCost`, `rp1.tooling`, `career.status`, `rp1.budget`, `rp1.crew` |
 | Slots of its own | `rp1-vehicle-assembly.sections` |
+| Needs | a vessel in flight |
 | Default size, in grid units | 7 × 16 |
 | Smallest size, in grid units | 4 × 6 |
-| Scenes | 11 |
 
 </details>
 
@@ -62,7 +62,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | Uplink id | `rp1` |
 | Wraps | RP-1 (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.2, extension API 7.0.0 |
+| Built against | contract 52.12, extension API 7.0.0 |
 
 </details>
 
@@ -86,6 +86,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | `rp1.constructions` | `Rp1ConstructionEntry[]` | lossy-latest | delayed |
 | `rp1.crew` | `Rp1CrewEntry[]` | lossy-latest | delayed |
 | `rp1.crewProgram` | `Rp1CrewProgram` | lossy-latest | delayed |
+| `rp1.editorAvionics` | `Rp1EditorAvionics` | lossy-latest | true-now |
 | `rp1.facilities` | `Rp1FacilityEntry[]` | lossy-latest | delayed |
 | `rp1.fundTarget` | `Rp1FundTarget` | lossy-latest | delayed |
 | `rp1.lcPricing` | `Rp1LcPricing` | lossy-latest | delayed |
@@ -105,7 +106,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | `rp1.training` | `Rp1TrainingCourseEntry[]` | lossy-latest | delayed |
 | `rp1.trainingCatalogue` | `Rp1TrainingTemplateEntry[]` | lossy-latest | delayed |
 | `rp1.warehouse` | `Rp1WarehouseItemEntry[]` | lossy-latest | delayed |
-| `rp1.available` | – | lossy-latest | true-now |
+| `rp1.available` | — | lossy-latest | true-now |
 
 | Payload | Fields |
 | --- | --- |
@@ -123,6 +124,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | `Rp1ConstructionRateTable` | `id` id, `steps` Rp1ConstructionRateStep[] |
 | `Rp1CourseCostEntry` | `cost` Rp1BudgetHorizons, `id` id, `students` count |
 | `Rp1CrewCostEntry` | `cost` Rp1BudgetHorizons, `inFlight` flag, `name` id |
+| `Rp1EditorAvionicsUnit` | `allowsAxial` flag, `crewed` flag, `dead` flag, `disabledPower` kW, `enabledPower` kW, `interplanetary` flag, `massLimit` t, `partId` text, `systemEnabled` flag, `toggleable` flag |
 | `Rp1FacilityUpgradeRate` | `buildSeconds` s, `costPerDay` f/day, `facility` enum |
 | `Rp1FundingCurveKey` | `frac` ratio, `inTangent` 1, `outTangent` 1, `paidFraction` ratio |
 | `Rp1HireTarget` | `active` flag, `currentCount` count, `isResearch` flag, `lcId` id, `leftToHire` count, `targetCount` count, `timeLeft` s |
@@ -212,9 +214,9 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | `Rp1ProgramCompleteArgs` | `strategyId` id |
 | `Rp1ResearchRateArgs` | `workRate` ratio |
 | `Rp1RolloutArgs` | `id` id, `pad` id |
-| `Rp1TargetCancelArgs` | – |
+| `Rp1TargetCancelArgs` | — |
 | `Rp1TechResearchArgs` | `techId` id |
-| `Rp1ToolAllArgs` | – |
+| `Rp1ToolAllArgs` | — |
 | `Rp1ToolingRefitArgs` | `diameter` m, `length` m, `partId` id, `rfType` id |
 | `Rp1TrainingEnrolArgs` | `crew` id, `templateId` id |
 | `Rp1TrainingLeaveArgs` | `crewName` id |
@@ -225,28 +227,28 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 <details>
 <summary>Augments</summary>
 
-| Augment | Into | Reads | Presence | Scenes | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `rp1-crew-schedule` | `astronaut-complex.crew` | – |  | 2 |  |
-| `rp1-crew-training-badge` | `astronaut-complex.crew-badge` | `rp1.available`, `rp1.crew` |  | 1 |  |
-| `rp1-training-courses` | `astronaut-complex.tab` | `rp1.available`, `rp1.training`, `rp1.crew` |  | 2 |  |
-| `rp1-training-enrolment` | `astronaut-complex.tab` | `rp1.available`, `rp1.trainingCatalogue`, `rp1.crew`, `rp1.training`, `spaceCenter.crewRoster`, `rp1.budgetBreakdown` |  | 3 |  |
-| `rp1-contract-payload` | `contract-manager.sections` | – |  | 1 |  |
-| `rp1-facility-upgrades` | `space-center-status.sections` | `rp1.available`, `career.status`, `career.facilities`, `rp1.constructions`, `rp1.facilities`, `rp1.constructionRates` | only while `rp1` | 3 |  |
-| `rp1-finances` | `administration-building.screen-body` | `rp1.available`, `rp1.budget`, `rp1.budgetBreakdown`, `rp1.careerLedger`, `rp1.training`, `rp1.research` | only while `rp1` | 8 |  |
-| `rp1-leader-detail` | `administration-building.screen-body` | `rp1.available`, `rp1.leaders`, `career.status` | only while `rp1` | 2 |  |
-| `rp1-ksc-complexes` | `space-center-status.sections` | – |  | 13 |  |
-| `rp1-ksc-construction` | `space-center-status.sections` | – |  | 8 |  |
-| `rp1-launch-complex-status` | `launch-director.pad` | – |  | 2 |  |
-| `rp1-program-detail` | `administration-building.screen-body` | `rp1.available`, `rp1.programs`, `rp1.programSlots`, `rp1.programFundingCurves`, `rp1.confidence`, `career.status` | only while `rp1` | 6 |  |
-| `rp1-research-queue` | `research-and-development.sections` | – |  | 2 |  |
-| `rp1-start-research` | `research-and-development.sections` | `rp1.available`, `career.status`, `rp1.research` | only while `rp1` | 2 |  |
-| `rp1-vehicle-assembly-build-cost` | `rp1-vehicle-assembly.sections` | – |  | 1 |  |
-| `rp1-vehicle-assembly-building` | `rp1-vehicle-assembly.sections` | – |  | 1 |  |
-| `rp1-vehicle-assembly-buildable` | `rp1-vehicle-assembly.sections` | – |  | 1 |  |
-| `rp1-vehicle-assembly-tooling` | `rp1-vehicle-assembly.sections` | – |  | 1 |  |
-| `rp1-vehicle-assembly-warehouse` | `rp1-vehicle-assembly.sections` | – |  | 1 |  |
-| `rp1-warp-targets` | `warp-control.stepper` | – |  | 2 |  |
+| Augment | Into | Reads | Presence | Notes |
+| --- | --- | --- | --- | --- |
+| `rp1-crew-schedule` | `astronaut-complex.crew` | — |  |  |
+| `rp1-crew-training-badge` | `astronaut-complex.crew-badge` | `rp1.available`, `rp1.crew` |  |  |
+| `rp1-training-courses` | `astronaut-complex.tab` | `rp1.available`, `rp1.training`, `rp1.crew` |  |  |
+| `rp1-training-enrolment` | `astronaut-complex.tab` | `rp1.available`, `rp1.trainingCatalogue`, `rp1.crew`, `rp1.training`, `spaceCenter.crewRoster`, `rp1.budgetBreakdown` |  |  |
+| `rp1-contract-payload` | `contract-manager.sections` | — |  |  |
+| `rp1-facility-upgrades` | `space-center-status.sections` | `rp1.available`, `career.status`, `career.facilities`, `rp1.constructions`, `rp1.facilities`, `rp1.constructionRates` | only while `rp1` |  |
+| `rp1-finances` | `administration-building.screen-body` | `rp1.available`, `rp1.budget`, `rp1.budgetBreakdown`, `rp1.careerLedger`, `rp1.training`, `rp1.research` | only while `rp1` |  |
+| `rp1-leader-detail` | `administration-building.screen-body` | `rp1.available`, `rp1.leaders`, `career.status` | only while `rp1` |  |
+| `rp1-ksc-complexes` | `space-center-status.sections` | — |  |  |
+| `rp1-ksc-construction` | `space-center-status.sections` | — |  |  |
+| `rp1-launch-complex-status` | `launch-director.pad` | — |  |  |
+| `rp1-program-detail` | `administration-building.screen-body` | `rp1.available`, `rp1.programs`, `rp1.programSlots`, `rp1.programFundingCurves`, `rp1.confidence`, `career.status` | only while `rp1` |  |
+| `rp1-research-queue` | `research-and-development.sections` | — |  |  |
+| `rp1-start-research` | `research-and-development.sections` | `rp1.available`, `career.status`, `rp1.research` | only while `rp1` |  |
+| `rp1-vehicle-assembly-build-cost` | `rp1-vehicle-assembly.sections` | — |  |  |
+| `rp1-vehicle-assembly-building` | `rp1-vehicle-assembly.sections` | — |  |  |
+| `rp1-vehicle-assembly-buildable` | `rp1-vehicle-assembly.sections` | — |  |  |
+| `rp1-vehicle-assembly-tooling` | `rp1-vehicle-assembly.sections` | — |  |  |
+| `rp1-vehicle-assembly-warehouse` | `rp1-vehicle-assembly.sections` | — |  |  |
+| `rp1-warp-targets` | `warp-control.stepper` | — |  |  |
 
 </details>
 
@@ -256,7 +258,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | Contribution | Into | Computed from | Presence |
 | --- | --- | --- | --- |
 | `rp1:rp1-avionics-badge` | `navball.badges` | `rp1.avionics` | only while `rp1` |
-| `rp1:programs-screen` | `administration-building.screens` | – | only while `rp1` |
+| `rp1:programs-screen` | `administration-building.screens` | — | only while `rp1` |
 | `rp1:crew-core-stats` | `astronaut-complex.readouts` | `rp1.crew`, `rp1.crewProgram`, `rp1.budgetBreakdown`, `settings.rp1` | only while `rp1` |
 | `rp1:facility-tiers` | `space-center-status.facilities` | `rp1.facilities`, `system.uplink.gates` | only while `rp1` |
 | `rp1:rp1-simulation-badge` | `app.header-badges` | `rp1.simulation` | only while `rp1` |

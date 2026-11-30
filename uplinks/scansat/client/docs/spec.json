@@ -22,6 +22,29 @@
       }
     },
     {
+      "id": "scansat.editor.scanners",
+      "payload": "ScansatEditorScanners",
+      "array": false,
+      "fields": [
+        {
+          "name": "daylightCheck",
+          "unit": "flag"
+        },
+        {
+          "name": "homeRadius",
+          "unit": "m"
+        },
+        {
+          "name": "scanners",
+          "shape": "ScansatScannerRow[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
       "id": "scansat.scanningVessels",
       "payload": "ScanningVesselEntry",
       "array": true,
@@ -114,9 +137,101 @@
         "delivery": "lossy-latest",
         "delay": "delayed"
       }
+    },
+    {
+      "id": "scansat.vessel.scanners",
+      "payload": "ScansatVesselScanners",
+      "array": false,
+      "fields": [
+        {
+          "name": "daylightCheck",
+          "unit": "flag"
+        },
+        {
+          "name": "homeRadius",
+          "unit": "m"
+        },
+        {
+          "name": "scanners",
+          "shape": "ScansatScannerRow[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
     }
   ],
   "nestedPayloads": [
+    {
+      "name": "ScansatScannerRow",
+      "fields": [
+        {
+          "name": "bestAlt",
+          "unit": "m"
+        },
+        {
+          "name": "fov",
+          "unit": "°"
+        },
+        {
+          "name": "lit",
+          "unit": "flag"
+        },
+        {
+          "name": "maxAlt",
+          "unit": "m"
+        },
+        {
+          "name": "minAlt",
+          "unit": "m"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "partTitle",
+          "unit": "text"
+        },
+        {
+          "name": "rate",
+          "unit": "units/s"
+        },
+        {
+          "name": "requireLight",
+          "unit": "flag"
+        },
+        {
+          "name": "scanning",
+          "unit": "flag"
+        },
+        {
+          "name": "startAction",
+          "unit": "text"
+        },
+        {
+          "name": "startEvent",
+          "unit": "text"
+        },
+        {
+          "name": "stopAction",
+          "unit": "text"
+        },
+        {
+          "name": "stopEvent",
+          "unit": "text"
+        },
+        {
+          "name": "toggleAction",
+          "unit": "text"
+        },
+        {
+          "name": "types",
+          "unit": "id"
+        }
+      ]
+    },
     {
       "name": "ScanSensorEntry",
       "fields": [
@@ -230,7 +345,9 @@
         "scanning.sections"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": true,
       "defaultSize": {
@@ -251,7 +368,14 @@
       "channels": [],
       "requires": "scansat",
       "suppressesVanillaBase": false,
-      "settings": []
+      "settings": [
+        {
+          "key": "show",
+          "type": 1,
+          "label": "Show scan coverage",
+          "default": true
+        }
+      ]
     },
     {
       "id": "scansat-coverage-sync",
@@ -264,6 +388,39 @@
     {
       "id": "scansat-footprint-overlay",
       "augments": "ground-track.overlay",
+      "channels": [],
+      "requires": "scansat",
+      "suppressesVanillaBase": false,
+      "settings": [
+        {
+          "key": "show",
+          "type": 1,
+          "label": "Show footprints",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "scansat-predicted-heat",
+      "augments": "ground-track.predicted",
+      "channels": [
+        "trackingStation.bodies"
+      ],
+      "requires": "scansat",
+      "suppressesVanillaBase": false,
+      "settings": []
+    },
+    {
+      "id": "scansat-predicted-legend",
+      "augments": "ground-track.sections",
+      "channels": [],
+      "requires": "scansat",
+      "suppressesVanillaBase": false,
+      "settings": []
+    },
+    {
+      "id": "scansat-scan-badge",
+      "augments": "ground-track.actions",
       "channels": [],
       "requires": "scansat",
       "suppressesVanillaBase": false,
@@ -302,6 +459,19 @@
     }
   ],
   "contributions": [
+    {
+      "id": "scansat:scansat-plan-step-meters",
+      "contributes": "flight-plan.step-meters",
+      "deps": [],
+      "settings": []
+    },
+    {
+      "id": "scansat:scansat-plan-steps",
+      "contributes": "flight-plan.steps",
+      "deps": [],
+      "requires": "scansat",
+      "settings": []
+    },
     {
       "id": "scansat:science-instruments",
       "contributes": "experiments.instruments",

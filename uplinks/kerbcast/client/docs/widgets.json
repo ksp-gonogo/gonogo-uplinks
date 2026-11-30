@@ -59,7 +59,9 @@
         "camera-feed.overlay"
       ],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": true,
       "defaultSize": {

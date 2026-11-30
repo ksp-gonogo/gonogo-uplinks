@@ -22,6 +22,37 @@
       }
     },
     {
+      "id": "aero.editorTables",
+      "payload": "AeroEditorTables",
+      "array": false,
+      "fields": [
+        {
+          "name": "adiabaticIndex",
+          "unit": "1"
+        },
+        {
+          "name": "craftKey",
+          "unit": "text"
+        },
+        {
+          "name": "farVersion",
+          "unit": "text"
+        },
+        {
+          "name": "parachutes",
+          "shape": "AeroParachuteSpec[]"
+        },
+        {
+          "name": "tables",
+          "shape": "AeroConfigTable[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
       "id": "aero.state",
       "payload": "AeroState",
       "array": false,
@@ -91,9 +122,137 @@
         "delivery": "lossy-latest",
         "delay": "delayed"
       }
+    },
+    {
+      "id": "aero.tables.available",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
     }
   ],
-  "nestedPayloads": [],
+  "nestedPayloads": [
+    {
+      "name": "AeroConfigTable",
+      "fields": [
+        {
+          "name": "angleOfAttackAxis",
+          "unit": "°"
+        },
+        {
+          "name": "base",
+          "unit": "text"
+        },
+        {
+          "name": "commandAxis",
+          "unit": "1"
+        },
+        {
+          "name": "densityAxis",
+          "unit": "kg/m³"
+        },
+        {
+          "name": "densityIncrement",
+          "unit": "text"
+        },
+        {
+          "name": "holdOutError",
+          "unit": "ratio"
+        },
+        {
+          "name": "machAxis",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.z",
+          "unit": "1"
+        },
+        {
+          "name": "partIds",
+          "unit": "id"
+        },
+        {
+          "name": "pitch",
+          "unit": "text"
+        },
+        {
+          "name": "referencePoint.x",
+          "unit": "m"
+        },
+        {
+          "name": "referencePoint.y",
+          "unit": "m"
+        },
+        {
+          "name": "referencePoint.z",
+          "unit": "m"
+        },
+        {
+          "name": "rightAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "rightAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "rightAxis.z",
+          "unit": "1"
+        },
+        {
+          "name": "sideslipAxis",
+          "unit": "°"
+        },
+        {
+          "name": "upAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "upAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "upAxis.z",
+          "unit": "1"
+        }
+      ]
+    },
+    {
+      "name": "AeroParachuteSpec",
+      "fields": [
+        {
+          "name": "deployAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "deployedArea",
+          "unit": "m²"
+        },
+        {
+          "name": "minPressure",
+          "unit": "kPa"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "preDeployedArea",
+          "unit": "m²"
+        }
+      ]
+    }
+  ],
   "otherPayloads": [],
   "commands": [],
   "commandArgs": [],
@@ -119,7 +278,9 @@
       "actions": [],
       "augmentSlots": [],
       "contributionSlots": [],
-      "requires": [],
+      "requires": [
+        "flight"
+      ],
       "replaces": null,
       "pushable": false,
       "defaultSize": {

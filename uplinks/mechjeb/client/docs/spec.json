@@ -11,7 +11,111 @@
       "tier": "ckan"
     }
   },
-  "topics": [],
+  "topics": [
+    {
+      "id": "mechjeb.editorAscent",
+      "payload": "MechJebEditorAscent",
+      "array": false,
+      "fields": [
+        {
+          "name": "aoaLimitFadeoutPressure",
+          "unit": "kPa"
+        },
+        {
+          "name": "autoPath",
+          "unit": "flag"
+        },
+        {
+          "name": "autoTurnPercent",
+          "unit": "ratio"
+        },
+        {
+          "name": "autoTurnSpeedFactor",
+          "unit": "ratio"
+        },
+        {
+          "name": "autostage",
+          "unit": "flag"
+        },
+        {
+          "name": "autostageLimit",
+          "unit": "count"
+        },
+        {
+          "name": "autostagePostDelay",
+          "unit": "s"
+        },
+        {
+          "name": "autostagePreDelay",
+          "unit": "s"
+        },
+        {
+          "name": "correctiveSteering",
+          "unit": "flag"
+        },
+        {
+          "name": "correctiveSteeringGain",
+          "unit": "ratio"
+        },
+        {
+          "name": "craftName",
+          "unit": "text"
+        },
+        {
+          "name": "guidance",
+          "unit": "enum"
+        },
+        {
+          "name": "limitAoA",
+          "unit": "flag"
+        },
+        {
+          "name": "limitQa",
+          "unit": "1"
+        },
+        {
+          "name": "limitQaEnabled",
+          "unit": "flag"
+        },
+        {
+          "name": "maxAoA",
+          "unit": "°"
+        },
+        {
+          "name": "mechJebVersion",
+          "unit": "text"
+        },
+        {
+          "name": "skipCircularization",
+          "unit": "flag"
+        },
+        {
+          "name": "turnEndAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "turnEndAngle",
+          "unit": "°"
+        },
+        {
+          "name": "turnShapeExponent",
+          "unit": "ratio"
+        },
+        {
+          "name": "turnStartAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "turnStartVelocity",
+          "unit": "m/s"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    }
+  ],
   "nestedPayloads": [],
   "otherPayloads": [],
   "commands": [
@@ -98,7 +202,14 @@
     }
   ],
   "augments": [],
-  "contributions": [],
+  "contributions": [
+    {
+      "id": "mechjeb:mechjeb-ascent-step",
+      "contributes": "flight-plan.steps",
+      "deps": [],
+      "settings": []
+    }
+  ],
   "models": {
     "processors": [],
     "forwardModels": [],

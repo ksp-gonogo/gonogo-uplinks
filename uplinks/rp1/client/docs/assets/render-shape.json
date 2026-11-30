@@ -212,6 +212,11 @@
       "elements": 437,
       "text": "af085cff"
     },
+    "avionics-axial--default.png": {
+      "hash": "2879dd1157827478",
+      "elements": 293,
+      "text": "79935264"
+    },
     "avionics-controls-locked--default.png": {
       "hash": "062480ae55d88965",
       "elements": 293,
@@ -221,11 +226,6 @@
       "hash": "339f7b1f71d69192",
       "elements": 286,
       "text": "3d55d883"
-    },
-    "avionics-roll-only--default.png": {
-      "hash": "75cb4172bb16abc5",
-      "elements": 293,
-      "text": "cb7882c3"
     },
     "build-cost-absences-and-tech-gate--default.png": {
       "hash": "26cb0fac9275911c",
