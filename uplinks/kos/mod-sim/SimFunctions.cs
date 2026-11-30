@@ -79,7 +79,17 @@ namespace Gonogo.KosUplink.Sim
             {
                 throw FlightBindings.Unanswered($"{functionName.ToUpperInvariant()}()");
             }
-            function.Execute(shared);
+            if (KosShared.Guards(function))
+            {
+                lock (KosShared.Gate)
+                {
+                    function.Execute(shared);
+                }
+            }
+            else
+            {
+                function.Execute(shared);
+            }
             if (function.UsesAutoReturn)
             {
                 shared.Cpu.PushArgumentStack(function.ReturnValue);

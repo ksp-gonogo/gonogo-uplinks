@@ -36,6 +36,7 @@ namespace Gonogo.KosUplink.Sim
         /* The first line of a syntax error, which names a line and no file. */
         static readonly Regex SyntaxError = new(@"^(Syntax: [^\r\n]* at line (\d+))\r?(\n|$)");
         static readonly FieldInfo? CompilingPath = typeof(YieldFinishedCompile).GetField("path", BindingFlags.NonPublic | BindingFlags.Instance);
+        static readonly FieldInfo? CompileMode = typeof(YieldFinishedCompile).GetField("compileMode", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly Regex GroupRead = new(@"^push \$ag([1-9]|10)$", RegexOptions.IgnoreCase);
         /* The furthest a WAIT UNTIL's branch back to its wait can sit past the instruction reading an action group. */
         const int ConditionReach = 64;
@@ -92,7 +93,7 @@ namespace Gonogo.KosUplink.Sim
             var term = new SimTerminal(this);
             shared.Screen = term;
             shared.Interpreter = term;
-            shared.ScriptHandler = new KSScript();
+            shared.ScriptHandler = new SimScript();
             shared.BindingMgr = new SimBindingManager(shared);
             shared.FunctionManager = new SimFunctionManager(shared);
 
@@ -285,7 +286,17 @@ namespace Gonogo.KosUplink.Sim
             }
             var dt = Math.Max(0, Session.State.T - lastT);
             lastT = Session.State.T;
-            clock.Advance(dt);
+            if (WritesCompiled())
+            {
+                lock (KosShared.Gate)
+                {
+                    clock.Advance(dt);
+                }
+            }
+            else
+            {
+                clock.Advance(dt);
+            }
             WaitForCompile();
             var context = cpu.GetCurrentContext();
             var inProgram = context != null && context != cpu.GetInterpreterContext();
@@ -412,6 +423,28 @@ namespace Gonogo.KosUplink.Sim
                 looked = (code, code.Count, code.Exists(op => op is OpcodeCall call && call.ToString().Contains("stage()")));
             }
             WillStage = looked.Stages;
+        }
+
+        /*
+         * A COMPILE to a file packs it at the start of the first tick after it
+         * was compiled, which shows beforehand as a yield in its FILE mode. With
+         * a field kOS has renamed, every compile is taken for one.
+         */
+        bool WritesCompiled()
+        {
+            if (YieldsField?.GetValue(cpu) is not IList yields)
+            {
+                return true;
+            }
+            foreach (var y in yields)
+            {
+                if (y.GetType().GetField("detector")?.GetValue(y) is YieldFinishedCompile compile
+                    && (CompileMode == null || CompileMode.GetValue(compile)?.ToString() == "FILE"))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /*

@@ -9,7 +9,7 @@ namespace Gonogo.KosUplink.Tests.Sim
 {
     /// <summary>
     /// Starts kOS.Safe in the test process as kOS does at game start: its config,
-    /// its logger and its walk of kOS.Safe's own builtins. In the game the
+    /// its logger, its walk of kOS.Safe's own builtins and its instruction tables. In the game the
     /// player's kOS has done this before any session opens, and a session never
     /// does it itself.
     /// </summary>
@@ -33,6 +33,8 @@ namespace Gonogo.KosUplink.Tests.Sim
                     SafeHouse.Init(new TestConfig(), new VersionInfo(1, 6, 0, 1), "https://ksp-kos.github.io/KOS/", false, ".");
                 }
                 AssemblyWalkAttribute.Walk(new[] { typeof(kOS.Safe.Execution.CPU).Assembly });
+                kOS.Safe.Compilation.Opcode.InitMachineCodeData();
+                kOS.Safe.Compilation.CompiledObject.InitTypeData();
             }
         }
 

@@ -67,6 +67,7 @@ namespace Gonogo.KosUplink.Sim
             {
                 throw new InvalidOperationException("kOS has not started");
             }
+            KosShared.Prepare();
             foreach (var setup in setups)
             {
                 cpus.Add(new SimCpu(this, setup, archiveDir));

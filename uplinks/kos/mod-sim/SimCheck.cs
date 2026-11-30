@@ -33,7 +33,7 @@ namespace Gonogo.KosUplink.Sim
         public static List<Diagnostic> Diagnose(string text, string path)
         {
             var shared = new SimShared();
-            shared.ScriptHandler = new KSScript();
+            shared.ScriptHandler = new SimScript();
             var functions = new SimFunctionManager(shared);
             functions.Load();
             var options = new CompilerOptions
