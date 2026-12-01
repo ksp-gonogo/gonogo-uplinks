@@ -17,25 +17,28 @@ interface Queued {
 }
 
 let nextRequest = 1;
-/* `batches` is what the game's simulation last said of itself when it opened one. */
-let listening: { client: TelemetryClient; stop: () => void; batches: boolean } | undefined;
+/* `batches` and `sessions` are what the game's simulation last said of itself when it opened one. */
+let listening: { client: TelemetryClient; stop: () => void; batches: boolean; sessions: boolean } | undefined;
 const waiting = new Map<string, { resolve: (body: unknown) => void; reject: (e: Error) => void; opens: boolean }>();
 const queued: Queued[] = [];
 let sending = false;
 
 /* One subscription to the answers per stream, shared by every request. */
-function listen(client: TelemetryClient): { batches: boolean } {
+function listen(client: TelemetryClient): { batches: boolean; sessions: boolean } {
   if (listening?.client === client) return listening;
   listening?.stop();
-  const heard = { client, stop: () => {}, batches: false };
+  const heard = { client, stop: () => {}, batches: false, sessions: false };
   heard.stop = client.subscribe("kos.sim.result", (payload) => {
     const answer = payload as { requestId?: string; body?: string } | null;
     const pending = answer?.requestId ? waiting.get(answer.requestId) : undefined;
     if (!answer?.requestId || !pending) return;
     waiting.delete(answer.requestId);
     try {
-      const body = JSON.parse(answer.body ?? "{}") as { error?: string; batches?: boolean };
-      if (pending.opens) heard.batches = body.batches === true;
+      const body = JSON.parse(answer.body ?? "{}") as { error?: string; batches?: boolean; sessions?: boolean };
+      if (pending.opens) {
+        heard.batches = body.batches === true;
+        heard.sessions = body.sessions === true;
+      }
       if (body.error) pending.reject(new Error(body.error));
       else pending.resolve(body);
     } catch (e) {
@@ -63,8 +66,18 @@ function refusal(e: unknown): string {
   return why ? `kOS refused the simulation: ${why}` : "kOS refused the simulation";
 }
 
-/* Sends one command and stops the requests it carried, each with why, where the game refuses it. */
-async function dispatch(client: TelemetryClient, requestId: string, body: string, carried: readonly string[]): Promise<void> {
+/*
+ * Sends one command and stops the requests it carried, each with why, where
+ * the game refuses it. `kos.sim.session` steps simulations already open and
+ * is taken without the wait for a frame that `kos.sim` has.
+ */
+async function dispatch(
+  client: TelemetryClient,
+  command: "kos.sim" | "kos.sim.session",
+  requestId: string,
+  body: string,
+  carried: readonly string[],
+): Promise<void> {
   const refuse = (e: unknown) => {
     const why = refusal(e);
     for (const id of carried) {
@@ -74,7 +87,7 @@ async function dispatch(client: TelemetryClient, requestId: string, body: string
     }
   };
   try {
-    const ack: unknown = await client.dispatch("kos.sim", { requestId, body }).result;
+    const ack: unknown = await client.dispatch(command, { requestId, body }).result;
     if (typeof ack === "object" && ack !== null && Reflect.get(ack, "success") === false) refuse(ack);
   } catch (e) {
     refuse(e);
@@ -82,7 +95,7 @@ async function dispatch(client: TelemetryClient, requestId: string, body: string
 }
 
 /*
- * The game takes one `kos.sim` command a frame, so the requests that come
+ * The game takes one command at a time, so the requests that come
  * while one command waits for the game to take it go together in the next.
  * Each is still answered under its own id.
  */
@@ -108,14 +121,20 @@ async function sendQueued(): Promise<void> {
       continue;
     }
     const requests = batch.map((q) => `{"requestId":${JSON.stringify(q.requestId)},"body":${q.body}}`);
-    await dispatch(client, `kos-sim-${nextRequest++}`, `{"op":"batch","requests":[${requests.join(",")}]}`, ids);
+    await dispatch(
+      client,
+      listen(client).sessions ? "kos.sim.session" : "kos.sim",
+      `kos-sim-${nextRequest++}`,
+      `{"op":"batch","requests":[${requests.join(",")}]}`,
+      ids,
+    );
   }
   sending = false;
 }
 
 /**
  * Sends one request from a predicted run's kOS pilot to the kOS simulation in
- * the game, over the `kos.sim` command, and answers with what it answered on
+ * the game, over the `kos.sim` and `kos.sim.session` commands, and answers with what it answered on
  * `kos.sim.result`. Requests made while the game has yet to take the last
  * command share the next one, where the game's simulation takes them so.
  * Rejects with why, when there is no stream, the command is refused or no
@@ -137,7 +156,7 @@ export async function relay(message: unknown): Promise<unknown> {
   const body = JSON.stringify(message);
   /* An open reads the craft in the editor, which the game does as it takes the command, so it goes alone. */
   if (opens || !heard.batches) {
-    await dispatch(client, requestId, body, [requestId]);
+    await dispatch(client, "kos.sim", requestId, body, [requestId]);
     return answered;
   }
   queued.push({ requestId, body });

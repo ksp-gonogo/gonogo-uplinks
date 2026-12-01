@@ -131,6 +131,7 @@ public static class KosRtConfig
             typeof(KosDocEvent),
             // kos.sim: the player's kOS flying a predicted run of the craft in the editor
             typeof(KosSimArgs),
+            typeof(KosSimSessionArgs),
             typeof(KosSimResult),
             // kos.loadout: the CPUs of a craft being built and the files each takes at launch
             typeof(KosLoadoutCpu),

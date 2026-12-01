@@ -14,7 +14,7 @@ using SafeHouse = kOS.Safe.Utilities.SafeHouse;
 namespace Gonogo.KosUplink
 {
     /// <summary>
-    /// The <c>kos.sim</c> command: the player's own kOS flying predicted runs of
+    /// The <c>kos.sim</c> and <c>kos.sim.session</c> commands: the player's own kOS flying predicted runs of
     /// the craft in the VAB or SPH, on a thread of its own, answered on
     /// <c>kos.sim.result</c>.
     /// </summary>
@@ -23,7 +23,7 @@ namespace Gonogo.KosUplink
         private const string SimResource = "GonogoKosUplink.Sim.dll";
 
         private KosSimHost? _sim;
-        private bool _simOpen;
+        private volatile bool _simOpen;
 
         private void RegisterSim(IUplinkHost host)
         {
@@ -50,6 +50,22 @@ namespace Gonogo.KosUplink
                 _sim.Submit(a.RequestId, open);
                 return CommandResult.Ok();
             });
+            host.AddCommandHandler<KosSimSessionArgs, CommandResult>(KosChannels.SimSessionCommand, StepSim);
+        }
+
+        /// <summary>
+        /// The <c>kos.sim.session</c> command: queues requests for simulations
+        /// already open in this visit to the editor. It reads one flag and
+        /// queues for the simulation's thread, so it is safe on any thread.
+        /// </summary>
+        private CommandResult StepSim(KosSimSessionArgs a)
+        {
+            if (a == null || string.IsNullOrEmpty(a.RequestId) || !_simOpen || _sim == null)
+            {
+                return CommandResult.Fail(CommandErrorCode.NotFound);
+            }
+            _sim.Submit(a.RequestId, a.Body, sessionOnly: true);
+            return CommandResult.Ok();
         }
 
         /// <summary>Closes every simulation once the game has left the editor, since what they fly is the craft that was in it.</summary>
@@ -68,7 +84,7 @@ namespace Gonogo.KosUplink
          * Vessel, Body and Direction structures are then never seen by that walk,
          * which registers every Structure it finds into the player's own kOS.
          */
-        private static Action<string, string, Action<string, string>> LoadSim()
+        private static Action<string, string, bool, Action<string, string>> LoadSim()
         {
             using var stream = typeof(KosExtension).Assembly.GetManifestResourceStream(SimResource)
                 ?? throw new InvalidOperationException("the kOS simulation is missing from GonogoKosUplink.dll");
@@ -80,7 +96,7 @@ namespace Gonogo.KosUplink
             }
             var entry = Assembly.Load(bytes).GetType("Gonogo.KosUplink.Sim.KosSimEntry", throwOnError: true)!;
             var answer = entry.GetMethod("Answer", BindingFlags.Public | BindingFlags.Static)!;
-            return (Action<string, string, Action<string, string>>)Delegate.CreateDelegate(typeof(Action<string, string, Action<string, string>>), answer);
+            return (Action<string, string, bool, Action<string, string>>)Delegate.CreateDelegate(typeof(Action<string, string, bool, Action<string, string>>), answer);
         }
 
         /// <summary>

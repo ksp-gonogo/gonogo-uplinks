@@ -38,7 +38,32 @@ public class KosSimArgs
 }
 
 /// <summary>
-/// The answer to one <c>kos.sim</c> command, on the <c>kos.sim.result</c>
+/// Args for the <c>kos.sim.session</c> command: requests to simulations
+/// <c>kos.sim</c> has already opened, with the same <see cref="Body"/> and the
+/// same answers on <c>kos.sim.result</c>. It takes a <c>review</c>, a
+/// <c>close</c> and a <c>batch</c> of those, and refuses anything else, an
+/// <c>open</c> among them. Useful for stepping a predicted run without the
+/// wait a command that checks the save's research has. A simulation's
+/// <c>open</c> answers <c>sessions</c> true where this command is there.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepCommand("kos.sim.session")]
+public class KosSimSessionArgs
+{
+    /// <summary>Caller-generated correlation token, echoed on the matching <see cref="KosSimResult"/>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string RequestId { get; set; } = "";
+
+    /// <summary>The request, as JSON.</summary>
+    [SitrepUnit(Units.Text)]
+    public string Body { get; set; } = "";
+}
+
+/// <summary>
+/// The answer to one <c>kos.sim</c> or <c>kos.sim.session</c> request, on the <c>kos.sim.result</c>
 /// channel. Every screen receives every answer and keeps the ones whose
 /// <see cref="RequestId"/> it sent.
 /// </summary>

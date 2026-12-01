@@ -1103,9 +1103,25 @@ export interface KosSimArgs
 	body: string;
 }
 /**
-* The answer to one `kos.sim` command, on the `kos.sim.result` channel. Every
-* screen receives every answer and keeps the ones whose
-* `KosSimResult.requestId` it sent.
+* Args for the `kos.sim.session` command: requests to simulations `kos.sim`
+* has already opened, with the same `KosSimSessionArgs.body` and the same
+* answers on `kos.sim.result`. It takes a `review`, a `close` and a `batch` of
+* those, and refuses anything else, an `open` among them. Useful for stepping
+* a predicted run without the wait a command that checks the save's research
+* has. A simulation's `open` answers `sessions` true where this command is
+* there.
+*/
+export interface KosSimSessionArgs
+{
+	/** Caller-generated correlation token, echoed on the matching `KosSimResult`. */
+	requestId: string;
+	/** The request, as JSON. */
+	body: string;
+}
+/**
+* The answer to one `kos.sim` or `kos.sim.session` request, on the
+* `kos.sim.result` channel. Every screen receives every answer and keeps the
+* ones whose `KosSimResult.requestId` it sent.
 */
 export interface KosSimResult
 {

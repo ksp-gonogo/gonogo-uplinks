@@ -131,7 +131,23 @@ namespace GonogoKosUplink.Tests
             var cpuChannels = manifest.Channels.Where(c => !IsArchive(c.Topic) && c.Topic != KosChannels.AvailableTopic).ToList();
             Assert.NotEmpty(cpuChannels);
             Assert.All(cpuChannels, c => Assert.True(NeedsProcessor(c.Requires), c.Topic));
-            Assert.All(manifest.Commands.Where(c => !IsArchive(c.Command)), c => Assert.True(NeedsProcessor(c.Requires), c.Command));
+            Assert.All(manifest.Commands.Where(c => !IsArchive(c.Command) && c.Command != KosChannels.SimSessionCommand), c => Assert.True(NeedsProcessor(c.Requires), c.Command));
+        }
+
+        /// <summary>
+        /// A simulation is opened by <c>kos.sim</c>, which needs the CPU
+        /// researched, so the command that steps one already open states no
+        /// requirement and is taken without the wait a requirement brings.
+        /// </summary>
+        [Fact]
+        public void SteppingAnOpenSimulation_StatesNoRequirement_AndOpeningOneNeedsAProcessor()
+        {
+            var commands = new KosExtension().Manifest.Commands;
+
+            Assert.True(NeedsProcessor(commands.Single(c => c.Command == KosChannels.SimCommand).Requires));
+            var step = commands.Single(c => c.Command == KosChannels.SimSessionCommand);
+            Assert.True(step.Requires == null || step.Requires.Length == 0);
+            Assert.Equal(KosChannels.SimResultTopic, step.Subject);
         }
 
         /// <summary>

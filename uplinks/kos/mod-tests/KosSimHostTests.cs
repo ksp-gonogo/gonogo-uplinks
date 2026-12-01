@@ -26,7 +26,7 @@ namespace Gonogo.KosUplink.Tests
             var threads = new ConcurrentBag<int>();
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
             using var host = new KosSimHost(
-                () => (id, body, answer) => { threads.Add(Thread.CurrentThread.ManagedThreadId); answer(id, "echo " + body); },
+                () => (id, body, sessionOnly, answer) => { threads.Add(Thread.CurrentThread.ManagedThreadId); answer(id, "echo " + body); },
                 (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
 
             host.Submit("a", "1");
@@ -36,6 +36,20 @@ namespace Gonogo.KosUplink.Tests
             Assert.Equal(new[] { "a", "b" }, got.ConvertAll(a => a.Key));
             Assert.Equal("echo 2", got[1].Value);
             Assert.DoesNotContain(caller, threads);
+        }
+
+        [Fact]
+        public void A_request_keeps_which_command_it_came_by()
+        {
+            var answers = new BlockingCollection<KeyValuePair<string, string>>();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) => answer(id, sessionOnly ? "session" : "any"),
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+
+            host.Submit("a", "1");
+            host.Submit("b", "2", sessionOnly: true);
+
+            Assert.Equal(new[] { "any", "session" }, Await(answers, 2).ConvertAll(a => a.Value));
         }
 
         [Fact]
@@ -57,7 +71,7 @@ namespace Gonogo.KosUplink.Tests
         {
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
             using var host = new KosSimHost(
-                () => (id, body, answer) => { if (body != "old") { answer(id, "echo " + body); } },
+                () => (id, body, sessionOnly, answer) => { if (body != "old") { answer(id, "echo " + body); } },
                 (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
 
             host.Submit("a", "old");
@@ -90,7 +104,7 @@ namespace Gonogo.KosUplink.Tests
         public void A_stopped_host_takes_no_more_requests()
         {
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
-            var host = new KosSimHost(() => (id, body, answer) => answer(id, body), (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+            var host = new KosSimHost(() => (id, body, sessionOnly, answer) => answer(id, body), (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
             host.Dispose();
 
             host.Submit("a", "1");

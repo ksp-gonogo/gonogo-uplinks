@@ -667,6 +667,11 @@
       "result": "CommandResult"
     },
     {
+      "id": "kos.sim.session",
+      "args": "KosSimSessionArgs",
+      "result": "CommandResult"
+    },
+    {
       "id": "kos.terminal.close",
       "args": "KosTerminalCloseArgs",
       "result": "CommandResult"
@@ -1144,6 +1149,19 @@
     },
     {
       "name": "KosSimArgs",
+      "fields": [
+        {
+          "name": "body",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosSimSessionArgs",
       "fields": [
         {
           "name": "body",

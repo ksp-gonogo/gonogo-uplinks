@@ -376,6 +376,9 @@ namespace Gonogo.KosUplink
                 // when a script it runs does, so editing it sends nothing to one.
                 new CommandDeclaration { Command = KosChannels.ArchiveReadCommand, Subject = KosChannels.ArchiveResultTopic },
                 new CommandDeclaration { Command = KosChannels.SimCommand, Subject = KosChannels.SimResultTopic, Requires = NeedsProcessor },
+                // kos.sim.session: only a simulation kos.sim opened is stepped,
+                // and that open passed the gate, so this states none.
+                new CommandDeclaration { Command = KosChannels.SimSessionCommand, Subject = KosChannels.SimResultTopic },
                 new CommandDeclaration { Command = KosChannels.ArchiveWriteCommand, Subject = KosChannels.ArchiveResultTopic },
                 new CommandDeclaration { Command = KosChannels.ArchiveDeleteCommand, Subject = KosChannels.ArchiveResultTopic },
                 new CommandDeclaration { Command = KosChannels.ArchiveRenameCommand, Subject = KosChannels.ArchiveResultTopic },

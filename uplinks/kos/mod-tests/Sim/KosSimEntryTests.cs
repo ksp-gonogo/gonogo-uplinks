@@ -82,7 +82,7 @@ namespace Gonogo.KosUplink.Tests.Sim
                 + $"{{\"requestId\":\"a\",\"body\":{Review(first, 5)}}},"
                 + $"{{\"requestId\":\"b\",\"body\":{Review(second, 9)}}},"
                 + $"{{\"requestId\":\"c\",\"body\":{{\"op\":\"review\",\"session\":987654,\"states\":[]}}}}]}}",
-                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+                false, (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
             KosSimEntry.Handle("{\"op\":\"closeAll\"}");
 
             Assert.Equal(new[] { "a", "b", "c" }, answers.Select(a => a.Key));
@@ -99,12 +99,43 @@ namespace Gonogo.KosUplink.Tests.Sim
                 + "{\"requestId\":\"a\",\"body\":{\"op\":\"open\",\"cpus\":[]}},"
                 + "{\"requestId\":\"b\",\"body\":7},"
                 + "{\"requestId\":\"c\",\"body\":{\"op\":\"check\",\"text\":\"print 1.\"}}]}",
-                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+                false, (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
 
             Assert.Equal(new[] { "a", "b", "c" }, answers.Select(a => a.Key));
             Assert.Equal("{\"error\":\"an open is asked on its own\"}", answers[0].Value);
             Assert.Equal("{\"error\":\"a request is an object\"}", answers[1].Value);
             Assert.Contains("\"diagnostics\"", answers[2].Value);
+        }
+
+        [Fact]
+        public void Only_a_review_and_a_close_are_taken_where_a_simulation_already_open_is_stepped()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"files\":{}}]}";
+            var session = (double)((Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!)["session"]!;
+            var review = $"{{\"op\":\"review\",\"session\":{session},\"states\":[{{\"t\":0,\"stage\":2,\"status\":\"PRELAUNCH\"}}],\"held\":{{\"throttle\":0}}}}";
+            var answers = new List<KeyValuePair<string, string>>();
+            void Add(string id, string body) => answers.Add(new KeyValuePair<string, string>(id, body));
+
+            KosSimEntry.Answer("alone", review, true, Add);
+            KosSimEntry.Answer("outer", "{\"op\":\"batch\",\"requests\":["
+                + $"{{\"requestId\":\"a\",\"body\":{review}}},"
+                + "{\"requestId\":\"b\",\"body\":{\"op\":\"check\",\"text\":\"print 1.\"}},"
+                + "{\"requestId\":\"c\",\"body\":{\"op\":\"closeAll\"}},"
+                + $"{{\"requestId\":\"d\",\"body\":{{\"op\":\"close\",\"session\":{session}}}}}]}}", true, Add);
+            KosSimEntry.Answer("opens", open, true, Add);
+            KosSimEntry.Answer("checks", "{\"op\":\"check\",\"text\":\"print 1.\"}", true, Add);
+            var open2 = KosSimEntry.Open;
+            KosSimEntry.Handle("{\"op\":\"closeAll\"}");
+
+            Assert.Equal(new[] { "alone", "a", "b", "c", "d", "opens", "checks" }, answers.Select(x => x.Key));
+            Assert.Contains("\"running\"", answers[0].Value);
+            Assert.Contains("\"running\"", answers[1].Value);
+            Assert.Equal("{\"error\":\"check is asked over kos.sim\"}", answers[2].Value);
+            Assert.Equal("{\"error\":\"closeAll is asked over kos.sim\"}", answers[3].Value);
+            Assert.Equal("{}", answers[4].Value);
+            Assert.Equal("{\"error\":\"open is asked over kos.sim\"}", answers[5].Value);
+            Assert.Equal("{\"error\":\"check is asked over kos.sim\"}", answers[6].Value);
+            Assert.Equal(0, open2);
         }
 
         [Fact]
@@ -114,11 +145,11 @@ namespace Gonogo.KosUplink.Tests.Sim
             var answers = new List<KeyValuePair<string, string>>();
             void Add(string id, string body) => answers.Add(new KeyValuePair<string, string>(id, body));
 
-            KosSimEntry.Answer("one", open, Add);
+            KosSimEntry.Answer("one", open, false, Add);
             var old = (double)((Dictionary<string, object?>)MiniJson.Parse(answers[0].Value)!)["session"]!;
-            KosSimEntry.Answer("", "{\"op\":\"closeAll\"}", Add);
-            KosSimEntry.Answer("two", $"{{\"op\":\"batch\",\"requests\":[{{\"requestId\":\"late\",\"body\":{{\"op\":\"review\",\"session\":{old},\"states\":[]}}}}]}}", Add);
-            KosSimEntry.Answer("three", "not json", Add);
+            KosSimEntry.Answer("", "{\"op\":\"closeAll\"}", false, Add);
+            KosSimEntry.Answer("two", $"{{\"op\":\"batch\",\"requests\":[{{\"requestId\":\"late\",\"body\":{{\"op\":\"review\",\"session\":{old},\"states\":[]}}}}]}}", false, Add);
+            KosSimEntry.Answer("three", "not json", false, Add);
 
             Assert.Equal(new[] { "one", "three" }, answers.Where(a => a.Key != "").Select(a => a.Key));
             Assert.Contains("\"error\"", answers.Last().Value);

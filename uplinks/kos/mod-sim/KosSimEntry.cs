@@ -87,9 +87,11 @@ namespace Gonogo.KosUplink.Sim
         /// by request id: its one request under <paramref name="requestId"/>,
         /// or each request of a <c>batch</c> under its own id as it is done. A
         /// request that <see cref="Handle(string)"/> would leave unanswered is
-        /// left unanswered here.
+        /// left unanswered here. With <paramref name="sessionOnly"/> only a
+        /// <c>review</c> and a <c>close</c> are taken, alone or in a batch, and
+        /// anything else is answered with an error.
         /// </summary>
-        public static void Answer(string requestId, string request, Action<string, string> answer)
+        public static void Answer(string requestId, string request, bool sessionOnly, Action<string, string> answer)
         {
             Dictionary<string, object?> body;
             try
@@ -103,7 +105,7 @@ namespace Gonogo.KosUplink.Sim
             }
             if (Text(body, "op") != "batch")
             {
-                var reply = Handle(body);
+                var reply = sessionOnly && !StepsASession(body) ? Failed(NotAStep(body)) : Handle(body);
                 if (reply != null)
                 {
                     answer(requestId, reply);
@@ -120,6 +122,7 @@ namespace Gonogo.KosUplink.Sim
                 /* An open reads the craft in the editor, which only the game's own thread can, so it comes alone. */
                 var reply = inner == null ? Failed(new FormatException("a request is an object"))
                     : Text(inner, "op") == "open" ? Failed(new FormatException("an open is asked on its own"))
+                    : sessionOnly && !StepsASession(inner) ? Failed(NotAStep(inner))
                     : Handle(inner);
                 if (reply != null)
                 {
@@ -127,6 +130,10 @@ namespace Gonogo.KosUplink.Sim
                 }
             }
         }
+
+        static bool StepsASession(Dictionary<string, object?> body) => Text(body, "op") == "review" || Text(body, "op") == "close";
+
+        static Exception NotAStep(Dictionary<string, object?> body) => new FormatException($"{Text(body, "op")} is asked over kos.sim");
 
         static string? Handle(Dictionary<string, object?> body)
         {
@@ -189,7 +196,7 @@ namespace Gonogo.KosUplink.Sim
                     var id = next++;
                     Sessions[id] = session;
                     LastUsed[id] = now;
-                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true };
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true };
                 }
                 case "review":
                 {

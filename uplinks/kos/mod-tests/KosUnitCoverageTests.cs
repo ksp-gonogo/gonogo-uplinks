@@ -67,7 +67,7 @@ namespace GonogoKosUplink.Tests
                 nameof(KosDocOpenArgs), nameof(KosDocPushArgs), nameof(KosDocCursorArgs),
                 nameof(KosDocSaveArgs), nameof(KosDocCloseArgs), nameof(KosDocPeer), nameof(KosDocEvent),
                 nameof(KosDocRegion), nameof(KosLoadoutCpu), nameof(KosLoadoutFileArgs), nameof(KosLoadoutBootArgs), nameof(KosLoadoutTagArgs),
-                nameof(KosSimArgs), nameof(KosSimResult),
+                nameof(KosSimArgs), nameof(KosSimSessionArgs), nameof(KosSimResult),
                 nameof(KosEditorPower), nameof(KosVesselPower), nameof(KosProcessorDraw),
                 nameof(KosCpuScripts), nameof(KosScriptWait), nameof(KosScriptEnd));
 

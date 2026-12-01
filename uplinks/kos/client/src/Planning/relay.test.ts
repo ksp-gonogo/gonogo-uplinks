@@ -56,17 +56,17 @@ describe("a predicted run whose kOS simulation the game refuses", () => {
  * `n`, and whose open says whether it takes a batch. `commands` is what each
  * `kos.sim` command carried, parsed.
  */
-function answeringGame(batches: boolean) {
+function answeringGame(batches: boolean, sessions = false) {
   const transport = new StubTransport();
-  const commands: { op?: string; requests?: { requestId: string; body: { n?: number } }[] }[] = [];
+  const commands: { by?: string; op?: string; requests?: { requestId: string; body: { n?: number } }[] }[] = [];
   const answer = (requestId: string, body: unknown) =>
     setTimeout(() => transport.emit("kos.sim.result", { requestId, body: JSON.stringify(body) }), 0);
   transport.setCommandHandler((command, args) => {
-    if (command !== "kos.sim") return { success: true };
+    if (command !== "kos.sim" && command !== "kos.sim.session") return { success: true };
     const sent = args as { requestId: string; body: string };
     const body = JSON.parse(sent.body) as (typeof commands)[number] & { n?: number };
-    commands.push(body);
-    if (body.op === "open") answer(sent.requestId, batches ? { session: 1, batches: true } : { session: 1 });
+    commands.push({ ...body, by: command });
+    if (body.op === "open") answer(sent.requestId, batches ? { session: 1, batches: true, sessions } : { session: 1 });
     else if (body.op === "batch") for (const one of body.requests ?? []) answer(one.requestId, { n: one.body.n });
     else answer(sent.requestId, { n: body.n });
     return { success: true };
@@ -123,6 +123,27 @@ describe("requests to a kOS simulation that takes a batch", () => {
       "kOS is not researched in this save, so its steps are not predicted",
       "kOS is not researched in this save, so its steps are not predicted",
     ]);
+  });
+});
+
+describe("requests to a kOS simulation that has a command for the ones already open", () => {
+  it("go by that command, and each open by the one that checks the save", async () => {
+    const game = answeringGame(true, true);
+    await relay({ op: "open" });
+
+    const answers = await Promise.all([relay({ op: "review", n: 1 }), relay({ op: "open" }), relay({ op: "review", n: 2 })]);
+
+    expect(answers).toEqual([{ n: 1 }, { session: 1, batches: true, sessions: true }, { n: 2 }]);
+    expect(game.commands.map((c) => `${c.by} ${c.op}`).sort()).toEqual(["kos.sim open", "kos.sim open", "kos.sim.session batch"]);
+  });
+
+  it("go by the one command a simulation without it has", async () => {
+    const game = answeringGame(true);
+    await relay({ op: "open" });
+
+    await relay({ op: "review", n: 1 });
+
+    expect(game.commands.map((c) => `${c.by} ${c.op}`)).toEqual(["kos.sim open", "kos.sim batch"]);
   });
 });
 

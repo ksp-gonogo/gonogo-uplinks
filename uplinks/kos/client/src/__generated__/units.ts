@@ -334,6 +334,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     body: "text",
     requestId: "id",
   },
+  "KosSimSessionArgs": {
+    body: "text",
+    requestId: "id",
+  },
   "KosTerminalCloseArgs": {
     coreId: "id",
     leaseToken: "id",

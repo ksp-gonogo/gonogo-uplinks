@@ -146,6 +146,9 @@ namespace Gonogo.KosUplink
         /// <summary>Command: one request to the kOS flying a predicted run of the craft in the editor (<see cref="KosSimArgs"/>).</summary>
         public const string SimCommand = "kos.sim";
 
+        /// <summary>Command: requests to simulations <see cref="SimCommand"/> has opened, with no check of the save's research (<see cref="KosSimSessionArgs"/>).</summary>
+        public const string SimSessionCommand = "kos.sim.session";
+
         /// <summary>Static channel: the answers to <see cref="SimCommand"/>. Payload = <c>KosSimResult</c>.</summary>
         public const string SimResultTopic = "kos.sim.result";
 

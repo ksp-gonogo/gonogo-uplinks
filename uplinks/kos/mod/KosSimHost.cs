@@ -23,24 +23,38 @@ namespace Gonogo.KosUplink
         /// <summary>Seconds with no request after which the thread stops, to start again with the next.</summary>
         public const int IdleSeconds = 30;
 
-        readonly Func<Action<string, string, Action<string, string>>> load;
+        readonly Func<Action<string, string, bool, Action<string, string>>> load;
         readonly Action<string, string> answer;
-        readonly Queue<KeyValuePair<string, string>> queue = new Queue<KeyValuePair<string, string>>();
+        readonly Queue<Asked> queue = new Queue<Asked>();
+
+        readonly struct Asked
+        {
+            public readonly string RequestId;
+            public readonly string Body;
+            public readonly bool SessionOnly;
+
+            public Asked(string requestId, string body, bool sessionOnly)
+            {
+                RequestId = requestId;
+                Body = body;
+                SessionOnly = sessionOnly;
+            }
+        }
         readonly object gate = new object();
-        Action<string, string, Action<string, string>>? handle;
+        Action<string, string, bool, Action<string, string>>? handle;
         Thread? thread;
         bool stopping;
 
-        /// <param name="load">Loads the simulation and gives its handler, which takes a request id, what that command carried and the way to answer by request id. Called on the thread, at its first request.</param>
+        /// <param name="load">Loads the simulation and gives its handler, which takes a request id, what that command carried and whether it came by the command that only steps a simulation already open, and the way to answer by request id. Called on the thread, at its first request.</param>
         /// <param name="answer">Sends one answer, by request id. Called on the thread.</param>
-        public KosSimHost(Func<Action<string, string, Action<string, string>>> load, Action<string, string> answer)
+        public KosSimHost(Func<Action<string, string, bool, Action<string, string>>> load, Action<string, string> answer)
         {
             this.load = load;
             this.answer = answer;
         }
 
         /// <summary>Queues one request for the thread, starting it if it is not running.</summary>
-        public void Submit(string requestId, string body)
+        public void Submit(string requestId, string body, bool sessionOnly = false)
         {
             lock (gate)
             {
@@ -48,7 +62,7 @@ namespace Gonogo.KosUplink
                 {
                     return;
                 }
-                queue.Enqueue(new KeyValuePair<string, string>(requestId, body));
+                queue.Enqueue(new Asked(requestId, body, sessionOnly));
                 if (thread == null)
                 {
                     thread = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Gonogo kOS simulation" };
@@ -62,7 +76,7 @@ namespace Gonogo.KosUplink
         {
             while (true)
             {
-                KeyValuePair<string, string> next;
+                Asked next;
                 lock (gate)
                 {
                     while (queue.Count == 0 && !stopping)
@@ -85,11 +99,11 @@ namespace Gonogo.KosUplink
                 try
                 {
                     handle ??= load();
-                    handle(next.Key, next.Value, answer);
+                    handle(next.RequestId, next.Body, next.SessionOnly, answer);
                 }
                 catch (Exception e)
                 {
-                    answer(next.Key, "{\"error\":" + Quote(e.Message) + "}");
+                    answer(next.RequestId, "{\"error\":" + Quote(e.Message) + "}");
                 }
                 var rest = clock.Elapsed.TotalMilliseconds * (1 - Share) / Share;
                 if (rest >= 1)

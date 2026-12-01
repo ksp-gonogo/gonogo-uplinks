@@ -70,6 +70,7 @@ import type {
   KosLoadoutTagArgs,
   KosRunArgs,
   KosSimArgs,
+  KosSimSessionArgs,
   KosTerminalCloseArgs,
   KosTerminalOpenArgs,
   KosTerminalResizeArgs,
@@ -103,6 +104,7 @@ export interface GeneratedCommandArgsMap {
   "kos.loadout.tag": KosLoadoutTagArgs;
   "kos.run": KosRunArgs;
   "kos.sim": KosSimArgs;
+  "kos.sim.session": KosSimSessionArgs;
   "kos.terminal.close": KosTerminalCloseArgs;
   "kos.terminal.open": KosTerminalOpenArgs;
   "kos.terminal.resize": KosTerminalResizeArgs;
@@ -133,6 +135,7 @@ export interface GeneratedCommandReplyMap {
   "kos.loadout.tag": CommandResult;
   "kos.run": CommandResult;
   "kos.sim": CommandResult;
+  "kos.sim.session": CommandResult;
   "kos.terminal.close": CommandResult;
   "kos.terminal.open": CommandResult;
   "kos.terminal.resize": CommandResult;
@@ -173,6 +176,7 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "kos.loadout.tag": "CommandResult",
   "kos.run": "CommandResult",
   "kos.sim": "CommandResult",
+  "kos.sim.session": "CommandResult",
   "kos.terminal.close": "CommandResult",
   "kos.terminal.open": "CommandResult",
   "kos.terminal.resize": "CommandResult",
@@ -248,6 +252,7 @@ export const GENERATED_COMMAND_RAIL = {
   "kos.loadout.tag": { replies: true, delayed: true },
   "kos.run": { replies: true, delayed: true },
   "kos.sim": { replies: true, delayed: true },
+  "kos.sim.session": { replies: true, delayed: true },
   "kos.terminal.close": { replies: true, delayed: true },
   "kos.terminal.open": { replies: true, delayed: true },
   "kos.terminal.resize": { replies: true, delayed: true },
@@ -278,6 +283,7 @@ export const GENERATED_COMMAND_IDS = [
   "kos.loadout.tag",
   "kos.run",
   "kos.sim",
+  "kos.sim.session",
   "kos.terminal.close",
   "kos.terminal.open",
   "kos.terminal.resize",

@@ -149,6 +149,7 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 | `kos.loadout.tag` | `KosLoadoutTagArgs` | `CommandResult` |
 | `kos.run` | `KosRunArgs` | `CommandResult` |
 | `kos.sim` | `KosSimArgs` | `CommandResult` |
+| `kos.sim.session` | `KosSimSessionArgs` | `CommandResult` |
 | `kos.terminal.close` | `KosTerminalCloseArgs` | `CommandResult` |
 | `kos.terminal.open` | `KosTerminalOpenArgs` | `CommandResult` |
 | `kos.terminal.resize` | `KosTerminalResizeArgs` | `CommandResult` |
@@ -179,6 +180,7 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 | `KosLoadoutTagArgs` | `partId` id, `tag` text |
 | `KosRunArgs` | `copyToLocal` flag, `coreId` id, `path` text, `requestId` id, `text` text |
 | `KosSimArgs` | `body` text, `requestId` id |
+| `KosSimSessionArgs` | `body` text, `requestId` id |
 | `KosTerminalCloseArgs` | `coreId` id, `leaseToken` id |
 | `KosTerminalOpenArgs` | `coreId` id, `leaseToken` id |
 | `KosTerminalResizeArgs` | `cols` count, `coreId` id, `leaseToken` id, `rows` count |
