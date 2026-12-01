@@ -16,5 +16,5 @@
   "contractMinor": 12,
   "bundleUrl": "testflight/testflight.client.js",
   "integrity": "",
-  "sdkVersion": "1.0.0-pin.g7bc5113ceb43"
+  "sdkVersion": "1.1.0-rc.50"
 }
