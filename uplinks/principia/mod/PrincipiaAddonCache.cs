@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GonogoPrincipiaUplink
 {
@@ -35,6 +36,28 @@ namespace GonogoPrincipiaUplink
             }
             _addon = _find();
             return _addon != null && _isAlive(_addon) ? _addon : null;
+        }
+
+        /// <summary>
+        /// The live addon of the type named <paramref name="typeName"/> among
+        /// <paramref name="loaded"/>, or null where there is none. Runs on every
+        /// read in a scene with no addon, so it looks at nothing beyond that list.
+        /// </summary>
+        public static object? FindLoaded(
+            IEnumerable<object?>? loaded, string typeName, Func<object, bool> isAlive)
+        {
+            if (loaded == null)
+            {
+                return null;
+            }
+            foreach (var candidate in loaded)
+            {
+                if (candidate != null && candidate.GetType().FullName == typeName && isAlive(candidate))
+                {
+                    return candidate;
+                }
+            }
+            return null;
         }
     }
 }

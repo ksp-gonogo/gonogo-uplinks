@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Sitrep.Contract;
 using Xunit;
 
@@ -115,6 +116,46 @@ namespace GonogoPrincipiaUplink.Tests
             var uplink = Available();
 
             Assert.Null(uplink.CaptureBinaryHealthOnMain(null));
+        }
+
+        [Fact]
+        public void TheGameDoesNotWaitForTheCheckOfTheBuild()
+        {
+            var uplink = Available();
+            using var release = new ManualResetEventSlim();
+            var checks = 0;
+            uplink.CheckBinary = () =>
+            {
+                Interlocked.Increment(ref checks);
+                // A check run on the calling thread would wait here for the release below, which that thread makes.
+                release.Wait(TimeSpan.FromSeconds(5));
+                return (AVettedBuild(), TheGamesOwnNumbers());
+            };
+
+            Assert.Null(uplink.CaptureBinaryHealthOnMain(null));
+            Assert.Null(uplink.CaptureBinaryHealthOnMain(null));
+            release.Set();
+
+            object? captured = null;
+            Assert.True(SpinWait.SpinUntil(
+                () => (captured = uplink.CaptureBinaryHealthOnMain(null)) != null, TimeSpan.FromSeconds(5)));
+            Assert.IsType<PrincipiaBinaryHealth>(captured);
+            Assert.Null(uplink.CaptureBinaryHealthOnMain(null));
+            Assert.Equal(1, checks);
+        }
+
+        [Fact]
+        public void ACheckThatFoundNothingMappedIsMadeAgain()
+        {
+            var uplink = Available();
+            var checks = 0;
+            uplink.CheckBinary = () => Interlocked.Increment(ref checks) == 1
+                ? null
+                : (AVettedBuild(), TheGamesOwnNumbers());
+
+            Assert.True(SpinWait.SpinUntil(
+                () => uplink.CaptureBinaryHealthOnMain(null) != null, TimeSpan.FromSeconds(5)));
+            Assert.Equal(2, checks);
         }
 
         [Fact]

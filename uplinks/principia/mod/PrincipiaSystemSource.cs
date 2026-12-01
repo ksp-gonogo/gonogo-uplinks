@@ -19,7 +19,6 @@ namespace GonogoPrincipiaUplink
     /// </summary>
     internal static class PrincipiaSystemSource
     {
-        private const string AdapterType = "principia.ksp_plugin_adapter.PrincipiaPluginAdapter";
         private const string J2000 = "JD2451545";
 
         /// <summary>The system as text, or null when the game or the adapter cannot say yet.</summary>
@@ -102,7 +101,7 @@ namespace GonogoPrincipiaUplink
             IDictionary? rotations = null;
             if (state == null)
             {
-                var adapter = AccessTools.TypeByName(AdapterType);
+                var adapter = ReflectedPrincipiaPlugin.FindAdapterType(PrincipiaSceneAddon.AdapterTypeName);
                 orbits = adapter == null ? null : AccessTools.Field(adapter, "unmodified_orbits_")?.GetValue(null) as IDictionary;
                 rotations = adapter == null ? null : AccessTools.Field(adapter, "unmodified_initial_rotations_")?.GetValue(null) as IDictionary;
                 if (orbits == null || rotations == null)

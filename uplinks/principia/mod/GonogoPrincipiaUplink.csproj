@@ -28,7 +28,7 @@
 
        - Debug, because a warning written to Console.Error from inside the host is
          invisible in the game's log.
-       - 0Harmony, for AccessTools.TypeByName ONLY. This Uplink patches nothing.
+       - 0Harmony, for AccessTools.Field ONLY. This Uplink patches nothing.
          It used to: two observe-only postfixes on the producer's planner render
          fed a channel that mirrored that window, and they went with it, because a
          channel that answers only while the player has a panel open is not a
@@ -55,7 +55,7 @@
     </Reference>
   </ItemGroup>
 
-  <!-- 0Harmony, for AccessTools.TypeByName ONLY (this Uplink patches nothing).
+  <!-- 0Harmony, for AccessTools.Field ONLY (this Uplink patches nothing).
        $(KspGameData) is the author's own installed GameData tree, rooted at
        the repository's Directory.Build.props. -->
   <ItemGroup>

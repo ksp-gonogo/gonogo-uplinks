@@ -17,6 +17,7 @@ using Sitrep.Contract;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace GonogoPrincipiaUplink
 {
@@ -383,8 +384,10 @@ namespace GonogoPrincipiaUplink
         /// MAIN-THREAD capture: whether the Principia build this game loaded is one
         /// the Uplink may call into, in the shape <see cref="Health"/> reports.
         ///
-        /// <para>Run from the sampled-source loop rather than from <c>Register</c>,
-        /// and only once. Two reasons, and neither is tidiness. The gate scans tens
+        /// <para>The check runs on a thread of its own and is adopted by the first
+        /// tick that finds it finished, so the game never waits for it. It is asked
+        /// for from the sampled-source loop rather than from <c>Register</c>, and
+        /// answers only once. Two reasons, and neither is tidiness. The gate scans tens
         /// of megabytes to find the embedded descriptor and starts a worker process,
         /// which is not something to do while the game is still building its scene.
         /// And the native build is mapped during Principia's own startup, so a read
@@ -404,6 +407,42 @@ namespace GonogoPrincipiaUplink
                 return null;
             }
 
+            if (_binaryCheck == null)
+            {
+                _binaryCheck = Task.Run(CheckBinary);
+                return null;
+            }
+            if (!_binaryCheck.IsCompleted)
+            {
+                return null;
+            }
+
+            var check = _binaryCheck;
+            _binaryCheck = null;
+            var answer = check.GetAwaiter().GetResult();
+            if (answer == null)
+            {
+                return null;
+            }
+
+            var (verdict, decision) = answer.Value;
+            _integrator.Authorise(verdict.ActivePath, verdict.ReleaseName, decision);
+            _integrator.Preload();
+
+            _binaryGateHasRun = true;
+            return PrincipiaBinaryHealth.Of(_guard.DetectedVersion, verdict, decision);
+        }
+
+        /// <summary>The check in hand, or null when none has been started or the last one found nothing mapped. Main thread only.</summary>
+        private Task<(PrincipiaConformanceVerdict Verdict, PrincipiaWorkerDecision Decision)?>? _binaryCheck;
+
+        /// <summary>Test seam: what the check establishes, or null while no build is mapped. Called off the game's thread.</summary>
+        internal Func<(PrincipiaConformanceVerdict Verdict, PrincipiaWorkerDecision Decision)?> CheckBinary { get; set; } =
+            CheckMappedBinary;
+
+        /* Reads files and asks the native half, and names no game member, so it may run on any thread. */
+        private static (PrincipiaConformanceVerdict Verdict, PrincipiaWorkerDecision Decision)? CheckMappedBinary()
+        {
             var verdict = PrincipiaConformanceGate.Check(
                 MappedModules.OfThisProcess(),
                 path => File.OpenRead(path));
@@ -415,13 +454,7 @@ namespace GonogoPrincipiaUplink
 
             // The private copy runs in this process, so the machine it asks about is the game's.
             var hostFacts = AskTheWorker(verdict);
-            var decision = PrincipiaWorkerHost.Decide(
-                verdict, hostFacts, hostFacts, UsesCorrectSinCos);
-            _integrator.Authorise(verdict.ActivePath, verdict.ReleaseName, decision);
-            _integrator.Preload();
-
-            _binaryGateHasRun = true;
-            return PrincipiaBinaryHealth.Of(_guard.DetectedVersion, verdict, decision);
+            return (verdict, PrincipiaWorkerHost.Decide(verdict, hostFacts, hostFacts, UsesCorrectSinCos));
         }
 
         /// <summary>

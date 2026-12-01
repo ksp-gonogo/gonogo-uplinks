@@ -55,7 +55,7 @@ namespace GonogoPrincipiaUplink
             Type? forwarder;
             try
             {
-                forwarder = FindInterfaceType();
+                forwarder = FindAdapterType(InterfaceTypeName);
             }
             catch (Exception ex)
             {
@@ -202,7 +202,8 @@ namespace GonogoPrincipiaUplink
             return found;
         }
 
-        private static Type? FindInterfaceType()
+        /// <summary>A type of Principia's adapter assembly by its full name, or null where the assembly or the type is absent.</summary>
+        internal static Type? FindAdapterType(string name)
         {
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
@@ -226,7 +227,7 @@ namespace GonogoPrincipiaUplink
                 {
                     continue;
                 }
-                return assembly.GetType(InterfaceTypeName, throwOnError: false);
+                return assembly.GetType(name, throwOnError: false);
             }
             return null;
         }
