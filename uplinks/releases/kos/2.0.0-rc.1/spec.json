@@ -1,0 +1,1471 @@
+{
+  "specVersion": 1,
+  "uplink": {
+    "id": "kos",
+    "name": "kOS",
+    "version": "2.0.0-rc.1",
+    "description": "Integrates kOS terminals into the dashboard.",
+    "wraps": {
+      "name": "kOS",
+      "builtAgainst": "1.6.0.1",
+      "tier": "ckan"
+    }
+  },
+  "topics": [
+    {
+      "id": "kos.archive.changed",
+      "payload": "KosArchiveChange",
+      "array": false,
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "hash",
+          "unit": "id"
+        },
+        {
+          "name": "newPath",
+          "unit": "text"
+        },
+        {
+          "name": "op",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "rev",
+          "unit": "n/a"
+        },
+        {
+          "name": "ut",
+          "unit": "ut"
+        }
+      ],
+      "disposition": {
+        "delivery": "reliable-ordered",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.archive.files",
+      "payload": "KosArchiveEntry",
+      "array": true,
+      "fields": [
+        {
+          "name": "hash",
+          "unit": "id"
+        },
+        {
+          "name": "isDir",
+          "unit": "flag"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "rev",
+          "unit": "n/a"
+        },
+        {
+          "name": "size",
+          "unit": "n/a"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.archive.result",
+      "payload": "KosArchiveResult",
+      "array": false,
+      "fields": [
+        {
+          "name": "error",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "reliable-ordered",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.available",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    },
+    {
+      "id": "kos.doc",
+      "payload": "KosDocEvent",
+      "array": false,
+      "fields": [
+        {
+          "name": "baseRev",
+          "unit": "n/a"
+        },
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "changes",
+          "unit": "text"
+        },
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "editedBy",
+          "unit": "text"
+        },
+        {
+          "name": "hash",
+          "unit": "id"
+        },
+        {
+          "name": "kind",
+          "unit": "text"
+        },
+        {
+          "name": "newPath",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "peers",
+          "shape": "KosDocPeer[]"
+        },
+        {
+          "name": "regions",
+          "shape": "KosDocRegion[]"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "rev",
+          "unit": "n/a"
+        },
+        {
+          "name": "savedVersion",
+          "unit": "n/a"
+        },
+        {
+          "name": "text",
+          "unit": "text"
+        },
+        {
+          "name": "ut",
+          "unit": "ut"
+        },
+        {
+          "name": "version",
+          "unit": "n/a"
+        }
+      ],
+      "disposition": {
+        "delivery": "reliable-ordered",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.editor.power",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.loadout",
+      "payload": "KosLoadoutCpu",
+      "array": true,
+      "fields": [
+        {
+          "name": "bootFile",
+          "unit": "text"
+        },
+        {
+          "name": "capacity",
+          "unit": "n/a"
+        },
+        {
+          "name": "files",
+          "unit": "text"
+        },
+        {
+          "name": "inFlight",
+          "unit": "flag"
+        },
+        {
+          "name": "part",
+          "unit": "text"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "tag",
+          "unit": "text"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.processors",
+      "payload": "KosProcessorInfo",
+      "array": true,
+      "fields": [
+        {
+          "name": "bootFilePath",
+          "unit": "text"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "failedAtLaunch",
+          "unit": "text"
+        },
+        {
+          "name": "hasBooted",
+          "unit": "flag"
+        },
+        {
+          "name": "missingAtLaunch",
+          "unit": "text"
+        },
+        {
+          "name": "noRoomAtLaunch",
+          "unit": "text"
+        },
+        {
+          "name": "partName",
+          "unit": "text"
+        },
+        {
+          "name": "processorMode",
+          "unit": "text"
+        },
+        {
+          "name": "tag",
+          "unit": "text"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.scripts",
+      "payload": "KosCpuScripts",
+      "array": true,
+      "fields": [
+        {
+          "name": "activity",
+          "unit": "text"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "inScript",
+          "unit": "text"
+        },
+        {
+          "name": "recent",
+          "shape": "KosScriptEnd[]"
+        },
+        {
+          "name": "script",
+          "unit": "text"
+        },
+        {
+          "name": "waitingFor",
+          "shape": "KosScriptWait"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.sim.result",
+      "payload": "KosSimResult",
+      "array": false,
+      "fields": [
+        {
+          "name": "body",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "reliable-ordered",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "kos.vessel.power",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    }
+  ],
+  "nestedPayloads": [
+    {
+      "name": "KosDocPeer",
+      "fields": [
+        {
+          "name": "anchor",
+          "unit": "n/a"
+        },
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "head",
+          "unit": "n/a"
+        },
+        {
+          "name": "name",
+          "unit": "text"
+        },
+        {
+          "name": "version",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosDocRegion",
+      "fields": [
+        {
+          "name": "clash",
+          "unit": "flag"
+        },
+        {
+          "name": "from",
+          "unit": "n/a"
+        },
+        {
+          "name": "to",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosProcessorDraw",
+      "fields": [
+        {
+          "name": "on",
+          "unit": "flag"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "rate",
+          "unit": "units/s"
+        }
+      ]
+    },
+    {
+      "name": "KosScriptEnd",
+      "fields": [
+        {
+          "name": "at",
+          "unit": "ut"
+        },
+        {
+          "name": "errorFile",
+          "unit": "text"
+        },
+        {
+          "name": "how",
+          "unit": "text"
+        },
+        {
+          "name": "line",
+          "unit": "n/a"
+        },
+        {
+          "name": "message",
+          "unit": "text"
+        },
+        {
+          "name": "script",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosScriptWait",
+      "fields": [
+        {
+          "name": "actionGroups",
+          "unit": "n/a"
+        },
+        {
+          "name": "kind",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosTraceFrame",
+      "fields": [
+        {
+          "name": "column",
+          "unit": "n/a"
+        },
+        {
+          "name": "line",
+          "unit": "n/a"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "rev",
+          "unit": "n/a"
+        },
+        {
+          "name": "savedDuringRun",
+          "unit": "n/a"
+        }
+      ]
+    }
+  ],
+  "otherPayloads": [
+    {
+      "name": "KosLogEntry",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "seq",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosRunResult",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "dropped",
+          "unit": "n/a"
+        },
+        {
+          "name": "ended",
+          "unit": "flag"
+        },
+        {
+          "name": "error",
+          "unit": "text"
+        },
+        {
+          "name": "logged",
+          "unit": "n/a"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "trace",
+          "shape": "KosTraceFrame[]"
+        }
+      ]
+    },
+    {
+      "name": "KosTerminalFrame",
+      "fields": [
+        {
+          "name": "chunk",
+          "unit": "text"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "fullRepaint",
+          "unit": "flag"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": "kos.archive.delete",
+      "args": "KosArchiveDeleteArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.archive.mkdir",
+      "args": "KosArchiveMkdirArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.archive.read",
+      "args": "KosArchiveReadArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.archive.rename",
+      "args": "KosArchiveRenameArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.archive.revisions",
+      "args": "KosArchiveRevisionsArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.archive.write",
+      "args": "KosArchiveWriteArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.cancel",
+      "args": "KosCancelArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.doc.close",
+      "args": "KosDocCloseArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.doc.cursor",
+      "args": "KosDocCursorArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.doc.open",
+      "args": "KosDocOpenArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.doc.push",
+      "args": "KosDocPushArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.doc.save",
+      "args": "KosDocSaveArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.delete",
+      "args": "KosFilesDeleteArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.hashes",
+      "args": "KosFilesHashesArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.list",
+      "args": "KosFilesListArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.read",
+      "args": "KosFilesReadArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.rename",
+      "args": "KosFilesRenameArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.files.write",
+      "args": "KosFilesWriteArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.keystroke",
+      "args": "KosKeystrokeArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.loadout.boot",
+      "args": "KosLoadoutBootArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.loadout.file",
+      "args": "KosLoadoutFileArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.loadout.tag",
+      "args": "KosLoadoutTagArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.run",
+      "args": "KosRunArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.sim",
+      "args": "KosSimArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.terminal.close",
+      "args": "KosTerminalCloseArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.terminal.open",
+      "args": "KosTerminalOpenArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.terminal.resize",
+      "args": "KosTerminalResizeArgs",
+      "result": "CommandResult"
+    }
+  ],
+  "commandArgs": [
+    {
+      "name": "KosArchiveDeleteArgs",
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosArchiveMkdirArgs",
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosArchiveReadArgs",
+      "fields": [
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "rev",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosArchiveRenameArgs",
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "newPath",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosArchiveRevisionsArgs",
+      "fields": [
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosArchiveWriteArgs",
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "text",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosCancelArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosDocCloseArgs",
+      "fields": [
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosDocCursorArgs",
+      "fields": [
+        {
+          "name": "anchor",
+          "unit": "n/a"
+        },
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "head",
+          "unit": "n/a"
+        },
+        {
+          "name": "name",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "version",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosDocOpenArgs",
+      "fields": [
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "name",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosDocPushArgs",
+      "fields": [
+        {
+          "name": "changes",
+          "unit": "text"
+        },
+        {
+          "name": "clientId",
+          "unit": "id"
+        },
+        {
+          "name": "name",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "version",
+          "unit": "n/a"
+        }
+      ]
+    },
+    {
+      "name": "KosDocSaveArgs",
+      "fields": [
+        {
+          "name": "by",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesDeleteArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesHashesArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesListArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesReadArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesRenameArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "newPath",
+          "unit": "text"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosFilesWriteArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "text",
+          "unit": "text"
+        },
+        {
+          "name": "volume",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosKeystrokeArgs",
+      "fields": [
+        {
+          "name": "chars",
+          "unit": "text"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosLoadoutBootArgs",
+      "fields": [
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosLoadoutFileArgs",
+      "fields": [
+        {
+          "name": "on",
+          "unit": "flag"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosLoadoutTagArgs",
+      "fields": [
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "tag",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosRunArgs",
+      "fields": [
+        {
+          "name": "copyToLocal",
+          "unit": "flag"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "path",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        },
+        {
+          "name": "text",
+          "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KosSimArgs",
+      "fields": [
+        {
+          "name": "body",
+          "unit": "text"
+        },
+        {
+          "name": "requestId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosTerminalCloseArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosTerminalOpenArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosTerminalResizeArgs",
+      "fields": [
+        {
+          "name": "cols",
+          "unit": "count"
+        },
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        },
+        {
+          "name": "rows",
+          "unit": "count"
+        }
+      ]
+    }
+  ],
+  "widgets": [
+    {
+      "id": "kos-script-editor",
+      "name": "Script Editor",
+      "description": "Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.",
+      "tags": [
+        "kos",
+        "control"
+      ],
+      "channels": [],
+      "optionalChannels": [],
+      "commands": [],
+      "channelFamilies": [],
+      "optionalChannelFamilies": [],
+      "readsFromConfig": false,
+      "dataRequirements": [],
+      "fields": [],
+      "actions": [
+        {
+          "id": "save",
+          "label": "Save the open file",
+          "description": "Saves the file open in the editor to the Archive, with every screen's edits in it."
+        }
+      ],
+      "augmentSlots": [],
+      "contributionSlots": [],
+      "requires": [],
+      "replaces": null,
+      "pushable": false,
+      "defaultSize": {
+        "w": 18,
+        "h": 16
+      },
+      "minSize": {
+        "w": 10,
+        "h": 10
+      },
+      "tiny": false
+    },
+    {
+      "id": "kos-script-runner",
+      "name": "kOS Script Runner",
+      "description": "Run a kerboscript on a kOS CPU and see the result.",
+      "tags": [
+        "kos",
+        "control"
+      ],
+      "channels": [],
+      "optionalChannels": [],
+      "commands": [],
+      "channelFamilies": [],
+      "optionalChannelFamilies": [],
+      "readsFromConfig": false,
+      "dataRequirements": [
+        "kos.processors"
+      ],
+      "fields": [],
+      "actions": [],
+      "augmentSlots": [],
+      "contributionSlots": [],
+      "requires": [
+        "flight"
+      ],
+      "replaces": null,
+      "pushable": false,
+      "defaultSize": {
+        "w": 10,
+        "h": 9
+      },
+      "minSize": {
+        "w": 6,
+        "h": 7
+      },
+      "tiny": false
+    },
+    {
+      "id": "kos-terminal",
+      "name": "kOS Terminal",
+      "description": "The live terminal of a kOS CPU.",
+      "tags": [
+        "kos",
+        "control",
+        "telemetry"
+      ],
+      "channels": [],
+      "optionalChannels": [],
+      "commands": [],
+      "channelFamilies": [],
+      "optionalChannelFamilies": [],
+      "readsFromConfig": false,
+      "dataRequirements": [
+        "kos.processors",
+        "kos.scripts"
+      ],
+      "fields": [],
+      "actions": [],
+      "augmentSlots": [],
+      "contributionSlots": [],
+      "requires": [
+        "flight"
+      ],
+      "replaces": null,
+      "pushable": false,
+      "defaultSize": {
+        "w": 18,
+        "h": 15
+      },
+      "minSize": {
+        "w": 8,
+        "h": 6
+      },
+      "tiny": false
+    }
+  ],
+  "augments": [],
+  "contributions": [
+    {
+      "id": "kos:kos-boot-step",
+      "contributes": "flight-plan.pinned-steps",
+      "deps": [
+        "kos.loadout"
+      ],
+      "settings": []
+    },
+    {
+      "id": "kos:kos-plan-steps",
+      "contributes": "flight-plan.steps",
+      "deps": [],
+      "settings": []
+    }
+  ],
+  "models": {
+    "processors": [],
+    "forwardModels": [],
+    "publishedTopics": [],
+    "inputRuleExemptions": []
+  },
+  "errorCodes": [
+    {
+      "id": "kos.badChange",
+      "refines": "range",
+      "sentence": "the change does not fit the shared text",
+      "meaning": "A pushed change does not fit the shared text it names, so none of the push was applied."
+    },
+    {
+      "id": "kos.badPath",
+      "refines": "range",
+      "sentence": "that is not a file path this command accepts",
+      "meaning": "The file path is not one a file command accepts: it must be relative to the volume's root, made of letters, digits, `_`, `-` and `.`, with no `..`, no empty segment and no segment starting with `.`."
+    },
+    {
+      "id": "kos.cpuBusy",
+      "refines": "notClearToProceed",
+      "sentence": "the CPU is busy and not at its prompt",
+      "meaning": "The CPU is booting, running a program, or already running a script for another request, so it is not at a prompt that can take one."
+    },
+    {
+      "id": "kos.docBehind",
+      "refines": "wrongState",
+      "sentence": "the shared text has newer changes",
+      "meaning": "The shared text has taken changes the push was not made against. Apply them, rebase, and push again."
+    },
+    {
+      "id": "kos.docNotOpen",
+      "refines": "notFound",
+      "sentence": "the file is not open for shared editing",
+      "meaning": "The file is not open for shared editing: open it with `kos.doc.open` first."
+    },
+    {
+      "id": "kos.driveFull",
+      "refines": "limitReached",
+      "sentence": "the CPU's drive has no room for the file",
+      "meaning": "The CPU's own drive has no room for the file a write would save."
+    },
+    {
+      "id": "kos.fileChanged",
+      "refines": "wrongState",
+      "sentence": "the file has changed since it was read",
+      "meaning": "The file has changed since the hash the command named was read, or has gone. Nothing was written; read the file again before saving over it."
+    },
+    {
+      "id": "kos.fileExists",
+      "refines": "wrongState",
+      "sentence": "a file already has that name",
+      "meaning": "A file already has the name a new file or a rename would use."
+    },
+    {
+      "id": "kos.fileNotFound",
+      "refines": "notFound",
+      "sentence": "there is no file at that path",
+      "meaning": "There is no file at the path a read, delete or rename named."
+    },
+    {
+      "id": "kos.fileTooLarge",
+      "refines": "limitReached",
+      "sentence": "the file is larger than a file command carries",
+      "meaning": "The file, or the text sent to be written, is larger than a file command carries."
+    },
+    {
+      "id": "kos.fileType",
+      "refines": "range",
+      "sentence": "the file is not a .ks, .ksm, .txt or .json file",
+      "meaning": "Only `.ks`, `.ksm`, `.txt` and `.json` files can be reached by a file command."
+    },
+    {
+      "id": "kos.hashRequired",
+      "refines": "range",
+      "sentence": "a delete or rename needs the hash the file was read with",
+      "meaning": "A delete or rename names the hash the last read of the file answered with, and this one named none."
+    },
+    {
+      "id": "kos.noRoom",
+      "refines": "limitReached",
+      "sentence": "the CPU's drive has no room for the script",
+      "meaning": "The CPU's own drive has no room for the copy of the script a run asked for."
+    },
+    {
+      "id": "kos.notAFile",
+      "refines": "wrongState",
+      "sentence": "that path is a directory, not a file",
+      "meaning": "The path names a directory, and file commands act on files only."
+    },
+    {
+      "id": "kos.notInEditor",
+      "refines": "wrongState",
+      "sentence": "files are chosen for a CPU only in the VAB or SPH",
+      "meaning": "The command chooses files for a craft being built, and the game is not in the VAB or SPH."
+    },
+    {
+      "id": "kos.notText",
+      "refines": "wrongState",
+      "sentence": "the file is binary, not text",
+      "meaning": "The file is not UTF-8 text, so it cannot be read or written as text. A compiled `.ksm` file is always refused this way."
+    },
+    {
+      "id": "kos.partNotFound",
+      "refines": "notFound",
+      "sentence": "there is no kOS CPU with that part id on the craft",
+      "meaning": "No kOS CPU on the craft being built has the part id named: it was removed, or the craft changed."
+    },
+    {
+      "id": "kos.revisionNotFound",
+      "refines": "notFound",
+      "sentence": "there is no saved revision with that number",
+      "meaning": "The file has no saved revision with the number a read asked for: it was never saved, or is older than the revisions kept."
+    },
+    {
+      "id": "kos.runUnsupported",
+      "refines": "capabilityMismatch",
+      "sentence": "this kOS version cannot start a script from here",
+      "meaning": "The installed kOS does not let a script be started from outside its terminal."
+    },
+    {
+      "id": "kos.scriptNotFound",
+      "refines": "notFound",
+      "sentence": "there is no script at that path",
+      "meaning": "There is no script at the path a run named, on the volume the path names."
+    },
+    {
+      "id": "kos.terminalHeld",
+      "refines": "notClearToProceed",
+      "sentence": "another screen is using this CPU's terminal",
+      "meaning": "Another screen holds this CPU's terminal. A terminal is leased to one screen at a time and never taken from it; it frees when that screen closes it."
+    }
+  ]
+}
