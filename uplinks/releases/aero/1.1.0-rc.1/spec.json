@@ -1,0 +1,330 @@
+{
+  "specVersion": 1,
+  "uplink": {
+    "id": "aero",
+    "name": "Ferram Aerospace Research",
+    "version": "1.1.0-rc.1",
+    "description": "Adds Ferram Aerospace Research's own aerodynamics data to the dashboard, including through its own Aerodynamics widget.",
+    "wraps": {
+      "name": "Ferram Aerospace Research",
+      "builtAgainst": "0.17.0.0",
+      "tier": "ckan"
+    }
+  },
+  "topics": [
+    {
+      "id": "aero.available",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    },
+    {
+      "id": "aero.editorTables",
+      "payload": "AeroEditorTables",
+      "array": false,
+      "fields": [
+        {
+          "name": "adiabaticIndex",
+          "unit": "1"
+        },
+        {
+          "name": "craftKey",
+          "unit": "text"
+        },
+        {
+          "name": "farVersion",
+          "unit": "text"
+        },
+        {
+          "name": "parachutes",
+          "shape": "AeroParachuteSpec[]"
+        },
+        {
+          "name": "tables",
+          "shape": "AeroConfigTable[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "aero.state",
+      "payload": "AeroState",
+      "array": false,
+      "fields": [
+        {
+          "name": "aeroModelValid",
+          "unit": "flag"
+        },
+        {
+          "name": "angleOfAttack",
+          "unit": "°"
+        },
+        {
+          "name": "ballisticCoefficient",
+          "unit": "kg/m²"
+        },
+        {
+          "name": "dragCoefficient",
+          "unit": "1"
+        },
+        {
+          "name": "dragForce",
+          "unit": "kN"
+        },
+        {
+          "name": "equivalentAirspeed",
+          "unit": "m/s"
+        },
+        {
+          "name": "indicatedAirspeed",
+          "unit": "m/s"
+        },
+        {
+          "name": "liftCoefficient",
+          "unit": "1"
+        },
+        {
+          "name": "liftForce",
+          "unit": "kN"
+        },
+        {
+          "name": "liftToDragRatio",
+          "unit": "1"
+        },
+        {
+          "name": "referenceArea",
+          "unit": "m²"
+        },
+        {
+          "name": "sideslip",
+          "unit": "°"
+        },
+        {
+          "name": "specificExcessPower",
+          "unit": "W/kg"
+        },
+        {
+          "name": "stallFraction",
+          "unit": "ratio"
+        },
+        {
+          "name": "terminalVelocity",
+          "unit": "m/s"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
+      "id": "aero.tables.available",
+      "array": false,
+      "fields": [],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    }
+  ],
+  "nestedPayloads": [
+    {
+      "name": "AeroConfigTable",
+      "fields": [
+        {
+          "name": "angleOfAttackAxis",
+          "unit": "°"
+        },
+        {
+          "name": "base",
+          "unit": "text"
+        },
+        {
+          "name": "commandAxis",
+          "unit": "1"
+        },
+        {
+          "name": "densityAxis",
+          "unit": "kg/m³"
+        },
+        {
+          "name": "densityIncrement",
+          "unit": "text"
+        },
+        {
+          "name": "holdOutError",
+          "unit": "ratio"
+        },
+        {
+          "name": "machAxis",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "noseAxis.z",
+          "unit": "1"
+        },
+        {
+          "name": "partIds",
+          "unit": "id"
+        },
+        {
+          "name": "pitch",
+          "unit": "text"
+        },
+        {
+          "name": "referencePoint.x",
+          "unit": "m"
+        },
+        {
+          "name": "referencePoint.y",
+          "unit": "m"
+        },
+        {
+          "name": "referencePoint.z",
+          "unit": "m"
+        },
+        {
+          "name": "rightAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "rightAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "rightAxis.z",
+          "unit": "1"
+        },
+        {
+          "name": "sideslipAxis",
+          "unit": "°"
+        },
+        {
+          "name": "upAxis.x",
+          "unit": "1"
+        },
+        {
+          "name": "upAxis.y",
+          "unit": "1"
+        },
+        {
+          "name": "upAxis.z",
+          "unit": "1"
+        }
+      ]
+    },
+    {
+      "name": "AeroParachuteSpec",
+      "fields": [
+        {
+          "name": "deployAltitude",
+          "unit": "m"
+        },
+        {
+          "name": "deployedArea",
+          "unit": "m²"
+        },
+        {
+          "name": "minPressure",
+          "unit": "kPa"
+        },
+        {
+          "name": "partId",
+          "unit": "id"
+        },
+        {
+          "name": "preDeployedArea",
+          "unit": "m²"
+        }
+      ]
+    }
+  ],
+  "otherPayloads": [],
+  "commands": [],
+  "commandArgs": [],
+  "widgets": [
+    {
+      "id": "aerodynamics",
+      "name": "Aerodynamics",
+      "description": "Angle of attack, stall, lift and drag from FAR.",
+      "tags": [
+        "flight",
+        "ro"
+      ],
+      "channels": [
+        "aero.state"
+      ],
+      "optionalChannels": [],
+      "commands": [],
+      "channelFamilies": [],
+      "optionalChannelFamilies": [],
+      "readsFromConfig": false,
+      "dataRequirements": [],
+      "fields": [],
+      "actions": [],
+      "augmentSlots": [],
+      "contributionSlots": [],
+      "requires": [
+        "flight"
+      ],
+      "replaces": null,
+      "pushable": false,
+      "defaultSize": {
+        "w": 4,
+        "h": 7
+      },
+      "minSize": {
+        "w": 4,
+        "h": 5
+      },
+      "tiny": false
+    }
+  ],
+  "augments": [],
+  "contributions": [
+    {
+      "id": "aero:descent-envelope",
+      "contributes": "plots",
+      "deps": [
+        "aero.state",
+        "vessel.landing",
+        "vessel.flight",
+        "vessel.surface",
+        "vessel.identity",
+        "trackingStation.bodies"
+      ],
+      "requires": "aero",
+      "settings": []
+    },
+    {
+      "id": "aero:descent-envelope-badges",
+      "contributes": "landing-status.badges",
+      "deps": [
+        "aero.state"
+      ],
+      "requires": "aero",
+      "settings": []
+    }
+  ],
+  "models": {
+    "processors": [],
+    "forwardModels": [],
+    "publishedTopics": [],
+    "inputRuleExemptions": []
+  },
+  "errorCodes": []
+}
