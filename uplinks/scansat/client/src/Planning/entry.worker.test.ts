@@ -17,8 +17,8 @@ describe("the scan wait end in a worker", () => {
   it("loads in a thread with no window and no document, and carries its rule", async () => {
     const out = mkdtempSync(join(tmpdir(), "scansat-bundle-"));
     execFileSync(
-      "pnpm",
-      ["exec", "uplink-tools", "bundle", "--client", process.cwd(), "--out", out],
+      join(process.cwd(), "node_modules", ".bin", "uplink-tools"),
+      ["bundle", "--client", process.cwd(), "--out", out],
       { stdio: "pipe" },
     );
     const bundle = readFileSync(join(out, "scansat", "scansat.client.js"), "utf8");
