@@ -85,6 +85,49 @@ namespace GonogoPrincipiaUplink.Tests
                 (sw * si) * xp + (cw * si) * yp);
         }
 
+        /// <summary>The velocity at <paramref name="ut"/>, as the difference of the places half a second either side.</summary>
+        public Sitrep.Contract.Vector3d VelocityAt(double ut)
+        {
+            var before = At(ut - 0.5);
+            var after = At(ut + 0.5);
+            return new Sitrep.Contract.Vector3d(after.X - before.X, after.Y - before.Y, after.Z - before.Z);
+        }
+
+        /// <summary>
+        /// The conic about this one's parameter and <paramref name="ownMu"/> together
+        /// that has the same state at <paramref name="ut"/>, in the same plane: what
+        /// Gonogo publishes for a body whose own mass is stated. Worked here from the
+        /// radius, the radial speed and the angular momentum at that instant.
+        /// </summary>
+        public Conic About(double ownMu, double ut)
+        {
+            var r = At(ut);
+            var v = VelocityAt(ut);
+            var mu = Mu + ownMu;
+            var radius = Math.Sqrt((r.X * r.X) + (r.Y * r.Y) + (r.Z * r.Z));
+            var speedSquared = (v.X * v.X) + (v.Y * v.Y) + (v.Z * v.Z);
+            var radial = ((r.X * v.X) + (r.Y * v.Y) + (r.Z * v.Z)) / radius;
+            var momentum = radius * Math.Sqrt(speedSquared - (radial * radial));
+            var sma = 1.0 / ((2.0 / radius) - (speedSquared / mu));
+            var along = (momentum * momentum / (mu * radius)) - 1.0;
+            var across = radial * momentum / mu;
+            var ecc = Math.Sqrt((along * along) + (across * across));
+            var trueAnomaly = Math.Atan2(across, along);
+
+            var lan = LanDegrees * Math.PI / 180.0;
+            var inc = IncDegrees * Math.PI / 180.0;
+            var fromNode = (r.X * Math.Cos(lan)) + (r.Y * Math.Sin(lan));
+            var aheadOfNode = (((-r.X * Math.Sin(lan)) + (r.Y * Math.Cos(lan))) * Math.Cos(inc)) + (r.Z * Math.Sin(inc));
+            var argPe = Math.Atan2(aheadOfNode, fromNode) - trueAnomaly;
+
+            var eccentric = 2.0 * Math.Atan2(
+                Math.Sqrt(1.0 - ecc) * Math.Sin(trueAnomaly / 2.0),
+                Math.Sqrt(1.0 + ecc) * Math.Cos(trueAnomaly / 2.0));
+            return new Conic(
+                sma, ecc, IncDegrees, LanDegrees, argPe * 180.0 / Math.PI,
+                eccentric - (ecc * Math.Sin(eccentric)), ut, mu);
+        }
+
         /// <summary>
         /// The same conic seen from the other end: where the primary is, in this
         /// body's frame. A local copy because a lambda in a struct may not close

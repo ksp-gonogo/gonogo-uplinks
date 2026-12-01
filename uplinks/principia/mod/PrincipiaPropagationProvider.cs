@@ -54,7 +54,7 @@ namespace GonogoPrincipiaUplink
     // source text and matches a type's bases on the same line as its name, so a
     // legal wrap here reports every seam this type satisfies as implemented by
     // nothing.
-    public sealed class PrincipiaPropagationProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust, IIntegratedTrajectorySource, IBodyEphemerisHorizon, ISecularPropagation, IPropagationDeparture, IBodyOrientationProvider
+    public sealed class PrincipiaPropagationProvider : IPropagationProvider, IPropagationFromState, IPropagationFromStateAbout, IPropagationBodyStates, IPropagationUnderThrust, IIntegratedTrajectorySource, IBodyEphemerisHorizon, IBodyOwnGravity, ISecularPropagation, IPropagationDeparture, IBodyOrientationProvider
     {
         public const string ProviderIdValue = "principia-propagation";
 
@@ -687,6 +687,17 @@ namespace GonogoPrincipiaUplink
             public double UntilUt { get; }
         }
 
+        /// <summary>
+        /// A body's own gravitational parameter out of the producer's gravity model,
+        /// found by the name the model is keyed on. Null with no model, no name for the
+        /// body, or a body the model does not name.
+        /// </summary>
+        public double? BodyOwnGravParameter(int bodyIndex)
+        {
+            var mu = _forceModel()?.Find(_bodyName?.Invoke(bodyIndex))?.GravitationalParameter;
+            return mu > 0.0 && !double.IsInfinity(mu.Value) ? mu : null;
+        }
+
         private double? ComputeBodySpanSeconds(int bodyIndex, double fromUt)
         {
             var model = _forceModel();
@@ -722,8 +733,10 @@ namespace GonogoPrincipiaUplink
                 return null;
             }
 
+            // The published conic goes round both masses where this body's own is
+            // known, so it is measured about both; unknown leaves the primary's.
             var departure = new ConicDeparture(
-                primaryMu.Value,
+                primaryMu.Value + (BodyOwnGravParameter(bodyIndex) ?? 0.0),
                 fromUt,
                 ut => _conics.Solve(target, parentFrame, ut).Position);
 
