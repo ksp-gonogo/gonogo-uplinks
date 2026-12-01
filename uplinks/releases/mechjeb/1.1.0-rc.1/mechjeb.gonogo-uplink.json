@@ -1,0 +1,22 @@
+{
+  "id": "mechjeb",
+  "name": "MechJeb",
+  "description": "Integrates MechJeb controls into the dashboard.",
+  "widgets": [
+    "mechjeb"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "MechJeb2",
+    "builtAgainst": "2.15.4.0"
+  },
+  "version": "1.1.0-rc.1",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "7.0.0",
+  "contractMajor": 52,
+  "contractMinor": 12,
+  "bundleUrl": "mechjeb/mechjeb.client.js",
+  "integrity": "sha256-3edb2176fc47aea00094303e50a83b07b66dadb4ede446bfacd0e651ac524113",
+  "sdkVersion": "1.1.0-rc.50"
+}
