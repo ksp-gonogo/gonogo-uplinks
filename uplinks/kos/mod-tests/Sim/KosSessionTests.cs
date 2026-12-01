@@ -95,6 +95,23 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.True(told.FindIndex(t => !t.WillStage) <= told.FindIndex(t => t.Heard > 0));
         }
 
+        [Theory]
+        /* One timed wait the script sits in is said once it has lasted a second, and its end after it. */
+        [InlineData("wait 3.\nprint \"on\".\nwait 60.\n", "sleeps@1 wakes@3 sleeps@4")]
+        /* A loop of short waits says nothing, however long it runs. */
+        [InlineData("until false {\n  wait 0.1.\n}\n", "")]
+        /* A wait on a condition is no timed wait. */
+        [InlineData("wait until altitude > 100000.\n", "")]
+        public void A_script_in_a_timed_wait_says_when_it_sleeps_and_when_it_goes_on(string script, string said)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", script)) }, null);
+
+            var events = Fly(session, 250);
+
+            var told = events.Where(e => e.Kind is "sleeps" or "wakes").Select(e => $"{e.Kind}@{Math.Round(e.T)}");
+            Assert.Equal(said, string.Join(" ", told));
+        }
+
         [Fact]
         public void A_file_run_by_a_script_counts_from_when_it_loads()
         {

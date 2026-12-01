@@ -39,7 +39,7 @@ describe("generated contract.ts: Value usage resolves to core", () => {
     const uses = [...src.replace(/^import.*$/m, "").matchAll(/^\s*(\w+)\??:\s*(?:Value|Vec3Of)<"([\w/]+)">.*$/gm)].map(
       (m) => `${m[1]}:${m[2]}`,
     );
-    expect([...uses].sort()).toEqual(["rate:units/s", "ut:ut", "ut:ut"]);
+    expect([...uses].sort()).toEqual(["at:ut", "rate:units/s", "ut:ut", "ut:ut"]);
     for (const name of ["KosArchiveChange", "KosDocEvent"]) {
       const start = src.indexOf(`export interface ${name}\n`);
       const body = src.slice(start, src.indexOf("\n}", start));

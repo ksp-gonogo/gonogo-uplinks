@@ -17,6 +17,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using kOS.Module;
+using kOS.Safe.Module;
 using kOS.Safe.Compilation;
 using kOS.Safe.Encapsulation;
 using kOS.Safe.Execution;
@@ -94,6 +95,7 @@ namespace Gonogo.KosUplink
                 // POCO, so a reader of this file doesn't mistake it for a
                 // second raw-POCO publish site.
                 host.AddChannelSource(KosChannels.ProcessorsTopic, _ => new List<Dictionary<string, object?>>());
+                host.AddChannelSource(KosChannels.ScriptsTopic, _ => new List<Dictionary<string, object?>>());
                 return;
             }
 
@@ -106,6 +108,17 @@ namespace Gonogo.KosUplink
                 CaptureProcessors,
                 HandleProcessors,
                 KosChannels.ProcessorsTopic);
+
+            // kos.scripts: every frame looks at each CPU on the main thread, so a
+            // screen that opens late still hears of what ran; the sample hands
+            // the rows to the Courier to publish.
+            _nowUt = host.NowUt;
+            _scriptsField = KosVersionGuard.SharedObjectsField(typeof(kOSProcessor));
+            var scripts = host.Publisher(KosChannels.ScriptsTopic);
+            host.AddSampledSource(
+                snapshot => snapshot == null ? null : new ScriptsCapture { Ut = snapshot.Ut, Rows = _scripts.Rows },
+                captured => HandleScripts(scripts, captured),
+                KosChannels.ScriptsTopic);
 
             // kos.editor.power and kos.vessel.power: each processor's draw, read on the main thread.
             var editorPower = host.Publisher(KosChannels.EditorPowerTopic);
@@ -185,6 +198,7 @@ namespace Gonogo.KosUplink
                 _boundAddon.Poll = dt =>
                 {
                     terminalPoll(dt);
+                    WatchScripts();
                     PollRuns();
                     ClearRunGlobals();
                     PollOutside(dt);
@@ -853,7 +867,7 @@ namespace Gonogo.KosUplink
                 return CommandResult.Fail(KosErrorCodes.CpuBusy);
             }
 
-            CaptureRunErrors(proc);
+            WatchErrors(proc, shared);
             _runStartedMs[args.CoreId] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             object procRef = proc;
             object sharedRef = shared;
@@ -1032,62 +1046,113 @@ namespace Gonogo.KosUplink
         }
 
         /// <summary>
-        /// Wraps <paramref name="proc"/>'s kOS logger, once per CPU, so an error
-        /// kOS stops a program on ends the run armed on that CPU with kOS's own
-        /// message. kOS builds a new logger whenever it rebuilds the CPU's shared
-        /// objects, so the check runs before every run rather than once at load.
-        /// The wrapper forwards every call unchanged.
+        /// Looks at what every CPU in flight is doing, once a frame. Outside the
+        /// flight scene no CPU runs anything, so none has a row.
         /// </summary>
-        private void CaptureRunErrors(kOSProcessor proc)
+        private void WatchScripts()
         {
-            if (_sharedField == null || _loggerProxyFailed)
+            if (_nowUt == null)
+            {
+                return;
+            }
+            _seenCores.Clear();
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                var ut = _nowUt();
+                foreach (var proc in kOSProcessor.AllInstances())
+                {
+                    if (proc == null)
+                    {
+                        continue;
+                    }
+                    var coreId = proc.KOSCoreId;
+                    _seenCores.Add(coreId);
+                    try
+                    {
+                        LookAt(proc, coreId, ut);
+                    }
+                    catch (Exception ex)
+                    {
+                        _scripts.Observe(coreId, null, ut);
+                        if (!_lookFailed)
+                        {
+                            _lookFailed = true;
+                            Debug.LogError("[Gonogo.KosUplink] could not read what a kOS CPU is running: " + ex);
+                        }
+                    }
+                }
+            }
+            _scripts.Retain(_seenCores);
+            _scriptReader.Retain(_seenCores);
+        }
+
+        private void LookAt(kOSProcessor proc, int coreId, double ut)
+        {
+            if (proc.ProcessorMode != ProcessorModes.READY)
+            {
+                _scripts.Observe(coreId, PoweredOffSample, ut);
+                return;
+            }
+            if (_scriptsField == null || !(_scriptsField.GetValue(proc) is kOS.SharedObjects shared) || shared.Cpu == null)
+            {
+                _scripts.Observe(coreId, null, ut);
+                return;
+            }
+            WatchErrors(proc, shared);
+            _scripts.Observe(coreId, _scriptReader.Read(coreId, shared.Cpu), ut);
+        }
+
+        /// <summary>
+        /// Hears the errors kOS stops this CPU's programs on, which end the run
+        /// armed there with kOS's own message and mark the script as ended on one.
+        /// kOS builds a new logger whenever it rebuilds the CPU's shared objects,
+        /// so every look asks.
+        /// </summary>
+        private void WatchErrors(kOSProcessor proc, object sharedObjects)
+        {
+            if (_loggerWatchFailed || _loggerWatch.Watches(sharedObjects))
             {
                 return;
             }
             try
             {
-                if (!(_sharedField.GetValue(proc) is kOS.SharedObjects shared) || shared.Logger == null)
-                {
-                    return;
-                }
-                if (_loggerProxyFactory == null)
-                {
-                    _loggerProxyFactory = KosForwardingProxy.Factory(
-                        typeof(kOS.Safe.ILogger),
-                        typeof(kOS.Safe.ILogger).GetMethod(nameof(kOS.Safe.ILogger.Log), new[] { typeof(Exception) })!,
-                        out _loggerProxyType);
-                }
-                if (shared.Logger.GetType() == _loggerProxyType)
-                {
-                    return;
-                }
-                var coreId = proc.KOSCoreId;
-                object cpu = shared.Cpu;
-                shared.Logger = (kOS.Safe.ILogger)_loggerProxyFactory(shared.Logger, args =>
-                {
-                    try
-                    {
-                        if (args.Length == 1 && args[0] is Exception e)
-                        {
-                            _runManager.Fail(coreId, DescribeError(e, cpu), TraceOf(cpu, coreId));
-                        }
-                    }
-                    catch (Exception)
-                    {
-                        // The run bookkeeping must never take kOS's own error reporting down with it.
-                    }
-                });
+                Listen(proc.KOSCoreId, sharedObjects);
             }
             catch (Exception ex)
             {
-                _loggerProxyFailed = true;
-                Debug.LogError("[Gonogo.KosUplink] could not watch kOS CPUs for script errors, so a run that stops on an error ends without its message: " + ex);
+                _loggerWatchFailed = true;
+                Debug.LogError("[Gonogo.KosUplink] could not watch kOS CPUs for script errors, so a script that stops on an error reads as ended, without its message: " + ex);
             }
         }
 
-        private Func<object, Action<object?[]>, object>? _loggerProxyFactory;
-        private Type? _loggerProxyType;
-        private bool _loggerProxyFailed;
+        /* Apart from WatchErrors so that a CPU already heard builds no listener each frame. */
+        private void Listen(int coreId, object sharedObjects) =>
+            _loggerWatch.Watch(sharedObjects, error => HeardError(coreId, ((kOS.SharedObjects)sharedObjects).Cpu, error));
+
+        /* Runs inside kOS's error logging, before it unwinds the program. */
+        private void HeardError(int coreId, object? cpu, Exception error)
+        {
+            try
+            {
+                _runManager.Fail(coreId, DescribeError(error, cpu), TraceOf(cpu, coreId));
+            }
+            finally
+            {
+                if (cpu != null && _nowUt != null)
+                {
+                    _scriptReader.Failed(_scripts, coreId, cpu, error, _nowUt());
+                }
+            }
+        }
+
+        private static readonly KosScriptSample PoweredOffSample = new KosScriptSample { Powered = false };
+        private readonly KosLoggerWatch _loggerWatch = new KosLoggerWatch();
+        private readonly KosScriptReader _scriptReader = new KosScriptReader(StartLineVolume);
+        private readonly HashSet<int> _seenCores = new HashSet<int>();
+        private FieldInfo? _scriptsField;
+        private Func<double>? _nowUt;
+        private bool _loggerWatchFailed;
+        private bool _lookFailed;
 
         /// <summary>
         /// The error as an operator reads it: kOS's own message, followed by the

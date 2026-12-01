@@ -66,6 +66,8 @@
     <Compile Include="..\mod\KosLoadoutSend.cs" />
     <Compile Include="..\mod\KosEditorUndo.cs" />
     <Compile Include="..\mod\KosCoreVesselMap.cs" />
+    <Compile Include="..\mod\KosScriptTracker.cs" />
+    <Compile Include="..\mod\KosScriptsBuilder.cs" />
     <!-- KosTerminalFrameBuilder/KosRunResultBuilder are used in production
          only from KosExtension.Ksp.cs (the KSP-touching half, deliberately
          NOT included in this project): included here anyway because the
@@ -171,6 +173,8 @@
     <Compile Include="..\mod\KosFileOps.cs" />
     <Compile Include="..\mod\KosArchiveService.cs" />
     <Compile Include="..\mod\KosTraceReader.cs" />
+    <Compile Include="..\mod\KosScriptReader.cs" />
+    <Compile Include="..\mod\KosLoggerWatch.cs" />
     <Compile Include="Headless\**\*.cs" />
     <!-- The Planning simulation: kOS.Safe run against a predicted craft. -->
     <Compile Include="..\mod-sim\*.cs" />

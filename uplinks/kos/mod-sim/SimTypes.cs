@@ -207,7 +207,7 @@ namespace Gonogo.KosUplink.Sim
     public sealed class SimEvent
     {
         public double T;
-        /// <summary>"stage", "lock", "unlock", "print", "start", "end", "idle", "waits", "resumes", "waiting", "parked", "keeps", "error", "conflict" or "note". "resumes" ends a "waits". "waiting" ends a program at a wait for an action group no step of the plan fires. "parked" is a program that can never act again, holding nothing, and "keeps" one that goes on holding the controls it names.</summary>
+        /// <summary>"stage", "lock", "unlock", "print", "start", "end", "idle", "sleeps", "wakes", "waits", "resumes", "waiting", "parked", "keeps", "error", "conflict" or "note". "resumes" ends a "waits", and "wakes" a "sleeps", which is a timed wait that has lasted a second. "waiting" ends a program at a wait for an action group no step of the plan fires. "parked" is a program that can never act again, holding nothing, and "keeps" one that goes on holding the controls it names.</summary>
         public string Kind = "";
         /// <summary>For an error: true when it is a value the prediction does not carry, rather than a fault in the script the game would also stop on.</summary>
         public bool Gap;

@@ -23,6 +23,7 @@ import type {
   KosArchiveChange,
   KosArchiveEntry,
   KosArchiveResult,
+  KosCpuScripts,
   KosDocEvent,
   KosEditorPower,
   KosLoadoutCpu,
@@ -39,6 +40,7 @@ export interface GeneratedTopicPayloadMap {
   "kos.editor.power": KosEditorPower;
   "kos.loadout": KosLoadoutCpu[];
   "kos.processors": KosProcessorInfo[];
+  "kos.scripts": KosCpuScripts[];
   "kos.sim.result": KosSimResult;
   "kos.vessel.power": KosVesselPower;
 }
@@ -51,6 +53,7 @@ export const GENERATED_TOPIC_IDS = [
   "kos.editor.power",
   "kos.loadout",
   "kos.processors",
+  "kos.scripts",
   "kos.sim.result",
   "kos.vessel.power",
 ] as const;
@@ -62,4 +65,5 @@ export const GENERATED_COLLECTION_TOPIC_IDS = [
   "kos.archive.files",
   "kos.loadout",
   "kos.processors",
+  "kos.scripts",
 ] as const;

@@ -147,6 +147,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     coreId: "id",
     requestId: "id",
   },
+  "KosCpuScripts": {
+    activity: "text",
+    coreId: "id",
+    inScript: "text",
+    script: "text",
+  },
   "KosDocCloseArgs": {
     clientId: "id",
     path: "text",
@@ -308,6 +314,18 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     logged: "n/a",
     requestId: "id",
   },
+  "KosScriptEnd": {
+    at: "ut",
+    errorFile: "text",
+    how: "text",
+    line: "n/a",
+    message: "text",
+    script: "text",
+  },
+  "KosScriptWait": {
+    actionGroups: "n/a",
+    kind: "text",
+  },
   "KosSimArgs": {
     body: "text",
     requestId: "id",
@@ -406,6 +424,12 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     processorMode: "text",
     tag: "text",
   },
+  "kos.scripts": {
+    activity: "text",
+    coreId: "id",
+    inScript: "text",
+    script: "text",
+  },
   "kos.sim.result": {
     body: "text",
     requestId: "id",
@@ -441,6 +465,10 @@ export type ShapesByField = Readonly<Record<string, string>>;
  * sample reaches an `agent` under it.
  */
 export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "KosCpuScripts": {
+    recent: "KosScriptEnd[]",
+    waitingFor: "KosScriptWait",
+  },
   "KosDocEvent": {
     peers: "KosDocPeer[]",
     regions: "KosDocRegion[]",
@@ -464,6 +492,10 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   },
   "kos.editor.power": {
     processors: "KosProcessorDraw[]",
+  },
+  "kos.scripts": {
+    recent: "KosScriptEnd[]",
+    waitingFor: "KosScriptWait",
   },
   "kos.vessel.power": {
     processors: "KosProcessorDraw[]",

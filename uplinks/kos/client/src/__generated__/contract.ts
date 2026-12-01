@@ -979,6 +979,108 @@ export interface KosCancelArgs
 	requestId: string;
 }
 /**
+* What one kOS CPU is running and the scripts that ended on it lately, one row
+* of `kos.scripts` for each CPU in flight. Useful for showing the operator
+* which script each CPU runs, what it waits for and how the last ones ended,
+* without opening a terminal. A script is a program the CPU runs from a file,
+* however it was started: a boot file, `kos.run` or a `RUN` typed at the
+* terminal. A command typed at the prompt is not a script.
+*
+* The row changes when the CPU's state does. A script that starts and ends
+* within one frame of the game shows only if it ended on an error. A CPU that
+* is no longer loaded has no row, and its recent scripts go with it, as they
+* do when a save is loaded or the flight is reverted.
+*
+* @category kOS
+*/
+export interface KosCpuScripts
+{
+	/** The CPU, by its `KosProcessorInfo.coreId`. */
+	coreId: number;
+	/**
+	* `idle` when the CPU runs no script, including a CPU that is off or without
+	* power; `running` while one runs; `waiting` once the script has stayed at one
+	* `WAIT` for a second of game time. Null when the CPU's state could not be
+	* read: neither running nor ended.
+	*/
+	activity?: string | null;
+	/**
+	* The file the CPU's program was started from, as kOS names it, such as
+	* `0:/launch.ks` or `1:/boot/launch.ks`. Null while idle or unknown, and for
+	* the moment before kOS has compiled the file.
+	*/
+	script?: string | null;
+	/**
+	* The file the script is in now, when it has been in another one that
+	* `KosCpuScripts.script` ran for half a second of game time. Null otherwise.
+	*/
+	inScript?: string | null;
+	/**
+	* What the script waits for while `KosCpuScripts.activity` is `waiting`; null
+	* otherwise.
+	*/
+	waitingFor?: KosScriptWait | null;
+	/** The scripts that ended on this CPU lately, newest first, five at most. */
+	recent: KosScriptEnd[];
+}
+/**
+* What a waiting kOS script waits for.
+*
+* @category kOS
+*/
+export interface KosScriptWait
+{
+	/**
+	* `time` for `WAIT` with a number of seconds. For `WAIT UNTIL`: `actionGroups`
+	* when the condition asks only for custom action groups to be on,
+	* `maneuverNode` when it asks only for `HASNODE`, `target` when it asks only
+	* for `HASTARGET`, and `condition` for every other condition, a negated one
+	* included.
+	*/
+	kind: string;
+	/**
+	* The numbers of the action groups the condition reads, in order, when
+	* `KosScriptWait.kind` is `actionGroups`; null otherwise.
+	*/
+	actionGroups?: number[] | null;
+}
+/**
+* One script that ended on a kOS CPU.
+*
+* @category kOS
+*/
+export interface KosScriptEnd
+{
+	/**
+	* The file the program was started from; null when kOS stopped it before the
+	* file was known.
+	*/
+	script?: string | null;
+	/**
+	* `error` when kOS stopped it on an error; `poweredOff` when the CPU was off
+	* or without power as it ended; `ended` otherwise, which covers a script that
+	* finished and one stopped with Ctrl-C, as kOS does not tell the two apart.
+	*/
+	how: string;
+	/** When it was seen to end, in game time. */
+	at: Value<"ut">;
+	/**
+	* The file the error was in, which a script run by `KosScriptEnd.script` may
+	* be; null unless `KosScriptEnd.how` is `error` and kOS names one.
+	*/
+	errorFile?: string | null;
+	/**
+	* The line of the error, counting from 1; null unless `KosScriptEnd.how` is
+	* `error` and kOS names one.
+	*/
+	line?: number | null;
+	/**
+	* kOS's own error message, cut at 500 characters; null unless
+	* `KosScriptEnd.how` is `error`.
+	*/
+	message?: string | null;
+}
+/**
 * Args for the `kos.sim` command: one request to the kOS that flies a
 * predicted run of the craft in the VAB or SPH, on the player's own kOS beside
 * the game. It never reaches a craft: the simulation is held at mission

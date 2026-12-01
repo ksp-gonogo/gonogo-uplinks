@@ -15,11 +15,14 @@ import {
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { describe, expect, it } from "vitest";
-import type { KosProcessorInfo } from "./__generated__/contract.js";
+import type {
+  KosCpuScripts,
+  KosProcessorInfo,
+} from "./__generated__/contract.js";
 // Side-effect import: registers `kos.processors` into the SDK's runtime registry
 // and feeds this Uplink's own generated unit/shape maps into BOTH halves of the
 // relocated unit registry.
-import { KOS_PROCESSORS_TOPIC } from "./topics.js";
+import { KOS_PROCESSORS_TOPIC, KOS_SCRIPTS_TOPIC } from "./topics.js";
 
 // src -> client -> kos
 const UPLINK_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -92,6 +95,42 @@ describe("kos.processors Topic (relocated out of Sitrep.Contract)", () => {
       result.current.state === "observed" &&
         result.current.value[0]?.processorMode,
     ).toBe("READY");
+  });
+});
+
+describe("kos.scripts Topic", () => {
+  it("registers the same string the C# Uplink declares", () => {
+    expect(KOS_SCRIPTS_TOPIC).toBe(csTopic("ScriptsTopic"));
+    expect(isTopicId(KOS_SCRIPTS_TOPIC)).toBe(true);
+  });
+
+  it("hands over when a script ended as game time, and what is absent as null", async () => {
+    const fixture = setupStreamFixture({ pinnedUt: 1000 });
+    const { result } = renderHook(
+      () => useStream<KosCpuScripts[]>(KOS_SCRIPTS_TOPIC),
+      { wrapper: fixture.Provider },
+    );
+
+    fixture.emit(
+      KOS_SCRIPTS_TOPIC,
+      [
+        {
+          coreId: 7,
+          activity: null,
+          script: null,
+          inScript: null,
+          waitingFor: null,
+          recent: [{ script: "0:/a.ks", how: "ended", at: 990, errorFile: null, line: null, message: null }],
+        },
+      ],
+      { validAt: 1000 },
+    );
+
+    await waitFor(() => expect(result.current.state).toBe("observed"));
+    const row = result.current.state === "observed" ? result.current.value[0] : undefined;
+    expect(row?.activity).toBeNull();
+    expect(row?.recent[0]?.at.magnitude).toBe(990);
+    expect(String(row?.recent[0]?.at.unit)).toBe("ut");
   });
 });
 

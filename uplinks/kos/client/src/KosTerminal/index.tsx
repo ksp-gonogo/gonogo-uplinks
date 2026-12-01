@@ -53,6 +53,7 @@ import {
 // type error. The named export binds in both modes.
 import { styled } from "styled-components";
 import type {
+  KosCpuScripts,
   KosKeystrokeArgs,
   KosProcessorInfo,
   KosRunArgs,
@@ -70,6 +71,7 @@ import {
   isDeletion,
   matchLineEdit,
 } from "./lineEditShortcuts.js";
+import { ScriptList, scriptRows, useUnseenScriptErrors } from "./ScriptList.js";
 import { tabLeaseToken } from "./tabLeaseToken.js";
 import { useKosScriptListing } from "./useKosScriptListing.js";
 import { useTerminalLease } from "./useTerminalLease.js";
@@ -640,61 +642,83 @@ function KosTerminalLive({
    */
   const cpuTag = processors.find((p) => p.coreId === coreId)?.tag;
 
-  // No CPU yet, or an ambiguous multi-CPU choice: show a status / picker rather
-  // than an empty terminal. The live screen is a keyed child so switching CPUs
-  // fully remounts it (fresh xterm + fresh lease) and its xterm effect runs on
-  // mount, once a coreId exists.
-  if (coreId === null) {
-    return (
-      <Panel
-        panelTitle="kOS TERMINAL"
-        sections={
-          <Section full>
-            {processors.length === 0 ? (
-              <EmptyState layout="fill" role="status" aria-live="polite">
-                {noCpuMessage(reported, cpuName)}
-              </EmptyState>
-            ) : (
-              <CpuPicker role="group" aria-label="Pick a kOS CPU">
-                {(() => {
-                  const labels = cpuPickerLabels(processors);
-                  return processors.map((p, i) => (
+  const labels = cpuPickerLabels(processors);
+  const cpuLabel = (id: number) =>
+    labels[processors.findIndex((p) => p.coreId === id)] ?? `CPU ${id}`;
+
+  const scripts = useStream<KosCpuScripts[]>("kos.scripts");
+  // The menu is open with a terminal behind it once the operator has gone back to it.
+  const [wentBack, setWentBack] = useState(false);
+  const menuShown = coreId === null || wentBack;
+  const erroredElsewhere = useUnseenScriptErrors(
+    scriptRows(scripts),
+    coreId,
+    menuShown,
+  );
+  // Going back removes the button that was pressed, so focus moves on to the menu's first choice.
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wentBack) menuRef.current?.querySelector("button")?.focus();
+  }, [wentBack]);
+
+  // The live screen is a keyed child so switching CPUs fully remounts it (fresh
+  // xterm + fresh lease) and its xterm effect runs on mount, once a coreId
+  // exists. It stays mounted, hidden, under the menu, so going back keeps the
+  // terminal attached.
+  return (
+    <>
+      {coreId !== null && (
+        <KosTerminalScreen
+          key={coreId}
+          coreId={coreId}
+          cpuTag={cpuTag}
+          readOnly={readOnly}
+          lineMode={lineMode}
+          scriptPaths={scriptPaths}
+          screenHeld={screenHeld}
+          hidden={menuShown}
+          erroredElsewhere={erroredElsewhere.map(cpuLabel)}
+          onBack={() => setWentBack(true)}
+        />
+      )}
+      {menuShown && (
+        <Panel
+          panelTitle="kOS TERMINAL"
+          sections={[
+            <Section full key="cpus">
+              {processors.length === 0 ? (
+                <EmptyState layout="fill" role="status" aria-live="polite">
+                  {noCpuMessage(reported, cpuName)}
+                </EmptyState>
+              ) : (
+                <CpuPicker
+                  ref={menuRef}
+                  role="group"
+                  aria-label="Pick a kOS CPU"
+                >
+                  {processors.map((p, i) => (
                     <CpuPicker__Button
                       key={p.coreId}
                       type="button"
-                      onClick={() => setPickedCoreId(p.coreId)}
+                      onClick={() => {
+                        setPickedCoreId(p.coreId);
+                        setWentBack(false);
+                      }}
                     >
                       <ComputerIcon />
                       {labels[i]}
                     </CpuPicker__Button>
-                  ));
-                })()}
-              </CpuPicker>
-            )}
-          </Section>
-        }
-      />
-    );
-  }
-
-  // A "Change CPU" affordance only makes sense when clearing the pick would
-  // actually return to the picker: no `cpuName` pins the choice, and there is
-  // more than one CPU to choose between. A single auto-attached CPU or a
-  // config-pinned tagname would just re-resolve to the same core, so the
-  // control would be a dead no-op there.
-  const canChangeCpu = !cpuName && processors.length > 1;
-
-  return (
-    <KosTerminalScreen
-      key={coreId}
-      coreId={coreId}
-      cpuTag={cpuTag}
-      readOnly={readOnly}
-      lineMode={lineMode}
-      scriptPaths={scriptPaths}
-      screenHeld={screenHeld}
-      onChangeCpu={canChangeCpu ? () => setPickedCoreId(null) : undefined}
-    />
+                  ))}
+                </CpuPicker>
+              )}
+            </Section>,
+            processors.length > 0 ? (
+              <ScriptList key="scripts" reading={scripts} cpuName={cpuLabel} />
+            ) : null,
+          ]}
+        />
+      )}
+    </>
   );
 }
 
@@ -707,12 +731,12 @@ interface KosTerminalScreenProps {
   scriptPaths: string[];
   /** The stream this screen rides is no longer arriving. */
   screenHeld: boolean;
-  /**
-   * When provided, render a "Change CPU" control that invokes this to return
-   * to the picker. Omitted (undefined) when there is no real choice to return
-   * to (single/auto CPU, or a `cpuName`-pinned one); see `canChangeCpu`.
-   */
-  onChangeCpu?: () => void;
+  /** The menu is showing in the terminal's place; the terminal stays attached. */
+  hidden: boolean;
+  /** The CPUs, by name, with a script error the menu has not shown yet. */
+  erroredElsewhere: readonly string[];
+  /** Returns to the terminal menu. */
+  onBack: () => void;
 }
 
 function KosTerminalScreen({
@@ -722,7 +746,9 @@ function KosTerminalScreen({
   lineMode,
   scriptPaths,
   screenHeld,
-  onChangeCpu,
+  hidden,
+  erroredElsewhere,
+  onBack,
 }: Readonly<KosTerminalScreenProps>) {
   // One opaque write-lease token per attach: the mod uses it to arbitrate the
   // single-owner shared screen. Keyed by coreId (via the parent), so a CPU
@@ -736,6 +762,13 @@ function KosTerminalScreen({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const composerWrapRef = useRef<HTMLDivElement>(null);
+  // Reopening from the menu hands the keyboard back to the terminal, as opening it does.
+  const wasHidden = useRef(hidden);
+  useEffect(() => {
+    if (wasHidden.current && !hidden && !readOnly) termRef.current?.focus();
+    wasHidden.current = hidden;
+  }, [hidden, readOnly]);
+
   /*
    * Scopes this terminal's uplinks to its own CPU, used both to tag
    * outgoing line-mode sends and to scope the in-transit strip below, so
@@ -1378,7 +1411,7 @@ function KosTerminalScreen({
     scriptComposer?.phase === "picking" ? scriptComposer.activeIndex : -1;
 
   return (
-    <TerminalShell>
+    <TerminalShell hidden={hidden}>
       {/* The house console, the same one the app's message log is: it holds the
           screen, the uplink queue and the line being typed, the composer sits
           IN it rather than strapped under it, and the green outline the
@@ -1560,12 +1593,20 @@ function KosTerminalScreen({
             <Badge tone="caution">HELD</Badge>
           </HeldCorner>
         )}
-        {onChangeCpu && (
-          <ChangeCpuButton type="button" onClick={onChangeCpu}>
-            <ComputerIcon />
-            Change CPU
-          </ChangeCpuButton>
-        )}
+        {/* The dot's meaning goes in the label: browsers space hidden text apart from the word before it. */}
+        <BackButton
+          type="button"
+          onClick={onBack}
+          aria-label={
+            erroredElsewhere.length > 0
+              ? `Back, script error on ${erroredElsewhere.join(" and ")}`
+              : undefined
+          }
+        >
+          <ComputerIcon />
+          Back
+          {erroredElsewhere.length > 0 && <ErrorDot aria-hidden="true" />}
+        </BackButton>
       </Console>
     </TerminalShell>
   );
@@ -1647,7 +1688,7 @@ registerComponent<KosTerminalConfig>({
   // derive from said the terminal needed no data at all. The per-CPU
   // `kos.terminal.<coreId>` channel cannot be listed here, having no fixed
   // member in the Topic union.
-  dataRequirements: ["kos.processors"],
+  dataRequirements: ["kos.processors", "kos.scripts"],
   defaultConfig: { lineMode: true },
   owner: KOS,
 });
@@ -1665,6 +1706,10 @@ const TerminalShell = styled.div`
      a second child would land on the house rhythm rather than on whatever the
      author of that child picked. */
   gap: var(--gap-related);
+
+  &[hidden] {
+    display: none;
+  }
 `;
 
 // The xterm mount, and NOT a bordered box: `Console` draws the one border this
@@ -1770,6 +1815,7 @@ const CpuPicker = styled.div`
   gap: var(--gap-related);
   align-items: center;
   padding: var(--inset-tile-message);
+  padding-inline: 0;
 `;
 
 // Larger, icon-leading CPU buttons. Composes the ui-kit ghost Button,
@@ -1828,7 +1874,7 @@ const NoPathBadge = styled.div`
 
 /**
  * The lease and keystroke refusals, pinned bottom-left where the delay strip
- * and the Change CPU button leave room. A wait for the CPU reads as caution; a
+ * and the Back button leave room. A wait for the CPU reads as caution; a
  * refusal that will not clear by itself reads as no-go.
  */
 const LeaseNotice = styled.div<{
@@ -1864,11 +1910,11 @@ const HeldCorner = styled.div`
 `;
 
 /*
- * "Change CPU": pinned in the frame's bottom-right corner, the one the two
+ * "Back": pinned in the frame's bottom-right corner, the one the two
  * badges leave free, so it never adds a flex row that could push the
  * composition bar past the widget's visible bounds.
  */
-const ChangeCpuButton = styled(Button).attrs({ variant: "ghost" })`
+const BackButton = styled(Button).attrs({ variant: "ghost" })`
   position: absolute;
   bottom: var(--inset-log);
   right: var(--inset-log);
@@ -1880,4 +1926,13 @@ const ChangeCpuButton = styled(Button).attrs({ variant: "ghost" })`
   align-items: center;
   gap: var(--gap-related);
   font-size: var(--font-size-compact);
+`;
+
+/** The mark on the way back to the menu: a script on another CPU ended on an error. */
+const ErrorDot = styled.span`
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--color-nogo-status);
+  border: 1px solid var(--color-nogo-on-status);
 `;

@@ -59,6 +59,11 @@ namespace Gonogo.KosUplink.Sim
         /* Ticks the program has run since it started, to say once when it runs holding nothing. */
         int ranTicks;
         int idleTicks;
+        /* Seconds a script sits in one timed wait before it is said to sleep, so a loop of short waits says nothing. */
+        const double AsleepAfter = 1;
+
+        /* The timed wait the program is in, since when, and whether it has been said. */
+        (object? Timer, double Since, bool Said) sleep;
         /* True once the program the CPU was last booted or given has run some of its own code, or has ended. */
         bool underWay;
         /* The program last looked through for a stage, how long it was then, and what was found. */
@@ -268,6 +273,7 @@ namespace Gonogo.KosUplink.Sim
             {
                 running = true;
             }
+            LookForSleep(inProgram);
             /* Looked at on two ticks running: a trigger set in the last one is in the list by the next. */
             idleTicks = inProgram && CanNeverAct() ? idleTicks + 1 : 0;
             if (idleTicks == 2 && Locked.Count > 0)
@@ -305,6 +311,51 @@ namespace Gonogo.KosUplink.Sim
         /// run any of its own code counts, since what it holds is not read yet.
         /// </summary>
         public bool WillStage { get; private set; }
+
+        /*
+         * A WAIT n yields on a game timer until its time is up, each wait its
+         * own. A WAIT UNTIL yields on one too, and is a wait on a condition. A
+         * trigger running at the tick's end says nothing about where the program
+         * itself stands.
+         */
+        void LookForSleep(bool inProgram)
+        {
+            if (inProgram && cpu.CurrentPriority != InterruptPriority.Normal)
+            {
+                return;
+            }
+            var timer = inProgram && WaitUntil(out _, out _) == null ? GameTimer() : null;
+            if (timer != sleep.Timer)
+            {
+                if (sleep.Said)
+                {
+                    Event("wakes", "time");
+                }
+                sleep = (timer, Session.State.T, false);
+                return;
+            }
+            if (timer != null && !sleep.Said && Session.State.T - sleep.Since >= AsleepAfter)
+            {
+                sleep.Said = true;
+                Event("sleeps", "time");
+            }
+        }
+
+        object? GameTimer()
+        {
+            if (YieldsField?.GetValue(cpu) is not IList yields)
+            {
+                return null;
+            }
+            foreach (var y in yields)
+            {
+                if (y.GetType().GetField("detector")?.GetValue(y) is { } detector && detector.GetType().Name == "YieldFinishedGameTimer")
+                {
+                    return detector;
+                }
+            }
+            return null;
+        }
 
         void LookForAStage()
         {

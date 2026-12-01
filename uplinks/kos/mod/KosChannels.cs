@@ -23,6 +23,9 @@ namespace Gonogo.KosUplink
         /// <summary>Static channel: the list of live CPUs (was the telnet menu-scrape). Payload = <c>List&lt;KosProcessorInfo&gt;</c>.</summary>
         public const string ProcessorsTopic = "kos.processors";
 
+        /// <summary>Static channel: what each CPU is running and the scripts that ended on it lately. Payload = <c>List&lt;KosCpuScripts&gt;</c>.</summary>
+        public const string ScriptsTopic = "kos.scripts";
+
         /// <summary>Static channel: the charge each kOS processor on the craft in the vehicle editor draws. Payload = <c>KosEditorPower</c>.</summary>
         public const string EditorPowerTopic = "kos.editor.power";
 

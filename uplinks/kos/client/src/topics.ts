@@ -43,6 +43,7 @@ import {
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
 import type {
+  KosCpuScripts,
   KosEditorPower,
   KosLoadoutCpu,
   KosProcessorInfo,
@@ -68,6 +69,9 @@ import {
  */
 export const KOS_PROCESSORS_TOPIC = "kos.processors";
 
+/** What each CPU runs and the scripts that ended on it lately. Must match `KosChannels.ScriptsTopic`. */
+export const KOS_SCRIPTS_TOPIC = "kos.scripts";
+
 /** The charge each processor on the editor craft and on the active vessel draws. Must match `KosChannels.EditorPowerTopic` and `KosChannels.VesselPowerTopic`. */
 export const KOS_EDITOR_POWER_TOPIC = "kos.editor.power";
 export const KOS_VESSEL_POWER_TOPIC = "kos.vessel.power";
@@ -76,12 +80,14 @@ declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kos.processors": KosProcessorInfo[];
     "kos.loadout": KosLoadoutCpu[];
+    "kos.scripts": KosCpuScripts[];
     "kos.editor.power": KosEditorPower;
     "kos.vessel.power": KosVesselPower;
   }
 }
 
 registerUplinkTopic(KOS_PROCESSORS_TOPIC);
+registerUplinkTopic(KOS_SCRIPTS_TOPIC);
 registerUplinkTopic(KOS_EDITOR_POWER_TOPIC);
 registerUplinkTopic(KOS_VESSEL_POWER_TOPIC);
 

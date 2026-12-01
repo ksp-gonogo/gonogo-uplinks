@@ -107,6 +107,12 @@
       "coreId": "id",
       "requestId": "id"
     },
+    "KosCpuScripts": {
+      "activity": "text",
+      "coreId": "id",
+      "inScript": "text",
+      "script": "text"
+    },
     "KosDocCloseArgs": {
       "clientId": "id",
       "path": "text"
@@ -268,6 +274,18 @@
       "logged": "n/a",
       "requestId": "id"
     },
+    "KosScriptEnd": {
+      "at": "ut",
+      "errorFile": "text",
+      "how": "text",
+      "line": "n/a",
+      "message": "text",
+      "script": "text"
+    },
+    "KosScriptWait": {
+      "actionGroups": "n/a",
+      "kind": "text"
+    },
     "KosSimArgs": {
       "body": "text",
       "requestId": "id"
@@ -361,12 +379,22 @@
       "processorMode": "text",
       "tag": "text"
     },
+    "kos.scripts": {
+      "activity": "text",
+      "coreId": "id",
+      "inScript": "text",
+      "script": "text"
+    },
     "kos.sim.result": {
       "body": "text",
       "requestId": "id"
     }
   },
   "typeShapes": {
+    "KosCpuScripts": {
+      "recent": "KosScriptEnd[]",
+      "waitingFor": "KosScriptWait"
+    },
     "KosDocEvent": {
       "peers": "KosDocPeer[]",
       "regions": "KosDocRegion[]"
@@ -388,6 +416,10 @@
     },
     "kos.editor.power": {
       "processors": "KosProcessorDraw[]"
+    },
+    "kos.scripts": {
+      "recent": "KosScriptEnd[]",
+      "waitingFor": "KosScriptWait"
     },
     "kos.vessel.power": {
       "processors": "KosProcessorDraw[]"

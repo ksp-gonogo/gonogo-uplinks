@@ -4,6 +4,8 @@ export default {
     "comms.delay",
     "comms.link",
     "kos.processors",
+    "kos.scripts",
+    "mode.state",
     "system.uplink.pending",
   ],
   optionalChannelFamilies: ["kos.terminal.<coreId>"],

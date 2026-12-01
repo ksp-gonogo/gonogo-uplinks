@@ -86,11 +86,17 @@ namespace Gonogo.KosUplink
         // _terminalSource above.
         private readonly KosRunManager _runManager = new KosRunManager();
 
+        private readonly KosScriptTracker _scripts = new KosScriptTracker();
+
         /// <summary>
-        /// Disarms every pending <c>kos.run</c>: a load or revert destroys the
-        /// processors the scripts were running on, so their results never print.
+        /// Disarms every pending <c>kos.run</c> and forgets what each CPU ran: a
+        /// load or revert destroys the processors the scripts were running on.
         /// </summary>
-        public void OnTimelineReset(bool saveChanged) => _runManager.Reset();
+        public void OnTimelineReset(bool saveChanged)
+        {
+            _runManager.Reset();
+            _scripts.Clear();
+        }
 
         /// <summary>
         /// Whether a CPU's interpreter is back at its prompt with nothing queued
@@ -253,6 +259,18 @@ namespace Gonogo.KosUplink
                 new ChannelDeclaration
                 {
                     Topic = KosChannels.ProcessorsTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.Delayed,
+                    Requires = NeedsProcessor,
+                },
+                // What each CPU runs and how its last scripts ended: heard from
+                // the craft as the CPU list is. Only the latest is delivered,
+                // since each row carries its own recent history.
+                new ChannelDeclaration
+                {
+                    Topic = KosChannels.ScriptsTopic,
                     Kind = SampleKind.Discrete,
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
@@ -590,6 +608,37 @@ namespace Gonogo.KosUplink
                 _sampledOnce = true;
             }
         }
+
+        // kos.scripts
+
+        /// <summary>COURIER-THREAD handle for the rows captured on the main thread.</summary>
+        internal void HandleScripts(IChannelPublisher publisher, object? captured)
+        {
+            if (!(captured is ScriptsCapture capture))
+            {
+                return;
+            }
+            if (!ReferenceEquals(capture.Rows, _scriptsBuiltFrom))
+            {
+                _scriptsBuiltFrom = capture.Rows;
+                _scriptsPayload = KosScriptsBuilder.Build(capture.Rows);
+            }
+            publisher.Publish(_scriptsPayload, capture.Ut);
+        }
+
+        /* The tracker hands out the same list while no row differs, so its wire shape is built once. Courier thread only. */
+        private IReadOnlyList<KosCpuScripts>? _scriptsBuiltFrom;
+        private List<Dictionary<string, object?>>? _scriptsPayload;
+
+        /// <summary>The rows as they stood on the main thread at <see cref="Ut"/>; a handed-out row never changes.</summary>
+        internal sealed class ScriptsCapture
+        {
+            public double Ut;
+            public IReadOnlyList<KosCpuScripts> Rows = new List<KosCpuScripts>();
+        }
+
+        /// <summary>The tracker the main-thread look feeds, for the capture and the headless tests.</summary>
+        internal KosScriptTracker Scripts => _scripts;
 
         /// <summary>
         /// The mandatory healthcheck (see <see cref="ISitrepUplink.Health"/>):

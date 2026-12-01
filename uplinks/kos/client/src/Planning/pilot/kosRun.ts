@@ -226,6 +226,12 @@ function toPilot(c: WireCommand, ahead?: number): PilotCommand {
 /** The file a kOS event names, as the player wrote it: without the drive kOS puts before it. */
 const fileOf = (path: string) => path.replace(/^(\d+:)?\//, "");
 
+/* What the mark of a script at a wait that never ends says between its file and its CPU. */
+const NEVER_ENDS = " waits for nothing on ";
+
+/** True for the mark of a script at a wait that never ends. */
+export const neverEnds = (mark: PilotEvent): boolean => mark.kind === "note" && mark.text.includes(NEVER_ENDS);
+
 /** One event of a script as a mark on the Timeline, or `undefined` for one that is not a mark. */
 export function markOf(e: WireEvent): PilotEvent | undefined {
   const file = fileOf(e.file);
@@ -244,8 +250,15 @@ export function markOf(e: WireEvent): PilotEvent | undefined {
       return { t: e.t, kind: "note", text: `${file} runs, holding nothing` };
     case "end":
       return { t: e.t, kind: "note", text: `${file} ends on ${e.cpu}` };
+    /* A timed wait and its end say nothing on the Timeline, and give the CPUs tab what the script is doing. */
+    case "sleeps":
+      return { t: e.t, kind: "note", text: `${file} waits for time`, waits: "time", source: file };
+    case "wakes":
+      return { t: e.t, kind: "note", text: `${file} goes on`, source: file };
+    /* At a wait that never ends, holding nothing or holding a control for good. */
     case "parked":
-      return { t: e.t, kind: "note", text: `${file} waits for nothing on ${e.cpu}` };
+    case "keeps":
+      return { t: e.t, kind: "note", text: `${file}${NEVER_ENDS}${e.cpu}`, source: file };
     case "conflict":
       return {
         t: e.t,

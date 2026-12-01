@@ -996,7 +996,7 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     expect(screen.getByRole("button", { name: "probe" })).toBeInTheDocument();
   });
 
-  it("offers a 'Change CPU' control after attaching that returns to the picker", async () => {
+  it("offers a Back control with several CPUs that returns to the picker", async () => {
     const fixture = terminalFixture();
     render(
       <fixture.Provider>
@@ -1011,8 +1011,8 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
       expect(fixture.transport.isSubscribed("kos.terminal.9")).toBe(true),
     );
 
-    const change = await screen.findByRole("button", { name: /change cpu/i });
-    act(() => change.click());
+    const back = await screen.findByRole("button", { name: "Back" });
+    act(() => back.click());
 
     // Back to the picker: both CPUs are offered again.
     expect(
@@ -1021,32 +1021,304 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     expect(screen.getByRole("button", { name: "probe" })).toBeInTheDocument();
   });
 
-  it("does NOT offer 'Change CPU' when the sole CPU was auto-attached", async () => {
-    const fixture = terminalFixture();
-    render(
-      <fixture.Provider>
-        <KosTerminalComponent id="kos-terminal" config={{}} />
-      </fixture.Provider>,
-    );
-    act(() => fixture.emit("kos.processors", ONE_CPU));
-    await waitFor(() =>
-      expect(fixture.transport.isSubscribed("kos.terminal.7")).toBe(true),
-    );
-    expect(screen.queryByRole("button", { name: /change cpu/i })).toBeNull();
+  describe("the way back to the terminal menu", () => {
+    async function attached(
+      cpus: KosProcessorInfo[],
+      coreId: number,
+      config: { cpuName?: string } = {},
+    ) {
+      const fixture = terminalFixture();
+      const view = render(
+        <fixture.Provider>
+          <KosTerminalComponent id="kos-terminal" config={config} />
+        </fixture.Provider>,
+      );
+      act(() => fixture.emit("kos.processors", cpus));
+      await waitFor(() =>
+        expect(
+          fixture.transport.isSubscribed(`kos.terminal.${coreId}`),
+        ).toBe(true),
+      );
+      return { ...fixture, ...view };
+    }
+
+    const back = () => screen.getByRole("button", { name: /^back/i });
+
+    it("reads Back on a one-CPU craft, which still opens its terminal first", async () => {
+      await attached(ONE_CPU, 7);
+
+      expect(back()).toHaveAccessibleName("Back");
+      expect(screen.queryByRole("button", { name: "lander" })).toBeNull();
+      expect(screen.queryByText("Scripts")).toBeNull();
+    });
+
+    it("is offered with a cpuName pinning the first choice", async () => {
+      await attached(TWO_CPUS, 9, { cpuName: "probe" });
+
+      act(() => back().click());
+
+      expect(back).toThrow();
+      expect(
+        screen.getByRole("button", { name: "lander" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the terminal attached and reopens it with one press, taking the keyboard back", async () => {
+      const fixture = await attached(ONE_CPU, 7);
+      const open = () =>
+        fixture.commands.filter((c) => c.command === "kos.terminal.close");
+
+      act(() => back().click());
+
+      const cpu = screen.getByRole("button", { name: "lander" });
+      expect(cpu).toHaveFocus();
+      expect(termSpies.dispose).not.toHaveBeenCalled();
+      expect(open()).toHaveLength(0);
+      expect(fixture.transport.isSubscribed("kos.terminal.7")).toBe(true);
+      act(() =>
+        fixture.emit("kos.terminal.7", {
+          coreId: 7,
+          chunk: "still here",
+          fullRepaint: false,
+        }),
+      );
+      await waitFor(() =>
+        expect(termSpies.write).toHaveBeenCalledWith("still here"),
+      );
+
+      termSpies.focus.mockClear();
+      act(() => screen.getByRole("button", { name: "lander" }).click());
+
+      expect(back()).toBeVisible();
+      expect(termSpies.focus).toHaveBeenCalled();
+      expect(Terminal).toHaveBeenCalledTimes(1);
+    });
+
+    const errorOn = (coreId: number, at = 5) => ({
+      coreId,
+      activity: "idle",
+      recent: [
+        {
+          script: "0:/node.ks",
+          how: "error",
+          at,
+          errorFile: "0:/node.ks",
+          line: 5,
+          message: "Tried to push Infinity into the stack.",
+        },
+      ],
+    });
+
+    it("marks itself, in name and with a dot, for an unseen script error on another CPU", async () => {
+      const fixture = await attached(TWO_CPUS, 7, { cpuName: "lander" });
+      expect(back()).toHaveAccessibleName("Back");
+
+      act(() => fixture.emit("kos.scripts", [errorOn(9)]));
+
+      await waitFor(() =>
+        expect(back()).toHaveAccessibleName(
+          "Back, script error on probe",
+        ),
+      );
+      expect(back().querySelector('[aria-hidden="true"]:empty')).not.toBeNull();
+      // One string, so a browser puts no space between the words and the comma.
+      expect(back()).toHaveAttribute("aria-label", "Back, script error on probe");
+      await expectNoA11yViolations(fixture.container);
+
+      act(() => back().click());
+      act(() => screen.getByRole("button", { name: "lander" }).click());
+
+      expect(back()).toHaveAccessibleName("Back");
+      expect(back().querySelector('[aria-hidden="true"]:empty')).toBeNull();
+
+      act(() => fixture.emit("kos.scripts", [errorOn(9, 8)]));
+      await waitFor(() =>
+        expect(back()).toHaveAccessibleName(
+          "Back, script error on probe",
+        ),
+      );
+    });
+
+    it("carries no mark for an error on the CPU whose terminal is open", async () => {
+      const fixture = await attached(TWO_CPUS, 7, { cpuName: "lander" });
+
+      act(() => fixture.emit("kos.scripts", [errorOn(7)]));
+      await act(async () => {});
+
+      expect(back()).toHaveAccessibleName("Back");
+    });
   });
 
-  it("does NOT offer 'Change CPU' when a cpuName pins the choice", async () => {
-    const fixture = terminalFixture();
-    render(
-      <fixture.Provider>
-        <KosTerminalComponent id="kos-terminal" config={{ cpuName: "probe" }} />
-      </fixture.Provider>,
-    );
-    act(() => fixture.emit("kos.processors", TWO_CPUS));
-    await waitFor(() =>
-      expect(fixture.transport.isSubscribed("kos.terminal.9")).toBe(true),
-    );
-    expect(screen.queryByRole("button", { name: /change cpu/i })).toBeNull();
+  describe("the Scripts list under the terminal menu", () => {
+    async function menu() {
+      const fixture = terminalFixture({ pinnedUt: 1000 });
+      const view = render(
+        <fixture.Provider>
+          <KosTerminalComponent id="kos-terminal" config={{}} />
+        </fixture.Provider>,
+      );
+      act(() => fixture.emit("kos.processors", TWO_CPUS, { validAt: 1000 }));
+      await screen.findByRole("button", { name: "probe" });
+      return { ...fixture, ...view };
+    }
+
+    const rows = [
+      {
+        coreId: 7,
+        activity: "idle",
+        recent: [
+          { script: "1:/boot/launch.ks", how: "ended", at: 100 },
+        ],
+      },
+      {
+        coreId: 9,
+        activity: "waiting",
+        script: "0:/ascent.ks",
+        inScript: "0:/lib/stage.ks",
+        waitingFor: { kind: "actionGroups", actionGroups: [1, 2] },
+        recent: [
+          {
+            script: "0:/node.ks",
+            how: "error",
+            at: 200,
+            errorFile: "0:/node.ks",
+            line: 5,
+            message: "Tried to push Infinity into the stack.",
+          },
+        ],
+      },
+    ];
+
+    it("says it is waiting for kOS until the rows arrive, then that there are none", async () => {
+      const fixture = await menu();
+      expect(screen.getByText("Waiting for kOS")).toBeInTheDocument();
+
+      act(() =>
+        fixture.emit(
+          "kos.scripts",
+          [{ coreId: 7, activity: "idle", recent: [] }],
+          { validAt: 1000 },
+        ),
+      );
+
+      expect(await screen.findByText("No scripts yet")).toBeInTheDocument();
+    });
+
+    it("keeps an ended script's card when a newer end arrives above it", async () => {
+      const fixture = await menu();
+      const older = { script: "0:/old.ks", how: "ended", at: 100 };
+      const newer = { script: "0:/new.ks", how: "ended", at: 200 };
+      const emit = (recent: object[]) =>
+        act(() =>
+          fixture.emit("kos.scripts", [{ coreId: 7, activity: "idle", recent }], {
+            validAt: 1000,
+          }),
+        );
+      emit([older]);
+      const card = await screen.findByText("old.ks");
+
+      emit([newer, older]);
+      await screen.findByText("new.ks");
+
+      expect(screen.getByText("old.ks")).toBe(card);
+    });
+
+    it("lists what runs first, then what ended, newest first, each with its CPU, file and facts", async () => {
+      const fixture = await menu();
+
+      act(() => fixture.emit("kos.scripts", rows, { validAt: 1000 }));
+
+      await screen.findByText("Waiting");
+      const text = visibleText(fixture.container);
+      const order = ["ascent.ks", "node.ks", "boot/launch.ks"].map((f) =>
+        text.indexOf(f),
+      );
+      expect(order.every((i) => i >= 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      for (const words of [
+        "lib/stage.ks",
+        "Waiting for",
+        "action groups 1, 2",
+        "Error",
+        "Line",
+        "Tried to push Infinity into the stack.",
+        "Ended",
+      ]) {
+        expect(text).toContain(words);
+      }
+      await expectNoA11yViolations(fixture.container);
+    });
+
+    it.each([
+      [{ kind: "actionGroups", actionGroups: [1] }, "action group 1"],
+      [{ kind: "maneuverNode" }, "maneuver node"],
+      [{ kind: "target" }, "target"],
+      [{ kind: "time" }, "time"],
+      [{ kind: "condition" }, "a condition"],
+    ])("words a wait of %o", async (waitingFor, words) => {
+      const fixture = await menu();
+
+      act(() =>
+        fixture.emit(
+          "kos.scripts",
+          [{ coreId: 7, activity: "waiting", script: "0:/a.ks", waitingFor, recent: [] }],
+          { validAt: 1000 },
+        ),
+      );
+
+      expect(await screen.findByText(words)).toBeInTheDocument();
+    });
+
+    it("shows a CPU in an unknown state as Not known, never as running or ended", async () => {
+      const fixture = await menu();
+
+      act(() =>
+        fixture.emit("kos.scripts", [{ coreId: 7, recent: [] }], {
+          validAt: 1000,
+        }),
+      );
+
+      expect(await screen.findByText("Not known")).toBeInTheDocument();
+      expect(screen.queryByText("Running")).toBeNull();
+      expect(screen.queryByText("Ended")).toBeNull();
+    });
+
+    it("says a script ended with its CPU off, and a file kOS never named", async () => {
+      const fixture = await menu();
+
+      act(() =>
+        fixture.emit(
+          "kos.scripts",
+          [{ coreId: 7, activity: "idle", recent: [{ how: "poweredOff", at: 10 }] }],
+          { validAt: 1000 },
+        ),
+      );
+
+      await screen.findByText("Ended");
+      const text = visibleText(fixture.container);
+      expect(text).toContain("Power");
+      expect(text).toContain("Off");
+      expect(text).toContain("Not known");
+    });
+
+    it("holds its rows once contact is lost", async () => {
+      const fixture = await menu();
+      act(() => fixture.emit("kos.scripts", rows, { validAt: 1000 }));
+      await screen.findByText("Waiting");
+
+      act(() => {
+        fixture.store.setTransportConnected(false);
+        fixture.store.beginFrame();
+      });
+
+      await waitFor(() =>
+        expect(
+          screen.getByText("Waiting").querySelector("[data-held-mark]"),
+        ).not.toBeNull(),
+      );
+      expect(screen.getByText("Waiting")).toBeInTheDocument();
+      expect(visibleText(fixture.container)).toContain("ascent.ks");
+    });
   });
 
   it("releases the lease (kos.terminal.close) on unmount", async () => {

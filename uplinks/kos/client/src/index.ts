@@ -40,10 +40,13 @@ import "./predictionPower.js";
 // a caller building a kos.run or kos.keystroke payload needs the arg shape as
 // much as a reader needs the frame shape.
 export type {
+  KosCpuScripts,
   KosKeystrokeArgs,
   KosProcessorInfo,
   KosRunArgs,
   KosRunResult,
+  KosScriptEnd,
+  KosScriptWait,
   KosTerminalCloseArgs,
   KosTerminalFrame,
   KosTerminalOpenArgs,
@@ -79,4 +82,4 @@ export * from "./runtime.js";
 // `useTelemetry("kos.processors")` resolve to `unknown` with nothing going red
 // here (the same failure mode ui-kit's styledComponentsTheme.ts documents for
 // its own augmentation).
-export { KOS_PROCESSORS_TOPIC } from "./topics.js";
+export { KOS_PROCESSORS_TOPIC, KOS_SCRIPTS_TOPIC } from "./topics.js";

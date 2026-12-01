@@ -61,6 +61,44 @@ describe("what each CPU is doing at a moment of the predicted flight", () => {
     expect(cpuStates(stuck, 3).get("flight")).toEqual({ file: "node.ks", state: "Waiting", detail: "action group 3" });
   });
 
+  it.each([
+    ["holding nothing", "parked"],
+    ["holding a control for good", "keeps"],
+  ])("reads a script at a wait that never ends, %s, as waiting on a condition", (_how, kind) => {
+    const stuck = published([
+      [1, "idle", "holds nothing"],
+      [2, kind, kind === "keeps" ? "steering" : "waits for nothing", kind === "parked"],
+    ]);
+
+    expect(cpuStates(stuck, 3).get("flight")).toEqual({ file: "node.ks", state: "Waiting", detail: "a condition" });
+  });
+
+  it.each([
+    ["an action group no step fires", "waiting", "AG3", "action group 3", true],
+    ["a node nothing gives", "waits", "node", "maneuver node", false],
+  ])("reads a script waiting on %s as waiting, whatever it says of its controls after", (_what, kind, text, detail, ends) => {
+    const stuck = published([
+      [1, kind, text, ends],
+      [1.1, "idle", "holds nothing"],
+    ]);
+
+    expect(cpuStates(stuck, 3).get("flight")).toEqual({ file: "node.ks", state: "Waiting", detail });
+  });
+
+  it("reads a script in a timed wait as waiting on time until it goes on, and marks neither on the Timeline", () => {
+    const slept = published([
+      [1, "idle", "holds nothing"],
+      [2, "sleeps", "time"],
+      [2.5, "lock", "steering"],
+      [9, "wakes", "time"],
+    ]);
+
+    expect(cpuStates(slept, 3).get("flight")).toEqual({ file: "node.ks", state: "Waiting", detail: "time" });
+    expect(cpuStates(slept, 9).get("flight")).toEqual({ file: "node.ks", state: "Running" });
+    for (const e of slept.slice(1)) expect(e.step).toBeUndefined();
+    expect(slept.filter((e) => e.kind === "note" && e.ends)).toEqual([]);
+  });
+
   it("draws one row a CPU, with no state for one that has run nothing", async () => {
     const { container } = render(<CpuStateList cpus={["flight", "science"]} states={cpuStates(run, 2.5)} />);
 

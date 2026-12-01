@@ -137,6 +137,10 @@ public static class KosRtConfig
             typeof(KosLoadoutFileArgs),
             typeof(KosLoadoutBootArgs),
             typeof(KosLoadoutTagArgs),
+            // kos.scripts: what each CPU runs and the scripts that ended on it
+            typeof(KosCpuScripts),
+            typeof(KosScriptWait),
+            typeof(KosScriptEnd),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

@@ -1,4 +1,5 @@
 import type { PilotEvent } from "@ksp-gonogo/sitrep-sdk";
+import { neverEnds } from "./pilot/kosRun.js";
 
 /** What one CPU's script is doing at a moment of the predicted flight. */
 export interface CpuState {
@@ -27,6 +28,7 @@ function after(before: CpuState | undefined, e: PilotEvent, file: string): CpuSt
     return { file, state: "Error", ...(line ? { detail: line } : {}), ...(message ? { message } : {}) };
   }
   if (e.waits !== undefined) return { file, state: "Waiting", detail: e.waits };
+  if (neverEnds(e)) return { file, state: "Waiting", detail: "a condition" };
   if (e.ends) return { file, state: "Ended" };
   /* A note with nothing held is a start, or a script going on from its wait. */
   const goesOn = e.kind === "note" && e.holds === undefined;
