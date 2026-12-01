@@ -1,0 +1,23 @@
+{
+  "id": "kerbalism",
+  "name": "Kerbalism",
+  "description": "Adds life support meters for crew status, and new widgets for tracking life support systems and CMEs.",
+  "widgets": [
+    "ship-systems",
+    "space-weather"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "Kerbalism",
+    "builtAgainst": "3.44"
+  },
+  "version": "1.1.0-rc.1",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "7.0.0",
+  "contractMajor": 52,
+  "contractMinor": 12,
+  "bundleUrl": "kerbalism/kerbalism.client.js",
+  "integrity": "sha256-a1c89d990c118b1f75994d8ad7fa2afcd7b5bce791e33cde01e39bc786ce9a12",
+  "sdkVersion": "1.1.0-rc.50"
+}
