@@ -125,3 +125,157 @@ export interface AeroState
 	*/
 	aeroModelValid?: boolean | null;
 }
+/**
+* The `aero.editorTables` channel: Ferram Aerospace Research's own force and
+* moment on the craft open in the vehicle editor, sampled across a grid of
+* flow conditions for each arrangement of parts the craft flies in, so a
+* prediction can fly the craft with FAR's aerodynamics without FAR present.
+* Useful for predicting the flight of a craft the game flies with Ferram
+* Aerospace Research's aerodynamics. A single object, or `null` when no editor
+* is open or no table has been built for the craft yet.
+*
+* **One table per configuration.** Every stage separation changes the shape
+* the air meets, so each arrangement of attached parts has its own
+* `AeroConfigTable`, named by the ids of the parts in it.
+*
+* **Which craft a table is for.** `AeroEditorTables.craftKey` is made from the
+* craft's parts and where they sit, so it matches what `editor.parts` says of
+* the same craft and changes whenever a part is added, removed or moved by a
+* millimetre. Build it from `editor.parts` as: for each part sorted by `Id` in
+* ordinal order, `id@x,y,z` with each coordinate in whole millimetres, rounded
+* as `floor(metres * 1000 + 0.5)`, joined with `;`.
+*
+* Classified `DelayRole.Delayed` and held at the home command, the same as the
+* `editor.*` Topics it is read beside, so the tables and the craft they
+* describe are never revealed at different times.
+*/
+export interface AeroEditorTables
+{
+	/** The craft these tables are for, as described on the type. */
+	craftKey: string;
+	/** The version of Ferram Aerospace Research the tables were sampled from. */
+	farVersion: string;
+	/**
+	* The ratio of specific heats of the air the tables were sampled in. FAR's
+	* shock curves depend on it, so a flight in air with another value is not
+	* described by these tables.
+	*/
+	adiabaticIndex: Value<"1">;
+	/** One table per arrangement of parts, the whole craft first. */
+	tables: AeroConfigTable[];
+	/**
+	* Each RealChuteFAR parachute on the craft. Empty for a craft with none. FAR
+	* replaces the stock parachute module on the parts it patches, so these are
+	* the only parachutes the craft has.
+	*/
+	parachutes: AeroParachuteSpec[];
+}
+/**
+* FAR's force and moment on one arrangement of the craft's parts, as three
+* packed blocks of coefficients over dynamic pressure, with the axes they are
+* sampled on and the frame they are in. Useful for working out the air's push
+* on the craft at any flow by interpolation. Part of {@link AeroEditorTables}.
+*
+* **Frame and angles.** Everything is in the craft's frame, the frame
+* `editor.parts` positions are in. The body axes are
+* `AeroConfigTable.noseAxis` (forward), `AeroConfigTable.rightAxis` and
+* `AeroConfigTable.upAxis`, with down the negative of up. The flow is the
+* velocity of the craft through the air, taken in those axes as `(forward,
+* right, down)`. The angle of attack is `atan2(down, forward)` in degrees, so
+* a positive angle is the nose above the path, and the sideslip is `asin(right
+* / speed)` in degrees, so a positive angle is the craft moving to its right.
+* Angles repeat every 360 degrees: the angle-of-attack axis lists 180 and not
+* -180.
+*
+* **Entries.** Each entry is six 32-bit floats: the force over dynamic
+* pressure along the craft frame's x, y and z, in square metres, then the
+* moment over dynamic pressure about `AeroConfigTable.referencePoint` along x,
+* y and z, in cubic metres. Multiply by the dynamic pressure in kilopascals to
+* get kilonewtons and kilonewton-metres. A block is the entries one after
+* another, as base64 of little-endian 32-bit floats, the last index varying
+* fastest.
+*
+* **Blocks.** `AeroConfigTable.base` is indexed `[angle of
+* attack][sideslip][mach]` at the first density of
+* `AeroConfigTable.densityAxis` with the pitch command at zero.
+* `AeroConfigTable.pitch` is indexed `[command][angle of attack][mach]`, one
+* entry per value of `AeroConfigTable.commandAxis`, as the difference from
+* `AeroConfigTable.base` at zero sideslip. `AeroConfigTable.densityIncrement`
+* is indexed `[further density][angle of attack][mach]`, one entry per value
+* of `AeroConfigTable.densityAxis` after the first, as the difference from
+* `AeroConfigTable.base` at zero sideslip. The coefficients at a flow are the
+* base interpolated linearly in angle of attack, sideslip and mach, plus the
+* pitch increment interpolated in angle of attack and mach and scaled linearly
+* by the command between zero and the nearer end of
+* `AeroConfigTable.commandAxis`, plus the density increments interpolated in
+* angle of attack and mach and in the logarithm of the density, taken as zero
+* at the first density and held at the last beyond it.
+*/
+export interface AeroConfigTable
+{
+	/**
+	* The `Id`s on `editor.parts` of the parts attached in this arrangement,
+	* sorted in ordinal order.
+	*/
+	partIds: string[];
+	/** The point the moments are about, in the craft's frame. */
+	referencePoint: Vec3Of<"m">;
+	/** The craft's forward direction, as a unit vector in the craft's frame. */
+	noseAxis: Vec3Of<"1">;
+	/** The craft's right-hand direction, as a unit vector in the craft's frame. */
+	rightAxis: Vec3Of<"1">;
+	/** The craft's upward direction, as a unit vector in the craft's frame. */
+	upAxis: Vec3Of<"1">;
+	/**
+	* The Mach numbers sampled, ascending. Includes this arrangement's critical
+	* Mach number and FAR's own knots.
+	*/
+	machAxis: Value<"1">[];
+	/** The angles of attack sampled, ascending, in degrees. */
+	angleOfAttackAxis: Value<"°">[];
+	/** The sideslip angles sampled, ascending, in degrees. */
+	sideslipAxis: Value<"°">[];
+	/** The pitch commands sampled, from -1 to 1 where positive pitches the nose up. */
+	commandAxis: Value<"1">[];
+	/**
+	* The air densities sampled in kilograms per cubic metre, the one
+	* `AeroConfigTable.base` was sampled at first.
+	*/
+	densityAxis: Value<"kg/m³">[];
+	/** The base block, as described on the type. */
+	base: string;
+	/** The pitch increment block, as described on the type. */
+	pitch: string;
+	/** The density increment block, as described on the type. */
+	densityIncrement: string;
+	/**
+	* The worst difference between FAR and the interpolated table over points away
+	* from the grid, as a fraction of the largest value of that coefficient over
+	* those points. Measured for this table, not assumed.
+	*/
+	holdOutError: Value<"ratio">;
+}
+/**
+* One RealChuteFAR parachute on the craft: when it opens, and how big it is.
+* Useful for predicting when a capsule's parachute opens and what it does to
+* the descent. Part of {@link AeroEditorTables}.
+*/
+export interface AeroParachuteSpec
+{
+	/** The `Id` on `editor.parts` of the part that carries the parachute. */
+	partId: string;
+	/** The air pressure at and above which the parachute opens. */
+	minPressure: Value<"kPa">;
+	/** The height above the ground the parachute opens fully at. */
+	deployAltitude: Value<"m">;
+	/**
+	* The area of the half-open canopy. `null` when FAR's parachute does not state
+	* it.
+	*/
+	preDeployedArea?: Value<"m²"> | null;
+	/**
+	* The area of the fully open canopy. `null` when FAR's parachute does not
+	* state it.
+	*/
+	deployedArea?: Value<"m²"> | null;
+}

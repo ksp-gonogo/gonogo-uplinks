@@ -8,8 +8,8 @@ namespace GonogoFerramAerospaceResearchUplink;
 /// This Uplink's own codegen configuration, scoped to its own contract slice and
 /// writing into its own client, never into sitrep-sdk.
 ///
-/// <para>One wire type, and it is dense in declared quantities: twelve of
-/// <see cref="AeroState"/>'s fifteen properties name a real dimension, so nearly
+/// <para>Two channels. <see cref="AeroState"/> is dense in declared quantities: twelve of
+/// its fifteen properties name a real dimension, so nearly
 /// the whole generated interface retypes to <c>Value&lt;&gt;</c>. Two of those
 /// tokens are this Uplink's own (<c>kg/m²</c> and <c>W/kg</c>, declared in
 /// <see cref="Contract.Units"/>); the catalog check judges this assembly against
@@ -40,6 +40,9 @@ public static class AeroRtConfig
         var wireTypes = new[]
         {
             typeof(AeroState),
+            typeof(AeroEditorTables),
+            typeof(AeroConfigTable),
+            typeof(AeroParachuteSpec),
         };
 
         builder.ExportAsInterfaces(wireTypes, c => c.AutoI(false).WithPublicProperties());

@@ -23,15 +23,18 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
                 "Units.Degrees, Contract.Units.KilogramsPerSquareMetre");
 
         /// <summary>
-        /// The one type is reached by the sweep, and nothing else is.
+        /// The payload types are reached by the sweep, and nothing else is.
         /// <see cref="EveryScalarWirePropertyDeclaresAUnit"/> would pass on an
         /// empty set, which is exactly what a type quietly losing
         /// <c>[SitrepContract]</c> would leave behind.
         /// </summary>
         [Fact]
-        public void TheContractTypeIsExactlyTheAeroStatePayload() =>
+        public void TheContractTypesAreExactlyTheAeroPayloads() =>
             UnitCoverageAssertion.AssertContractTypesAreExactly(
                 typeof(AeroState).Assembly,
-                nameof(AeroState));
+                nameof(AeroState),
+                nameof(AeroEditorTables),
+                nameof(AeroConfigTable),
+                nameof(AeroParachuteSpec));
     }
 }

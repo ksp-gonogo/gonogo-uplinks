@@ -89,6 +89,42 @@ export type UnitsByField = Readonly<Record<string, SitrepUnit>>;
  * payload shapes that no Topic names directly.
  */
 export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "AeroConfigTable": {
+    angleOfAttackAxis: "°",
+    base: "text",
+    commandAxis: "1",
+    densityAxis: "kg/m³",
+    densityIncrement: "text",
+    holdOutError: "ratio",
+    machAxis: "1",
+    "noseAxis.x": "1",
+    "noseAxis.y": "1",
+    "noseAxis.z": "1",
+    partIds: "id",
+    pitch: "text",
+    "referencePoint.x": "m",
+    "referencePoint.y": "m",
+    "referencePoint.z": "m",
+    "rightAxis.x": "1",
+    "rightAxis.y": "1",
+    "rightAxis.z": "1",
+    sideslipAxis: "°",
+    "upAxis.x": "1",
+    "upAxis.y": "1",
+    "upAxis.z": "1",
+  },
+  "AeroEditorTables": {
+    adiabaticIndex: "1",
+    craftKey: "text",
+    farVersion: "text",
+  },
+  "AeroParachuteSpec": {
+    deployAltitude: "m",
+    deployedArea: "m²",
+    minPressure: "kPa",
+    partId: "id",
+    preDeployedArea: "m²",
+  },
   "AeroState": {
     aeroModelValid: "flag",
     angleOfAttack: "°",
@@ -113,6 +149,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  * fields, which is what a consumer indexes into.
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "aero.editorTables": {
+    adiabaticIndex: "1",
+    craftKey: "text",
+    farVersion: "text",
+  },
   "aero.state": {
     aeroModelValid: "flag",
     angleOfAttack: "°",
@@ -161,10 +202,18 @@ export type ShapesByField = Readonly<Record<string, string>>;
  * sample reaches an `agent` under it.
  */
 export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "AeroEditorTables": {
+    parachutes: "AeroParachuteSpec[]",
+    tables: "AeroConfigTable[]",
+  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "aero.editorTables": {
+    parachutes: "AeroParachuteSpec[]",
+    tables: "AeroConfigTable[]",
+  },
 };
 
 /**

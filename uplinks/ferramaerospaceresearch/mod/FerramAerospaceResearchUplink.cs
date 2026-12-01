@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
 
@@ -38,7 +39,11 @@ namespace GonogoFerramAerospaceResearchUplink
     public sealed class FerramAerospaceResearchUplink : ISitrepUplink
     {
         public const string AvailableTopic = "aero.available";
+
+        /// <summary>True while FAR's editor simulator can build the tables the Planning aerodynamics fly by, whichever FAR is installed.</summary>
+        public const string TablesAvailableTopic = "aero.tables.available";
         public const string StateTopic = "aero.state";
+        public const string TablesTopic = "aero.editorTables";
 
         /// <summary>
         /// The FAR build every member name in <see cref="AeroReflection"/> was
@@ -47,7 +52,7 @@ namespace GonogoFerramAerospaceResearchUplink
         /// guessing, which matters here because the whole reading hangs off one
         /// struct's field names.
         /// </summary>
-        private const string ReadAgainstVersion = "FAR v0.16.1.2";
+        private const string ReadAgainstVersion = "FAR v0.16.1.2 for the aerodynamic state, v0.17.0.0 for the editor tables";
 
         /// <summary>
         /// Fields published per UT second. One capture per tick emits one payload
@@ -64,7 +69,19 @@ namespace GonogoFerramAerospaceResearchUplink
         private static readonly PerfBudget AeroFieldBudget = new PerfBudget(
             "FerramAerospaceResearchUplink fields published", threshold: 75, windowSec: 1.0, unit: "fields");
 
+        /// <summary>
+        /// Table builds published per ten seconds. A build waits for the craft to
+        /// hold still and for FAR to go quiet, so even a continuous edit gives
+        /// one every few seconds; a faster rate means a build is being restarted
+        /// by something that is not an edit.
+        /// </summary>
+        private static readonly PerfBudget AeroTableBudget = new PerfBudget(
+            "FerramAerospaceResearchUplink tables published", threshold: 8, windowSec: 10.0, unit: "tables");
+
         private readonly AeroReflection _far = new AeroReflection();
+        private readonly FarEditorSim _editor = new FarEditorSim();
+        private AeroTableService? _tables;
+        private IChannelPublisher? _tablesOut;
 
         /// <summary>
         /// Core's capability registry, held from <see cref="Register"/>. See
@@ -103,6 +120,14 @@ namespace GonogoFerramAerospaceResearchUplink
                 },
                 new ChannelDeclaration
                 {
+                    Topic = TablesAvailableTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.TrueNow,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                },
+                new ChannelDeclaration
+                {
                     Topic = StateTopic,
                     Kind = SampleKind.Continuous,
                     Delivery = Delivery.LossyLatest,
@@ -112,6 +137,22 @@ namespace GonogoFerramAerospaceResearchUplink
                     // subject with no reading, not a subject that has yet to
                     // appear. Without this the client waits for a first value
                     // through every scene FAR does not run in.
+                    AbsenceIsData = true,
+                },
+                // A fact about the craft on the editor floor, so it follows the
+                // editor Topics it is read beside: delayed and held at the home
+                // command, never revealed apart from the craft it describes. No
+                // table is a real state (the editor is closed, or none is built
+                // yet), not a table still to come.
+                new ChannelDeclaration
+                {
+                    Topic = TablesTopic,
+                    Kind = SampleKind.Discrete,
+                    Requires = Requirement.None,
+                    Delivery = Delivery.LossyLatest,
+                    Delay = DelayRole.Delayed,
+                    HeldAtHome = true,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     AbsenceIsData = true,
                 },
             },
@@ -125,11 +166,18 @@ namespace GonogoFerramAerospaceResearchUplink
             // can gate on it definitively.
             host.AddChannelSource(AvailableTopic, _ => _far.IsAvailable);
 
+            // Also the real answer when FAR is absent or too old to give tables, so
+            // Planning says there is no aero model for the craft instead of waiting
+            // for tables that cannot come.
+            host.AddChannelSource(TablesAvailableTopic, _ => _editor.IsAvailable);
+
             if (!_far.IsAvailable)
             {
                 host.SetAvailability(Availability.Unavailable("Ferram Aerospace Research not loaded"));
                 return;
             }
+
+            FarAerodynamics.Register(host.Kernel);
 
             _state = host.Publisher(StateTopic);
 
@@ -138,6 +186,79 @@ namespace GonogoFerramAerospaceResearchUplink
             // reads it, so a tick nobody is watching skips a reflection walk and
             // starves nothing downstream.
             host.AddSampledSource(CaptureOnMain, HandleOnCourier, StateTopic);
+
+            if (_editor.IsAvailable)
+            {
+                _tables = new AeroTableService(_editor);
+                _tablesOut = host.Publisher(TablesTopic);
+                host.AddSampledSource(CaptureTablesOnMain, HandleTablesOnCourier, TablesTopic);
+
+                // Ungated: with the editor pane closed nothing subscribes, so the gated
+                // source never sees the scene change and the tables would stay standing.
+                host.AddSampledSource(CaptureSceneOnMain, HandleTablesOnCourier);
+            }
+        }
+
+        /// <summary>
+        /// MAIN-THREAD: one step of the editor table build. A build that throws
+        /// reports itself through health and starts nothing more until the craft
+        /// changes, because a capture that throws would take the whole Uplink
+        /// inert.
+        /// </summary>
+        internal object? CaptureTablesOnMain(KspSnapshot? snapshot)
+        {
+            if (snapshot == null || _tables == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return _tables.Step(snapshot.Ut);
+            }
+            catch (Exception ex)
+            {
+                host_Log(ex);
+                return null;
+            }
+        }
+
+        /// <summary>MAIN-THREAD: the scene check that owes the withdrawal when the editor is left unwatched.</summary>
+        internal object? CaptureSceneOnMain(KspSnapshot? snapshot)
+        {
+            if (snapshot == null || _tables == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return _tables.CheckScene(snapshot.Ut);
+            }
+            catch (Exception ex)
+            {
+                host_Log(ex);
+                return null;
+            }
+        }
+
+        private static void host_Log(Exception ex) =>
+            Console.Error.WriteLine("[FerramAerospaceResearchUplink] table build step failed: " + ex.Message);
+
+        /// <summary>COURIER-THREAD: publish a finished table set, or the withdrawal when the editor was left.</summary>
+        internal void HandleTablesOnCourier(object? captured)
+        {
+            if (captured is not AeroTablesCaptured cap)
+            {
+                return;
+            }
+
+            if (cap.Payload != null)
+            {
+                AeroTableBudget.Record(1, cap.Ut);
+            }
+
+            _tablesOut?.Publish(cap.Payload, cap.Ut);
         }
 
         /// <summary>
@@ -208,13 +329,26 @@ namespace GonogoFerramAerospaceResearchUplink
                 new UplinkHealthFact("airspeed", _far.AirspeedAvailable ? "resolved" : "IAS/EAS not found"),
                 new UplinkHealthFact("voxelisation", _far.VoxelizationAvailable ? "resolved" : "qualifier not found"),
                 new UplinkHealthFact("read against", ReadAgainstVersion),
+                new UplinkHealthFact("editor simulator", _editor.IsAvailable ? "resolved" : "type or members not found"),
             };
+            if (_tables != null)
+            {
+                facts.Add(new UplinkHealthFact("editor tables", _tables.State));
+                if (!double.IsNaN(_tables.LastBuildSeconds))
+                {
+                    facts.Add(new UplinkHealthFact(
+                        "last table build",
+                        _tables.LastBuildSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                            + " s, " + _tables.LastConfigurations + " configurations, worst hold-out error "
+                            + (_tables.LastHoldOutError * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " %"));
+                }
+            }
 
             if (!_far.IsAvailable)
             {
                 return new UplinkHealth(UplinkHealthState.Unavailable, "Ferram Aerospace Research not loaded", facts);
             }
-            if (!_far.AirspeedAvailable || !_far.VoxelizationAvailable)
+            if (!_far.AirspeedAvailable || !_far.VoxelizationAvailable || !_editor.IsAvailable)
             {
                 // Degraded rather than Unavailable: the aerodynamic state still
                 // reaches the operator, and naming which part of it does not is

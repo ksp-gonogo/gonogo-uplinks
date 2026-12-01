@@ -26,6 +26,18 @@
     <Compile Include="..\mod\AeroRaw.cs" />
     <Compile Include="..\mod\AeroCapture.cs" />
     <Compile Include="..\mod\AeroReflection.cs" />
+    <Compile Include="..\mod\FarAerodynamics.cs" />
+    <Compile Include="..\mod\AeroConfigurations.cs" />
+    <Compile Include="..\mod\AeroFrame.cs" />
+    <Compile Include="..\mod\AeroStateRestore.cs" />
+    <Compile Include="..\mod\AeroBuildGuard.cs" />
+    <Compile Include="..\mod\AeroWithdrawal.cs" />
+    <Compile Include="..\mod\AeroTableData.cs" />
+    <Compile Include="..\mod\AeroTableGrid.cs" />
+    <Compile Include="..\mod\AeroTablePacking.cs" />
+    <Compile Include="..\mod\AeroTableWire.cs" />
+    <Compile Include="..\mod\FarEditorSim.cs" />
+    <None Include="fixtures\part-sets.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -5,5 +5,8 @@ lift, drag and dynamic pressure, as
 computes them. FAR has to be installed in the same KSP; without it the Uplink
 reports itself unavailable and the widget says so instead of drawing zeros.
 
-Two contributions ride alongside the widget: a descent-corridor plot layer on the
-landing view, and stall and alpha badges on the landing-status panel.
+Three contributions ride alongside the widget: a descent-corridor plot layer on the
+landing view, stall and alpha badges on the landing-status panel, and an Aerodynamics
+section in the Planning pane with the craft's lift, drag and pitching moment against
+angle of attack and Mach number, read from FAR's own table for the stage the Timeline
+cursor is in.

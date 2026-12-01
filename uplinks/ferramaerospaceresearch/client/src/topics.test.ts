@@ -15,7 +15,11 @@ import { describe, expect, it } from "vitest";
 // Side-effect import: registers both aero.* Topics and feeds this Uplink's own
 // generated unit and shape maps into the decode-time registry.
 import "./units.js";
-import { AERO_AVAILABLE_TOPIC, AERO_STATE_TOPIC } from "./topics.js";
+import {
+  AERO_AVAILABLE_TOPIC,
+  AERO_STATE_TOPIC,
+  AERO_TABLES_AVAILABLE_TOPIC,
+} from "./topics.js";
 
 // src -> client -> ferramaerospaceresearch -> mod, where the C# half of this
 // Uplink lives
@@ -43,11 +47,16 @@ describe("the aero.* Topic registrations", () => {
     // The two halves ship together and are versioned together, so a topic
     // renamed on one side and not the other is a rename nothing else catches.
     expect(AERO_AVAILABLE_TOPIC).toBe(csTopic("AvailableTopic"));
+    expect(AERO_TABLES_AVAILABLE_TOPIC).toBe(csTopic("TablesAvailableTopic"));
     expect(AERO_STATE_TOPIC).toBe(csTopic("StateTopic"));
   });
 
   it("are known TopicIds once this client's topics module has loaded", () => {
-    for (const topic of [AERO_AVAILABLE_TOPIC, AERO_STATE_TOPIC]) {
+    for (const topic of [
+      AERO_AVAILABLE_TOPIC,
+      AERO_TABLES_AVAILABLE_TOPIC,
+      AERO_STATE_TOPIC,
+    ]) {
       expect(isTopicId(topic)).toBe(true);
       expect(getAllKnownTopicIds()).toContain(topic);
     }

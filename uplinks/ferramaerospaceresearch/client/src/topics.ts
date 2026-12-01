@@ -19,7 +19,7 @@ import {
   registerTopicUnits,
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
-import type { AeroState } from "./__generated__/contract.js";
+import type { AeroEditorTables, AeroState } from "./__generated__/contract.js";
 import {
   GENERATED_ENUM_MEMBERS,
   GENERATED_TOPIC_ENUMS,
@@ -44,21 +44,35 @@ import "./units.js";
 export const AERO_AVAILABLE_TOPIC = "aero.available";
 
 /**
+ * FAR's editor simulator can build the tables Planning flies a craft by. False
+ * under a FAR whose simulator lacks the members the build drives, such as 0.16.1.2.
+ * Its value must match `FerramAerospaceResearchUplink.TablesAvailableTopic`.
+ */
+export const AERO_TABLES_AVAILABLE_TOPIC = "aero.tables.available";
+
+/**
  * The active vessel's aerodynamic state. Absent rather than zeroed on a vessel
  * the model holds no reading for, which is every craft in a scene it does not
  * run in.
  */
 export const AERO_STATE_TOPIC = "aero.state";
 
+/** FAR's sampled aerodynamics for the craft open in the editor, per arrangement of parts. */
+export const AERO_EDITOR_TABLES_TOPIC = "aero.editorTables";
+
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "aero.available": boolean;
+    "aero.tables.available": boolean;
     "aero.state": AeroState;
+    "aero.editorTables": AeroEditorTables;
   }
 }
 
 registerUplinkTopic(AERO_AVAILABLE_TOPIC);
+registerUplinkTopic(AERO_TABLES_AVAILABLE_TOPIC);
 registerUplinkTopic(AERO_STATE_TOPIC);
+registerUplinkTopic(AERO_EDITOR_TABLES_TOPIC);
 
 // Driven by looping the generated maps rather than naming each entry, so a
 // Topic added to this Uplink's contract later needs no new call site. Both
@@ -104,6 +118,9 @@ type Equal<A, B> =
 type Expect<T extends true> = T;
 export type _ResolvesAeroAvailable = Expect<
   Equal<TopicPayload<"aero.available">, boolean>
+>;
+export type _ResolvesAeroTablesAvailable = Expect<
+  Equal<TopicPayload<"aero.tables.available">, boolean>
 >;
 export type _ResolvesAeroState = Expect<
   Equal<TopicPayload<"aero.state">, AeroState>

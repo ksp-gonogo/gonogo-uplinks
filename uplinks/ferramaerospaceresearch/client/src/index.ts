@@ -6,8 +6,10 @@
 import "./uplink.js";
 import "./units.js";
 import "./topics.js";
+import "./aero/register.js";
 import "./Aerodynamics/index.js";
 import "./DescentEnvelope/index.js";
+import "./PlanningAerodynamics/index.js";
 
 export { AerodynamicsComponent } from "./Aerodynamics/index.js";
 export { aeroBadges, aeroDescentLayers } from "./DescentEnvelope/index.js";

@@ -49,6 +49,42 @@
     "°"
   ],
   "types": {
+    "AeroConfigTable": {
+      "angleOfAttackAxis": "°",
+      "base": "text",
+      "commandAxis": "1",
+      "densityAxis": "kg/m³",
+      "densityIncrement": "text",
+      "holdOutError": "ratio",
+      "machAxis": "1",
+      "noseAxis.x": "1",
+      "noseAxis.y": "1",
+      "noseAxis.z": "1",
+      "partIds": "id",
+      "pitch": "text",
+      "referencePoint.x": "m",
+      "referencePoint.y": "m",
+      "referencePoint.z": "m",
+      "rightAxis.x": "1",
+      "rightAxis.y": "1",
+      "rightAxis.z": "1",
+      "sideslipAxis": "°",
+      "upAxis.x": "1",
+      "upAxis.y": "1",
+      "upAxis.z": "1"
+    },
+    "AeroEditorTables": {
+      "adiabaticIndex": "1",
+      "craftKey": "text",
+      "farVersion": "text"
+    },
+    "AeroParachuteSpec": {
+      "deployAltitude": "m",
+      "deployedArea": "m²",
+      "minPressure": "kPa",
+      "partId": "id",
+      "preDeployedArea": "m²"
+    },
     "AeroState": {
       "aeroModelValid": "flag",
       "angleOfAttack": "°",
@@ -68,6 +104,11 @@
     }
   },
   "topics": {
+    "aero.editorTables": {
+      "adiabaticIndex": "1",
+      "craftKey": "text",
+      "farVersion": "text"
+    },
     "aero.state": {
       "aeroModelValid": "flag",
       "angleOfAttack": "°",
@@ -87,10 +128,16 @@
     }
   },
   "typeShapes": {
-
+    "AeroEditorTables": {
+      "parachutes": "AeroParachuteSpec[]",
+      "tables": "AeroConfigTable[]"
+    }
   },
   "topicShapes": {
-
+    "aero.editorTables": {
+      "parachutes": "AeroParachuteSpec[]",
+      "tables": "AeroConfigTable[]"
+    }
   },
   "typeEnums": {
 

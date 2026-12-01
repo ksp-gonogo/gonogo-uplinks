@@ -20,14 +20,17 @@
 // the mod for `RegisterDynamicNamespace` instead.
 
 import type {
+  AeroEditorTables,
   AeroState,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
+  "aero.editorTables": AeroEditorTables;
   "aero.state": AeroState;
 }
 
 export const GENERATED_TOPIC_IDS = [
+  "aero.editorTables",
   "aero.state",
 ] as const;
 
