@@ -8,8 +8,8 @@ import {
 	type RaFrames,
 	raCommsModel,
 	solveLink,
-} from "./raCommsModel";
-import { type Direction, directionMetric } from "./raPrecompute";
+} from "./raCommsModel.js";
+import { type Direction, directionMetric } from "./raPrecompute.js";
 
 interface DirectionFile {
 	tx: string | null;

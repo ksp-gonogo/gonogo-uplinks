@@ -1,5 +1,5 @@
 import type { PlanStepKind } from "@ksp-gonogo/sitrep-sdk";
-import { KERBALISM } from "../uplink";
+import { KERBALISM } from "../uplink.js";
 
 /** A Flight Plan step that reminds the operator to switch one of the craft's devices, such as a scanner Kerbalism has stopped. */
 export const DEVICE_KIND: PlanStepKind = {

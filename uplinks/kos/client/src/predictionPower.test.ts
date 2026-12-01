@@ -1,6 +1,6 @@
 import { wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { kosProcessorPower } from "./predictionPower";
+import { kosProcessorPower } from "./predictionPower.js";
 
 const power = (rows: { partId: string; rate: number; on: boolean }[]) =>
   wrapTopicPayload("kos.editor.power", { processors: rows } as never);

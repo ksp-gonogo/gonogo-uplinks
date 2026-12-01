@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { kerbalismFailures } from "./predictionGaps";
+import { kerbalismFailures } from "./predictionGaps.js";
 
 it("lists random failures only while Kerbalism publishes its reliability", () => {
   expect(kerbalismFailures.requires).toBe("kerbalism");

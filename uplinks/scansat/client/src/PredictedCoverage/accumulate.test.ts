@@ -209,7 +209,7 @@ describe("the heat of a scanner that stops itself in the middle of a scan step",
       1,
       "d",
     );
-    const [heat] = accumulateHeat(input([run(1, steppedOn?.samples ?? [])], [RADAR]));
+    const [heat] = accumulateHeat(input([run(1, (steppedOn?.samples ?? []) as RunSample[])], [RADAR]));
     /* Longitude 40 is flown at ut 400, with the device on; longitude 70 at ut 700, after it stopped. */
     expect(heat?.strong[cell(40, 0)]).toBeGreaterThan(0.9);
     expect(heat?.strong[cell(70, 0)]).toBe(0);

@@ -256,7 +256,7 @@ describe("the scanners' draw in Planning's prediction", () => {
     expect(model?.processes).toEqual([]);
     expect(model?.resources).toEqual([]);
     rememberScanners([
-      { partId: "101", partTitle: "A", types: 2, fov: 1, minAlt: 1, maxAlt: 2, bestAlt: 1, requireLight: false },
+      { partId: "101", partTitle: "A", types: 2, fov: 1, minAlt: 1, maxAlt: 2, bestAlt: 1, requireLight: false, rate: undefined },
     ]);
     const scan = step("scansat.scan.altimetry-high", { body: "Kerbin", coverage: 50 });
     expect(meter("Scanners on")(scan, allOn())).toMatch(/^1, 0\.75.*EC\/s$/);
@@ -478,7 +478,7 @@ describe("the figures under a scan step's card", () => {
   });
 
   it("shows a dash beside the unit, never zero, when any scanner taking the step states no rate", () => {
-    const base = { fov: 1, minAlt: 1, maxAlt: 2, bestAlt: 1, requireLight: false };
+    const base = { fov: 1, minAlt: 1, maxAlt: 2, bestAlt: 1, requireLight: false, rate: undefined as number | undefined };
     const scan = step("scansat.scan.altimetry-high", { body: "Kerbin", coverage: 50 });
 
     rememberScanners([{ ...base, partId: "1", partTitle: "A", types: 2 }]);

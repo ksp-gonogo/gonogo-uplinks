@@ -1,4 +1,4 @@
-import type { D3 } from "./raPrecompute";
+import type { D3 } from "./raPrecompute.js";
 
 /*
  * The two RealAntennas aims that turn with Unity's Vector3.RotateTowards and

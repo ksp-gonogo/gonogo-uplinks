@@ -8,7 +8,7 @@ import {
   STRESS_HIGH,
   STRESS_LIMIT,
   STRESS_RISING,
-} from "./model";
+} from "./model.js";
 
 const units = (n: number) => value("units", n);
 const perSecond = (n: number) => value("units/s", n);

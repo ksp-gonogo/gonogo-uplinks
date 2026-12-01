@@ -3,7 +3,7 @@ import { useLatestValue, value } from "@ksp-gonogo/sitrep-sdk";
 import { Badge, Button, ChevronDownIcon, Floating, Notice, SignalDelayBadge, Unit } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import type { KosProcessorInfo, KosTraceFrame } from "../__generated__/contract.js";
 import { kosSource, type KosFileHash } from "../dataSource/kos.js";
 import type { KosArchiveClient, KosArchiveEntry } from "../dataSource/kosArchive.js";

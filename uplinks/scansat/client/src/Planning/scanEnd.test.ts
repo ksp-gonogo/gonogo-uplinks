@@ -1,4 +1,5 @@
 import type { PilotState, WaitEndContext } from "@ksp-gonogo/sitrep-sdk";
+import { vi } from "vitest";
 import { type PlaneAnswer, type ScanEndScanner, scanWaitEnd } from "./scanEnd.js";
 import type { HeightAnswer } from "./terrain.js";
 
@@ -512,7 +513,7 @@ describe("the scan step over rising ground", () => {
   async function finishes(
     terrain: HeightAnswer | Error,
     scanner: ScanEndScanner = LOW,
-  ): Promise<{ done?: number; notes: string[]; cannotEnd?: string }> {
+  ): Promise<{ done?: number; notes: string[]; cannotEnd?: string; unknown?: boolean }> {
     const r = run(terrain, scanner);
     const notes: string[] = [];
     for (let t = 0; t < 10 * PERIOD_M; ) {

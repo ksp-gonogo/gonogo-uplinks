@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coefficients } from "./farModel.js";
-import recorded from "./recorded-capsule-table.json";
+import recorded from "./recorded-capsule-table.json" with { type: "json" };
 import { decodeTable } from "./tableData.js";
 
 /*

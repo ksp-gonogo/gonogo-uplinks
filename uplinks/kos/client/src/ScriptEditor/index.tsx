@@ -17,7 +17,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ComponentType, ReactNode } from "react";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import type { KosDocEvent, KosDocPeer, KosTraceFrame } from "../__generated__/contract.js";
 import { isPickablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
 import { KOS_DOC_TOPIC, KosSharedDoc } from "../dataSource/kosSharedDoc.js";

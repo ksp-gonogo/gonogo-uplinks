@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDITOR_CRAFT_ID, raCommsInputFrom } from "./input";
+import { EDITOR_CRAFT_ID, raCommsInputFrom } from "./input.js";
 
 const antenna = {
 	id: "1/0",

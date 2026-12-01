@@ -13,7 +13,7 @@ import {
   crewMarks,
   SuppliesSection,
   supplyRows,
-} from "./section";
+} from "./section.js";
 
 const sample = (ut: number, food: number, water: number, charge: number) => ({
   ut,

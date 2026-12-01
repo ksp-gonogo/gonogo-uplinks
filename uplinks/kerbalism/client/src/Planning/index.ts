@@ -1,7 +1,7 @@
 import { registerAugment, registerPredictionModel } from "@ksp-gonogo/sitrep-sdk";
-import { KERBALISM } from "../uplink";
-import { buildSuppliesModel, KERBALISM_PLAN_MODEL, SCANSAT_AVAILABLE } from "./model";
-import { SuppliesSection } from "./section";
+import { KERBALISM } from "../uplink.js";
+import { buildSuppliesModel, KERBALISM_PLAN_MODEL, SCANSAT_AVAILABLE } from "./model.js";
+import { SuppliesSection } from "./section.js";
 import "./steps";
 
 registerPredictionModel({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { raLinkAnswer, routeCost } from "./raLinkState";
-import type { Direction, LinkAntenna, LinkOutcome } from "./raPrecompute";
+import { raLinkAnswer, routeCost } from "./raLinkState.js";
+import type { Direction, LinkAntenna, LinkOutcome } from "./raPrecompute.js";
 
 const antenna = (techLevel?: number): LinkAntenna => ({
 	id: "0",

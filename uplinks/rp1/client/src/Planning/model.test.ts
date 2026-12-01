@@ -1,7 +1,7 @@
 import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { buildAvionicsModel, RP1_AVIONICS_MODEL } from "./model";
+import { buildAvionicsModel, RP1_AVIONICS_MODEL } from "./model.js";
 
 type Read = TopicPayload<"rp1.editorAvionics">;
 type Unit = NonNullable<Read["units"]>[number];

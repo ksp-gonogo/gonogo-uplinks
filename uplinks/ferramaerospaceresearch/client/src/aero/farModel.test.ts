@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { far } from "./farModel";
-import type { FarTablesWire, FarTableWire } from "./tableData";
+import { far } from "./farModel.js";
+import type { FarTablesWire, FarTableWire } from "./tableData.js";
 
 const pack = (values: Float32Array): string => {
   const bytes = new Uint8Array(values.buffer);

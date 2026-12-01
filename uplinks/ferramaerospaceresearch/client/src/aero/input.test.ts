@@ -1,6 +1,6 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { craftKeyOf, farInputFrom } from "./input";
+import { craftKeyOf, farInputFrom } from "./input.js";
 
 const m = (x: number) => value("m", x);
 const parts = (

@@ -1,6 +1,6 @@
 import { ChevronDownIcon, ChevronRightIcon, Tooltip } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import type { KosArchiveEntry } from "../dataSource/kosArchive.js";
 
 /** One row of the Archive tree: a file or folder, how deep it sits, and its own name. */

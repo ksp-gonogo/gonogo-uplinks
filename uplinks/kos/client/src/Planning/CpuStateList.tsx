@@ -1,5 +1,5 @@
 import { Badge, Card, Cluster, Inline, Stack, Tag, Text } from "@ksp-gonogo/ui-kit";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import type { CpuState } from "./cpuStates.js";
 
 /** One row a CPU: its name tag, the file it was given to run and what that script is doing. A CPU that has run nothing shows its name alone. */

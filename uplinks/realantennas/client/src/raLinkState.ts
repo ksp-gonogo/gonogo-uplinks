@@ -1,4 +1,4 @@
-import { type Direction, type LinkOutcome, linkStrength } from "./raPrecompute";
+import { type Direction, type LinkOutcome, linkStrength } from "./raPrecompute.js";
 
 /**
  * What RealAntennas' link computation answers for one ordered pair of ends, in the

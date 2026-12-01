@@ -20,8 +20,8 @@ import {
 	pathLoss,
 	pointingLoss,
 	starRadioTemp,
-} from "./raPrecompute";
-import { azimuthElevation, orbitRelative } from "./raUnity";
+} from "./raPrecompute.js";
+import { azimuthElevation, orbitRelative } from "./raUnity.js";
 
 const view = new DataView(new ArrayBuffer(8));
 const floatOf = (bits: string): number => {

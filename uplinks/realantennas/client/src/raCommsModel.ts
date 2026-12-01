@@ -1,7 +1,7 @@
 import {
 	azimuthElevation,
 	orbitRelative,
-} from "./raUnity";
+} from "./raUnity.js";
 import {
 	beamwidth as defaultBeamwidth,
 	type D3,
@@ -11,8 +11,8 @@ import {
 	link,
 	type OccluderFacts,
 	type PairGate,
-} from "./raPrecompute";
-import { type RaLinkAnswer, raLinkAnswer } from "./raLinkState";
+} from "./raPrecompute.js";
+import { type RaLinkAnswer, raLinkAnswer } from "./raLinkState.js";
 
 /*
  * The comms model the prediction worker loads for RealAntennas: the plugin's own

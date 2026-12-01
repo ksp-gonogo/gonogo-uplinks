@@ -15,7 +15,7 @@ import {
   tableFor,
   tablesOf,
   type Vec,
-} from "./tableData";
+} from "./tableData.js";
 
 const DEG = Math.PI / 180;
 const ZERO: AeroVector = [0, 0, 0];

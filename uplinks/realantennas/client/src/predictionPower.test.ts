@@ -1,6 +1,6 @@
 import { wrapTopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import { realAntennasIdlePower } from "./predictionPower";
+import { realAntennasIdlePower } from "./predictionPower.js";
 
 const scene = (name: string) =>
   wrapTopicPayload("spaceCenter.scene", { scene: name } as never);

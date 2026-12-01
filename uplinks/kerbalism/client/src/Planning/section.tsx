@@ -14,7 +14,7 @@ import {
 } from "@ksp-gonogo/ui-kit";
 import type { ReactNode } from "react";
 import { fmtAmt } from "../amounts.js";
-import { CREW_LOST } from "./model";
+import { CREW_LOST } from "./model.js";
 
 const CHARGE = "ElectricCharge";
 

@@ -2,7 +2,7 @@ import type { TelemetryClient } from "@ksp-gonogo/sitrep-sdk";
 import { registerAugment, usePlanningPilotEvents, useTelemetryClientOptional, useViewUt } from "@ksp-gonogo/sitrep-sdk";
 import { Badge, Button, CloseIcon, EmptyState, IconButton, SearchBox, Tag, TextField } from "@ksp-gonogo/ui-kit";
 import { useEffect, useMemo, useRef, useState } from "react";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import { isPickablePath, isRunnablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
 import { filesOf, type LoadoutCpu, setLoadoutBoot, setLoadoutFile, setLoadoutTag, useLoadout } from "../dataSource/kosLoadout.js";
 import { ArchiveTree, treeRows } from "../ScriptEditor/ArchiveTree.js";

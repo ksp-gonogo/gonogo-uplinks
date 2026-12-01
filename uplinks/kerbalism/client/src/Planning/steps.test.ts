@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEVICE_KIND } from "./steps";
+import { DEVICE_KIND } from "./steps.js";
 
 describe("the Flight Plan step that switches a device", () => {
 	it("names the device by its name and the state as On or Off, and reminds rather than flies", () => {

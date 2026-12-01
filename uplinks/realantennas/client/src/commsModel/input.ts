@@ -5,7 +5,7 @@ import type {
 	RaNodeData,
 	RaOccluderData,
 	RaPlannedAntennaFigures,
-} from "../raCommsModel";
+} from "../raCommsModel.js";
 
 type Wire = TopicPayload<"realantennas.commsModel">;
 type WireAntenna = Wire["nodes"][number]["antennas"][number];

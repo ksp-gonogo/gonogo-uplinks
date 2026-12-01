@@ -2,7 +2,7 @@ import {
   type PredictionModelDefinition,
   registerPredictionModel,
 } from "@ksp-gonogo/sitrep-sdk";
-import { KERBALISM } from "./uplink";
+import { KERBALISM } from "./uplink.js";
 
 /*
  * `kerbalism.reliability` is published only while Kerbalism is breaking parts
