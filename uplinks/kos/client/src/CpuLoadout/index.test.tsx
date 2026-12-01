@@ -42,6 +42,46 @@ const card = (name: string) => screen.getByRole("region", { name });
 
 afterEach(() => FakeKosUplink.uninstall());
 
+function renderBare(fake: FakeKosUplink) {
+  return render(
+    <TelemetryProvider client={fake.client}>
+      <CpuLoadout reportStatus={vi.fn()} />
+    </TelemetryProvider>,
+  );
+}
+
+describe("kOS CPUs tab before and outside the editor", () => {
+  it("waits for the game before the mod has answered", async () => {
+    const fake = FakeKosUplink.install();
+    renderBare(fake);
+    expect(await screen.findByText("Waiting for the game")).toBeTruthy();
+    expect(screen.queryByText("No kOS CPU on the craft")).toBeNull();
+  });
+
+  it("says there is no CPU only once the editor's craft is heard to have none", async () => {
+    const fake = FakeKosUplink.install();
+    renderBare(fake);
+    act(() => fake.transport.emit("spaceCenter.scene", { scene: "Editor" }));
+    act(() => fake.transport.emit("kos.loadout", []));
+    expect(await screen.findByText("No kOS CPU on the craft")).toBeTruthy();
+  });
+
+  it("lists the CPUs of a craft in the editor", async () => {
+    const fake = FakeKosUplink.install();
+    renderBare(fake);
+    fake.setLoadout([{ partId: "1", part: CX, tag: "flight", bootFile: null, capacity: 10000, files: [] }]);
+    expect(await screen.findByRole("region", { name: `flight, ${CX}` })).toBeTruthy();
+  });
+
+  it("says the tab is shown in the editor while the craft is in flight", async () => {
+    const fake = FakeKosUplink.install();
+    renderBare(fake);
+    fake.setLoadout([{ partId: "1", part: CX, tag: "flight", bootFile: null, capacity: 10000, files: [], inFlight: true }]);
+    expect(await screen.findByText("Shown while the craft is in the VAB or SPH")).toBeTruthy();
+    expect(screen.queryByText("No kOS CPU on the craft")).toBeNull();
+  });
+});
+
 describe("kOS CPUs in the Planning pane", () => {
   it("lists the craft's CPUs by name tag and the game's part name, with their drives", async () => {
     const { container } = renderSection();
@@ -235,7 +275,7 @@ describe("kOS CPUs in the Planning pane", () => {
 
     act(() => fake.setLoadout([{ partId: "1", part: CX, tag: "flight", bootFile: "boot/start.ks", capacity: 10000, files: [], inFlight: true }]));
 
-    expect(await screen.findByText("No kOS CPU on the craft")).toBeTruthy();
+    expect(await screen.findByText("Shown while the craft is in the VAB or SPH")).toBeTruthy();
     expect(screen.queryByRole("region", { name: `flight, ${CX}` })).toBeNull();
   });
 });

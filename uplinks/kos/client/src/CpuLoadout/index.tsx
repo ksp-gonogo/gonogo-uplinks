@@ -4,7 +4,7 @@ import { Badge, Button, CloseIcon, EmptyState, IconButton, SearchBox, Tag, TextF
 import { useEffect, useMemo, useRef, useState } from "react";
 import { styled } from "styled-components";
 import { isPickablePath, isRunnablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
-import { filesOf, type LoadoutCpu, setLoadoutBoot, setLoadoutFile, setLoadoutTag, useLoadout } from "../dataSource/kosLoadout.js";
+import { filesOf, type LoadoutCpu, setLoadoutBoot, setLoadoutFile, setLoadoutTag, useLoadout, useScene } from "../dataSource/kosLoadout.js";
 import { ArchiveTree, treeRows } from "../ScriptEditor/ArchiveTree.js";
 import { CpuStateList } from "../Planning/CpuStateList.js";
 import { cpuStates } from "../Planning/cpuStates.js";
@@ -64,7 +64,9 @@ function useArchiveFiles(client: TelemetryClient | undefined): KosArchiveEntry[]
  */
 export function CpuLoadout({ reportStatus }: ModeSectionProps) {
   const client = useTelemetryClientOptional();
-  const cpus = useLoadout(client);
+  const loaded = useLoadout(client);
+  const scene = useScene(client);
+  const cpus = loaded ?? [];
   const entries = useArchiveFiles(client);
   const [error, setError] = useState<string | null>(null);
   const sizes = useMemo(
@@ -78,6 +80,8 @@ export function CpuLoadout({ reportStatus }: ModeSectionProps) {
   }, [overfull, reportStatus]);
 
   if (!client) return <EmptyState layout="inline">Waiting for the game</EmptyState>;
+  if (scene === "Flight") return <EmptyState layout="inline">Shown while the craft is in the VAB or SPH</EmptyState>;
+  if (loaded === undefined || scene === undefined) return <EmptyState layout="inline">Waiting for the game</EmptyState>;
   if (cpus.length === 0) return <EmptyState layout="inline">No kOS CPU on the craft</EmptyState>;
   return (
     <List>

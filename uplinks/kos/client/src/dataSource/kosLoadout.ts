@@ -38,14 +38,27 @@ export function filesOf(cpu: LoadoutCpu): string[] {
   return cpu.bootFile ? [cpu.bootFile, ...rest] : rest;
 }
 
-/** The CPUs of the craft being built, from `kos.loadout`, leaving out those of a craft in flight. Empty outside the VAB and SPH, or with no stream. */
-export function useLoadout(client: TelemetryClient | undefined): LoadoutCpu[] {
-  const [cpus, setCpus] = useState<LoadoutCpu[]>([]);
+/** The CPUs of the craft being built, from `kos.loadout`, leaving out those of a craft in flight. Undefined until the mod has answered, or with no stream. */
+export function useLoadout(client: TelemetryClient | undefined): LoadoutCpu[] | undefined {
+  const [cpus, setCpus] = useState<LoadoutCpu[]>();
   useEffect(() => {
     if (!client) return;
     return client.subscribe(KOS_LOADOUT_TOPIC, (payload) => setCpus(parseLoadout(payload)));
   }, [client]);
   return cpus;
+}
+
+/** The game's scene (`spaceCenter.scene`), undefined until it has been heard, or with no stream. */
+export function useScene(client: TelemetryClient | undefined): string | undefined {
+  const [scene, setScene] = useState<string>();
+  useEffect(() => {
+    if (!client) return;
+    return client.subscribe("spaceCenter.scene", (payload) => {
+      const value = typeof payload === "object" && payload !== null ? Reflect.get(payload, "scene") : undefined;
+      setScene(typeof value === "string" ? value : undefined);
+    });
+  }, [client]);
+  return scene;
 }
 
 /** Sends one `kos.loadout.*` command, rejecting with a {@link KosArchiveRefusal} when the mod refuses it. */
