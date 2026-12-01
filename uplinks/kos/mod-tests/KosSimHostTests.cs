@@ -26,7 +26,7 @@ namespace Gonogo.KosUplink.Tests
             var threads = new ConcurrentBag<int>();
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
             using var host = new KosSimHost(
-                () => body => { threads.Add(Thread.CurrentThread.ManagedThreadId); return "echo " + body; },
+                () => (id, body, answer) => { threads.Add(Thread.CurrentThread.ManagedThreadId); answer(id, "echo " + body); },
                 (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
 
             host.Submit("a", "1");
@@ -57,7 +57,7 @@ namespace Gonogo.KosUplink.Tests
         {
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
             using var host = new KosSimHost(
-                () => body => body == "old" ? null : "echo " + body,
+                () => (id, body, answer) => { if (body != "old") { answer(id, "echo " + body); } },
                 (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
 
             host.Submit("a", "old");
@@ -90,7 +90,7 @@ namespace Gonogo.KosUplink.Tests
         public void A_stopped_host_takes_no_more_requests()
         {
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
-            var host = new KosSimHost(() => body => body, (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+            var host = new KosSimHost(() => (id, body, answer) => answer(id, body), (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
             host.Dispose();
 
             host.Submit("a", "1");

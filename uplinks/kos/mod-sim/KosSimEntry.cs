@@ -12,9 +12,10 @@ namespace Gonogo.KosUplink.Sim
     ///
     /// Requests, by <c>op</c>:
     /// <list type="bullet">
-    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, and <c>packs</c> true for a simulation that takes packed reviews</item>
+    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews and <c>batches</c> true for one that takes a <c>batch</c></item>
     /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks</item>
     /// <item><c>close</c> with <c>session</c></item>
+    /// <item><c>batch</c> with <c>requests</c>, each a <c>requestId</c> and the <c>body</c> of one request other than an <c>open</c>: answers each in turn under its own id, as if it had come alone, and nothing for the batch itself</item>
     /// <item><c>check</c> with <c>text</c> and an optional <c>path</c>: compiles the text without running it, needing no session, and answers <c>diagnostics</c>, each a 1-based <c>line</c>, a 1-based <c>column</c> or null, and kOS's <c>message</c></item>
     /// </list>
     /// A request that fails answers <c>error</c>.
@@ -73,7 +74,64 @@ namespace Gonogo.KosUplink.Sim
         {
             try
             {
-                var body = MiniJson.Parse(request) as Dictionary<string, object?> ?? throw new FormatException("a request is an object");
+                return Handle(MiniJson.Parse(request) as Dictionary<string, object?> ?? throw new FormatException("a request is an object"));
+            }
+            catch (Exception e)
+            {
+                return Failed(e);
+            }
+        }
+
+        /// <summary>
+        /// Answers what one command carried, through <paramref name="answer"/>
+        /// by request id: its one request under <paramref name="requestId"/>,
+        /// or each request of a <c>batch</c> under its own id as it is done. A
+        /// request that <see cref="Handle(string)"/> would leave unanswered is
+        /// left unanswered here.
+        /// </summary>
+        public static void Answer(string requestId, string request, Action<string, string> answer)
+        {
+            Dictionary<string, object?> body;
+            try
+            {
+                body = MiniJson.Parse(request) as Dictionary<string, object?> ?? throw new FormatException("a request is an object");
+            }
+            catch (Exception e)
+            {
+                answer(requestId, Failed(e));
+                return;
+            }
+            if (Text(body, "op") != "batch")
+            {
+                var reply = Handle(body);
+                if (reply != null)
+                {
+                    answer(requestId, reply);
+                }
+                return;
+            }
+            foreach (var entry in List(body, "requests"))
+            {
+                if (entry is not Dictionary<string, object?> one || Text(one, "requestId") == "")
+                {
+                    continue;
+                }
+                var inner = one.TryGetValue("body", out var b) ? b as Dictionary<string, object?> : null;
+                /* An open reads the craft in the editor, which only the game's own thread can, so it comes alone. */
+                var reply = inner == null ? Failed(new FormatException("a request is an object"))
+                    : Text(inner, "op") == "open" ? Failed(new FormatException("an open is asked on its own"))
+                    : Handle(inner);
+                if (reply != null)
+                {
+                    answer(Text(one, "requestId"), reply);
+                }
+            }
+        }
+
+        static string? Handle(Dictionary<string, object?> body)
+        {
+            try
+            {
                 lock (Gate)
                 {
                     if (Text(body, "op") != "open" && Text(body, "op") != "closeAll" && body.ContainsKey("session")
@@ -86,9 +144,11 @@ namespace Gonogo.KosUplink.Sim
             }
             catch (Exception e)
             {
-                return MiniJson.Write(new Dictionary<string, object?> { ["error"] = e.Message });
+                return Failed(e);
             }
         }
+
+        static string Failed(Exception e) => MiniJson.Write(new Dictionary<string, object?> { ["error"] = e.Message });
 
         /// <summary>Closes every session, as the editor is left.</summary>
         public static void CloseAll()
@@ -129,7 +189,7 @@ namespace Gonogo.KosUplink.Sim
                     var id = next++;
                     Sessions[id] = session;
                     LastUsed[id] = now;
-                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true };
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true };
                 }
                 case "review":
                 {

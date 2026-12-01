@@ -68,7 +68,7 @@ namespace Gonogo.KosUplink
          * Vessel, Body and Direction structures are then never seen by that walk,
          * which registers every Structure it finds into the player's own kOS.
          */
-        private static Func<string, string?> LoadSim()
+        private static Action<string, string, Action<string, string>> LoadSim()
         {
             using var stream = typeof(KosExtension).Assembly.GetManifestResourceStream(SimResource)
                 ?? throw new InvalidOperationException("the kOS simulation is missing from GonogoKosUplink.dll");
@@ -79,8 +79,8 @@ namespace Gonogo.KosUplink
                 read += stream.Read(bytes, read, bytes.Length - read);
             }
             var entry = Assembly.Load(bytes).GetType("Gonogo.KosUplink.Sim.KosSimEntry", throwOnError: true)!;
-            var handle = entry.GetMethod("Handle", BindingFlags.Public | BindingFlags.Static)!;
-            return (Func<string, string?>)Delegate.CreateDelegate(typeof(Func<string, string>), handle);
+            var answer = entry.GetMethod("Answer", BindingFlags.Public | BindingFlags.Static)!;
+            return (Action<string, string, Action<string, string>>)Delegate.CreateDelegate(typeof(Action<string, string, Action<string, string>>), answer);
         }
 
         /// <summary>

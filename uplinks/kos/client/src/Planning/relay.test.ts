@@ -50,3 +50,90 @@ describe("a predicted run whose kOS simulation the game refuses", () => {
     expect(run.cannotFollow).toBe("kOS refused the simulation: files are chosen for a CPU only in the VAB or SPH");
   });
 });
+
+/**
+ * A game whose kOS simulation answers every request with the request's own
+ * `n`, and whose open says whether it takes a batch. `commands` is what each
+ * `kos.sim` command carried, parsed.
+ */
+function answeringGame(batches: boolean) {
+  const transport = new StubTransport();
+  const commands: { op?: string; requests?: { requestId: string; body: { n?: number } }[] }[] = [];
+  const answer = (requestId: string, body: unknown) =>
+    setTimeout(() => transport.emit("kos.sim.result", { requestId, body: JSON.stringify(body) }), 0);
+  transport.setCommandHandler((command, args) => {
+    if (command !== "kos.sim") return { success: true };
+    const sent = args as { requestId: string; body: string };
+    const body = JSON.parse(sent.body) as (typeof commands)[number] & { n?: number };
+    commands.push(body);
+    if (body.op === "open") answer(sent.requestId, batches ? { session: 1, batches: true } : { session: 1 });
+    else if (body.op === "batch") for (const one of body.requests ?? []) answer(one.requestId, { n: one.body.n });
+    else answer(sent.requestId, { n: body.n });
+    return { success: true };
+  });
+  setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+  return { transport, commands };
+}
+
+describe("requests to a kOS simulation that takes a batch", () => {
+  it("go together in one command when they are asked together, each answered as its own", async () => {
+    const game = answeringGame(true);
+    await relay({ op: "open" });
+
+    const answers = await Promise.all([1, 2, 3].map((n) => relay({ op: "review", n })));
+
+    expect(answers).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(game.commands.map((c) => c.op)).toEqual(["open", "batch"]);
+    expect(game.commands[1].requests?.map((r) => r.body.n)).toEqual([1, 2, 3]);
+  });
+
+  it("wait for the game to take the last command, then all go in the next", async () => {
+    const game = answeringGame(true);
+    await relay({ op: "open" });
+    game.transport.holdCommands();
+    const first = relay({ op: "review", n: 1 });
+    await new Promise((r) => setTimeout(r, 0));
+    const rest = [2, 3].map((n) => relay({ op: "review", n }));
+    await new Promise((r) => setTimeout(r, 0));
+
+    game.transport.answerHeldCommands();
+
+    expect(await Promise.all([first, ...rest])).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(game.commands.slice(1).map((c) => c.requests?.map((r) => r.body.n))).toEqual([[1], [2, 3]]);
+  });
+
+  it("send an open on its own, never inside a batch", async () => {
+    const game = answeringGame(true);
+    await relay({ op: "open" });
+
+    await Promise.all([relay({ op: "review", n: 1 }), relay({ op: "open" }), relay({ op: "review", n: 2 })]);
+
+    expect(game.commands.filter((c) => c.op === "open")).toHaveLength(2);
+    expect(game.commands.filter((c) => c.op === "batch").flatMap((c) => c.requests?.map((r) => r.body.n))).toEqual([1, 2]);
+  });
+
+  it("are each stopped with why when the game refuses the command that carried them", async () => {
+    const game = answeringGame(true);
+    await relay({ op: "open" });
+    game.transport.setCommandHandler(() => ({ success: false, errorCode: "notUnlocked" }));
+
+    const answers = await Promise.allSettled([1, 2].map((n) => relay({ op: "review", n })));
+
+    expect(answers.map((a) => (a.status === "rejected" ? (a.reason as Error).message : "answered"))).toEqual([
+      "kOS is not researched in this save, so its steps are not predicted",
+      "kOS is not researched in this save, so its steps are not predicted",
+    ]);
+  });
+});
+
+describe("requests to a kOS simulation that takes no batch", () => {
+  it("each go in a command of their own", async () => {
+    const game = answeringGame(false);
+    await relay({ op: "open" });
+
+    const answers = await Promise.all([1, 2, 3].map((n) => relay({ op: "review", n })));
+
+    expect(answers).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(game.commands.map((c) => c.op)).toEqual(["open", "review", "review", "review"]);
+  });
+});

@@ -10,7 +10,8 @@ namespace Gonogo.KosUplink
     /// <summary>
     /// The thread the kOS simulations of predicted runs work on, away from the
     /// game's own. Requests are answered one at a time in the order they come,
-    /// and the thread works at most <see cref="Share"/> of the time so a long
+    /// the requests one command carries together in their own order, and the
+    /// thread works at most <see cref="Share"/> of the time so a long
     /// prediction leaves the game room. It starts with the first request and
     /// stops once it has had none for <see cref="IdleSeconds"/>.
     /// </summary>
@@ -22,17 +23,17 @@ namespace Gonogo.KosUplink
         /// <summary>Seconds with no request after which the thread stops, to start again with the next.</summary>
         public const int IdleSeconds = 30;
 
-        readonly Func<Func<string, string?>> load;
+        readonly Func<Action<string, string, Action<string, string>>> load;
         readonly Action<string, string> answer;
         readonly Queue<KeyValuePair<string, string>> queue = new Queue<KeyValuePair<string, string>>();
         readonly object gate = new object();
-        Func<string, string?>? handle;
+        Action<string, string, Action<string, string>>? handle;
         Thread? thread;
         bool stopping;
 
-        /// <param name="load">Loads the simulation and gives its request handler. Called on the thread, at its first request.</param>
+        /// <param name="load">Loads the simulation and gives its handler, which takes a request id, what that command carried and the way to answer by request id. Called on the thread, at its first request.</param>
         /// <param name="answer">Sends one answer, by request id. Called on the thread.</param>
-        public KosSimHost(Func<Func<string, string?>> load, Action<string, string> answer)
+        public KosSimHost(Func<Action<string, string, Action<string, string>>> load, Action<string, string> answer)
         {
             this.load = load;
             this.answer = answer;
@@ -80,20 +81,15 @@ namespace Gonogo.KosUplink
                     next = queue.Dequeue();
                 }
                 var clock = Stopwatch.StartNew();
-                string? reply;
+                /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
                 try
                 {
                     handle ??= load();
-                    reply = handle(next.Value);
+                    handle(next.Key, next.Value, answer);
                 }
                 catch (Exception e)
                 {
-                    reply = "{\"error\":" + Quote(e.Message) + "}";
-                }
-                /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
-                if (reply != null)
-                {
-                    answer(next.Key, reply);
+                    answer(next.Key, "{\"error\":" + Quote(e.Message) + "}");
                 }
                 var rest = clock.Elapsed.TotalMilliseconds * (1 - Share) / Share;
                 if (rest >= 1)

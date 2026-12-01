@@ -57,6 +57,74 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void The_requests_of_a_batch_are_each_answered_under_their_own_id_as_they_are_alone()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait 1.\\n\"}}]}";
+            double Open()
+            {
+                var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!;
+                Assert.Equal(true, opened["batches"]);
+                return (double)opened["session"]!;
+            }
+            string Review(double session, int ticks) => $"{{\"op\":\"review\",\"session\":{session},\"states\":["
+                + string.Join(",", Enumerable.Range(0, ticks).Select(i => $"{{\"t\":{(i * 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture)},\"stage\":2,\"status\":\"PRELAUNCH\"}}"))
+                + "],\"held\":{\"throttle\":0}}";
+
+            var alone = new[] { 5, 9 }.Select(ticks =>
+            {
+                var session = Open();
+                return KosSimEntry.Handle(Review(session, ticks))!;
+            }).ToList();
+            var first = Open();
+            var second = Open();
+            var answers = new List<KeyValuePair<string, string>>();
+            KosSimEntry.Answer("outer", "{\"op\":\"batch\",\"requests\":["
+                + $"{{\"requestId\":\"a\",\"body\":{Review(first, 5)}}},"
+                + $"{{\"requestId\":\"b\",\"body\":{Review(second, 9)}}},"
+                + $"{{\"requestId\":\"c\",\"body\":{{\"op\":\"review\",\"session\":987654,\"states\":[]}}}}]}}",
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+            KosSimEntry.Handle("{\"op\":\"closeAll\"}");
+
+            Assert.Equal(new[] { "a", "b", "c" }, answers.Select(a => a.Key));
+            Assert.Equal(alone[0], answers[0].Value);
+            Assert.Equal(alone[1], answers[1].Value);
+            Assert.Contains("no session", answers[2].Value);
+        }
+
+        [Fact]
+        public void An_open_inside_a_batch_is_refused_and_the_requests_beside_it_are_answered()
+        {
+            var answers = new List<KeyValuePair<string, string>>();
+            KosSimEntry.Answer("outer", "{\"op\":\"batch\",\"requests\":["
+                + "{\"requestId\":\"a\",\"body\":{\"op\":\"open\",\"cpus\":[]}},"
+                + "{\"requestId\":\"b\",\"body\":7},"
+                + "{\"requestId\":\"c\",\"body\":{\"op\":\"check\",\"text\":\"print 1.\"}}]}",
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+
+            Assert.Equal(new[] { "a", "b", "c" }, answers.Select(a => a.Key));
+            Assert.Equal("{\"error\":\"an open is asked on its own\"}", answers[0].Value);
+            Assert.Equal("{\"error\":\"a request is an object\"}", answers[1].Value);
+            Assert.Contains("\"diagnostics\"", answers[2].Value);
+        }
+
+        [Fact]
+        public void One_request_alone_is_answered_under_the_id_of_its_command_and_one_left_unanswered_stays_so()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"files\":{}}]}";
+            var answers = new List<KeyValuePair<string, string>>();
+            void Add(string id, string body) => answers.Add(new KeyValuePair<string, string>(id, body));
+
+            KosSimEntry.Answer("one", open, Add);
+            var old = (double)((Dictionary<string, object?>)MiniJson.Parse(answers[0].Value)!)["session"]!;
+            KosSimEntry.Answer("", "{\"op\":\"closeAll\"}", Add);
+            KosSimEntry.Answer("two", $"{{\"op\":\"batch\",\"requests\":[{{\"requestId\":\"late\",\"body\":{{\"op\":\"review\",\"session\":{old},\"states\":[]}}}}]}}", Add);
+            KosSimEntry.Answer("three", "not json", Add);
+
+            Assert.Equal(new[] { "one", "three" }, answers.Where(a => a.Key != "").Select(a => a.Key));
+            Assert.Contains("\"error\"", answers.Last().Value);
+        }
+
+        [Fact]
         public void After_the_editor_is_left_a_request_for_one_of_its_sessions_is_left_unanswered()
         {
             const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"files\":{}}]}";
