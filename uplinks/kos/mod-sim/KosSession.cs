@@ -205,8 +205,10 @@ namespace Gonogo.KosUplink.Sim
         /// give stands for <paramref name="held"/>, and stops at the first tick it
         /// does not: a control moves past its tolerance, something happens once,
         /// or a program starts, ends or stops. Nothing after that tick is stepped.
+        /// With a <paramref name="rate"/>, each tick is compared against
+        /// <paramref name="held"/> moved on to that tick's time at it.
         /// </summary>
-        public ReviewResult Review(IReadOnlyList<CraftState> states, CraftCommand held, double throttleTolerance, double steeringDegrees)
+        public ReviewResult Review(IReadOnlyList<CraftState> states, CraftCommand held, double throttleTolerance, double steeringDegrees, CommandRate? rate = null)
         {
             var result = new ReviewResult { Held = states.Count };
             for (var i = 0; i < states.Count; i++)
@@ -214,7 +216,8 @@ namespace Gonogo.KosUplink.Sim
                 var from = events.Count;
                 var command = Step(states[i]);
                 var turned = events.Skip(from).Any(e => Turning.Contains(e.Kind));
-                if (turned || command.Departs(held, throttleTolerance, steeringDegrees))
+                var flown = rate == null ? held : held.MovedTo(rate, states[i].T);
+                if (turned || command.Departs(flown, throttleTolerance, steeringDegrees))
                 {
                     result.Held = i;
                     result.Command = command;

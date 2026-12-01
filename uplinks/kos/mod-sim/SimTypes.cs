@@ -153,6 +153,19 @@ namespace Gonogo.KosUplink.Sim
     }
 
     /// <summary>
+    /// How fast a held command moves between the ticks a review compares it at:
+    /// its throttle in parts of full throttle a second, and its heading and
+    /// pitch in degrees a second, counted from the run second <see cref="From"/>.
+    /// </summary>
+    public sealed class CommandRate
+    {
+        public double From;
+        public double Throttle;
+        public double Heading;
+        public double Pitch;
+    }
+
+    /// <summary>
     /// What the craft's scripts do with it at one tick. Throttle and steering
     /// carry over from tick to tick; a stage, the parachutes and an action group
     /// happen once, at the tick they are asked.
@@ -187,6 +200,31 @@ namespace Gonogo.KosUplink.Sim
                 return true;
             }
             return HoldsSteering && Steering != null && !Steering.Near(held.Steering, steeringDegrees);
+        }
+
+        /// <summary>
+        /// This command as it stands at the run second <paramref name="t"/>, moved
+        /// on at <paramref name="rate"/>: the throttle stops at closed and full,
+        /// the pitch at straight down and up, and the heading turns through
+        /// north. Steering that is not a heading and pitch stays as it is.
+        /// </summary>
+        public CraftCommand MovedTo(CommandRate rate, double t)
+        {
+            var dt = t - rate.From;
+            var moved = Carried();
+            moved.Throttle = System.Math.Min(1, System.Math.Max(0, Throttle + rate.Throttle * dt));
+            if (Steering != null && Steering.Kind == "heading")
+            {
+                moved.Steering = new Steering
+                {
+                    Kind = Steering.Kind,
+                    Frame = Steering.Frame,
+                    Vector = Steering.Vector,
+                    Heading = ((Steering.Heading + rate.Heading * dt) % 360 + 360) % 360,
+                    Pitch = System.Math.Min(90, System.Math.Max(-90, Steering.Pitch + rate.Pitch * dt)),
+                };
+            }
+            return moved;
         }
 
         /// <summary>The part of this command that carries over to the ticks after it.</summary>

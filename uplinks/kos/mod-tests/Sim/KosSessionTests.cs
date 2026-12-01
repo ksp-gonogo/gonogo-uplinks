@@ -270,6 +270,91 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.DoesNotContain(result.Events, e => e.Kind == "print" && e.T > ticks[result.Held].T);
         }
 
+        /// <summary>A session whose boot file is <paramref name="script"/>, stepped to tick 4, with the command it gave there.</summary>
+        static (KosSession session, CraftCommand held) Flying(string script)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/b.ks", ("boot/b.ks", script)) }, null);
+            var held = new CraftCommand();
+            for (var i = 0; i < 5; i++)
+            {
+                held = session.Step(At(i));
+            }
+            return (session, held);
+        }
+
+        [Fact]
+        public void A_review_of_a_command_that_moves_at_the_scripts_rate_holds_where_one_held_still_does_not()
+        {
+            const string script = "lock throttle to max(0.2, 1 - ship:altitude / 1000).\nlock steering to heading(90, 90 - ship:altitude / 100).\nwait 100.\n";
+            var ticks = Enumerable.Range(5, 500).Select(At).ToList();
+
+            var (still, heldStill) = Flying(script);
+            var stopped = still.Review(ticks, heldStill.Carried(), 0.01, 0.5);
+            var (moving, held) = Flying(script);
+            var rate = new CommandRate { From = At(4).T, Throttle = -0.05, Pitch = -0.5 };
+            var kept = moving.Review(ticks, held.Carried(), 0.01, 0.5, rate);
+
+            Assert.InRange(stopped.Held, 1, 20);
+            Assert.Equal(ticks.Count, kept.Held);
+            Assert.Null(kept.Command);
+        }
+
+        [Fact]
+        public void A_review_of_a_moving_command_stops_at_the_tick_the_script_steps_away_from_it()
+        {
+            var (session, held) = Flying("lock steering to heading(choose 90 if ship:altitude < 200 else 120, 90 - ship:altitude / 100).\nwait 100.\n");
+            var ticks = Enumerable.Range(5, 500).Select(At).ToList();
+
+            var result = session.Review(ticks, held.Carried(), 0.01, 0.5, new CommandRate { From = At(4).T, Pitch = -0.5 });
+
+            var crossing = ticks.FindIndex(s => s.Altitude >= 200);
+            Assert.InRange(result.Held, crossing, crossing + 1);
+            Assert.Equal(120, result.Command!.Steering!.Heading, 6);
+        }
+
+        [Fact]
+        public void A_review_of_a_moving_command_stops_where_the_script_stops_moving()
+        {
+            var (session, held) = Flying("lock steering to heading(90, max(80, 90 - ship:altitude / 100)).\nwait 100.\n");
+            var ticks = Enumerable.Range(5, 2000).Select(At).ToList();
+
+            var result = session.Review(ticks, held.Carried(), 0.01, 0.5, new CommandRate { From = At(4).T, Pitch = -0.5 });
+
+            /* The pitch stops at 80 where the craft passes 1,000 m, and the moving command is half a degree past it a second later. */
+            var levelled = ticks.FindIndex(s => s.Altitude >= 1000);
+            Assert.InRange(result.Held, levelled + 49, levelled + 52);
+            Assert.Equal(80, result.Command!.Steering!.Pitch, 6);
+        }
+
+        [Fact]
+        public void A_moving_command_turns_through_north_with_the_script()
+        {
+            var (session, held) = Flying("lock steering to heading(mod(340 + ship:altitude / 10, 360), 60).\nwait 100.\n");
+            var ticks = Enumerable.Range(5, 500).Select(At).ToList();
+
+            var result = session.Review(ticks, held.Carried(), 0.01, 0.5, new CommandRate { From = At(4).T, Heading = 5 });
+
+            Assert.InRange(held.Steering!.Heading, 340, 350);
+            Assert.Equal(ticks.Count, result.Held);
+        }
+
+        [Fact]
+        public void A_moving_throttle_stops_at_closed_and_at_full()
+        {
+            var held = new CraftCommand { Throttle = 0.5, HoldsThrottle = true, HoldsSteering = true, Steering = new Steering { Heading = 10, Pitch = 80 } };
+
+            var closed = held.MovedTo(new CommandRate { From = 0, Throttle = -1, Heading = -3, Pitch = 4 }, 5);
+            var full = held.MovedTo(new CommandRate { From = 0, Throttle = 1, Pitch = -40 }, 5);
+
+            Assert.Equal(0, closed.Throttle);
+            Assert.Equal(355, closed.Steering!.Heading, 9);
+            Assert.Equal(90, closed.Steering.Pitch);
+            Assert.Equal(1, full.Throttle);
+            Assert.Equal(-90, full.Steering!.Pitch);
+            Assert.Equal(0.5, held.Throttle);
+            Assert.Equal(80, held.Steering.Pitch);
+        }
+
         [Fact]
         public void A_value_the_prediction_does_not_carry_stops_the_script_there_as_a_gap_naming_the_file_and_line()
         {

@@ -24,9 +24,13 @@ export const ACTION_GROUP_STEP = "action-group";
 /** Seconds the first look-ahead covers, and the most any covers. */
 export const AHEAD_FIRST = 1;
 export const AHEAD_MOST = 60;
+/** How many times longer each look ahead is than the stretch the command last held for. */
+export const AHEAD_GROWTH = 2;
 /** How far a script's throttle and steering may drift before the prediction asks kOS again. */
 export const THROTTLE_TOLERANCE = 0.01;
 export const STEERING_DEGREES = 0.5;
+/** How many tolerances a script's answer may sit from the command flown at that look and still be read as a steady change: a tick of a steady change passes a tolerance by less than one more, and a step by any amount. */
+export const STEADY_WITHIN = 2;
 /** Seconds a script may sit at a wait the plan has already given before the wait counts as one it never leaves: a script is told of it at its next look. */
 export const GIVEN_WITHIN = 0.5;
 
@@ -48,6 +52,18 @@ export interface WireCommand {
   stage?: number;
   parachutes?: boolean;
   actionGroups?: number[];
+}
+
+/**
+ * How fast a held command moves between looks: its throttle in parts of full
+ * throttle a second, and its heading and pitch in degrees a second, counted
+ * from the run second `from`.
+ */
+export interface WireRate {
+  from: number;
+  throttle: number;
+  heading: number;
+  pitch: number;
 }
 
 /** Something a script did, as the kOS simulation answers it. */
@@ -87,6 +103,33 @@ const carried = (c: WireCommand): WireCommand => ({
   steering: c.steering,
   willStage: c.willStage === true,
 });
+
+/** The degrees from heading `from` to heading `to` the short way round, clockwise positive. */
+const turnOf = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
+
+/** The part of `c` that carries over, as it stands at the run second `t`, moved on at `rate`: the throttle stops at closed and full, the pitch at straight down and up, and the heading turns through north. */
+export function movedTo(c: WireCommand, rate: WireRate, t: number): WireCommand {
+  const dt = t - rate.from;
+  const s = c.steering;
+  return {
+    throttle: Math.min(1, Math.max(0, c.throttle + rate.throttle * dt)),
+    holdsThrottle: c.holdsThrottle,
+    holdsSteering: c.holdsSteering,
+    steering:
+      s?.kind === "heading"
+        ? {
+            kind: s.kind,
+            frame: s.frame,
+            heading: (((s.heading + rate.heading * dt) % 360) + 360) % 360,
+            pitch: Math.min(90, Math.max(-90, s.pitch + rate.pitch * dt)),
+          }
+        : s,
+    willStage: c.willStage === true,
+  };
+}
+
+/** The events at which a script changes what it does at once, as the simulation stops a review at them. */
+const TURNS: ReadonlySet<string> = new Set(["stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "error", "conflict"]);
 
 const STATUS = {
   prelaunch: "PRELAUNCH",
@@ -390,7 +433,12 @@ export class KosRun implements PilotRun {
   /* Set when the simulation takes packed reviews, with the last key state sent to it. */
   private packs = false;
   private lastKey: Record<string, unknown> | undefined;
+  /* Set when the simulation reviews a held command that moves at a rate. */
+  private rates = false;
+  /* The command the scripts last answered and the run second they answered it for, with the rate it is flown on at from there. */
   private held: WireCommand = NONE;
+  private heldAt = 0;
+  private rate: WireRate | undefined;
   private window: WireState[] = [];
   /* The step of the window where a program start was sent, so a review that goes back before it sends it again. */
   private startAt: { index: number; id: string } | undefined;
@@ -520,12 +568,14 @@ export class KosRun implements PilotRun {
     this.at = state.step;
     if (this.replay > 0) {
       this.replay--;
-      return this.command(carried(this.held));
+      return this.command(this.flown(state.t));
     }
     if (this.next) {
       const c = this.next;
       this.next = undefined;
+      this.rate = this.rateTo(c, state.t);
       this.held = c;
+      this.heldAt = state.t;
       this.take(this.pending, state.t);
       this.pending = [];
       this.arrive(state);
@@ -544,7 +594,45 @@ export class KosRun implements PilotRun {
     if (this.session === undefined) return this.open(wire);
     if (script) this.startAt = { index: this.window.length, id: script.id };
     this.window.push(wire);
-    return this.command(carried(this.held), this.ahead);
+    return this.command(this.flown(state.t), this.ahead);
+  }
+
+  /* The part of the held command that carries over, as it is flown at the run second `t`. */
+  private flown(t: number): WireCommand {
+    return this.rate ? movedTo(this.held, this.rate, t) : carried(this.held);
+  }
+
+  /*
+   * The rate the scripts' new answer `c`, for the run second `t`, shows the
+   * command moving at since their last. A control is read as moving only
+   * where the answer sits near the command flown at that look: one further
+   * off is a step, and what the script did before a step says nothing of
+   * what it does after. Nothing is read across an event that turns the run
+   * or a change in what the scripts hold.
+   */
+  private rateTo(c: WireCommand, t: number): WireRate | undefined {
+    const was = this.held;
+    const dt = t - this.heldAt;
+    if (!this.rates || !(dt > 0)) return undefined;
+    if (this.pending.some((e) => TURNS.has(e.kind))) return undefined;
+    if (c.stage || c.parachutes || c.actionGroups?.length) return undefined;
+    if (c.holdsThrottle !== was.holdsThrottle || c.holdsSteering !== was.holdsSteering) return undefined;
+    if ((c.willStage === true) !== (was.willStage === true)) return undefined;
+    const flown = this.flown(t);
+    const rate: WireRate = { from: t, throttle: 0, heading: 0, pitch: 0 };
+    if (c.holdsThrottle && Math.abs(c.throttle - flown.throttle) <= STEADY_WITHIN * THROTTLE_TOLERANCE)
+      rate.throttle = (c.throttle - was.throttle) / dt;
+    const [to, from, at] = [c.steering, was.steering, flown.steering];
+    if (c.holdsSteering && to?.kind === "heading" && from?.kind === "heading" && at?.kind === "heading") {
+      const turn = turnOf(at.heading, to.heading);
+      const within = STEADY_WITHIN * STEERING_DEGREES;
+      if (Math.abs(turn) <= within && Math.abs(to.pitch - at.pitch) <= within) {
+        /* The heading is counted from the one flown, which may have turned through north since the last answer. */
+        rate.heading = (this.rate?.heading ?? 0) + turn / dt;
+        rate.pitch = (to.pitch - from.pitch) / dt;
+      }
+    }
+    return rate.throttle !== 0 || rate.heading !== 0 || rate.pitch !== 0 ? rate : undefined;
   }
 
   /*
@@ -576,7 +664,7 @@ export class KosRun implements PilotRun {
   }
 
   private async open(first: WireState): Promise<PilotCommand> {
-    let opened: { session?: number; packs?: boolean; error?: string };
+    let opened: { session?: number; packs?: boolean; rates?: boolean; error?: string };
     try {
       opened = (await this.link.send({ op: "open" })) as typeof opened;
     } catch (e) {
@@ -588,9 +676,11 @@ export class KosRun implements PilotRun {
     }
     this.session = opened.session;
     this.packs = opened.packs === true;
+    this.rates = opened.rates === true;
     const answer = await this.ask([first]);
     this.take(answer.events, first.t);
     if (answer.command) this.held = answer.command;
+    this.heldAt = first.t;
     return this.command(answer.command ?? carried(this.held), this.ahead);
   }
 
@@ -606,6 +696,7 @@ export class KosRun implements PilotRun {
       session: this.session,
       ...sent,
       held: carried(this.held),
+      ...(this.rate ? { rate: this.rate } : {}),
       throttleTolerance: THROTTLE_TOLERANCE,
       steeringDegrees: STEERING_DEGREES,
     })) as ReviewAnswer;
@@ -628,11 +719,14 @@ export class KosRun implements PilotRun {
       this.replay = answer.held;
       this.next = answer.command;
       this.pending = answer.events;
-      this.ahead = AHEAD_FIRST;
+      /* A command that drifted is looked at again about as far on as it last held, and one a script turned from the start. */
+      const drifted = !answer.events.some((e) => TURNS.has(e.kind));
+      const lasted = states[answer.held].t - this.heldAt;
+      this.ahead = drifted ? Math.min(AHEAD_MOST, Math.max(AHEAD_FIRST, AHEAD_GROWTH * lasted)) : AHEAD_FIRST;
       return { held: answer.held };
     }
     this.take(answer.events, states[states.length - 1].t);
-    this.ahead = Math.min(AHEAD_MOST, this.ahead * 2);
+    this.ahead = Math.min(AHEAD_MOST, this.ahead * AHEAD_GROWTH);
     return { held: states.length };
   }
 

@@ -12,8 +12,8 @@ namespace Gonogo.KosUplink.Sim
     ///
     /// Requests, by <c>op</c>:
     /// <list type="bullet">
-    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews and <c>batches</c> true for one that takes a <c>batch</c></item>
-    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks</item>
+    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews, <c>batches</c> true for one that takes a <c>batch</c> and <c>rates</c> true for one that reviews a held command that moves at a rate</item>
+    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks. With <c>rate</c> (<c>from</c> in run seconds, <c>throttle</c> a second, <c>heading</c> and <c>pitch</c> in degrees a second) each tick is compared against <c>held</c> moved on to that tick's time at it</item>
     /// <item><c>close</c> with <c>session</c></item>
     /// <item><c>batch</c> with <c>requests</c>, each a <c>requestId</c> and the <c>body</c> of one request other than an <c>open</c>: answers each in turn under its own id, as if it had come alone, and nothing for the batch itself</item>
     /// <item><c>check</c> with <c>text</c> and an optional <c>path</c>: compiles the text without running it, needing no session, and answers <c>diagnostics</c>, each a 1-based <c>line</c>, a 1-based <c>column</c> or null, and kOS's <c>message</c></item>
@@ -196,7 +196,7 @@ namespace Gonogo.KosUplink.Sim
                     var id = next++;
                     Sessions[id] = session;
                     LastUsed[id] = now;
-                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true };
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true };
                 }
                 case "review":
                 {
@@ -210,7 +210,10 @@ namespace Gonogo.KosUplink.Sim
                     }
                     var states = raw.Select(s => State((Dictionary<string, object?>)s!)).ToList();
                     var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
-                    var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5));
+                    var rate = body.TryGetValue("rate", out var r) && r is Dictionary<string, object?> moving
+                        ? new CommandRate { From = Number(moving, "from", 0), Throttle = Number(moving, "throttle", 0), Heading = Number(moving, "heading", 0), Pitch = Number(moving, "pitch", 0) }
+                        : null;
+                    var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5), rate);
                     return new Dictionary<string, object?>
                     {
                         ["held"] = result.Held,

@@ -35,6 +35,34 @@ namespace Gonogo.KosUplink.Tests.Sim
     
 
         [Fact]
+        public void A_review_sent_a_rate_compares_each_tick_against_the_held_command_moved_on_at_it()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock steering to heading(90, 90 - ship:altitude / 100).\\nwait 100.\\n\"}}]}";
+            string Ticks(int from, int count) => string.Join(",", Enumerable.Range(from, count).Select(i => $"{{\"t\":{i * 0.02},\"altitude\":{i},\"stage\":2,\"status\":\"FLYING\"}}"));
+            double Held(string rate)
+            {
+                var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!;
+                Assert.Equal(true, opened["rates"]);
+                var session = (double)opened["session"]!;
+                Dictionary<string, object?> Review(int from, int count, string more) => (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                    $"{{\"op\":\"review\",\"session\":{session},\"states\":[{Ticks(from, count)}]{more}}}")!)!;
+                /* The first ten ticks are stepped past the program's start and its lock, each of which stops a review. */
+                for (var at = 0; at < 10;)
+                {
+                    at += (int)(double)Review(at, 10 - at, "")["held"]! + 1;
+                }
+                const string held = "{\"throttle\":0,\"holdsSteering\":true,\"steering\":{\"kind\":\"heading\",\"frame\":\"orbit\",\"heading\":90,\"pitch\":89.91}}";
+                var review = Review(10, 300, $",\"held\":{held}{rate}");
+                KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+                return (double)review["held"]!;
+            }
+
+            /* The craft climbs 50 m a second, so the script's pitch falls half a degree a second. */
+            Assert.InRange(Held(""), 40, 60);
+            Assert.Equal(300, Held(",\"rate\":{\"from\":0.18,\"throttle\":0,\"heading\":0,\"pitch\":-0.5}"));
+        }
+
+        [Fact]
         public void A_packed_review_answers_as_the_same_ticks_sent_whole()
         {
             const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait 1.\\n\"}}]}";
