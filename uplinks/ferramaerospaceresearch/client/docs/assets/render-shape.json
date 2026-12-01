@@ -3,72 +3,72 @@
   "engine": "chromium",
   "assets": {
     "ascent-no-wings--default.png": {
-      "hash": "e84e0779f34c3110",
+      "hash": "4963c2e29450c1bf",
       "elements": 74,
       "text": "e4a8e2c6"
     },
     "atmospheric-final-approach-site--default.png": {
-      "hash": "bd805ea2f0848719",
+      "hash": "c81559daa9aa26d5",
       "elements": 1527,
-      "text": "c8a84eb9"
+      "text": "97a7956c"
     },
     "ballistic-capsule--default.png": {
-      "hash": "f3e6a07bdf73e746",
+      "hash": "c9487aebc6724e51",
       "elements": 485,
       "text": "7beb0342"
     },
     "entry-badges--default.png": {
-      "hash": "87134749ddd091fc",
+      "hash": "7460c65d8a42733c",
       "elements": 488,
-      "text": "3b156153"
+      "text": "249042ec"
     },
     "no-aero-model--default.png": {
-      "hash": "78dbe1c4d05de5e9",
+      "hash": "24139164758cf2f6",
       "elements": 51,
       "text": "a3d38ca0"
     },
     "no-aero-model-installed--default.png": {
-      "hash": "0684b6d7615bebaf",
+      "hash": "d9e67485bdd5cf3a",
       "elements": 477,
       "text": "f9acb1c0"
     },
     "reentry-high-alpha--default.png": {
-      "hash": "18c8b01fee5698ed",
+      "hash": "6596d5260ee87e41",
       "elements": 84,
       "text": "579cadf4"
     },
     "subsonic-final-approach--default.png": {
-      "hash": "141483b741471dfd",
+      "hash": "bb795d3649a8b6dc",
       "elements": 530,
-      "text": "f39d4069"
+      "text": "26a50875"
     },
     "vacuum-final-approach-mun--default.png": {
-      "hash": "e89cfaaefa42f8bf",
+      "hash": "a4ac6608c4e03fd1",
       "elements": 1706,
       "text": "5b64fe6c"
     },
     "winged-entry-high-alpha--default.png": {
-      "hash": "87134749ddd091fc",
+      "hash": "7460c65d8a42733c",
       "elements": 488,
-      "text": "3b156153"
+      "text": "249042ec"
     },
     "winged-subsonic-climb--default.png": {
-      "hash": "680011c2fde1e6d3",
+      "hash": "b1cf5a5d9cc49493",
       "elements": 84,
       "text": "78744edc"
     },
     "winged-subsonic-climb--landscape-18x5.png": {
-      "hash": "680011c2fde1e6d3",
+      "hash": "b1cf5a5d9cc49493",
       "elements": 84,
       "text": "78744edc"
     },
     "winged-subsonic-climb--min.png": {
-      "hash": "680011c2fde1e6d3",
+      "hash": "b1cf5a5d9cc49493",
       "elements": 84,
       "text": "78744edc"
     },
     "winged-subsonic-climb--mobile-9x8.png": {
-      "hash": "680011c2fde1e6d3",
+      "hash": "b1cf5a5d9cc49493",
       "elements": 84,
       "text": "78744edc"
     }

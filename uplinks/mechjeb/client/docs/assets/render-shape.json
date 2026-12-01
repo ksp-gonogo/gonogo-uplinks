@@ -3,27 +3,27 @@
   "engine": "chromium",
   "assets": {
     "ascent-command-in-flight--default.png": {
-      "hash": "bd8f011a4ba60626",
+      "hash": "ca61c2a536421b88",
       "elements": 34,
       "text": "ac7b387f"
     },
     "duna-uplink-delay--default.png": {
-      "hash": "59d441205a5c7a85",
+      "hash": "cfae5ca71198d1cc",
       "elements": 33,
       "text": "717aac6a"
     },
     "duna-uplink-delay--min.png": {
-      "hash": "59d441205a5c7a85",
+      "hash": "cfae5ca71198d1cc",
       "elements": 33,
       "text": "717aac6a"
     },
     "remote-autopilot--default.png": {
-      "hash": "8b63dcc021d00b23",
+      "hash": "f23089682f0518b2",
       "elements": 33,
       "text": "a4321ee0"
     },
     "remote-autopilot--min.png": {
-      "hash": "45eb584ba7716d39",
+      "hash": "4e8e647c0762a291",
       "elements": 33,
       "text": "a4321ee0"
     }

@@ -3,12 +3,12 @@
   "engine": "chromium",
   "assets": {
     "engine-failure-mid-ascent--default.png": {
-      "hash": "be43c0d321cd9674",
+      "hash": "5f7fb6da576535ce",
       "elements": 86,
       "text": "130bd997"
     },
     "engine-failure-mid-ascent-stopped-arriving--default.png": {
-      "hash": "fa84ab92869d9435",
+      "hash": "faa61e54f97219c3",
       "elements": 86,
       "text": "089bcfcf"
     }

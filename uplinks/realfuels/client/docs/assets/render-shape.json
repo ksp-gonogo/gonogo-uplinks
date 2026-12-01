@@ -3,17 +3,17 @@
   "engine": "chromium",
   "assets": {
     "finite-ignition-budget--default.png": {
-      "hash": "3a9dc5ccb0d18ed1",
+      "hash": "e728710b044c063c",
       "elements": 29,
       "text": "64231d9b"
     },
     "ground-ignition-only--default.png": {
-      "hash": "91dec1065b4927a9",
+      "hash": "dac828e25ee302ea",
       "elements": 31,
       "text": "9fb00742"
     },
     "unlimited-relights--default.png": {
-      "hash": "3947d417519136a6",
+      "hash": "0da8a3414ad57fbb",
       "elements": 20,
       "text": "6a2781b7"
     }

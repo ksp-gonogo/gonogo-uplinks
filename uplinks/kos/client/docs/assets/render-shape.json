@@ -2,43 +2,53 @@
   "version": 1,
   "engine": "chromium",
   "assets": {
+    "archive-with-guidance-editing--default.png": {
+      "hash": "2eee1153debb2286",
+      "elements": 51,
+      "text": "67c767f6"
+    },
+    "archive-with-guidance-editing--min.png": {
+      "hash": "f8e4a6bc5b870699",
+      "elements": 48,
+      "text": "907539a8"
+    },
     "boot-then-run--default.gif": {
-      "hash": "bb1721dad31efc70",
-      "elements": 59,
-      "text": "a0774835"
+      "hash": "bb8455b0f777b635",
+      "elements": 65,
+      "text": "e6e5f418"
     },
     "cpu-picker-untagged--default.png": {
-      "hash": "67e484a36fb40744",
-      "elements": 34,
-      "text": "54cb2e54"
+      "hash": "4e79aaec52c0d206",
+      "elements": 37,
+      "text": "5d292ab5"
     },
     "lander-cpu-attached--default.png": {
-      "hash": "911ec534eaf26d87",
-      "elements": 68,
-      "text": "12f1d671"
+      "hash": "4838e8ab8860b8f6",
+      "elements": 74,
+      "text": "1cdd821c"
     },
     "lander-cpu-attached-stopped-arriving--default.png": {
-      "hash": "bd1ac012f59020e9",
-      "elements": 70,
-      "text": "141acd90"
+      "hash": "54f215fcfe15fa9c",
+      "elements": 76,
+      "text": "5871b332"
     },
     "two-cpus-idle--default.png": {
-      "hash": "f67314c276141162",
+      "hash": "983b7cd9db2b4f25",
       "elements": 37,
       "text": "812d2c75"
     },
     "two-cpus-idle--min.png": {
-      "hash": "f67314c276141162",
+      "hash": "983b7cd9db2b4f25",
       "elements": 37,
       "text": "812d2c75"
     },
     "two-cpus-idle-stopped-arriving--default.png": {
-      "hash": "f67314c276141162",
+      "hash": "983b7cd9db2b4f25",
       "elements": 37,
       "text": "812d2c75"
     },
     "two-cpus-idle-stopped-arriving--min.png": {
-      "hash": "f67314c276141162",
+      "hash": "983b7cd9db2b4f25",
       "elements": 37,
       "text": "812d2c75"
     }

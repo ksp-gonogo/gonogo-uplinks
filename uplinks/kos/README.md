@@ -61,6 +61,8 @@ The live terminal of a kOS CPU.
 
 Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.
 
+<a href="client/docs/assets/archive-with-guidance-editing--default.png"><img src="client/docs/assets/archive-with-guidance-editing--default.png" width="400" alt="The Archive's files, with the name of each screen that has one open: Guidance is editing lib/staging.ks"></a>
+
 <details>
 <summary>Widget details</summary>
 

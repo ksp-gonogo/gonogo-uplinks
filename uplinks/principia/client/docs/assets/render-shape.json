@@ -3,419 +3,419 @@
   "engine": "chromium",
   "assets": {
     "burn-editor-armed-mid-tune--default.png": {
-      "hash": "dd47808daaea863a",
-      "elements": 327,
-      "text": "49f387d7"
+      "hash": "4c693c2c2e0d3329",
+      "elements": 349,
+      "text": "5b482b05"
     },
     "burn-editor-spherical-frozen--default.png": {
-      "hash": "621c662eed30a6c0",
-      "elements": 276,
-      "text": "9c8b3725"
+      "hash": "1205eb0736134ceb",
+      "elements": 292,
+      "text": "b7236504"
     },
     "burn-editor-writes-shut--default.png": {
-      "hash": "37a5af95bc3578a1",
-      "elements": 198,
-      "text": "a05c8fe8"
+      "hash": "2fa8a7d0e7a4dd8e",
+      "elements": 213,
+      "text": "3d33fda6"
     },
     "coast-analysis-expanded--default.png": {
-      "hash": "613d2a1bcb95836d",
-      "elements": 168,
-      "text": "59333b9b"
+      "hash": "4ca73b888f8d578c",
+      "elements": 186,
+      "text": "2d93e84b"
     },
     "coast-analysis-no-plan--default.png": {
-      "hash": "5eb02c1b693babbb",
+      "hash": "fed59901d7693c4b",
       "elements": 40,
       "text": "614fa354"
     },
     "coast-analysis-plan--default.png": {
-      "hash": "b9e17afb4a0bee7f",
-      "elements": 65,
+      "hash": "6c0e83353ed337fb",
+      "elements": 69,
       "text": "642070e7"
     },
     "composer-composing--default.png": {
-      "hash": "9ca3b6260c95d69b",
-      "elements": 145,
-      "text": "10128b89"
+      "hash": "a930aac92db7fb36",
+      "elements": 155,
+      "text": "187af8a7"
     },
     "composer-delayed-vantage--default.png": {
-      "hash": "e69f659a9b60630b",
+      "hash": "fdba1aa85b756e73",
       "elements": 63,
       "text": "204f84c9"
     },
     "composer-ready-to-upload--default.png": {
-      "hash": "feff8f0723ed5ce2",
+      "hash": "14e1a769f1a846ee",
       "elements": 58,
       "text": "f1c89833"
     },
     "composer-upload-armed--default.png": {
-      "hash": "a6468d2802833290",
+      "hash": "846e02c6575c8512",
       "elements": 59,
       "text": "7423c9f0"
     },
     "flight-plan-healthy--default.png": {
-      "hash": "0cd2ea8079d03fa4",
-      "elements": 198,
-      "text": "40dc9817"
+      "hash": "9b12046227c3202f",
+      "elements": 205,
+      "text": "780f3ca0"
     },
     "flight-plan-integration-failed--default.png": {
-      "hash": "30dcc56b04867dcf",
-      "elements": 207,
-      "text": "9293d42f"
+      "hash": "71338950b8338275",
+      "elements": 216,
+      "text": "de267c17"
     },
     "flight-plan-other-vessel--default.png": {
-      "hash": "377feadd519b936c",
-      "elements": 199,
-      "text": "34416e7c"
+      "hash": "3537d70b58258816",
+      "elements": 206,
+      "text": "132c3c2a"
     },
     "flight-plan-stale-observation--default.png": {
-      "hash": "6ef00d4b6a5c1b00",
-      "elements": 199,
-      "text": "feb8ca30"
+      "hash": "a28cb1e5376df8ec",
+      "elements": 206,
+      "text": "d021d711"
     },
     "flight-plan-steps-exhausted--default.png": {
-      "hash": "bed27fcb304273d5",
-      "elements": 155,
-      "text": "17ac93dd"
+      "hash": "498e40ad8cdffe9f",
+      "elements": 162,
+      "text": "e3bc5921"
     },
     "flight-plan-steps-held--default.png": {
-      "hash": "d938c443e5848b44",
-      "elements": 160,
-      "text": "2fc54ec8"
+      "hash": "3e3e96893523802a",
+      "elements": 167,
+      "text": "b9da7471"
     },
     "flight-plan-steps-in-flight--default.png": {
-      "hash": "076f9f56b416cab5",
-      "elements": 159,
-      "text": "52fa88f9"
+      "hash": "a9852536bc8c774c",
+      "elements": 166,
+      "text": "9f2722c2"
     },
     "flight-plan-unobserved--default.png": {
-      "hash": "500e38be14300446",
+      "hash": "a273f82c9d232a9a",
       "elements": 41,
       "text": "4ab5ce6d"
     },
     "jogwheel-rate-mode--default.gif": {
-      "hash": "59c705c06aecdb0f",
-      "elements": 100,
-      "text": "a478f6e5"
+      "hash": "aa75b18220268ca9",
+      "elements": 105,
+      "text": "a6eccee2"
     },
     "kerbin-mun-integrated-arc--default.png": {
-      "hash": "612b6628316b1454",
+      "hash": "751e96c373d9950e",
       "elements": 100,
       "text": "ebf7720d"
     },
     "kerbin-mun-integrated-arc--landscape-18x5.png": {
-      "hash": "abd981aa80ae478c",
+      "hash": "9207cf4d4f3ae494",
       "elements": 100,
       "text": "ebf7720d"
     },
     "kerbin-mun-integrated-arc--min.png": {
-      "hash": "ce38d0c9829a412b",
+      "hash": "a58add2eddb8ee9a",
       "elements": 100,
       "text": "ebf7720d"
     },
     "kerbin-mun-integrated-arc--mobile-9x8.png": {
-      "hash": "ce38d0c9829a412b",
+      "hash": "a58add2eddb8ee9a",
       "elements": 100,
       "text": "ebf7720d"
     },
     "kerbin-mun-integrated-arc--portrait-5x18.png": {
-      "hash": "44224c4bae9e2763",
+      "hash": "e7310e4ae5356160",
       "elements": 100,
       "text": "ebf7720d"
     },
     "kerbin-mun-no-craft--default.png": {
-      "hash": "5a721b54b84944f5",
+      "hash": "577ddcc0bcdf1940",
       "elements": 70,
       "text": "eb78f183"
     },
     "kerbin-mun-no-craft--landscape-18x5.png": {
-      "hash": "564268f11df77c26",
+      "hash": "99eaee2be6f1707c",
       "elements": 70,
       "text": "eb78f183"
     },
     "kerbin-mun-no-craft--min.png": {
-      "hash": "5a721b54b84944f5",
+      "hash": "577ddcc0bcdf1940",
       "elements": 70,
       "text": "eb78f183"
     },
     "kerbin-mun-no-craft--mobile-9x8.png": {
-      "hash": "5a721b54b84944f5",
+      "hash": "577ddcc0bcdf1940",
       "elements": 70,
       "text": "eb78f183"
     },
     "kerbin-mun-no-craft--portrait-5x18.png": {
-      "hash": "32dd13f206b3891b",
+      "hash": "0704c6076454c99d",
       "elements": 70,
       "text": "eb78f183"
     },
     "kerbol-orbits-nothing--default.png": {
-      "hash": "202388bf0d3a3292",
+      "hash": "e878ae9881f452b9",
       "elements": 27,
       "text": "b03314a6"
     },
     "kerbol-orbits-nothing--landscape-18x5.png": {
-      "hash": "3b21432c04c77c21",
+      "hash": "cf6d4c8c4b331114",
       "elements": 27,
       "text": "b03314a6"
     },
     "kerbol-orbits-nothing--min.png": {
-      "hash": "3b21432c04c77c21",
+      "hash": "cf6d4c8c4b331114",
       "elements": 27,
       "text": "b03314a6"
     },
     "kerbol-orbits-nothing--mobile-9x8.png": {
-      "hash": "202388bf0d3a3292",
+      "hash": "e878ae9881f452b9",
       "elements": 27,
       "text": "b03314a6"
     },
     "kerbol-orbits-nothing--portrait-5x18.png": {
-      "hash": "202388bf0d3a3292",
+      "hash": "e878ae9881f452b9",
       "elements": 27,
       "text": "b03314a6"
     },
     "low-kerbin-orbit--default.png": {
-      "hash": "e60efd389a14827d",
+      "hash": "1fd672c8cc5d2b0e",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit--landscape-18x5.png": {
-      "hash": "b7f7d3a300ef458e",
+      "hash": "125ceebc9cfc1388",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit--min.png": {
-      "hash": "dc2bbf421d57c5b5",
+      "hash": "22b7a01fdbc40d70",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit--mobile-9x8.png": {
-      "hash": "dc2bbf421d57c5b5",
+      "hash": "22b7a01fdbc40d70",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit--portrait-5x18.png": {
-      "hash": "4699ea5720cea531",
+      "hash": "dc9c587f73ac0448",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit-mun-control-frame--default.png": {
-      "hash": "e60efd389a14827d",
+      "hash": "1fd672c8cc5d2b0e",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit-mun-control-frame--landscape-18x5.png": {
-      "hash": "b7f7d3a300ef458e",
+      "hash": "125ceebc9cfc1388",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit-mun-control-frame--min.png": {
-      "hash": "dc2bbf421d57c5b5",
+      "hash": "22b7a01fdbc40d70",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit-mun-control-frame--mobile-9x8.png": {
-      "hash": "dc2bbf421d57c5b5",
+      "hash": "22b7a01fdbc40d70",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "low-kerbin-orbit-mun-control-frame--portrait-5x18.png": {
-      "hash": "4699ea5720cea531",
+      "hash": "dc9c587f73ac0448",
       "elements": 87,
       "text": "d7bc90fb"
     },
     "minmus-l4-trojan--default.png": {
-      "hash": "df986ed9f8abe8ab",
+      "hash": "060062547cb512cc",
       "elements": 87,
       "text": "cc17c7f0"
     },
     "minmus-l4-trojan--landscape-18x5.png": {
-      "hash": "eb1f7b546dd930d1",
+      "hash": "c697b36f746f7315",
       "elements": 87,
       "text": "cc17c7f0"
     },
     "minmus-l4-trojan--min.png": {
-      "hash": "a304e420f615e398",
+      "hash": "1e3b10ce060418dd",
       "elements": 87,
       "text": "cc17c7f0"
     },
     "minmus-l4-trojan--mobile-9x8.png": {
-      "hash": "a304e420f615e398",
+      "hash": "1e3b10ce060418dd",
       "elements": 87,
       "text": "cc17c7f0"
     },
     "minmus-l4-trojan--portrait-5x18.png": {
-      "hash": "a2278ea2070fff59",
+      "hash": "94b7623d35bdb4ea",
       "elements": 87,
       "text": "cc17c7f0"
     },
     "mun-l1-holding-station--default.png": {
-      "hash": "604235962ac2710d",
+      "hash": "1c555322ddbcd97f",
       "elements": 87,
       "text": "0322f381"
     },
     "mun-l1-holding-station--landscape-18x5.png": {
-      "hash": "9dd363e4d0a416a3",
+      "hash": "95f0e1faec2e7557",
       "elements": 87,
       "text": "0322f381"
     },
     "mun-l1-holding-station--min.png": {
-      "hash": "2b5ed12b8ff3b588",
+      "hash": "51cc0ce122fcf44e",
       "elements": 87,
       "text": "0322f381"
     },
     "mun-l1-holding-station--mobile-9x8.png": {
-      "hash": "2b5ed12b8ff3b588",
+      "hash": "51cc0ce122fcf44e",
       "elements": 87,
       "text": "0322f381"
     },
     "mun-l1-holding-station--portrait-5x18.png": {
-      "hash": "87174bf456dc29a4",
+      "hash": "714fef5aa6b37362",
       "elements": 87,
       "text": "0322f381"
     },
     "mun-l2-drifting--default.png": {
-      "hash": "48d5a336d7db2c9e",
+      "hash": "dff854efeb963cfb",
       "elements": 87,
       "text": "38a3231c"
     },
     "mun-l2-drifting--landscape-18x5.png": {
-      "hash": "46b6796b438fab65",
+      "hash": "8e645185ed35b395",
       "elements": 87,
       "text": "38a3231c"
     },
     "mun-l2-drifting--min.png": {
-      "hash": "e6fa1fd5d4f4d640",
+      "hash": "f125a8e2f1492d42",
       "elements": 87,
       "text": "38a3231c"
     },
     "mun-l2-drifting--mobile-9x8.png": {
-      "hash": "e6fa1fd5d4f4d640",
+      "hash": "f125a8e2f1492d42",
       "elements": 87,
       "text": "38a3231c"
     },
     "mun-l2-drifting--portrait-5x18.png": {
-      "hash": "d80da6e918ceaa4e",
+      "hash": "f7f89861a79b1e06",
       "elements": 87,
       "text": "38a3231c"
     },
     "mun-l2-drifting-stopped-arriving--default.png": {
-      "hash": "9d1d6112e3c615f1",
-      "elements": 88,
-      "text": "38a3231c"
+      "hash": "4b9ea687a186b3bb",
+      "elements": 67,
+      "text": "e3f9c194"
     },
     "mun-l2-drifting-stopped-arriving--landscape-18x5.png": {
-      "hash": "267906f2389371f0",
-      "elements": 88,
-      "text": "38a3231c"
+      "hash": "8cf4cb63c7c5982e",
+      "elements": 67,
+      "text": "e3f9c194"
     },
     "mun-l2-drifting-stopped-arriving--min.png": {
-      "hash": "38972abe6b9c440d",
-      "elements": 88,
-      "text": "38a3231c"
+      "hash": "4b9ea687a186b3bb",
+      "elements": 67,
+      "text": "e3f9c194"
     },
     "mun-l2-drifting-stopped-arriving--mobile-9x8.png": {
-      "hash": "38972abe6b9c440d",
-      "elements": 88,
-      "text": "38a3231c"
+      "hash": "4b9ea687a186b3bb",
+      "elements": 67,
+      "text": "e3f9c194"
     },
     "mun-l2-drifting-stopped-arriving--portrait-5x18.png": {
-      "hash": "26ee129359731de8",
-      "elements": 88,
-      "text": "38a3231c"
+      "hash": "1a00839121666dc3",
+      "elements": 67,
+      "text": "e3f9c194"
     },
     "mun-l2-path-withheld--default.png": {
-      "hash": "c7297e5b89da8a24",
+      "hash": "49b6a7378ca5f1ab",
       "elements": 87,
       "text": "74add4ad"
     },
     "mun-l2-path-withheld--landscape-18x5.png": {
-      "hash": "776c7a01089f2faf",
+      "hash": "f2388a29c33eb9a8",
       "elements": 87,
       "text": "74add4ad"
     },
     "mun-l2-path-withheld--min.png": {
-      "hash": "e9120cca18e38c82",
+      "hash": "4d24f7efb06b7274",
       "elements": 87,
       "text": "74add4ad"
     },
     "mun-l2-path-withheld--mobile-9x8.png": {
-      "hash": "e9120cca18e38c82",
+      "hash": "4d24f7efb06b7274",
       "elements": 87,
       "text": "74add4ad"
     },
     "mun-l2-path-withheld--portrait-5x18.png": {
-      "hash": "2746dea4c407b6ce",
+      "hash": "6e97d8b4d0bd7bf6",
       "elements": 87,
       "text": "74add4ad"
     },
     "mun-l2-path-withheld-stopped-arriving--default.png": {
-      "hash": "8144cfc21052085a",
+      "hash": "4b9ea687a186b3bb",
       "elements": 67,
       "text": "e3f9c194"
     },
     "mun-l2-path-withheld-stopped-arriving--landscape-18x5.png": {
-      "hash": "7e7d09816b8d6059",
+      "hash": "8cf4cb63c7c5982e",
       "elements": 67,
       "text": "e3f9c194"
     },
     "mun-l2-path-withheld-stopped-arriving--min.png": {
-      "hash": "8144cfc21052085a",
+      "hash": "4b9ea687a186b3bb",
       "elements": 67,
       "text": "e3f9c194"
     },
     "mun-l2-path-withheld-stopped-arriving--mobile-9x8.png": {
-      "hash": "8144cfc21052085a",
+      "hash": "4b9ea687a186b3bb",
       "elements": 67,
       "text": "e3f9c194"
     },
     "mun-l2-path-withheld-stopped-arriving--portrait-5x18.png": {
-      "hash": "db06bbabfb704fde",
+      "hash": "1a00839121666dc3",
       "elements": 67,
       "text": "e3f9c194"
     },
     "orbit-analysis-decaying--default.png": {
-      "hash": "f7e440e95bb4f192",
+      "hash": "7f0b6812609c99c1",
       "elements": 46,
       "text": "0d3b2b8e"
     },
     "orbit-analysis-live--default.png": {
-      "hash": "f3f57247c2d6b324",
+      "hash": "0b5972fccf9d9a02",
       "elements": 31,
       "text": "df64c4cc"
     },
     "orbit-analysis-never-run--default.png": {
-      "hash": "5c741b6d47cf40fc",
+      "hash": "8b4b27ad4b23959a",
       "elements": 19,
       "text": "b7e1893b"
     },
     "orbit-analysis-no-elements--default.png": {
-      "hash": "af9cea6c55c59893",
+      "hash": "5a5be35854d5c3ba",
       "elements": 22,
       "text": "30008cdf"
     },
     "orbit-analysis-not-analysing--default.png": {
-      "hash": "93376461c09cf559",
+      "hash": "d7ce96bcb0e01609",
       "elements": 19,
       "text": "8f55e0b8"
     },
     "orbit-analysis-unobserved--default.png": {
-      "hash": "1342d06f2ee50a8f",
+      "hash": "cab39a22c36382ba",
       "elements": 19,
       "text": "7babab77"
     },
     "plan-slots-armed--default.png": {
-      "hash": "0878e77b601d0453",
-      "elements": 178,
-      "text": "84768024"
+      "hash": "e42578c7ba95f86b",
+      "elements": 189,
+      "text": "bbb025fa"
     },
     "plan-slots-no-plan--default.png": {
-      "hash": "8c74e2c1e239aece",
-      "elements": 134,
-      "text": "5ba66fcb"
+      "hash": "6e597286e92dbda9",
+      "elements": 139,
+      "text": "fb056403"
     },
     "plan-slots-shut--default.png": {
-      "hash": "7da4ca2e64dd8f20",
-      "elements": 165,
-      "text": "fab73009"
+      "hash": "50273a3ed65e8d75",
+      "elements": 172,
+      "text": "99d07d1c"
     }
   }
 }
