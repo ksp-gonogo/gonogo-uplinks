@@ -63,6 +63,7 @@
          it was borrowed from. The game-touching half is RaDishTurner. -->
     <Compile Include="..\mod\RaDishIds.cs" />
     <Compile Include="..\mod\RaStationIds.cs" />
+    <Compile Include="..\mod\RaStationBodies.cs" />
     <Compile Include="..\mod\RaRetargetModel.cs" />
     <Compile Include="..\mod\RaRetargetRegister.cs" />
     <Compile Include="..\mod\RaReflection.cs" />

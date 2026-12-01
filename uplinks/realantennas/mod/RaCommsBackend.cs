@@ -362,8 +362,7 @@ namespace Gonogo.RealAntennasUplink
                 {
                     return null;
                 }
-                var home = FlightGlobals.GetHomeBody();
-                return home == null ? (int?)null : FlightGlobals.Bodies?.IndexOf(home);
+                return RaGroundStations.BodyIndexOf(comm);
             }
 
             public (int Index, double RadiusMeters)? Body(string? name)
@@ -571,11 +570,9 @@ namespace Gonogo.RealAntennasUplink
                 var index = bodies?.IndexOf(vessel.mainBody) ?? -1;
                 side.BodyIndex = index >= 0 ? index : (int?)null;
             }
-            else if (side.IsHome)
+            else if (side.IsHome && node != null)
             {
-                var home = FlightGlobals.GetHomeBody();
-                var index = home == null ? -1 : bodies?.IndexOf(home) ?? -1;
-                side.BodyIndex = index >= 0 ? index : (int?)null;
+                side.BodyIndex = RaGroundStations.BodyIndexOf(node);
             }
             return side;
         }

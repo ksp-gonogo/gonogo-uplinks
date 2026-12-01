@@ -29,6 +29,7 @@ namespace Gonogo.RealAntennasUplink
 
         /* Main thread only, from here to the instance fields: the id of the station at each home node. */
         private static readonly Dictionary<CommNode, string> IdsByNode = new Dictionary<CommNode, string>();
+        private static readonly Dictionary<CommNode, CelestialBody> BodiesByNode = new Dictionary<CommNode, CelestialBody>();
         private static float _idsReadAt = float.NegativeInfinity;
 
         /// <summary>The shortest time between two scene searches for a node no home has been seen with.</summary>
@@ -50,13 +51,28 @@ namespace Gonogo.RealAntennasUplink
         /// </summary>
         public static string? IdOf(CommNode node)
         {
+            ReadIfStale(node);
+            return IdsByNode.TryGetValue(node, out var id) ? id : null;
+        }
+
+        /// <summary>
+        /// The index in <c>FlightGlobals.Bodies</c> of the body the home at
+        /// <paramref name="node"/> stands on, or null for a node no home in the scene
+        /// stands at or a home with no readable body. Main thread only.
+        /// </summary>
+        public static int? BodyIndexOf(CommNode node)
+        {
+            ReadIfStale(node);
+            return BodiesByNode.TryGetValue(node, out var body) ? RaStationBodies.IndexOf(body, FlightGlobals.Bodies) : null;
+        }
+
+        private static void ReadIfStale(CommNode node)
+        {
             var age = UnityEngine.Time.realtimeSinceStartup - _idsReadAt;
             if (age >= SearchIntervalSeconds || (age >= UnknownNodeSearchSeconds && !IdsByNode.ContainsKey(node)))
             {
                 ReadIds();
             }
-
-            return IdsByNode.TryGetValue(node, out var id) ? id : null;
         }
 
         private static void ReadIds()
@@ -75,11 +91,16 @@ namespace Gonogo.RealAntennasUplink
 
             var ids = RaStationIds.Mint(facts);
             IdsByNode.Clear();
+            BodiesByNode.Clear();
             for (var i = 0; i < homes.Length; i++)
             {
                 if (CommField?.GetValue(homes[i]) is CommNode comm)
                 {
                     IdsByNode[comm] = ids[i];
+                    if (BodyField?.GetValue(homes[i]) is CelestialBody body)
+                    {
+                        BodiesByNode[comm] = body;
+                    }
                 }
             }
         }
