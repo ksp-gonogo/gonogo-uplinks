@@ -28,9 +28,9 @@
  * and a `v` above no prefix, so the bare `builtAgainst` of a mod CKAN lists as
  * `v4.7.0.0` or `1:1.6.0.1` is met by every release of it.
  *
- * Gonogo carries `GONOGO_MIN_VERSION`, the first Gonogo release on CKAN,
- * which CKAN lists as its tag without the `v`. Whether a newer Gonogo can load
- * the Uplink is the contract version Gonogo checks at load, not this.
+ * Gonogo carries `GONOGO_MIN_VERSION`, the oldest Gonogo release these Uplinks
+ * load in, which CKAN lists as its tag without the `v`. Whether a newer Gonogo
+ * can load the Uplink is the contract version Gonogo checks at load, not this.
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,7 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-export const GONOGO_MIN_VERSION = "1.0.0";
+export const GONOGO_MIN_VERSION = "1.1.0";
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
