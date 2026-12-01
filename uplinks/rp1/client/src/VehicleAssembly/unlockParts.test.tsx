@@ -85,7 +85,8 @@ const FUNDS_SHORT = {
   price: 18_400,
 };
 
-async function withTitan(quote: Record<string, unknown> | null) {
+async function withTitan(first: Record<string, unknown> | null) {
+  let quote = first;
   const fixture = setupStreamFixture();
   const view = render(
     <fixture.Provider>
@@ -114,8 +115,26 @@ async function withTitan(quote: Record<string, unknown> | null) {
     fixture.emit("rp1.buildQueue", []);
     fixture.emit("rp1.buildable", [TITAN]);
   });
-  return { fixture, view };
+  const requote = (next: Record<string, unknown> | null) => {
+    quote = next;
+  };
+  return { fixture, requote, view };
 }
+
+type Fixture = Awaited<ReturnType<typeof withTitan>>["fixture"];
+
+const sentCount = (fixture: Fixture, command: string) =>
+  fixture.transport.sentCommands.filter((c) => c.command === command).length;
+
+/** Waits out the shortest interval between two background quotes. */
+const AFTER_QUOTE_SPACING = { timeout: 4000 };
+
+const unlockPress = () =>
+  screen.findByRole("button", { name: /Unlock 2 researched parts/i });
+const confirmPress = () =>
+  screen.findByRole("button", {
+    name: /Confirm unlocking the parts of Titan-I/i,
+  });
 
 describe("unlocking a craft's researched parts", () => {
   it("offers Unlock parts beside a Build that stays dark", async () => {
@@ -282,5 +301,126 @@ describe("unlocking a craft's researched parts", () => {
     await screen.findByText("Unlock price");
 
     await expectNoA11yViolations(view.container);
+  });
+
+  it("asks again when the funds change, so a shortfall clears once the career can pay", async () => {
+    const { fixture, requote } = await withTitan(FUNDS_SHORT);
+    await screen.findByText("SHORT");
+
+    requote({ ...FUNDS_SHORT, affordable: true, balance: 40_000 });
+    act(() => {
+      fixture.emit("career.status", {
+        balances: { ...CAREER.balances, funds: 40_000 },
+      });
+    });
+
+    await waitFor(
+      () => expect(screen.queryByText("SHORT")).not.toBeInTheDocument(),
+      AFTER_QUOTE_SPACING,
+    );
+    expect(await unlockPress()).toBeEnabled();
+    expect(await unlockPress()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("asks again when the unlock credit changes", async () => {
+    const { fixture, requote } = await withTitan(PARTIAL_CREDIT);
+    act(() => {
+      fixture.emit("rp1.budget", { unlockCreditBalance: 6_000 });
+    });
+    await screen.findByText("Unlock price");
+
+    requote(CREDIT_COVERS);
+    act(() => {
+      fixture.emit("rp1.budget", { unlockCreditBalance: 50_000 });
+    });
+
+    await waitFor(
+      () =>
+        expect(
+          screen.getByText("Funds to pay").parentElement,
+        ).not.toHaveTextContent("12,400"),
+      AFTER_QUOTE_SPACING,
+    );
+  });
+
+  it("asks again when the parts to unlock change", async () => {
+    const { fixture, requote } = await withTitan(PARTIAL_CREDIT);
+    await screen.findByText("Unlock price");
+
+    requote({ ...PARTIAL_CREDIT, partCount: 1 });
+    act(() => {
+      fixture.emit("rp1.buildable", [
+        { ...TITAN, unpurchasedParts: ["LR87-AJ-3"] },
+      ]);
+    });
+
+    await waitFor(
+      () =>
+        expect(
+          screen.getByText("Parts to unlock").parentElement,
+        ).toHaveTextContent("1"),
+      AFTER_QUOTE_SPACING,
+    );
+  });
+
+  it("shows the new price instead of spending when it moved since the confirm was shown", async () => {
+    const { fixture, requote } = await withTitan(PARTIAL_CREDIT);
+    const user = userEvent.setup();
+    await user.click(await unlockPress());
+    await confirmPress();
+
+    requote({ ...PARTIAL_CREDIT, fundsToPay: 15_000, price: 21_000 });
+    await user.click(await confirmPress());
+
+    await waitFor(async () =>
+      expect(visibleText(await confirmPress())).toBe(
+        "Spend 6,000f of credit and 15,000f",
+      ),
+    );
+    expect(sentCount(fixture, RP1_PARTS_UNLOCK_COMMAND)).toBe(0);
+
+    await user.click(await confirmPress());
+
+    await waitFor(() =>
+      expect(sentCount(fixture, RP1_PARTS_UNLOCK_COMMAND)).toBe(1),
+    );
+  });
+
+  it("sends nothing when the funds can no longer pay at the confirm press", async () => {
+    const { fixture, requote } = await withTitan(PARTIAL_CREDIT);
+    const user = userEvent.setup();
+    await user.click(await unlockPress());
+
+    requote({ ...PARTIAL_CREDIT, affordable: false, balance: 400 });
+    await user.click(await confirmPress());
+
+    await screen.findByText("SHORT");
+    await waitFor(async () =>
+      expect(await unlockPress()).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(sentCount(fixture, RP1_PARTS_UNLOCK_COMMAND)).toBe(0);
+  });
+
+  it("draws a figure RP-1 could not give as unknown, never as zero", async () => {
+    await withTitan({
+      ...PARTIAL_CREDIT,
+      creditApplied: null,
+      fundsToPay: null,
+      price: null,
+    });
+    const user = userEvent.setup();
+    await screen.findByText("Unlock price");
+
+    for (const label of [
+      "Unlock price",
+      "Unlock credit used",
+      "Funds to pay",
+    ]) {
+      const line = screen.getByText(label).parentElement;
+      expect(line).toHaveTextContent("—");
+      expect(line).not.toHaveTextContent("0");
+    }
+    await user.click(await unlockPress());
+    expect(visibleText(await confirmPress())).toBe("Spend —");
   });
 });
