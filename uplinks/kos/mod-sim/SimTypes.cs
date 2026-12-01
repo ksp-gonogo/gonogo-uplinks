@@ -211,6 +211,8 @@ namespace Gonogo.KosUplink.Sim
         public string Kind = "";
         /// <summary>For an error: true when it is a value the prediction does not carry, rather than a fault in the script the game would also stop on.</summary>
         public bool Gap;
+        /// <summary>For an error: true when the file the CPU was booted from or given would not compile, so none of it ran.</summary>
+        public bool Unrun;
         public string Text = "";
         /// <summary>The name tag of the CPU it happened on.</summary>
         public string Cpu = "";

@@ -64,6 +64,9 @@ namespace Gonogo.KosUplink.Tests.Sim
         [InlineData("wait until altitude > 100000.\nstage.\n", false)]
         [InlineData("when altitude > 100000 then { stage. }\nwait until false.\n", false)]
         [InlineData("print \"done\".\n", false)]
+        /* A function of the script's own whose name ends in stage is no STAGE. */
+        [InlineData("function nextstage { print 1. }\nwait 3.\nnextstage().\n", false)]
+        [InlineData("function stage_check { parameter n. return n. }\nfunction sub_stage { return 1. }\nwait 3.\nprint sub_stage().\n", false)]
         public void A_script_that_is_going_to_stage_says_so_while_it_runs(string script, bool will)
         {
             var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", script)) }, null);
@@ -112,6 +115,38 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.Equal(said, string.Join(" ", told));
         }
 
+        [Theory]
+        /* Run by a plan step or booted, the file and line are the ones kOS's own message is about. */
+        [InlineData(false, "print 1.\nPRINT (.\n", "x.ks", 2, true)]
+        [InlineData(true, "print 1.\nPRINT (.\n", "x.ks", 2, true)]
+        [InlineData(false, "print 1.\r\nprint 2.\r\nPRINT (.\r\n", "x.ks", 3, true)]
+        [InlineData(false, "print 1.\nprint 2.\nbreak.\n", "x.ks", 3, true)]
+        [InlineData(true, "print 1.\nprint 2.\nbreak.\n", "x.ks", 3, true)]
+        /* A file the script runs is the one named, and the script itself did compile. */
+        [InlineData(false, "print 1.\nwait 0.1.\nrunpath(\"/y.ks\").\n", "y.ks", 2, false)]
+        [InlineData(true, "print 1.\nwait 0.1.\nrunpath(\"/y.ks\").\n", "y.ks", 2, false)]
+        public void A_file_that_will_not_compile_is_named_with_the_line_and_the_first_line_of_what_kOS_says(bool boot, string script, string file, int line, bool unrun)
+        {
+            var session = new KosSession(new[] { Cpu("flight", boot ? "x.ks" : null, ("x.ks", script), ("y.ks", "print 1.\nPRINT (.\n")) }, null);
+
+            var events = Fly(session, 100, tick =>
+            {
+                var state = Pad(tick);
+                if (tick == 0 && !boot)
+                {
+                    state.Start = new ProgramStart { Cpu = "flight", File = "x.ks" };
+                }
+                return state;
+            });
+
+            var error = Assert.Single(events, e => e.Kind == "error");
+            Assert.Equal(file, error.File.Replace("0:/", "").Replace("1:/", "").TrimStart('/'));
+            Assert.Equal(line, error.Line);
+            Assert.DoesNotContain('\n', error.Text);
+            Assert.DoesNotContain('\r', error.Text);
+            Assert.Equal(unrun, error.Unrun);
+        }
+
         [Fact]
         public void A_file_run_by_a_script_counts_from_when_it_loads()
         {
@@ -130,6 +165,25 @@ namespace Gonogo.KosUplink.Tests.Sim
 
             Assert.False(told[15]);
             Assert.True(told[39]);
+        }
+
+        [Fact]
+        public void A_stage_after_a_file_the_script_runs_counts_while_that_file_runs()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks",
+                    ("boot/s.ks", "runpath(\"/first.ks\").\nstage.\n"),
+                    ("first.ks", "wait 3.\n")),
+            }, null);
+            var told = new List<bool>();
+
+            for (var i = 0; i < 100; i++)
+            {
+                told.Add(session.Step(Pad(i)).WillStage);
+            }
+
+            Assert.DoesNotContain(false, told);
         }
 
         [Fact]

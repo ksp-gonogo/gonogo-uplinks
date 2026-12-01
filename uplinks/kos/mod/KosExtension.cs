@@ -422,9 +422,9 @@ namespace Gonogo.KosUplink
         /// The map is refreshed every frame, never from a Courier thread, because the
         /// kOS and Unity objects it reads are main-thread only.
         ///
-        /// <para>Null routes the topic to the active craft, which is where every
-        /// kOS topic sat before this existed. The alternative, handing back the
-        /// coreId itself, would mint <c>trackingStation.vessel.&lt;coreId&gt;</c>: a node no
+        /// <para>Null means the core's craft is not known yet, and the engine
+        /// gives the topic an <c>UnplacedLensNode</c> and refuses it. Handing back the
+        /// coreId itself would mint <c>trackingStation.vessel.&lt;coreId&gt;</c>: a node no
         /// delay is ever written for, which is a quieter wrong answer than the
         /// one being fixed.</para>
         /// </summary>

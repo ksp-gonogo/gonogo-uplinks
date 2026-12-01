@@ -32,7 +32,10 @@ namespace Gonogo.KosUplink.Sim
     {
         static readonly FieldInfo? YieldsField = typeof(CPU).GetField("yields", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly FieldInfo? ThreadEvent = typeof(YiedFinishedThreadedDetector).GetField("childThreadEvent", BindingFlags.NonPublic | BindingFlags.Instance);
-        static readonly Regex CompileError = new(@"(\S+) line:(\d+) col:\d+ ([^\n]*)");
+        static readonly Regex CompileError = new(@"(\S+) line:(\d+) col:\d+ ([^\r\n]*)");
+        /* The first line of a syntax error, which names a line and no file. */
+        static readonly Regex SyntaxError = new(@"^(Syntax: [^\r\n]* at line (\d+))\r?(\n|$)");
+        static readonly FieldInfo? CompilingPath = typeof(YieldFinishedCompile).GetField("path", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly Regex GroupRead = new(@"^push \$ag([1-9]|10)$", RegexOptions.IgnoreCase);
         /* The furthest a WAIT UNTIL's branch back to its wait can sit past the instruction reading an action group. */
         const int ConditionReach = 64;
@@ -74,6 +77,8 @@ namespace Gonogo.KosUplink.Sim
         int waitEnd = -1;
         /* The file the CPU's program was started from, named on its end. */
         string program = "";
+        /* The file kOS last compiled for this CPU to run. */
+        string compiling = "";
         double lastT;
 
         public SimCpu(KosSession session, CpuSetup setup, string? archiveDir)
@@ -138,7 +143,7 @@ namespace Gonogo.KosUplink.Sim
             Session.Add(new SimEvent { T = Session.State.T, Kind = kind, Text = text, Cpu = Tag, File = file, Line = line });
         }
 
-        /// <summary>Stops this CPU's script with `message`, at the file and line running now or the ones a compile error names.</summary>
+        /// <summary>Stops this CPU's script with `message`, at the file and line running now or the ones a compile error is about.</summary>
         public void Fail(string message)
         {
             if (Error != null)
@@ -146,15 +151,34 @@ namespace Gonogo.KosUplink.Sim
                 return;
             }
             var (file, line) = Where();
+            var unrun = false;
             var at = CompileError.Match(message);
+            var syntax = SyntaxError.Match(message);
             if (at.Success)
             {
                 file = at.Groups[1].Value;
                 line = int.Parse(at.Groups[2].Value);
                 message = at.Groups[3].Value;
+                unrun = SameFile(file, program);
+            }
+            else if (syntax.Success && compiling != "")
+            {
+                file = compiling;
+                line = int.Parse(syntax.Groups[2].Value);
+                message = syntax.Groups[1].Value;
+                unrun = SameFile(file, program);
             }
             Error = message;
-            Session.Add(new SimEvent { T = Session.State.T, Kind = "error", Text = message, Cpu = Tag, File = file, Line = line, Gap = message.EndsWith(FlightBindings.NotPredicted, StringComparison.Ordinal) });
+            Session.Add(new SimEvent { T = Session.State.T, Kind = "error", Text = message, Cpu = Tag, File = file, Line = line, Unrun = unrun, Gap = message.EndsWith(FlightBindings.NotPredicted, StringComparison.Ordinal) });
+        }
+
+        /* Whether two paths name one file, with or without the drive and the extension kOS fills in. */
+        static bool SameFile(string a, string b) => string.Equals(BareName(a), BareName(b), StringComparison.OrdinalIgnoreCase);
+
+        static string BareName(string path)
+        {
+            var name = path.Substring(path.IndexOf(':') + 1).TrimStart('/');
+            return name.EndsWith(".ks", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 3) : name;
         }
 
         /// <summary>True while a program runs on this CPU, rather than its terminal waiting for one.</summary>
@@ -405,6 +429,10 @@ namespace Gonogo.KosUplink.Sim
             foreach (var y in yields)
             {
                 var detector = y.GetType().GetField("detector")?.GetValue(y) as YieldFinishedDetector;
+                if (detector is YieldFinishedCompile compile)
+                {
+                    compiling = CompilingPath?.GetValue(compile)?.ToString() ?? "";
+                }
                 if (detector is YiedFinishedThreadedDetector threaded && ThreadEvent?.GetValue(threaded) is ManualResetEvent done)
                 {
                     done.WaitOne();

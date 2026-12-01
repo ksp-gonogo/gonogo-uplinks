@@ -570,6 +570,49 @@ describe("a Wait for script step", () => {
     expect(run.events.filter((e) => e.stalls)).toEqual([expect.objectContaining({ t: 4, step: "w", source: FILE })]);
   });
 
+  it.each([
+    ["a script step", "0:/syntax.ks", "[Terminal]", 1, "s"],
+    ["a script step the CPU refuses", "0:/syntax.ks", "0:/syntax.ks", 0, "s"],
+    ["the boot step", `1:/${FILE}`, "", 0, "boot"],
+  ])("names %s on the error of the file it starts that never runs", async (_what, started, file, line, id) => {
+    const script: PilotPlanStep = { id: "s", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "0:/syntax.ks" } };
+    const error = { t: 0.02, kind: "error", text: "Syntax", cpu: "flight", file, line };
+    const events =
+      id === "boot" ? [error] : line === 0 ? [error] : [{ t: 0, kind: "start", text: "", cpu: "flight", file: started, line: 0 }, error];
+    const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events, running: [] }));
+    const run = new KosRun(id === "boot" ? [boot] : [script], l);
+
+    await run.step({ ...state(0), step: id } as unknown as PilotState);
+
+    expect(run.events.find((e) => e.kind === "error")?.step).toBe(id);
+  });
+
+  it.each([
+    ["a script step", "s"],
+    ["the boot step", "boot"],
+  ])("names %s on the error of its file that will not compile, headed by that file and line", async (_what, id) => {
+    const script: PilotPlanStep = { id: "s", kind: SCRIPT_STEP, inputs: { cpu: "flight", file: "0:/syntax.ks" } };
+    const path = id === "boot" ? `1:/${FILE}` : "0:/syntax.ks";
+    const error = { t: 0.02, kind: "error", text: "Syntax: Unexpected token at line 2", cpu: "flight", file: path, line: 2, unrun: true };
+    const events = id === "boot" ? [error] : [{ t: 0, kind: "start", text: "", cpu: "flight", file: path, line: 0 }, error];
+    const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events, running: [] }));
+    const run = new KosRun(id === "boot" ? [boot] : [script], l);
+
+    await run.step({ ...state(0), step: id } as unknown as PilotState);
+
+    const named = id === "boot" ? FILE : "syntax.ks";
+    expect(run.events.find((e) => e.kind === "error")).toMatchObject({ step: id, line: 2, text: `${named}, line 2: Syntax: Unexpected token at line 2` });
+  });
+
+  it("names no step on an error of a file that was running", async () => {
+    const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events: [ev(0, "idle"), ev(4, "error", "No target set")], running: [] }));
+    const run = new KosRun([boot], l);
+
+    await run.step(state(0));
+
+    expect(run.events.find((e) => e.kind === "error")).not.toHaveProperty("step");
+  });
+
   it("is marked as the script stops, before the plan has come to it", async () => {
     const { link: l } = link(() => ({ held: 0, command: NONE_HELD, events: [ev(0, "idle"), ev(4, "error", "No target set")], running: [] }));
     const run = new KosRun([boot, node, waitFor], l);
@@ -613,6 +656,20 @@ describe("a Wait for script step", () => {
     expect(run.stalled).toBe(true);
     expect(stallOf(run)).toMatchObject({ step: "w", source: FILE });
     expect(stallOf(run)?.waits).toBe(waits);
+  });
+
+  it.each([
+    ["neither", "", ""],
+    ["no File", "flight", ""],
+    ["no CPU", "", FILE],
+  ])("says nothing of a Wait with %s chosen, and goes past it", async (_what, cpu, file) => {
+    const unset: PilotPlanStep = { id: "w", kind: WAIT_SCRIPT_STEP, inputs: { cpu, file } };
+
+    const run = await waiting([boot, unset], [ev(0, "idle")], [1, 3]);
+
+    expect(stallOf(run)).toBeUndefined();
+    expect(run.stalled).toBe(false);
+    expect(run.reached.get("w")).toBe(1);
   });
 
   it("stalls on a script nothing before it starts", async () => {

@@ -367,6 +367,7 @@ namespace Gonogo.KosUplink.Sim
             ["file"] = e.File,
             ["line"] = e.Line,
             ["gap"] = e.Gap,
+            ["unrun"] = e.Unrun,
         };
     }
 }

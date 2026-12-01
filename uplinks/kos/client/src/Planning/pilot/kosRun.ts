@@ -60,6 +60,8 @@ export interface WireEvent {
   line: number;
   /** For an error: true when it is a value the prediction does not carry, rather than a fault in the script. */
   gap?: boolean;
+  /** For an error: true when the file the CPU was booted from or given would not compile, so none of it ran. */
+  unrun?: boolean;
 }
 
 /** The kOS simulation's answer to a review. */
@@ -346,6 +348,8 @@ interface Program {
   file: string;
   /* The place in the plan of the step that started it, or -1 when no step is known to have. */
   from: number;
+  /* The id of that step, when known. */
+  step?: string;
   /* What it waits on that the plan could give, and since when. */
   waits?: { on: string; t: number };
   /* True once it can never end. */
@@ -555,7 +559,7 @@ export class KosRun implements PilotRun {
     return command;
   }
 
-  /* The plan come to a Wait: reached at once where its script has already ended. */
+  /* The plan come to a Wait: reached at once where its script has already ended, or where no CPU and File are chosen yet for it to wait on. */
   private arrive(state: PilotState): void {
     /* Asked at every look, so it is looked for without a function to allocate. */
     let wait: FileStep | undefined;
@@ -563,7 +567,7 @@ export class KosRun implements PilotRun {
       if (this.waits[i].id === state.step) wait = this.waits[i];
     if (!wait || this.reached.has(wait.id)) return;
     if (this.since?.id !== wait.id) this.since = { id: wait.id, t: state.t };
-    if (this.done.has(keyOf(wait.cpu, wait.file))) {
+    if (wait.cpu === "" || wait.file === "" || this.done.has(keyOf(wait.cpu, wait.file))) {
       this.reached.set(wait.id, state.t);
       this.settleEnd();
     }
@@ -646,7 +650,7 @@ export class KosRun implements PilotRun {
       this.errored.delete(keyOf(e.cpu, file));
       const step = this.scripts.find((s) => this.started.has(s.id) && !this.reached.has(s.id) && s.cpu === e.cpu && fileOf(s.file) === file);
       if (step) this.reached.set(step.id, e.t);
-      this.programs.set(e.cpu, { file, from: step?.index ?? -1 });
+      this.programs.set(e.cpu, { file, from: step?.index ?? -1, step: step?.id });
       this.done.delete(keyOf(e.cpu, file));
     }
     this.boot(e);
@@ -656,7 +660,10 @@ export class KosRun implements PilotRun {
     /* Read before the error's own mark, which lets go of everything the script held. */
     if (e.kind === "error" && !e.gap && this.holding.get(source)?.size) this.abandoned = true;
     const mark = markOf(e);
-    if (mark) this.events.push(this.marked(e, mark, source, program));
+    if (mark) {
+      const never = e.kind === "error" && !e.gap ? this.neverRan(e, file, program) : undefined;
+      this.events.push(this.marked(e, never === undefined ? mark : { ...mark, step: never }, source, program));
+    }
     if (e.kind === "error" && e.gap) {
       this.gap ??= stopText(e);
       return;
@@ -690,6 +697,17 @@ export class KosRun implements PilotRun {
     if (e.kind === "keeps" || e.kind === "parked" || e.kind === "waiting") program.never = true;
   }
 
+  /*
+   * The step whose file the error stopped before any of it ran: one the CPU
+   * refused, one that would not compile, or one kOS's interpreter stopped on
+   * a step after the start.
+   */
+  private neverRan(e: WireEvent, file: string, program: Program | undefined): string | undefined {
+    const refused = this.scripts.find((s) => this.started.has(s.id) && !this.reached.has(s.id) && s.cpu === e.cpu && fileOf(s.file) === file);
+    if (refused) return refused.id;
+    return e.unrun || file === "" || file.startsWith("[") ? program?.step : undefined;
+  }
+
   /* A script stopped on an error never ends, so each Wait the plan has for it stalls from here. */
   private fails(e: WireEvent, source: string): void {
     this.errored.add(keyOf(e.cpu, source));
@@ -721,7 +739,8 @@ export class KosRun implements PilotRun {
     const file = this.bootFiles.get(e.cpu);
     if (file === undefined || this.booted.has(e.cpu) || e.kind === "conflict") return;
     this.booted.add(e.cpu);
-    if (!this.programs.has(e.cpu)) this.programs.set(e.cpu, { file, from: this.boots[0]?.index ?? -1 });
+    const step = this.boots[0];
+    if (!this.programs.has(e.cpu)) this.programs.set(e.cpu, { file, from: step?.index ?? -1, step: step?.id });
     if (this.booted.size < this.bootFiles.size) return;
     for (const b of this.boots) if (!this.reached.has(b.id)) this.reached.set(b.id, e.t);
   }
