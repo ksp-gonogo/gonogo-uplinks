@@ -43,6 +43,7 @@ import {
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
 import type {
+  KosArchiveEntry,
   KosCpuScripts,
   KosEditorPower,
   KosLoadoutCpu,
@@ -80,6 +81,7 @@ declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kos.processors": KosProcessorInfo[];
     "kos.loadout": KosLoadoutCpu[];
+    "kos.archive.files": KosArchiveEntry[];
     "kos.scripts": KosCpuScripts[];
     "kos.editor.power": KosEditorPower;
     "kos.vessel.power": KosVesselPower;

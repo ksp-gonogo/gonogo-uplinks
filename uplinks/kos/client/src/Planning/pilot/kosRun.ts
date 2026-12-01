@@ -323,6 +323,8 @@ export const stopText = (e: WireEvent) =>
  */
 export interface KosPilotSettings {
   tags: readonly string[] | null;
+  /** The content hash of each Archive file the CPUs carry, by path, null for one the Archive does not list. The run reads none of it; a change here makes the prediction fly again. */
+  files: Readonly<Record<string, string | null>>;
 }
 
 /** What a boot step writes for a CPU with no name tag. */
