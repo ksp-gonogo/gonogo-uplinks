@@ -128,6 +128,8 @@ namespace Gonogo.KosUplink.Sim
             ["vxcl"] = TwoVectorFunction.Exclude(),
             ["warpto"] = new WarpToFunction(),
             ["remove"] = new RemoveFunction(),
+            ["random"] = new RandomFunction(),
+            ["randomseed"] = new RandomSeedFunction(),
             ["vectorexclude"] = TwoVectorFunction.Exclude(),
         };
     }
@@ -147,6 +149,38 @@ namespace Gonogo.KosUplink.Sim
             var heading = GetDouble(PopValueAssert(shared));
             AssertArgBottomAndConsume(shared);
             ReturnValue = new Direction(new Steering { Kind = "heading", Heading = heading, Pitch = pitch }, ((SimShared)shared).Owner.Session);
+        }
+    }
+
+    /// <summary>RANDOM() and RANDOM(name): the next draw of the run's own generator of that name, started unseeded where the script never seeded it.</summary>
+    sealed class RandomFunction : SafeFunctionBase
+    {
+        /* The name kOS keeps the generator of a RANDOM() with no name under. */
+        const string Unnamed = "\0\0\0";
+
+        public override void Execute(SafeSharedObjects shared)
+        {
+            var name = CountRemainingArgs(shared) != 0 ? PopValueAssert(shared).ToString() : Unnamed;
+            AssertArgBottomAndConsume(shared);
+            var randoms = ((SimShared)shared).Owner.Session.Randoms;
+            if (!randoms.TryGetValue(name, out var random))
+            {
+                random = new Random();
+                randoms[name] = random;
+            }
+            ReturnValue = Structure.FromPrimitive(random.NextDouble());
+        }
+    }
+
+    /// <summary>RANDOMSEED(name, seed): starts the run's own generator of that name again from the seed.</summary>
+    sealed class RandomSeedFunction : SafeFunctionBase
+    {
+        public override void Execute(SafeSharedObjects shared)
+        {
+            var seed = GetInt(PopValueAssert(shared));
+            var name = PopValueAssert(shared).ToString();
+            AssertArgBottomAndConsume(shared);
+            ((SimShared)shared).Owner.Session.Randoms[name] = new Random(seed);
         }
     }
 

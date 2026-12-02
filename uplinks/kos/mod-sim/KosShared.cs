@@ -27,9 +27,9 @@ namespace Gonogo.KosUplink.Sim
 
         /*
          * kOS.Safe packs and unpacks every .ksm through one set of static
-         * buffers, builds its JSON reader and writer on first use, keeps the
-         * seeded random generators in one unguarded table, and opens an Archive
-         * file so that two threads reading and appending to it can fail.
+         * buffers and builds its JSON reader and writer on first use. The other
+         * file functions reach only the session's own volumes and are held all
+         * the same.
          */
         static readonly HashSet<Type> Guarded = new()
         {
@@ -37,8 +37,6 @@ namespace Gonogo.KosUplink.Sim
             typeof(FunctionLoad),
             typeof(FunctionReadJson),
             typeof(FunctionWriteJson),
-            typeof(FunctionRandom),
-            typeof(FunctionRandomSeed),
             typeof(FunctionLogFile),
             typeof(FunctionOpen),
             typeof(FunctionExists),

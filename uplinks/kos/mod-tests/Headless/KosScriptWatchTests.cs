@@ -462,10 +462,14 @@ namespace GonogoKosUplink.Tests.Headless
         [Fact]
         public void Five_ends_are_kept_newest_first()
         {
-            var rig = Booted();
+            /* Written before the CPUs start: a session reads the Archive folder as it stood when it first looked. */
             for (var i = 1; i <= 7; i++)
             {
                 Script("n" + i + ".ks", "wait 0.2.\n");
+            }
+            var rig = Booted();
+            for (var i = 1; i <= 7; i++)
+            {
                 rig.KosRun("0:/n" + i + ".ks");
                 rig.For(0.6);
             }

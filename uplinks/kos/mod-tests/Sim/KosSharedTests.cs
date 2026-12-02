@@ -55,8 +55,6 @@ namespace Gonogo.KosUplink.Tests.Sim
         [InlineData("print \"before\". wait 0. runpath(\"lib.ks\").")]
         [InlineData("print \"before\". wait 0. writejson(list(1, 2), \"a.json\").")]
         [InlineData("writejson(list(1, 2), \"a.json\"). print \"before\". wait 0. print readjson(\"a.json\"):length.")]
-        [InlineData("print \"before\". wait 0. print random().")]
-        [InlineData("print \"before\". wait 0. randomseed(\"k\", 4).")]
         [InlineData("print \"before\". wait 0. log \"x\" to \"a.txt\".")]
         public void A_tick_that_reaches_what_every_CPU_shares_waits_for_the_lock(string script)
         {

@@ -5,9 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Gonogo.KosUplink.Sim;
-using kOS.Safe.Utilities;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -42,17 +40,14 @@ namespace Gonogo.KosUplink.Tests.Sim
         public void A_wave_that_also_compiles_and_runs_compiled_files_answers_alike_on_any_number_of_threads() => Alike(compiled: true);
 
         /*
-         * These two show the waves above can see a race at all. If one fails, a pass of
-         * theirs says nothing about the lock.
+         * Shows the compiling wave above can see a race at all. If it fails, a pass of
+         * that wave says nothing about the lock. The plain wave reaches nothing that
+         * sessions share, so it has no such test: it shows only that sessions keep apart.
          */
-        [Fact]
-        public void A_wave_stepped_without_the_shared_lock_is_seen_to_go_wrong() => SeenUnguarded(compiled: false);
-
         [PacksCompiledFilesFact]
-        public void A_compiling_wave_stepped_without_the_shared_lock_is_seen_to_go_wrong() => SeenUnguarded(compiled: true);
-
-        void SeenUnguarded(bool compiled)
+        public void A_compiling_wave_stepped_without_the_shared_lock_is_seen_to_go_wrong()
         {
+            const bool compiled = true;
             var alone = Wave(1, compiled);
             Assert.Null(alone.Wrong);
             string? seen = null;
@@ -70,11 +65,9 @@ namespace Gonogo.KosUplink.Tests.Sim
             finally
             {
                 KosShared.Unguarded = false;
-                /* Two threads adding to the table of random generators at once can leave it broken for good. */
-                typeof(KOSMath).GetField("randomizers", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
             }
             output.WriteLine($"round {round}: {seen}");
-            Assert.True(seen != null, $"{round} rounds without the lock all answered as one thread does, so these waves cannot see a race");
+            Assert.True(seen != null, $"{round} rounds without the lock all answered as one thread does, so this wave cannot see a race");
         }
 
         void Alike(bool compiled)
@@ -236,11 +229,14 @@ namespace Gonogo.KosUplink.Tests.Sim
                 {
                     return $"session {n} did not finish: {string.Join(" | ", said)}";
                 }
+                /* Every session logs to one name in the Archive, and each has to find its own lines there and no other's. */
+                var logged = "shared " + string.Concat(Enumerable.Range(0, Passes).Select(i => $"s{n + 1} i{i}|"));
+                if (!said.Contains(logged))
+                {
+                    return $"session {n}'s Archive does not hold its own {Passes} lines: {said.FirstOrDefault(s => s.StartsWith("shared ", StringComparison.Ordinal))}";
+                }
             }
-            var lines = File.ReadAllLines(shared).Where(l => l.Length > 0).OrderBy(l => l, StringComparer.Ordinal).ToList();
-            var expected = Enumerable.Range(1, Sessions).SelectMany(s => Enumerable.Range(0, Passes).Select(i => $"s{s} i{i}"))
-                .OrderBy(l => l, StringComparer.Ordinal).ToList();
-            return lines.SequenceEqual(expected) ? null : $"the Archive's shared.log holds {lines.Count} lines, not the {expected.Count} logged";
+            return File.Exists(shared) ? "the run wrote shared.log into the Archive folder" : null;
         }
     }
 

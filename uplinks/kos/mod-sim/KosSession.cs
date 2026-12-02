@@ -55,9 +55,13 @@ namespace Gonogo.KosUplink.Sim
 
         public bool Removed(string id) => removedNodes.Contains(id);
 
+        /// <summary>The run's random generators by the name a script gives them, apart from every other run's and from the player's own CPUs'.</summary>
+        internal Dictionary<string, Random> Randoms { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// Sets up the CPUs. <paramref name="archiveDir"/> is the player's Archive
-        /// (Ships/Script), read by scripts that run from <c>0:</c>, or null for none.
+        /// (Ships/Script), or null for none. Every CPU reads it as <c>0:</c> and
+        /// none writes to it: what a script writes there is kept for this run alone.
         /// kOS must already be running: the session reads its config and never
         /// sets it up.
         /// </summary>
@@ -68,9 +72,10 @@ namespace Gonogo.KosUplink.Sim
                 throw new InvalidOperationException("kOS has not started");
             }
             KosShared.Prepare();
+            var archive = archiveDir == null ? null : new SessionArchive(archiveDir);
             foreach (var setup in setups)
             {
-                cpus.Add(new SimCpu(this, setup, archiveDir));
+                cpus.Add(new SimCpu(this, setup, archive));
             }
         }
 

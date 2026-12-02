@@ -26,7 +26,7 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>
     /// One of the craft's kOS CPUs, run by the player's own kOS.Safe against the
     /// predicted craft. Its drive holds the files the CPU carries at launch, and
-    /// the Archive is the player's own Ships/Script folder.
+    /// the Archive is the run's own view of the player's Ships/Script folder.
     /// </summary>
     public sealed class SimCpu
     {
@@ -82,7 +82,7 @@ namespace Gonogo.KosUplink.Sim
         string compiling = "";
         double lastT;
 
-        public SimCpu(KosSession session, CpuSetup setup, string? archiveDir)
+        public SimCpu(KosSession session, CpuSetup setup, Volume? archive)
         {
             Session = session;
             Tag = setup.Tag;
@@ -99,9 +99,9 @@ namespace Gonogo.KosUplink.Sim
 
             var volumes = new VolumeManager();
             var local = new Harddisk(setup.Capacity);
-            if (archiveDir != null)
+            if (archive != null)
             {
-                volumes.Add(new Archive(archiveDir));
+                volumes.Add(archive);
             }
             volumes.Add(local);
             volumes.SwitchTo(local);

@@ -27,5 +27,6 @@ until i >= 16 {
 }
 print "flight " + open("flight.log"):readall:string:length.
 print "extra " + open("extra.log"):readall:string:length.
+print "shared " + open("0:/shared.log"):readall:string:replace(char(10), "|").
 print "done".
 wait until false.
