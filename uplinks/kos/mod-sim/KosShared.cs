@@ -17,7 +17,13 @@ namespace Gonogo.KosUplink.Sim
     /// </summary>
     static class KosShared
     {
-        public static readonly object Gate = new();
+        static readonly object gate = new();
+
+        /// <summary>Set by the stress test alone, to show that its threads do collide when nothing holds them apart.</summary>
+        internal static bool Unguarded;
+
+        /// <summary>The lock itself, or while <see cref="Unguarded"/> a new object on each ask, which excludes nobody.</summary>
+        public static object Gate => Unguarded ? new object() : gate;
 
         /*
          * kOS.Safe packs and unpacks every .ksm through one set of static

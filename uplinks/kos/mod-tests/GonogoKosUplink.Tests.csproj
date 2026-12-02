@@ -179,6 +179,7 @@
     <!-- The Planning simulation: kOS.Safe run against a predicted craft. -->
     <Compile Include="..\mod-sim\*.cs" />
     <Compile Include="Sim\**\*.cs" />
+    <None Update="Sim\Stress\*.ks" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- The built plugin, for KosPluginLoadTests: built first when the KSP
