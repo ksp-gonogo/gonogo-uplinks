@@ -75,6 +75,40 @@ function answeringGame(batches: boolean, sessions = false) {
   return { transport, commands };
 }
 
+describe("a script check the game refuses", () => {
+  const check = () => relay({ op: "check", path: "launch.ks", text: "print 1." });
+
+  it("says kOS is not researched and that scripts are not checked", async () => {
+    refusingGame({ success: false, errorCode: "notUnlocked" });
+
+    await expect(check()).rejects.toThrow(new Error("kOS is not researched in this save, so scripts are not checked"));
+  });
+
+  it("says the check was refused and why, in the game's own words", async () => {
+    refusingGame({ success: false, errorCode: "wrongState", reason: "kos.notInEditor", detail: "the game is not in the VAB or SPH" });
+
+    await expect(check()).rejects.toThrow(new Error("kOS refused the check: the game is not in the VAB or SPH"));
+  });
+
+  it("says the game would not say why when the refusal carries nothing", async () => {
+    refusingGame({ success: false });
+
+    await expect(check()).rejects.toThrow(new Error("kOS refused the check: the game would not say why"));
+  });
+
+  it("never names the simulation or a prediction", async () => {
+    const refusals: CommandResult[] = [{ success: false }, { success: false, errorCode: "notUnlocked" }];
+    for (const ack of refusals) {
+      refusingGame(ack);
+      const said = await check().then(
+        () => "",
+        (e: Error) => e.message,
+      );
+      expect(said).not.toMatch(/simulation|predicted/);
+    }
+  });
+});
+
 describe("requests to a kOS simulation that takes a batch", () => {
   it("go together in one command when they are asked together, each answered as its own", async () => {
     const game = answeringGame(true);

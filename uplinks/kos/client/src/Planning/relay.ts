@@ -79,20 +79,23 @@ function closeUnwanted(body: string | undefined): void {
   if (typeof session === "number") relay({ op: "close", session }).catch(() => {});
 }
 
-/** Why the game refused a request, in words the operator reads rather than the refusal's code. */
-function refusal(e: unknown): string {
+/** Why the game refused a request, in words the operator reads rather than the refusal's code. A script check is named as one, anything else as the simulation. */
+function refusal(e: unknown, check: boolean): string {
   const field = (name: string): string | undefined => {
     const v = typeof e === "object" && e !== null ? Reflect.get(e, name) : undefined;
     return typeof v === "string" && v !== "" ? v : undefined;
   };
   const code = field("errorCode");
   if (code === CommandErrorCode.NotUnlocked)
-    return "kOS is not researched in this save, so its steps are not predicted";
+    return check
+      ? "kOS is not researched in this save, so scripts are not checked"
+      : "kOS is not researched in this save, so its steps are not predicted";
   const reason = field("reason");
   const why =
     field("detail") ??
     (reason ? describeErrorCode(reason)?.sentence : undefined) ??
     (code ? describeErrorCode(code)?.sentence : undefined);
+  if (check) return `kOS refused the check: ${why ?? "the game would not say why"}`;
   return why ? `kOS refused the simulation: ${why}` : "kOS refused the simulation";
 }
 
@@ -107,9 +110,10 @@ async function dispatch(
   requestId: string,
   body: string,
   carried: readonly string[],
+  check = false,
 ): Promise<void> {
   const refuse = (e: unknown) => {
-    const why = refusal(e);
+    const why = refusal(e, check);
     for (const id of carried) {
       const pending = waiting.get(id);
       waiting.delete(id);
@@ -250,7 +254,7 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
    * over `kos.sim.session`, which takes a review and a close and refuses the rest.
    */
   if (opens || !heard.batches || (op !== "review" && op !== "close")) {
-    await dispatch(client, "kos.sim", requestId, body, [requestId]);
+    await dispatch(client, "kos.sim", requestId, body, [requestId], op === "check");
     return answered;
   }
   queued.push({ requestId, body });
