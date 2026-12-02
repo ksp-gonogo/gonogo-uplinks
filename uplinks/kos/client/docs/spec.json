@@ -335,7 +335,7 @@
       ],
       "disposition": {
         "delivery": "reliable-ordered",
-        "delay": "delayed"
+        "delay": "true-now"
       }
     },
     {

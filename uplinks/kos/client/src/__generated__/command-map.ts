@@ -252,7 +252,7 @@ export const GENERATED_COMMAND_RAIL = {
   "kos.loadout.tag": { replies: true, delayed: true },
   "kos.run": { replies: true, delayed: true },
   "kos.sim": { replies: true, delayed: true },
-  "kos.sim.session": { replies: true, delayed: true },
+  "kos.sim.session": { replies: true, delayed: false },
   "kos.terminal.close": { replies: true, delayed: true },
   "kos.terminal.open": { replies: true, delayed: true },
   "kos.terminal.resize": { replies: true, delayed: true },

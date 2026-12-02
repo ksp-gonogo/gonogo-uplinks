@@ -101,7 +101,7 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 | `kos.loadout` | `KosLoadoutCpu[]` | lossy-latest | delayed |
 | `kos.processors` | `KosProcessorInfo[]` | lossy-latest | delayed |
 | `kos.scripts` | `KosCpuScripts[]` | lossy-latest | delayed |
-| `kos.sim.result` | `KosSimResult` | reliable-ordered | delayed |
+| `kos.sim.result` | `KosSimResult` | reliable-ordered | true-now |
 | `kos.available` | — | lossy-latest | true-now |
 | `kos.editor.power` | — | lossy-latest | delayed |
 | `kos.vessel.power` | — | lossy-latest | delayed |

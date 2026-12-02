@@ -50,7 +50,7 @@ public class KosSimArgs
 #if SITREP_CODEGEN
 [TsInterface]
 #endif
-[SitrepCommand("kos.sim.session")]
+[SitrepCommand("kos.sim.session", Delay = DelayRole.TrueNow)]
 public class KosSimSessionArgs
 {
     /// <summary>Caller-generated correlation token, echoed on the matching <see cref="KosSimResult"/>.</summary>

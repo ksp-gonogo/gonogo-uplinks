@@ -67,7 +67,8 @@ namespace GonogoKosUplink.Tests
         }
 
         /// <summary>
-        /// Every kOS command rides the signal delay, resize included, and the
+        /// Every kOS command rides the signal delay, resize included, except the
+        /// one that steps a simulation open at mission control, and the
         /// manifest is not where that is said.
         ///
         /// <para>A terminal is a cursor-addressed screen diff computed at
@@ -101,7 +102,7 @@ namespace GonogoKosUplink.Tests
             var declared = manifest.Commands.Select(c => c.Command).ToArray();
             Assert.NotEmpty(declared);
             Assert.Empty(declared.Where(id => !tagged.ContainsKey(id)));
-            Assert.Empty(declared.Where(id => tagged[id] != DelayRole.Delayed));
+            Assert.Empty(declared.Where(id => id != KosChannels.SimSessionCommand && tagged[id] != DelayRole.Delayed));
 
             Assert.Equal(DelayRole.Delayed, tagged[KosChannels.TerminalResizeCommand]);
             Assert.Equal(DelayRole.Delayed, tagged[KosChannels.KeystrokeCommand]);
@@ -147,7 +148,38 @@ namespace GonogoKosUplink.Tests
             Assert.True(NeedsProcessor(commands.Single(c => c.Command == KosChannels.SimCommand).Requires));
             var step = commands.Single(c => c.Command == KosChannels.SimSessionCommand);
             Assert.True(step.Requires == null || step.Requires.Length == 0);
-            Assert.Equal(KosChannels.SimResultTopic, step.Subject);
+            Assert.Equal("", step.Subject);
+        }
+
+        /// <summary>
+        /// A simulation is flown at mission control and its answers go to no
+        /// craft, so the answer channel is sent at once, and the command that
+        /// steps one runs off the main thread. Each declaration has to pass the
+        /// rules the host checks when it registers the Uplink, or it marks the
+        /// whole Uplink unavailable.
+        /// </summary>
+        [Fact]
+        public void SimulationDeclarations_PassTheRulesOfAnImmediateAnswer()
+        {
+            var manifest = new KosExtension().Manifest;
+
+            var result = manifest.Channels.Single(c => c.Topic == KosChannels.SimResultTopic);
+            Assert.True(result.SentAtOnce);
+            Assert.Equal(DelayRole.TrueNow, result.Delay);
+            Assert.False(result.PerVesselNode || result.PerLensNode || result.FollowsActiveCraft || result.HeldAtHome || result.KeptAtHome || result.Addressed);
+            Assert.True(NeedsProcessor(result.Requires));
+
+            var step = manifest.Commands.Single(c => c.Command == KosChannels.SimSessionCommand);
+            Assert.True(step.OffMainThread);
+            Assert.Equal("", step.Subject);
+            Assert.False(step.FollowsActiveVessel);
+            var tag = typeof(KosSimSessionArgs).GetCustomAttribute<SitrepCommandAttribute>();
+            Assert.Equal(DelayRole.TrueNow, tag!.Delay);
+
+            var open = manifest.Commands.Single(c => c.Command == KosChannels.SimCommand);
+            Assert.False(open.OffMainThread);
+            Assert.Equal(KosChannels.ArchiveResultTopic, open.Subject);
+            Assert.True(manifest.Channels.Single(c => c.Topic == open.Subject).HeldAtHome);
         }
 
         /// <summary>

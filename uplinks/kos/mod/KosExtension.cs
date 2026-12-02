@@ -375,10 +375,11 @@ namespace Gonogo.KosUplink
                 // home, as a career order is: a craft reads the Archive only
                 // when a script it runs does, so editing it sends nothing to one.
                 new CommandDeclaration { Command = KosChannels.ArchiveReadCommand, Subject = KosChannels.ArchiveResultTopic },
-                new CommandDeclaration { Command = KosChannels.SimCommand, Subject = KosChannels.SimResultTopic, Requires = NeedsProcessor },
+                new CommandDeclaration { Command = KosChannels.SimCommand, Subject = KosChannels.ArchiveResultTopic, Requires = NeedsProcessor },
                 // kos.sim.session: only a simulation kos.sim opened is stepped,
-                // and that open passed the gate, so this states none.
-                new CommandDeclaration { Command = KosChannels.SimSessionCommand, Subject = KosChannels.SimResultTopic },
+                // and that open passed the gate, so this states none. It runs on
+                // a worker thread: it touches no game object.
+                new CommandDeclaration { Command = KosChannels.SimSessionCommand, OffMainThread = true },
                 new CommandDeclaration { Command = KosChannels.ArchiveWriteCommand, Subject = KosChannels.ArchiveResultTopic },
                 new CommandDeclaration { Command = KosChannels.ArchiveDeleteCommand, Subject = KosChannels.ArchiveResultTopic },
                 new CommandDeclaration { Command = KosChannels.ArchiveRenameCommand, Subject = KosChannels.ArchiveResultTopic },
@@ -471,13 +472,17 @@ namespace Gonogo.KosUplink
             HeldAtHome = true,
         };
 
-        /// <summary>The answers of the kOS flying predicted runs: held at mission control with the Archive, and only for a career with a kOS part to put on a craft.</summary>
-        private static ChannelDeclaration SimChannel()
+        /// <summary>The answers of the kOS flying predicted runs: sent to every command centre as they are published, since a run is flown at mission control and sent to no craft, and only for a career with a kOS part to put on a craft.</summary>
+        private static ChannelDeclaration SimChannel() => new ChannelDeclaration
         {
-            var channel = ArchiveChannel(KosChannels.SimResultTopic);
-            channel.Requires = NeedsProcessor;
-            return channel;
-        }
+            Topic = KosChannels.SimResultTopic,
+            Kind = SampleKind.Event,
+            Delivery = Delivery.ReliableOrdered,
+            Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
+            Delay = DelayRole.TrueNow,
+            SentAtOnce = true,
+            Requires = NeedsProcessor,
+        };
 
         private static ChannelDeclaration HereNamespace() => new ChannelDeclaration
         {
