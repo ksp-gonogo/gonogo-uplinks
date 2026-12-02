@@ -139,6 +139,7 @@ namespace Gonogo.KosUplink.Sim
         {
             try
             {
+                KosSession? stepped = null;
                 lock (Gate)
                 {
                     if (Text(body, "op") != "open" && Text(body, "op") != "closeAll" && body.ContainsKey("session")
@@ -146,7 +147,16 @@ namespace Gonogo.KosUplink.Sim
                     {
                         return null;
                     }
-                    return MiniJson.Write(SimLog.Quiet(() => Dispatch(body)));
+                    if (Text(body, "op") != "review")
+                    {
+                        return MiniJson.Write(SimLog.Quiet(() => Dispatch(body)));
+                    }
+                    stepped = Session(body);
+                }
+                /* A review holds only its own session while it steps, so sessions are stepped on several threads at once. */
+                lock (stepped)
+                {
+                    return MiniJson.Write(SimLog.Quiet(() => Review(stepped, body)));
                 }
             }
             catch (Exception e)
@@ -198,40 +208,6 @@ namespace Gonogo.KosUplink.Sim
                     LastUsed[id] = now;
                     return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true, ["wholes"] = true };
                 }
-                case "review":
-                {
-                    var session = Session(body);
-                    var raw = List(body, "states");
-                    SimPacking.Reader? packed = null;
-                    if (body.ContainsKey("ticks"))
-                    {
-                        var whole = body.TryGetValue("whole", out var w) && w is true;
-                        packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey);
-                    }
-                    var states = packed != null
-                        ? new Ticks(packed.Count, i => State(packed.Tick(i)))
-                        : new Ticks(raw.Count, i => State((Dictionary<string, object?>)(raw[i] is MiniJson.Unread unread ? unread.Read() : raw[i])!));
-                    var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
-                    var rate = body.TryGetValue("rate", out var r) && r is Dictionary<string, object?> moving
-                        ? new CommandRate { From = Number(moving, "from", 0), Throttle = Number(moving, "throttle", 0), Heading = Number(moving, "heading", 0), Pitch = Number(moving, "pitch", 0) }
-                        : null;
-                    var clock = System.Diagnostics.Stopwatch.StartNew();
-                    var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5), rate);
-                    /* The keys past the tick the review stopped at are read only if the next review builds on them. */
-                    if (packed != null)
-                    {
-                        session.Unread = packed;
-                    }
-                    return new Dictionary<string, object?>
-                    {
-                        ["held"] = result.Held,
-                        ["command"] = result.Command == null ? null : Wire(result.Command),
-                        ["events"] = result.Events.Select(Wire).ToList(),
-                        ["running"] = result.Running,
-                        ["stepped"] = Math.Min(states.Count, result.Held + 1),
-                        ["work"] = Math.Round(clock.Elapsed.TotalMilliseconds, 3),
-                    };
-                }
                 case "check":
                 {
                     var path = Text(body, "path");
@@ -262,6 +238,41 @@ namespace Gonogo.KosUplink.Sim
                 default:
                     throw new FormatException($"no request named {op}");
             }
+        }
+
+        /* One review of a session already found. The caller holds the session, so two threads never step it together. */
+        static Dictionary<string, object?> Review(KosSession session, Dictionary<string, object?> body)
+        {
+            var raw = List(body, "states");
+            SimPacking.Reader? packed = null;
+            if (body.ContainsKey("ticks"))
+            {
+                var whole = body.TryGetValue("whole", out var w) && w is true;
+                packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey);
+            }
+            var states = packed != null
+                ? new Ticks(packed.Count, i => State(packed.Tick(i)))
+                : new Ticks(raw.Count, i => State((Dictionary<string, object?>)(raw[i] is MiniJson.Unread unread ? unread.Read() : raw[i])!));
+            var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
+            var rate = body.TryGetValue("rate", out var r) && r is Dictionary<string, object?> moving
+                ? new CommandRate { From = Number(moving, "from", 0), Throttle = Number(moving, "throttle", 0), Heading = Number(moving, "heading", 0), Pitch = Number(moving, "pitch", 0) }
+                : null;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5), rate);
+            /* The keys past the tick the review stopped at are read only if the next review builds on them. */
+            if (packed != null)
+            {
+                session.Unread = packed;
+            }
+            return new Dictionary<string, object?>
+            {
+                ["held"] = result.Held,
+                ["command"] = result.Command == null ? null : Wire(result.Command),
+                ["events"] = result.Events.Select(Wire).ToList(),
+                ["running"] = result.Running,
+                ["stepped"] = Math.Min(states.Count, result.Held + 1),
+                ["work"] = Math.Round(clock.Elapsed.TotalMilliseconds, 3),
+            };
         }
 
         /* A review's ticks, each read and made a state when the review comes to it. */

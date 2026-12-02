@@ -15,7 +15,7 @@ namespace Gonogo.KosUplink
 {
     /// <summary>
     /// The <c>kos.sim</c> and <c>kos.sim.session</c> commands: the player's own kOS flying predicted runs of
-    /// the craft in the VAB or SPH, on a thread of its own, answered on
+    /// the craft in the VAB or SPH, on threads of its own, answered on
     /// <c>kos.sim.result</c>.
     /// </summary>
     public sealed partial class KosExtension
@@ -29,7 +29,8 @@ namespace Gonogo.KosUplink
         {
             var results = host.Publisher(KosChannels.SimResultTopic);
             _sim = new KosSimHost(LoadSim, (requestId, body) =>
-                results.Publish(new Dictionary<string, object?> { ["requestId"] = requestId, ["body"] = body }, host.NowUt()));
+                results.Publish(new Dictionary<string, object?> { ["requestId"] = requestId, ["body"] = body }, host.NowUt()),
+                KosSimHost.ThreadsFor(Environment.ProcessorCount));
             host.AddCommandHandler<KosSimArgs, CommandResult>(KosChannels.SimCommand, a =>
             {
                 if (a == null || string.IsNullOrEmpty(a.RequestId))

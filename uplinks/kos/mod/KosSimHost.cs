@@ -8,21 +8,35 @@ using System.Threading;
 namespace Gonogo.KosUplink
 {
     /// <summary>
-    /// The thread the kOS simulations of predicted runs work on, away from the
-    /// game's own. Requests are answered one at a time in the order they come,
-    /// the requests one command carries together in their own order, and the
-    /// thread works at most <see cref="Share"/> of the time so a long
-    /// prediction leaves the game room. It starts with the first request and
-    /// stops once it has had none for <see cref="IdleSeconds"/>. Every answer
-    /// carries <c>waited</c>, the milliseconds its command sat in the queue.
+    /// The threads the kOS simulations of predicted runs work on, away from
+    /// the game's own. Commands are taken in the order they come, each by one
+    /// thread, which answers the requests it carries in their own order. With
+    /// one thread every request is answered in the order it came; with more,
+    /// two commands are answered in either order, so a caller sends a
+    /// simulation its next request only once the last is answered. Each thread
+    /// works at most <see cref="Share"/> of the time so a long prediction
+    /// leaves the game room. A thread starts when a request finds none free
+    /// and stops once it has had none for <see cref="IdleSeconds"/>. Every
+    /// answer carries <c>waited</c>, the milliseconds its command sat in the
+    /// queue.
     /// </summary>
     public sealed class KosSimHost : IDisposable
     {
-        /// <summary>The share of one core the simulations may take while they work.</summary>
+        /// <summary>The share of one core each thread may take while it works.</summary>
         public const double Share = 1.0;
 
-        /// <summary>Seconds with no request after which the thread stops, to start again with the next.</summary>
+        /// <summary>Seconds with no request after which a thread stops, to start again with a later one.</summary>
         public const int IdleSeconds = 30;
+
+        /// <summary>The most threads a host works on.</summary>
+        public const int MostThreads = 3;
+
+        /// <summary>
+        /// The threads to work on for a machine with <paramref name="processors"/>
+        /// logical processors: one fewer than half of them, at least one and at
+        /// most <see cref="MostThreads"/>.
+        /// </summary>
+        public static int ThreadsFor(int processors) => Math.Max(1, Math.Min(MostThreads, processors / 2 - 1));
 
         readonly Func<Action<string, string, bool, Action<string, string>>> load;
         readonly Action<string, string> answer;
@@ -45,16 +59,23 @@ namespace Gonogo.KosUplink
             }
         }
         readonly object gate = new object();
+        readonly object loading = new object();
+        readonly object answering = new object();
+        readonly int threads;
         Action<string, string, bool, Action<string, string>>? handle;
-        Thread? thread;
+        /* Under the gate: the threads alive, and those of them waiting for a request. */
+        int alive;
+        int free;
         bool stopping;
 
         /// <param name="load">Loads the simulation and gives its handler, which takes a request id, what that command carried and whether it came by the command that only steps a simulation already open, and the way to answer by request id. Called on the thread, at its first request.</param>
-        /// <param name="answer">Sends one answer, by request id. Called on the thread.</param>
-        public KosSimHost(Func<Action<string, string, bool, Action<string, string>>> load, Action<string, string> answer)
+        /// <param name="answer">Sends one answer, by request id. Called on a thread of the host, one answer at a time.</param>
+        /// <param name="threads">The most threads to work on. The handler is then called on several at once, and never for two requests of one command.</param>
+        public KosSimHost(Func<Action<string, string, bool, Action<string, string>>> load, Action<string, string> answer, int threads = 1)
         {
             this.load = load;
             this.answer = answer;
+            this.threads = Math.Max(1, threads);
         }
 
         /// <summary>Queues one request for the thread, starting it if it is not running.</summary>
@@ -67,10 +88,10 @@ namespace Gonogo.KosUplink
                     return;
                 }
                 queue.Enqueue(new Asked(requestId, body, sessionOnly));
-                if (thread == null)
+                if (queue.Count > free && alive < threads)
                 {
-                    thread = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Gonogo kOS simulation" };
-                    thread.Start();
+                    alive++;
+                    new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Gonogo kOS simulation" }.Start();
                 }
                 Monitor.Pulse(gate);
             }
@@ -85,27 +106,40 @@ namespace Gonogo.KosUplink
                 {
                     while (queue.Count == 0 && !stopping)
                     {
-                        if (!Monitor.Wait(gate, TimeSpan.FromSeconds(IdleSeconds)) && queue.Count == 0)
+                        free++;
+                        var pulsed = Monitor.Wait(gate, TimeSpan.FromSeconds(IdleSeconds));
+                        free--;
+                        if (!pulsed && queue.Count == 0)
                         {
-                            thread = null;
+                            alive--;
                             return;
                         }
                     }
                     if (stopping)
                     {
-                        thread = null;
+                        alive--;
                         return;
                     }
                     next = queue.Dequeue();
                 }
                 var clock = Stopwatch.StartNew();
                 var waited = (Stopwatch.GetTimestamp() - next.At) * 1000.0 / Stopwatch.Frequency;
-                Action<string, string> timed = (id, body) => answer(id, Waited(body, waited));
+                Action<string, string> timed = (id, body) =>
+                {
+                    lock (answering)
+                    {
+                        answer(id, Waited(body, waited));
+                    }
+                };
                 /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
                 try
                 {
-                    handle ??= load();
-                    handle(next.RequestId, next.Body, next.SessionOnly, timed);
+                    Action<string, string, bool, Action<string, string>> loaded;
+                    lock (loading)
+                    {
+                        loaded = handle ??= load();
+                    }
+                    loaded(next.RequestId, next.Body, next.SessionOnly, timed);
                 }
                 catch (Exception e)
                 {

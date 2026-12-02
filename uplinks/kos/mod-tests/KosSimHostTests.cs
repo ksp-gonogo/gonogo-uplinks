@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Gonogo.KosUplink;
 using Xunit;
@@ -125,6 +126,75 @@ namespace Gonogo.KosUplink.Tests
         [InlineData("{\"tag\":")]
         [InlineData("")]
         public void A_request_that_only_names_something_open_does_not_ask_to_open(string body) => Assert.False(KosSimHost.AsksToOpen(body));
+
+        [Fact]
+        public void A_host_given_two_threads_works_on_two_commands_at_once()
+        {
+            using var both = new CountdownEvent(2);
+            var together = new ConcurrentBag<bool>();
+            var answers = new BlockingCollection<KeyValuePair<string, string>>();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) =>
+                {
+                    both.Signal();
+                    together.Add(both.Wait(TimeSpan.FromSeconds(10)));
+                    answer(id, body);
+                },
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)),
+                threads: 2);
+
+            host.Submit("a", "1");
+            host.Submit("b", "2");
+
+            var got = Await(answers, 2);
+            Assert.Equal(new[] { "a", "b" }, got.ConvertAll(a => a.Key).OrderBy(id => id));
+            Assert.Equal(new[] { true, true }, together);
+        }
+
+        [Fact]
+        public void A_host_given_two_threads_sends_one_answer_at_a_time()
+        {
+            var sending = 0;
+            var overlapped = false;
+            var answers = new BlockingCollection<string>();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) =>
+                {
+                    for (var i = 0; i < 20; i++)
+                    {
+                        answer(id, body);
+                    }
+                },
+                (id, body) =>
+                {
+                    if (Interlocked.Increment(ref sending) > 1)
+                    {
+                        overlapped = true;
+                    }
+                    Thread.Sleep(1);
+                    Interlocked.Decrement(ref sending);
+                    answers.Add(id);
+                },
+                threads: 2);
+
+            host.Submit("a", "1");
+            host.Submit("b", "2");
+
+            for (var i = 0; i < 40; i++)
+            {
+                Assert.True(answers.TryTake(out _, TimeSpan.FromSeconds(10)));
+            }
+            Assert.False(overlapped);
+        }
+
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(4, 1)]
+        [InlineData(6, 2)]
+        [InlineData(8, 3)]
+        [InlineData(32, 3)]
+        public void A_machine_gets_one_thread_fewer_than_half_its_processors_up_to_three(int processors, int threads) =>
+            Assert.Equal(threads, KosSimHost.ThreadsFor(processors));
 
         [Fact]
         public void A_stopped_host_takes_no_more_requests()

@@ -84,6 +84,42 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.Equal(whole, packed);
         }
 
+        [Fact]
+        public void Simulations_stepped_on_several_threads_answer_as_one_stepped_alone()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock steering to heading(90, 90 - ship:altitude / 100).\\nlock throttle to 1 - ship:altitude / 1000.\\nwait 100.\\n\"}}]}";
+            string Fly()
+            {
+                var session = (double)((Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!)["session"]!;
+                var answers = new List<string>();
+                for (var at = 0; at < 300;)
+                {
+                    var states = string.Join(",", Enumerable.Range(at, 300 - at).Select(i => $"{{\"t\":{(i * 0.02).ToString(System.Globalization.CultureInfo.InvariantCulture)},\"altitude\":{i},\"stage\":2,\"status\":\"FLYING\"}}"));
+                    var answer = KosSimEntry.Handle($"{{\"op\":\"review\",\"session\":{session},\"states\":[{states}]}}")!;
+                    answers.Add(Untimed(answer));
+                    at += (int)(double)((Dictionary<string, object?>)MiniJson.Parse(answer)!)["held"]! + 1;
+                }
+                KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+                return string.Join("\n", answers);
+            }
+            var alone = Fly();
+            Assert.Contains("\"held\"", alone);
+
+            var flown = new System.Collections.Concurrent.ConcurrentBag<string>();
+            var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() =>
+            {
+                for (var i = 0; i < 5; i++)
+                {
+                    flown.Add(Fly());
+                }
+            })).ToList();
+            threads.ForEach(t => t.Start());
+            threads.ForEach(t => t.Join());
+
+            Assert.Equal(20, flown.Count);
+            Assert.All(flown, f => Assert.Equal(alone, f));
+        }
+
         /* An answer without the time its review took, which no two reviews share. */
         static string Untimed(string answer)
         {
