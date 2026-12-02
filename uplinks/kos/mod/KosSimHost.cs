@@ -28,8 +28,8 @@ namespace Gonogo.KosUplink
         /// <summary>Seconds with no request after which a thread stops, to start again with a later one.</summary>
         public const int IdleSeconds = 30;
 
-        /// <summary>The most threads a host works on.</summary>
-        public const int MostThreads = 3;
+        /// <summary>The most threads a host chooses for itself. A setting can ask for more.</summary>
+        public const int MostThreads = 2;
 
         /// <summary>
         /// The threads to work on for a machine with <paramref name="processors"/>

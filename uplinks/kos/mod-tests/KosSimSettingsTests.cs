@@ -10,12 +10,12 @@ namespace Gonogo.KosUplink.Tests
     public class KosSimSettingsTests
     {
         [Theory]
-        [InlineData(null, 8, 3)]
-        [InlineData("auto", 8, 3)]
+        [InlineData(null, 8, 2)]
+        [InlineData("auto", 8, 2)]
         [InlineData("", 4, 1)]
-        [InlineData("2.5", 16, 3)]
+        [InlineData("2.5", 16, 2)]
         [InlineData("1", 8, 1)]
-        [InlineData("2", 8, 2)]
+        [InlineData("3", 8, 3)]
         [InlineData("5", 4, 5)]
         [InlineData("0", 8, 1)]
         [InlineData("-3", 8, 1)]

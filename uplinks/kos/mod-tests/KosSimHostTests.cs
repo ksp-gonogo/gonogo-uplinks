@@ -191,9 +191,9 @@ namespace Gonogo.KosUplink.Tests
         [InlineData(1, 1)]
         [InlineData(4, 1)]
         [InlineData(6, 2)]
-        [InlineData(8, 3)]
-        [InlineData(32, 3)]
-        public void A_machine_gets_one_thread_fewer_than_half_its_processors_up_to_three(int processors, int threads) =>
+        [InlineData(8, 2)]
+        [InlineData(32, 2)]
+        public void A_machine_gets_one_thread_fewer_than_half_its_processors_up_to_two(int processors, int threads) =>
             Assert.Equal(threads, KosSimHost.ThreadsFor(processors));
 
         [Fact]
