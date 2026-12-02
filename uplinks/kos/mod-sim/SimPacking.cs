@@ -155,12 +155,26 @@ namespace Gonogo.KosUplink.Sim
         /// </summary>
         public static object? Blend(object? a, object? b, double f)
         {
+            /*
+             * A key carries over every field it does not name from the key
+             * before it, as the same object, and a value blended with itself
+             * is itself, so it is handed on as it is.
+             */
+            if (ReferenceEquals(a, b))
+            {
+                return a;
+            }
             switch (a)
             {
                 case double x when b is double y:
                     return x + (y - x) * f;
                 case List<object?> xs when b is List<object?> ys && xs.Count == ys.Count:
-                    return xs.Select((x, i) => Blend(x, ys[i], f)).ToList();
+                    var list = new List<object?>(xs.Count);
+                    for (var i = 0; i < xs.Count; i++)
+                    {
+                        list.Add(Blend(xs[i], ys[i], f));
+                    }
+                    return list;
                 case Dictionary<string, object?> xo when b is Dictionary<string, object?> yo:
                     var blended = new Dictionary<string, object?>(xo.Count);
                     foreach (var kv in xo)

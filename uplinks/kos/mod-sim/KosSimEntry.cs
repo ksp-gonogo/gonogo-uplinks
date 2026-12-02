@@ -268,6 +268,9 @@ namespace Gonogo.KosUplink.Sim
         sealed class Ticks : IReadOnlyList<CraftState>
         {
             readonly Func<int, CraftState> read;
+            /* The tick read last, kept because a review reads each tick more than once before it moves on. */
+            CraftState? last;
+            int at = -1;
 
             public Ticks(int count, Func<int, CraftState> read)
             {
@@ -277,7 +280,18 @@ namespace Gonogo.KosUplink.Sim
 
             public int Count { get; }
 
-            public CraftState this[int i] => read(i);
+            public CraftState this[int i]
+            {
+                get
+                {
+                    if (i != at || last == null)
+                    {
+                        last = read(i);
+                        at = i;
+                    }
+                    return last;
+                }
+            }
 
             public IEnumerator<CraftState> GetEnumerator()
             {
