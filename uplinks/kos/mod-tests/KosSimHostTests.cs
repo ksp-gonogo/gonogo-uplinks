@@ -52,9 +52,9 @@ namespace Gonogo.KosUplink.Tests
             var got = Await(answers, 2);
             Assert.StartsWith("{\"held\":1,\"waited\":", got[0].Value);
             Assert.StartsWith("{\"waited\":", got[1].Value);
-            /* The second sat through the first one's work and the rest after it. */
+            /* The second sat through the first one's work. */
             var waited = double.Parse(got[1].Value.Substring(10, got[1].Value.Length - 11), System.Globalization.CultureInfo.InvariantCulture);
-            Assert.InRange(waited, 60, 5000);
+            Assert.InRange(waited, 30, 5000);
         }
 
         [Fact]

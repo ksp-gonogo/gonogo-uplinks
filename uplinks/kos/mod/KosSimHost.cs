@@ -19,7 +19,7 @@ namespace Gonogo.KosUplink
     public sealed class KosSimHost : IDisposable
     {
         /// <summary>The share of one core the simulations may take while they work.</summary>
-        public const double Share = 0.5;
+        public const double Share = 1.0;
 
         /// <summary>Seconds with no request after which the thread stops, to start again with the next.</summary>
         public const int IdleSeconds = 30;
