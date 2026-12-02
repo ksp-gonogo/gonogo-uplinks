@@ -4,7 +4,7 @@ import {
   setActiveTelemetryClientForTests,
   StubTransport,
 } from "@ksp-gonogo/sitrep-sdk/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../uplink.js";
 import { BOOT_FILE_STEP, KosRun } from "./pilot/kosRun.js";
 import { relay } from "./relay.js";
@@ -19,7 +19,10 @@ function refusingGame(result: CommandResult) {
   setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
 }
 
-afterEach(() => setActiveTelemetryClientForTests(undefined));
+afterEach(() => {
+  vi.useRealTimers();
+  setActiveTelemetryClientForTests(undefined);
+});
 
 describe("a predicted run whose kOS simulation the game refuses", () => {
   it("goes on with the kOS steps not known, saying kOS is not researched", async () => {
@@ -211,7 +214,7 @@ describe("requests to a kOS simulation that takes no batch", () => {
  */
 function sessionGame(limit: number, openAfter = 0) {
   const transport = new StubTransport();
-  const game = { open: new Set<number>(), opens: 0, refused: 0 };
+  const game = { open: new Set<number>(), opens: 0, refused: 0, reviews: 0 };
   let next = 1;
   const answer = (requestId: string, body: unknown, after = 0) =>
     setTimeout(() => transport.emit("kos.sim.result", { requestId, body: JSON.stringify(body) }), after);
@@ -220,7 +223,10 @@ function sessionGame(limit: number, openAfter = 0) {
       game.open.delete(body.session ?? 0);
       return answer(requestId, {});
     }
-    if (body.op !== "open") return answer(requestId, { events: [], held: 1, running: [] });
+    if (body.op !== "open") {
+      game.reviews++;
+      return answer(requestId, { events: [], held: 1, running: [] });
+    }
     if (game.open.size >= limit) {
       game.refused++;
       return answer(requestId, { error: `${limit} simulation sessions are open and all are in use` }, openAfter);
@@ -271,6 +277,24 @@ describe("the simulations a prediction's runs hold in the game", () => {
 
     expect(game.opens).toBe(1);
     expect([...game.open]).toEqual([]);
+  });
+
+  it("are opened and closed with no review, and their runs stopped, when the game answers each open after the 30 second wait", async () => {
+    vi.useFakeTimers();
+    const game = sessionGame(40, 40_000);
+    const runs = Array.from({ length: 8 }, () => new KosRun([boot], { send: relay }));
+    const stepped = Promise.all(runs.map((run) => run.step(state)));
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await stepped;
+    expect(runs.map((run) => run.cannotFollow)).toEqual(Array.from({ length: 8 }, () => "kOS did not answer"));
+    for (const run of runs) run.close();
+    expect(game.open.size).toBe(8);
+
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(game.opens).toBe(8);
+    expect([...game.open]).toEqual([]);
+    expect(game.reviews).toBe(0);
   });
 
   it("are closed by the run's key alone, for a run that never heard which simulation the game opened", async () => {
