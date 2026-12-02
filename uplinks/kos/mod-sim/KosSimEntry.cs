@@ -12,8 +12,8 @@ namespace Gonogo.KosUplink.Sim
     ///
     /// Requests, by <c>op</c>:
     /// <list type="bullet">
-    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews, <c>batches</c> true for one that takes a <c>batch</c> and <c>rates</c> true for one that reviews a held command that moves at a rate</item>
-    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks. With <c>rate</c> (<c>from</c> in run seconds, <c>throttle</c> a second, <c>heading</c> and <c>pitch</c> in degrees a second) each tick is compared against <c>held</c> moved on to that tick's time at it</item>
+    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews, <c>batches</c> true for one that takes a <c>batch</c>, <c>rates</c> true for one that reviews a held command that moves at a rate and <c>wholes</c> true for one that takes a packed review marked <c>whole</c></item>
+    /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>, with <c>stepped</c>, the ticks the CPUs were stepped through, and <c>work</c>, the milliseconds that took. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks; with <c>whole</c> its first key state builds on nothing. With <c>rate</c> (<c>from</c> in run seconds, <c>throttle</c> a second, <c>heading</c> and <c>pitch</c> in degrees a second) each tick is compared against <c>held</c> moved on to that tick's time at it</item>
     /// <item><c>close</c> with <c>session</c></item>
     /// <item><c>batch</c> with <c>requests</c>, each a <c>requestId</c> and the <c>body</c> of one request other than an <c>open</c>: answers each in turn under its own id, as if it had come alone, and nothing for the batch itself</item>
     /// <item><c>check</c> with <c>text</c> and an optional <c>path</c>: compiles the text without running it, needing no session, and answers <c>diagnostics</c>, each a 1-based <c>line</c>, a 1-based <c>column</c> or null, and kOS's <c>message</c></item>
@@ -74,7 +74,7 @@ namespace Gonogo.KosUplink.Sim
         {
             try
             {
-                return Handle(MiniJson.Parse(request) as Dictionary<string, object?> ?? throw new FormatException("a request is an object"));
+                return Handle(MiniJson.Parse(request, "states") as Dictionary<string, object?> ?? throw new FormatException("a request is an object"));
             }
             catch (Exception e)
             {
@@ -96,7 +96,7 @@ namespace Gonogo.KosUplink.Sim
             Dictionary<string, object?> body;
             try
             {
-                body = MiniJson.Parse(request) as Dictionary<string, object?> ?? throw new FormatException("a request is an object");
+                body = MiniJson.Parse(request, "states") as Dictionary<string, object?> ?? throw new FormatException("a request is an object");
             }
             catch (Exception e)
             {
@@ -196,30 +196,40 @@ namespace Gonogo.KosUplink.Sim
                     var id = next++;
                     Sessions[id] = session;
                     LastUsed[id] = now;
-                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true };
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true, ["wholes"] = true };
                 }
                 case "review":
                 {
                     var session = Session(body);
                     var raw = List(body, "states");
+                    SimPacking.Reader? packed = null;
                     if (body.ContainsKey("ticks"))
                     {
-                        var last = session.LastKey;
-                        raw = SimPacking.Unpack(raw, List(body, "ticks"), List(body, "at"), ref last).Cast<object?>().ToList();
-                        session.LastKey = last;
+                        var whole = body.TryGetValue("whole", out var w) && w is true;
+                        packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey);
                     }
-                    var states = raw.Select(s => State((Dictionary<string, object?>)s!)).ToList();
+                    var states = packed != null
+                        ? new Ticks(packed.Count, i => State(packed.Tick(i)))
+                        : new Ticks(raw.Count, i => State((Dictionary<string, object?>)(raw[i] is MiniJson.Unread unread ? unread.Read() : raw[i])!));
                     var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
                     var rate = body.TryGetValue("rate", out var r) && r is Dictionary<string, object?> moving
                         ? new CommandRate { From = Number(moving, "from", 0), Throttle = Number(moving, "throttle", 0), Heading = Number(moving, "heading", 0), Pitch = Number(moving, "pitch", 0) }
                         : null;
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
                     var result = session.Review(states, held, Number(body, "throttleTolerance", 0.01), Number(body, "steeringDegrees", 0.5), rate);
+                    /* The keys past the tick the review stopped at are read only if the next review builds on them. */
+                    if (packed != null)
+                    {
+                        session.Unread = packed;
+                    }
                     return new Dictionary<string, object?>
                     {
                         ["held"] = result.Held,
                         ["command"] = result.Command == null ? null : Wire(result.Command),
                         ["events"] = result.Events.Select(Wire).ToList(),
                         ["running"] = result.Running,
+                        ["stepped"] = Math.Min(states.Count, result.Held + 1),
+                        ["work"] = Math.Round(clock.Elapsed.TotalMilliseconds, 3),
                     };
                 }
                 case "check":
@@ -252,6 +262,32 @@ namespace Gonogo.KosUplink.Sim
                 default:
                     throw new FormatException($"no request named {op}");
             }
+        }
+
+        /* A review's ticks, each read and made a state when the review comes to it. */
+        sealed class Ticks : IReadOnlyList<CraftState>
+        {
+            readonly Func<int, CraftState> read;
+
+            public Ticks(int count, Func<int, CraftState> read)
+            {
+                Count = count;
+                this.read = read;
+            }
+
+            public int Count { get; }
+
+            public CraftState this[int i] => read(i);
+
+            public IEnumerator<CraftState> GetEnumerator()
+            {
+                for (var i = 0; i < Count; i++)
+                {
+                    yield return read(i);
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         static KosSession Session(Dictionary<string, object?> body)

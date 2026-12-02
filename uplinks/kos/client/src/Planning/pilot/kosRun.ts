@@ -435,6 +435,8 @@ export class KosRun implements PilotRun {
   private lastKey: Record<string, unknown> | undefined;
   /* Set when the simulation reviews a held command that moves at a rate. */
   private rates = false;
+  /* Set when the simulation takes a packed review whose first key state is whole. */
+  private wholes = false;
   /* The command the scripts last answered and the run second they answered it for, with the rate it is flown on at from there. */
   private held: WireCommand = NONE;
   private heldAt = 0;
@@ -664,7 +666,7 @@ export class KosRun implements PilotRun {
   }
 
   private async open(first: WireState): Promise<PilotCommand> {
-    let opened: { session?: number; packs?: boolean; rates?: boolean; error?: string };
+    let opened: { session?: number; packs?: boolean; rates?: boolean; wholes?: boolean; error?: string };
     try {
       opened = (await this.link.send({ op: "open" })) as typeof opened;
     } catch (e) {
@@ -677,6 +679,7 @@ export class KosRun implements PilotRun {
     this.session = opened.session;
     this.packs = opened.packs === true;
     this.rates = opened.rates === true;
+    this.wholes = opened.wholes === true;
     const answer = await this.ask([first]);
     this.take(answer.events, first.t);
     if (answer.command) this.held = answer.command;
@@ -687,9 +690,11 @@ export class KosRun implements PilotRun {
   private async ask(states: WireState[]): Promise<ReviewAnswer> {
     let sent: { states: unknown[] } & Record<string, unknown> = { states };
     if (this.packs) {
+      /* A first key written against nothing is said to be whole, so the simulation need not read the keys it never stepped to. */
+      const whole = this.wholes && this.lastKey === undefined;
       const { packed, last } = pack(states, this.lastKey);
       this.lastKey = last;
-      sent = { ...packed };
+      sent = whole ? { ...packed, whole } : { ...packed };
     }
     const answer = (await this.link.send({
       op: "review",
@@ -712,6 +717,8 @@ export class KosRun implements PilotRun {
     this.startAt = undefined;
     if (states.length === 0) return { held: 0 };
     const answer = await this.ask(states);
+    /* The scripts stopped short of the last key sent, so the next review's first key is written whole. */
+    if (this.wholes && answer.held < states.length) this.lastKey = undefined;
     if (answer.held < states.length && answer.command) {
       /* A program start the scripts never reached is sent again when the plan comes back to it. */
       if (startAt !== undefined && answer.held < startAt.index)

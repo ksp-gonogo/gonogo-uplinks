@@ -12,10 +12,37 @@ namespace Gonogo.KosUplink.Sim
     /// </summary>
     static class MiniJson
     {
-        public static object? Parse(string text)
+        /// <summary>
+        /// A value left unread where it stands in a request: found by walking
+        /// past it, and read only when asked for.
+        /// </summary>
+        public sealed class Unread
+        {
+            readonly string text;
+            readonly int from;
+
+            public Unread(string text, int from)
+            {
+                this.text = text;
+                this.from = from;
+            }
+
+            public object? Read()
+            {
+                var i = from;
+                return Value(text, ref i, null);
+            }
+        }
+
+        /// <summary>
+        /// Reads <paramref name="text"/>. With <paramref name="later"/>, the
+        /// items of every array under a field of that name are left as
+        /// <see cref="Unread"/>, each read when it is asked for.
+        /// </summary>
+        public static object? Parse(string text, string? later = null)
         {
             var i = 0;
-            var value = Value(text, ref i);
+            var value = Value(text, ref i, later);
             Space(text, ref i);
             if (i != text.Length)
             {
@@ -32,7 +59,7 @@ namespace Gonogo.KosUplink.Sim
             }
         }
 
-        static object? Value(string s, ref int i)
+        static object? Value(string s, ref int i, string? later)
         {
             Space(s, ref i);
             if (i >= s.Length)
@@ -42,9 +69,9 @@ namespace Gonogo.KosUplink.Sim
             switch (s[i])
             {
                 case '{':
-                    return Object(s, ref i);
+                    return Object(s, ref i, later);
                 case '[':
-                    return Array(s, ref i);
+                    return Array(s, ref i, later);
                 case '"':
                     return String(s, ref i);
                 case 't':
@@ -66,7 +93,7 @@ namespace Gonogo.KosUplink.Sim
             }
         }
 
-        static Dictionary<string, object?> Object(string s, ref int i)
+        static Dictionary<string, object?> Object(string s, ref int i, string? later)
         {
             var o = new Dictionary<string, object?>();
             i++;
@@ -82,7 +109,8 @@ namespace Gonogo.KosUplink.Sim
                 var key = String(s, ref i);
                 Space(s, ref i);
                 i++;
-                o[key] = Value(s, ref i);
+                Space(s, ref i);
+                o[key] = later != null && key == later && s[i] == '[' ? Later(s, ref i) : Value(s, ref i, later);
                 Space(s, ref i);
                 if (s[i++] == '}')
                 {
@@ -91,7 +119,7 @@ namespace Gonogo.KosUplink.Sim
             }
         }
 
-        static List<object?> Array(string s, ref int i)
+        static List<object?> Array(string s, ref int i, string? later)
         {
             var a = new List<object?>();
             i++;
@@ -103,13 +131,71 @@ namespace Gonogo.KosUplink.Sim
             }
             while (true)
             {
-                a.Add(Value(s, ref i));
+                a.Add(Value(s, ref i, later));
                 Space(s, ref i);
                 if (s[i++] == ']')
                 {
                     return a;
                 }
             }
+        }
+
+        /* An array whose items are walked past and left unread. */
+        static List<object?> Later(string s, ref int i)
+        {
+            var a = new List<object?>();
+            i++;
+            Space(s, ref i);
+            if (s[i] == ']')
+            {
+                i++;
+                return a;
+            }
+            while (true)
+            {
+                Space(s, ref i);
+                a.Add(new Unread(s, i));
+                Skip(s, ref i);
+                Space(s, ref i);
+                if (s[i++] == ']')
+                {
+                    return a;
+                }
+            }
+        }
+
+        /* Moves past one value without reading it. */
+        static void Skip(string s, ref int i)
+        {
+            var depth = 0;
+            do
+            {
+                var c = s[i++];
+                if (c == '"')
+                {
+                    while (s[i] != '"')
+                    {
+                        i += s[i] == '\\' ? 2 : 1;
+                    }
+                    i++;
+                }
+                else if (c == '{' || c == '[')
+                {
+                    depth++;
+                }
+                else if (c == '}' || c == ']')
+                {
+                    depth--;
+                }
+                else if (depth == 0)
+                {
+                    while (i < s.Length && s[i] != ',' && s[i] != ']' && s[i] != '}' && !char.IsWhiteSpace(s[i]))
+                    {
+                        i++;
+                    }
+                }
+            }
+            while (depth > 0);
         }
 
         static string String(string s, ref int i)

@@ -13,7 +13,8 @@ namespace Gonogo.KosUplink
     /// the requests one command carries together in their own order, and the
     /// thread works at most <see cref="Share"/> of the time so a long
     /// prediction leaves the game room. It starts with the first request and
-    /// stops once it has had none for <see cref="IdleSeconds"/>.
+    /// stops once it has had none for <see cref="IdleSeconds"/>. Every answer
+    /// carries <c>waited</c>, the milliseconds its command sat in the queue.
     /// </summary>
     public sealed class KosSimHost : IDisposable
     {
@@ -32,12 +33,15 @@ namespace Gonogo.KosUplink
             public readonly string RequestId;
             public readonly string Body;
             public readonly bool SessionOnly;
+            /* When it was queued, in Stopwatch ticks. */
+            public readonly long At;
 
             public Asked(string requestId, string body, bool sessionOnly)
             {
                 RequestId = requestId;
                 Body = body;
                 SessionOnly = sessionOnly;
+                At = Stopwatch.GetTimestamp();
             }
         }
         readonly object gate = new object();
@@ -95,15 +99,17 @@ namespace Gonogo.KosUplink
                     next = queue.Dequeue();
                 }
                 var clock = Stopwatch.StartNew();
+                var waited = (Stopwatch.GetTimestamp() - next.At) * 1000.0 / Stopwatch.Frequency;
+                Action<string, string> timed = (id, body) => answer(id, Waited(body, waited));
                 /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
                 try
                 {
                     handle ??= load();
-                    handle(next.RequestId, next.Body, next.SessionOnly, answer);
+                    handle(next.RequestId, next.Body, next.SessionOnly, timed);
                 }
                 catch (Exception e)
                 {
-                    answer(next.RequestId, "{\"error\":" + Quote(e.Message) + "}");
+                    timed(next.RequestId, "{\"error\":" + Quote(e.Message) + "}");
                 }
                 var rest = clock.Elapsed.TotalMilliseconds * (1 - Share) / Share;
                 if (rest >= 1)
@@ -111,6 +117,22 @@ namespace Gonogo.KosUplink
                     Thread.Sleep((int)Math.Min(rest, 1000));
                 }
             }
+        }
+
+        /// <summary>
+        /// An answer with <c>waited</c> added: the milliseconds its command sat
+        /// in the queue before the thread came to it. An answer that is not a
+        /// JSON object is left as it is.
+        /// </summary>
+        public static string Waited(string answer, double milliseconds)
+        {
+            var end = answer.Length - 1;
+            if (end < 1 || answer[0] != '{' || answer[end] != '}')
+            {
+                return answer;
+            }
+            var field = "\"waited\":" + Math.Round(milliseconds, 3).ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "}";
+            return answer.Substring(0, end) + (end > 1 ? "," : "") + field;
         }
 
         /// <summary>

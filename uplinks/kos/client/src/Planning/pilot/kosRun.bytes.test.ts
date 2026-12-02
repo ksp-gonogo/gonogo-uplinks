@@ -57,6 +57,21 @@ function game() {
   return { link, sent: () => ({ bytes, reviews }) };
 }
 
+/** A stand-in whose scripts stop every review a tick short of its end, keeping each review it is sent. */
+function stopsShort(wholes: boolean) {
+  const reviews: { whole?: boolean; states: Record<string, unknown>[] }[] = [];
+  const link: PilotLink = {
+    async send(message) {
+      const m = message as { op: string; whole?: boolean; states: Record<string, unknown>[]; ticks: [number, number, number][] };
+      if (m.op === "open") return { session: 1, packs: true, wholes };
+      reviews.push(m);
+      const held = m.ticks.reduce((n, [, , count]) => n + count, 0) - 1;
+      return { held, command: { throttle: 0 }, events: [], running: ["flight"] };
+    },
+  };
+  return { link, reviews };
+}
+
 /* Flies one run as the prediction does: a step every 0.02 s, and a review once the look-ahead the last answer gave has been flown. */
 async function fly(link: PilotLink, seconds: number) {
   const run = new KosRun([{ id: "boot", kind: BOOT_FILE_STEP, inputs: { boots: JSON.stringify([["", "boot/baseline.ks"]]) } }], link);
@@ -76,6 +91,33 @@ async function fly(link: PilotLink, seconds: number) {
   }
   await run.review();
 }
+
+describe("the first key state of a review after one the scripts stopped short", () => {
+  it("is sent whole, and said to be, to a simulation that takes it so", async () => {
+    const { link, reviews } = stopsShort(true);
+
+    await fly(link, 20);
+
+    expect(reviews.length).toBeGreaterThan(3);
+    /* The run's first tick is asked about alone and its key is read, so the review after it builds on that key. */
+    expect(reviews[1]).not.toHaveProperty("whole");
+    for (const review of reviews.slice(2)) {
+      expect(review.whole).toBe(true);
+      expect(review.states[0]).toMatchObject({ body: "Kerbin", stage: 3, status: "PRELAUNCH" });
+    }
+  });
+
+  it("builds on the last key sent for a simulation that does not", async () => {
+    const { link, reviews } = stopsShort(false);
+
+    await fly(link, 20);
+
+    expect(reviews.length).toBeGreaterThan(2);
+    expect(reviews[0].states[0]).toMatchObject({ body: "Kerbin" });
+    for (const review of reviews) expect(review).not.toHaveProperty("whole");
+    for (const review of reviews.slice(1)) expect(review.states[0]).not.toHaveProperty("body");
+  });
+});
 
 describe("the bytes a predicted run sends the kOS simulation", () => {
   it("stays small for an hour held on the pad, where whole states sent about 138 MB", async () => {

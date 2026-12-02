@@ -39,6 +39,32 @@ namespace Gonogo.KosUplink.Tests
         }
 
         [Fact]
+        public void Every_answer_says_how_long_its_command_sat_in_the_queue()
+        {
+            var answers = new BlockingCollection<KeyValuePair<string, string>>();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) => { Thread.Sleep(40); answer(id, body); },
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+
+            host.Submit("a", "{\"held\":1}");
+            host.Submit("b", "{}");
+
+            var got = Await(answers, 2);
+            Assert.StartsWith("{\"held\":1,\"waited\":", got[0].Value);
+            Assert.StartsWith("{\"waited\":", got[1].Value);
+            /* The second sat through the first one's work and the rest after it. */
+            var waited = double.Parse(got[1].Value.Substring(10, got[1].Value.Length - 11), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(waited, 60, 5000);
+        }
+
+        [Fact]
+        public void An_answer_that_is_not_an_object_is_sent_as_it_is()
+        {
+            Assert.Equal("echo 2", KosSimHost.Waited("echo 2", 3));
+            Assert.Equal("{\"error\":\"x\",\"waited\":1.5}", KosSimHost.Waited("{\"error\":\"x\"}", 1.5));
+        }
+
+        [Fact]
         public void A_request_keeps_which_command_it_came_by()
         {
             var answers = new BlockingCollection<KeyValuePair<string, string>>();
@@ -63,7 +89,7 @@ namespace Gonogo.KosUplink.Tests
             host.Submit("a", "{}");
 
             var got = Assert.Single(Await(answers, 1));
-            Assert.Equal("{\"error\":\"the kOS simulation is \\\"missing\\\"\"}", got.Value);
+            Assert.StartsWith("{\"error\":\"the kOS simulation is \\\"missing\\\"\",\"waited\":", got.Value);
         }
 
         [Fact]

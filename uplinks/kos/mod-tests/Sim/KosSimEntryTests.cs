@@ -73,7 +73,7 @@ namespace Gonogo.KosUplink.Tests.Sim
                 var session = (double)opened["session"]!;
                 var answer = KosSimEntry.Handle($"{{\"op\":\"review\",\"session\":{session},{states(session)},\"held\":{{\"throttle\":0}}}}")!;
                 KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
-                return answer;
+                return Untimed(answer);
             }
 
             var whole = Review(_ => "\"states\":[" + string.Join(",", Enumerable.Range(0, 11).Select(i =>
@@ -82,6 +82,74 @@ namespace Gonogo.KosUplink.Tests.Sim
                 "\"ticks\":[[0,0.02,11]],\"at\":[0,10],\"states\":[{\"t\":0,\"stage\":2,\"status\":\"FLYING\",\"altitude\":100},{\"t\":0.2,\"altitude\":600}]");
 
             Assert.Equal(whole, packed);
+        }
+
+        /* An answer without the time its review took, which no two reviews share. */
+        static string Untimed(string answer)
+        {
+            var read = (Dictionary<string, object?>)MiniJson.Parse(answer)!;
+            read.Remove("work");
+            return MiniJson.Write(read);
+        }
+
+        [Fact]
+        public void A_review_says_how_many_ticks_it_stepped_and_how_long_that_took()
+        {
+            var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait 1.\\n\"}}]}")!)!;
+            var session = (double)opened["session"]!;
+            var states = string.Join(",", new[] { 0, 1, 2, 3, 4 }.Select(i => $"{{\"t\":{i * 0.02},\"stage\":2,\"status\":\"PRELAUNCH\"}}"));
+
+            var review = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                $"{{\"op\":\"review\",\"session\":{session},\"states\":[{states}],\"held\":{{\"throttle\":0,\"willStage\":true}}}}")!)!;
+            KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+
+            Assert.Equal(2.0, review["held"]);
+            Assert.Equal(3.0, review["stepped"]);
+            Assert.InRange((double)review["work"]!, 0, 60_000);
+        }
+
+        [Fact]
+        public void A_tick_past_the_one_a_review_stops_at_is_never_read()
+        {
+            var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait 1.\\n\"}}]}")!)!;
+            var session = (double)opened["session"]!;
+            var states = string.Join(",", new[] { 0, 1, 2 }.Select(i => $"{{\"t\":{i * 0.02},\"stage\":2,\"status\":\"PRELAUNCH\"}}"));
+
+            /* The fourth tick is not JSON, which reading it would answer as an error. */
+            var review = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                $"{{\"op\":\"review\",\"session\":{session},\"states\":[{states},{{oops}}],\"held\":{{\"throttle\":0,\"willStage\":true}}}}")!)!;
+            KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+
+            Assert.False(review.ContainsKey("error"));
+            Assert.Equal(2.0, review["held"]);
+        }
+
+        [Fact]
+        public void After_a_review_stopped_early_a_whole_first_key_answers_as_one_built_on_the_last_key_sent()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait until ship:status = \\\"ORBITING\\\".\\nlock throttle to 0.\\nwait 1.\\n\"}}]}";
+            string Second(string review)
+            {
+                var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!;
+                Assert.Equal(true, opened["wholes"]);
+                var session = (double)opened["session"]!;
+                var first = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                    $"{{\"op\":\"review\",\"session\":{session},\"ticks\":[[0,0.02,11]],\"at\":[0,10],\"states\":[{{\"t\":0,\"stage\":2,\"status\":\"FLYING\",\"altitude\":100}},{{\"t\":0.2,\"status\":\"ORBITING\",\"altitude\":600}}],\"held\":{{\"throttle\":0}}}}")!)!;
+                Assert.InRange((double)first["held"]!, 0, 9);
+                var answer = KosSimEntry.Handle($"{{\"op\":\"review\",\"session\":{session},\"ticks\":[[0.06,0.02,11]],\"at\":[0,10],{review},\"held\":{{\"throttle\":1,\"holdsThrottle\":true}}}}")!;
+                KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+                return Untimed(answer);
+            }
+
+            /* Built on the last key the first review sent, the craft is in orbit from the first tick, and the script closes the throttle. */
+            var built = Second("\"states\":[{\"t\":0.06,\"altitude\":250},{\"t\":0.26,\"altitude\":750}]");
+            var whole = Second("\"whole\":true,\"states\":[{\"t\":0.06,\"stage\":2,\"status\":\"ORBITING\",\"altitude\":250},{\"t\":0.26,\"altitude\":750}]");
+            var flying = Second("\"whole\":true,\"states\":[{\"t\":0.06,\"stage\":2,\"status\":\"FLYING\",\"altitude\":250},{\"t\":0.26,\"altitude\":750}]");
+
+            Assert.Equal(built, whole);
+            Assert.NotEqual(built, flying);
         }
 
         [Fact]
@@ -101,7 +169,7 @@ namespace Gonogo.KosUplink.Tests.Sim
             var alone = new[] { 5, 9 }.Select(ticks =>
             {
                 var session = Open();
-                return KosSimEntry.Handle(Review(session, ticks))!;
+                return Untimed(KosSimEntry.Handle(Review(session, ticks))!);
             }).ToList();
             var first = Open();
             var second = Open();
@@ -114,8 +182,8 @@ namespace Gonogo.KosUplink.Tests.Sim
             KosSimEntry.Handle("{\"op\":\"closeAll\"}");
 
             Assert.Equal(new[] { "a", "b", "c" }, answers.Select(a => a.Key));
-            Assert.Equal(alone[0], answers[0].Value);
-            Assert.Equal(alone[1], answers[1].Value);
+            Assert.Equal(alone[0], Untimed(answers[0].Value));
+            Assert.Equal(alone[1], Untimed(answers[1].Value));
             Assert.Contains("no session", answers[2].Value);
         }
 

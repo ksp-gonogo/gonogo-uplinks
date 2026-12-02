@@ -28,6 +28,51 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void A_review_read_tick_by_tick_reads_a_key_only_once_a_tick_needs_it()
+        {
+            /* The third key is not JSON, which reading it would say. */
+            var request = (Dictionary<string, object?>)MiniJson.Parse("{\"states\":[{\"t\":0,\"altitude\":0},{\"t\":2,\"altitude\":4},{oops}]}", "states")!;
+            var reader = new SimPacking.Reader((List<object?>)request["states"]!, Parse("[[0,1,5]]"), Parse("[0,2,4]"), null);
+
+            Assert.Equal(5, reader.Count);
+            Assert.Equal(0.0, reader.Tick(0)["altitude"]);
+            Assert.Equal(2.0, reader.Tick(1)["altitude"]);
+            Assert.Equal(4.0, reader.Tick(2)["altitude"]);
+            Assert.ThrowsAny<System.Exception>(() => reader.Tick(3));
+        }
+
+        [Fact]
+        public void The_last_key_of_a_review_stopped_early_is_the_one_all_its_keys_come_to()
+        {
+            var request = (Dictionary<string, object?>)MiniJson.Parse("{\"states\":[{\"t\":0,\"status\":\"FLYING\",\"altitude\":0},{\"t\":2,\"altitude\":4},{\"t\":4,\"altitude\":9,\"unset\":[\"status\"]}]}", "states")!;
+            var reader = new SimPacking.Reader((List<object?>)request["states"]!, Parse("[[0,1,5]]"), Parse("[0,2,4]"), null);
+            reader.Tick(0);
+
+            var last = reader.Last()!;
+
+            Assert.Equal(9.0, last["altitude"]);
+            Assert.Equal(4.0, last["t"]);
+            Assert.False(last.ContainsKey("status"));
+        }
+
+        [Fact]
+        public void Items_left_unread_are_walked_past_whatever_they_hold()
+        {
+            var request = (Dictionary<string, object?>)MiniJson.Parse(
+                "{\"states\": [ {\"a\":\"]}\\\"[{\",\"b\":[1,{\"c\":[]}]} , 12.5e3,\"x,]\" ,null, [ [ ] ] ],\"after\":{\"states\":[true]},\"n\":1}", "states")!;
+
+            var items = (List<object?>)request["states"]!;
+            Assert.Equal(5, items.Count);
+            Assert.All(items, i => Assert.IsType<MiniJson.Unread>(i));
+            Assert.Equal("]}\"[{", ((Dictionary<string, object?>)((MiniJson.Unread)items[0]!).Read()!)["a"]);
+            Assert.Equal(12500.0, ((MiniJson.Unread)items[1]!).Read());
+            Assert.Equal("x,]", ((MiniJson.Unread)items[2]!).Read());
+            Assert.Null(((MiniJson.Unread)items[3]!).Read());
+            Assert.Equal(true, ((MiniJson.Unread)((List<object?>)((Dictionary<string, object?>)request["after"]!)["states"]!)[0]!).Read());
+            Assert.Equal(1.0, request["n"]);
+        }
+
+        [Fact]
         public void Lists_and_objects_of_one_shape_blend_number_by_number()
         {
             var a = MiniJson.Parse("{\"p\":[0,10,0],\"r\":{\"fuel\":4},\"s\":\"A\"}");

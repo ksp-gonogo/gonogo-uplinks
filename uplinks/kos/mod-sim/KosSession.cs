@@ -41,8 +41,11 @@ namespace Gonogo.KosUplink.Sim
 
         public CraftState State { get; private set; } = new();
 
-        /// <summary>The last key state of a packed review, which the next packed review's first key builds on.</summary>
-        public Dictionary<string, object?>? LastKey { get; set; }
+        /// <summary>The last packed review, whose last key state the next packed review's first key builds on unless it is whole.</summary>
+        public SimPacking.Reader? Unread { get; set; }
+
+        /// <summary>The last key state of the last packed review.</summary>
+        public Dictionary<string, object?>? LastKey => Unread?.Last();
 
         /// <summary>The plan's manoeuvre nodes still in the flight plan, soonest first: those a script has removed are gone for good.</summary>
         public List<NodeState> Nodes => State.Nodes.Where(n => !removedNodes.Contains(n.Id)).ToList();
