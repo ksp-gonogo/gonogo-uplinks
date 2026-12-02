@@ -692,3 +692,52 @@ describe("a Wait for script step", () => {
     expect(run.stalled).toBe(true);
   });
 });
+
+describe("the simulation a predicted run holds in the game", () => {
+  it("is closed once when the run is closed, by the key its open carried and the session the game gave", async () => {
+    const { link: l, sent } = link(() => ({}));
+    const run = new KosRun([boot], l);
+    await run.step(state(0));
+
+    run.close();
+    run.close();
+
+    const opened = sent.find((m) => m.op === "open");
+    expect(typeof opened?.key).toBe("string");
+    expect(sent.filter((m) => m.op === "close")).toEqual([{ op: "close", key: opened?.key, session: 7 }]);
+  });
+
+  it("is closed by the key alone when the run is closed before the game has answered its open", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const run = new KosRun([boot], {
+      send: (message) => {
+        sent.push(message as Record<string, unknown>);
+        return new Promise(() => {});
+      },
+    });
+    void run.step(state(0));
+    await Promise.resolve();
+
+    run.close();
+
+    expect(sent.map((m) => m.op)).toEqual(["open", "close"]);
+    expect(sent[1]).toEqual({ op: "close", key: sent[0].key });
+  });
+
+  it("asks nothing of the game for a run that never opened one", () => {
+    const { link: l, sent } = link(() => ({}));
+
+    new KosRun([boot], l).close();
+
+    expect(sent).toEqual([]);
+  });
+
+  it("gives each run a key of its own", async () => {
+    const { link: l, sent } = link(() => ({}));
+    await new KosRun([boot], l).step(state(0));
+    await new KosRun([boot], l).step(state(0));
+
+    const keys = sent.filter((m) => m.op === "open").map((m) => m.key);
+    expect(new Set(keys).size).toBe(2);
+  });
+});

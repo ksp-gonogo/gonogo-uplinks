@@ -28,15 +28,16 @@ namespace Gonogo.KosUplink
         private void RegisterSim(IUplinkHost host)
         {
             var results = host.Publisher(KosChannels.SimResultTopic);
-            _sim = new KosSimHost(LoadSim, (requestId, body) =>
-                results.Publish(new Dictionary<string, object?> { ["requestId"] = requestId, ["body"] = body }, host.NowUt()),
-                KosSimHost.ThreadsFor(Environment.ProcessorCount));
             host.AddCommandHandler<KosSimArgs, CommandResult>(KosChannels.SimCommand, a =>
             {
                 if (a == null || string.IsNullOrEmpty(a.RequestId))
                 {
                     return CommandResult.Fail(CommandErrorCode.NotFound);
                 }
+                /* Built at the first request, since the game has not read its config files when this registers. */
+                _sim ??= new KosSimHost(LoadSim, (requestId, body) =>
+                    results.Publish(new Dictionary<string, object?> { ["requestId"] = requestId, ["body"] = body }, host.NowUt()),
+                    SimSettings().ThreadsOn(Environment.ProcessorCount));
                 if (!KosSimHost.AsksToOpen(a.Body))
                 {
                     _sim.Submit(a.RequestId, a.Body);
@@ -67,6 +68,12 @@ namespace Gonogo.KosUplink
             }
             _sim.Submit(a.RequestId, a.Body, sessionOnly: true);
             return CommandResult.Ok();
+        }
+
+        private static KosSimSettings SimSettings()
+        {
+            var nodes = GameDatabase.Instance?.GetConfigNodes(KosSimSettings.NodeName);
+            return KosSimSettings.Read(name => nodes != null && nodes.Length > 0 ? nodes[nodes.Length - 1].GetValue(name) : null);
         }
 
         /// <summary>Closes every simulation once the game has left the editor, since what they fly is the craft that was in it.</summary>

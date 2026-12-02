@@ -30,8 +30,100 @@ namespace Gonogo.KosUplink.Sim
             public object? Read()
             {
                 var i = from;
-                return Value(text, ref i, null);
+                if (text[i] != '{')
+                {
+                    return Value(text, ref i, null);
+                }
+                /* The states of one request have the same fields, so each is given room for as many as the last had. */
+                var o = Object(text, ref i, null, fields);
+                fields = o.Count;
+                return o;
             }
+        }
+
+        [ThreadStatic] static int fields;
+        [ThreadStatic] static string?[]? names;
+
+        /*
+         * The name of a field, between the quote at `i` and the next. The same
+         * few names come in every state, so a name already read on this thread
+         * is found again by its characters and no new string is made for it.
+         */
+        static string Name(string s, ref int i)
+        {
+            var end = i + 1;
+            var hash = 17;
+            while (end < s.Length && s[end] != '"' && s[end] != '\\')
+            {
+                hash = hash * 31 + s[end++];
+            }
+            var length = end - i - 1;
+            if (end >= s.Length || s[end] != '"' || length > 40)
+            {
+                return String(s, ref i);
+            }
+            var pool = names ??= new string?[512];
+            var slot = hash & 511;
+            var known = pool[slot];
+            if (known == null || known.Length != length || string.CompareOrdinal(known, 0, s, i + 1, length) != 0)
+            {
+                pool[slot] = known = s.Substring(i + 1, length);
+            }
+            i = end + 1;
+            return known;
+        }
+
+        static readonly double[] Tens =
+        {
+            1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+        };
+
+        /*
+         * A number written with no exponent and at most fifteen digits, which
+         * is one whole number over a power of ten, both held exactly, so their
+         * quotient is the nearest double to what was written. False for every
+         * other number, and for a zero, whose sign the text may carry.
+         */
+        static bool Short(string s, int from, int to, out double value)
+        {
+            value = 0;
+            var i = from;
+            var negative = s[i] == '-';
+            if (negative)
+            {
+                i++;
+            }
+            long digits = 0;
+            var count = 0;
+            var after = -1;
+            for (; i < to; i++)
+            {
+                var c = s[i];
+                if (c == '.' && after < 0)
+                {
+                    after = 0;
+                    continue;
+                }
+                if (c < '0' || c > '9' || ++count > 15)
+                {
+                    return false;
+                }
+                digits = digits * 10 + (c - '0');
+                if (after >= 0)
+                {
+                    after++;
+                }
+            }
+            if (count == 0 || digits == 0 || after == 0)
+            {
+                return false;
+            }
+            value = after > 0 ? digits / Tens[after] : digits;
+            if (negative)
+            {
+                value = -value;
+            }
+            return true;
         }
 
         /// <summary>
@@ -89,13 +181,13 @@ namespace Gonogo.KosUplink.Sim
                     {
                         i++;
                     }
-                    return double.Parse(s.Substring(start, i - start), CultureInfo.InvariantCulture);
+                    return Short(s, start, i, out var number) ? number : double.Parse(s.Substring(start, i - start), CultureInfo.InvariantCulture);
             }
         }
 
-        static Dictionary<string, object?> Object(string s, ref int i, string? later)
+        static Dictionary<string, object?> Object(string s, ref int i, string? later, int room = 0)
         {
-            var o = new Dictionary<string, object?>();
+            var o = new Dictionary<string, object?>(room);
             i++;
             Space(s, ref i);
             if (s[i] == '}')
@@ -106,7 +198,7 @@ namespace Gonogo.KosUplink.Sim
             while (true)
             {
                 Space(s, ref i);
-                var key = String(s, ref i);
+                var key = Name(s, ref i);
                 Space(s, ref i);
                 i++;
                 Space(s, ref i);
@@ -200,6 +292,18 @@ namespace Gonogo.KosUplink.Sim
 
         static string String(string s, ref int i)
         {
+            /* Most strings have no escape in them and are a piece of the text as it stands. */
+            var end = i + 1;
+            while (s[end] != '"' && s[end] != '\\')
+            {
+                end++;
+            }
+            if (s[end] == '"')
+            {
+                var whole = s.Substring(i + 1, end - i - 1);
+                i = end + 1;
+                return whole;
+            }
             var b = new StringBuilder();
             i++;
             while (s[i] != '"')

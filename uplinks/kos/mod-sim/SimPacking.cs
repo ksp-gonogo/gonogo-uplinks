@@ -75,18 +75,35 @@ namespace Gonogo.KosUplink.Sim
             /// <summary>Tick <paramref name="i"/> as a full state.</summary>
             public Dictionary<string, object?> Tick(int i)
             {
+                var from = Around(i, out var to, out var f);
+                return to == null ? from : (Dictionary<string, object?>)Blend(from, to, f)!;
+            }
+
+            /// <summary>
+            /// The key state tick <paramref name="i"/> stands at, with
+            /// <paramref name="to"/> null. For a tick between two key states,
+            /// the one before it, with the one after it in <paramref name="to"/>
+            /// and the fraction of the way from the first to the second in
+            /// <paramref name="f"/>. Neither is to be changed.
+            /// </summary>
+            public Dictionary<string, object?> Around(int i, out Dictionary<string, object?>? to, out double f)
+            {
                 while (k < index.Count - 1 && index[k + 1] <= i)
                 {
                     k++;
                 }
+                to = null;
+                f = 0;
                 if (index[k] == i)
                 {
                     return Key(k);
                 }
                 var t0 = times[index[k]];
                 var t1 = times[index[k + 1]];
-                var f = t1 > t0 ? (times[i] - t0) / (t1 - t0) : 0;
-                return (Dictionary<string, object?>)Blend(Key(k), Key(k + 1), f)!;
+                f = t1 > t0 ? (times[i] - t0) / (t1 - t0) : 0;
+                var from = Key(k);
+                to = Key(k + 1);
+                return from;
             }
 
             /// <summary>The review's last key state, whole, which the session's next review builds on. Reads every key not read yet.</summary>
@@ -184,6 +201,109 @@ namespace Gonogo.KosUplink.Sim
                     return blended;
                 default:
                     return a;
+            }
+        }
+
+        /// <summary>
+        /// One object of a state read field by field: either as it stands, or
+        /// a fraction of the way from it to a second object. Every field reads
+        /// as it would from what <see cref="Blend"/> makes of the two, without
+        /// that object being made.
+        /// </summary>
+        public readonly struct Fields
+        {
+            readonly Dictionary<string, object?> from;
+            readonly Dictionary<string, object?>? to;
+            readonly double f;
+
+            /// <param name="to">The object blended towards, or null to read <paramref name="from"/> as it stands.</param>
+            public Fields(Dictionary<string, object?> from, Dictionary<string, object?>? to = null, double f = 0)
+            {
+                this.from = from;
+                this.to = ReferenceEquals(from, to) ? null : to;
+                this.f = f;
+            }
+
+            /// <summary>The names of the fields, in the order the object has them.</summary>
+            public Dictionary<string, object?>.KeyCollection Names => from.Keys;
+
+            /// <summary>The number under <paramref name="key"/>, or null where the field is missing or is not a number.</summary>
+            public double? Maybe(string key)
+            {
+                if (!from.TryGetValue(key, out var a) || a is not double)
+                {
+                    return null;
+                }
+                object? b = null;
+                to?.TryGetValue(key, out b);
+                return Mix(a, b);
+            }
+
+            public double Number(string key, double fallback) => Maybe(key) ?? fallback;
+
+            /// <summary>The text under <paramref name="key"/>, empty where the field is missing or is not text.</summary>
+            public string Text(string key) => from.TryGetValue(key, out var a) && a is string s ? s : "";
+
+            /// <summary>The three numbers under <paramref name="key"/> as a vector, zero where they are not there.</summary>
+            public Vec Vector(string key)
+            {
+                if (!Items(key, out var xs, out var ys) || xs.Count != 3 || xs[0] is not double || xs[1] is not double || xs[2] is not double)
+                {
+                    return default;
+                }
+                return new Vec(Mix(xs[0], ys?[0]), Mix(xs[1], ys?[1]), Mix(xs[2], ys?[2]));
+            }
+
+            /// <summary>The object under <paramref name="key"/>, or null where the field is missing or is not an object.</summary>
+            public Fields? Object(string key)
+            {
+                if (!from.TryGetValue(key, out var a) || a is not Dictionary<string, object?> x)
+                {
+                    return null;
+                }
+                object? b = null;
+                to?.TryGetValue(key, out b);
+                return new Fields(x, b as Dictionary<string, object?>, f);
+            }
+
+            /// <summary>
+            /// The list under <paramref name="key"/> in <paramref name="xs"/>,
+            /// with the list its items are blended towards in <paramref name="ys"/>,
+            /// null where they stand as they are. Each item is read by index from
+            /// the pair. False where the field is missing or is not a list.
+            /// </summary>
+            public bool Items(string key, out List<object?> xs, out List<object?>? ys)
+            {
+                ys = null;
+                if (!from.TryGetValue(key, out var a) || a is not List<object?> list)
+                {
+                    xs = Nothing;
+                    return false;
+                }
+                xs = list;
+                object? b = null;
+                to?.TryGetValue(key, out b);
+                if (b is List<object?> other && other.Count == list.Count && !ReferenceEquals(list, other))
+                {
+                    ys = other;
+                }
+                return true;
+            }
+
+            /// <summary>Item <paramref name="i"/> of the pair of lists <see cref="Items"/> gave where it is a number, null where it is not.</summary>
+            public double? Number(List<object?> xs, List<object?>? ys, int i) => xs[i] is double ? Mix(xs[i], ys?[i]) : null;
+
+            /// <summary>Item <paramref name="i"/> of the pair of lists <see cref="Items"/> gave where it is an object, null where it is not.</summary>
+            public Fields? Object(List<object?> xs, List<object?>? ys, int i) =>
+                xs[i] is Dictionary<string, object?> x ? new Fields(x, ys?[i] as Dictionary<string, object?>, f) : null;
+
+            static readonly List<object?> Nothing = new();
+
+            /* A number that is known to be one, blended towards b where b is another number. */
+            double Mix(object? a, object? b)
+            {
+                var x = (double)a!;
+                return b is double y && !ReferenceEquals(a, b) ? x + (y - x) * f : x;
             }
         }
     }

@@ -158,3 +158,102 @@ describe("requests to a kOS simulation that takes no batch", () => {
     expect(game.commands.map((c) => c.op)).toEqual(["open", "review", "review", "review"]);
   });
 });
+
+/**
+ * A game whose kOS simulation holds at most `limit` simulations: an open past
+ * that is refused in the game's own words, and a close frees one. `open` is
+ * the simulations held now, and each open is answered `openAfter`
+ * milliseconds on.
+ */
+function sessionGame(limit: number, openAfter = 0) {
+  const transport = new StubTransport();
+  const game = { open: new Set<number>(), opens: 0, refused: 0 };
+  let next = 1;
+  const answer = (requestId: string, body: unknown, after = 0) =>
+    setTimeout(() => transport.emit("kos.sim.result", { requestId, body: JSON.stringify(body) }), after);
+  const one = (requestId: string, body: { op?: string; session?: number }) => {
+    if (body.op === "close") {
+      game.open.delete(body.session ?? 0);
+      return answer(requestId, {});
+    }
+    if (body.op !== "open") return answer(requestId, { events: [], held: 1, running: [] });
+    if (game.open.size >= limit) {
+      game.refused++;
+      return answer(requestId, { error: `${limit} simulation sessions are open and all are in use` }, openAfter);
+    }
+    const session = next++;
+    game.opens++;
+    game.open.add(session);
+    return answer(requestId, { session, batches: true, sessions: true }, openAfter);
+  };
+  transport.setCommandHandler((command, args) => {
+    if (command !== "kos.sim" && command !== "kos.sim.session") return { success: true };
+    const sent = args as { requestId: string; body: string };
+    const body = JSON.parse(sent.body) as { op?: string; requests?: { requestId: string; body: object }[] };
+    if (body.op === "batch") for (const inner of body.requests ?? []) one(inner.requestId, inner.body);
+    else one(sent.requestId, body);
+    return { success: true };
+  });
+  setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+  return game;
+}
+
+const later = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+describe("the simulations a prediction's runs hold in the game", () => {
+  it("are each closed when their run is, so runs flown one after another never fill the game", async () => {
+    const game = sessionGame(4);
+    for (let prediction = 0; prediction < 5; prediction++) {
+      const runs = Array.from({ length: 3 }, () => new KosRun([boot], { send: relay }));
+      await Promise.all(runs.map((run) => run.step(state)));
+      expect(runs.map((run) => run.cannotFollow)).toEqual([undefined, undefined, undefined]);
+      for (const run of runs) run.close();
+      await later(5);
+      expect([...game.open]).toEqual([]);
+    }
+    expect(game.opens).toBe(15);
+    expect(game.refused).toBe(0);
+  });
+
+  it("are closed for a run closed before the game has answered its open", async () => {
+    const game = sessionGame(4, 20);
+    const run = new KosRun([boot], { send: relay });
+    const stepped = run.step(state);
+    await later(5);
+
+    run.close();
+    await stepped;
+    await later(30);
+
+    expect(game.opens).toBe(1);
+    expect([...game.open]).toEqual([]);
+  });
+
+  it("are closed by the run's key alone, for a run that never heard which simulation the game opened", async () => {
+    const game = sessionGame(4);
+    await relay({ op: "open", key: "a run" });
+    expect(game.open.size).toBe(1);
+
+    await relay({ op: "close", key: "a run" });
+    await later(5);
+
+    expect([...game.open]).toEqual([]);
+  });
+
+  it("are asked for again when the game has none free, and opened once one is closed", async () => {
+    const game = sessionGame(1);
+    const first = new KosRun([boot], { send: relay });
+    await first.step(state);
+    const second = new KosRun([boot], { send: relay });
+    const stepped = second.step(state);
+    await later(50);
+    expect(game.refused).toBe(1);
+
+    first.close();
+    await stepped;
+
+    expect(second.cannotFollow).toBeUndefined();
+    expect(game.open.size).toBe(1);
+    second.close();
+  });
+});

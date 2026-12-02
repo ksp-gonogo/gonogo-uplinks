@@ -85,6 +85,57 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.Equal("A", mid["s"]);
         }
 
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.3)]
+        [InlineData(1.0)]
+        public void Every_field_read_part_way_between_two_states_is_that_field_of_their_blend(double f)
+        {
+            var a = (Dictionary<string, object?>)MiniJson.Parse(
+                "{\"n\":1.5,\"z\":-0,\"same\":7,\"text\":\"A\",\"gone\":3,\"wasText\":\"x\",\"nowText\":4,\"none\":null,"
+                + "\"v\":[0,10,-0],\"short\":[1,2,3],\"mixed\":[1,\"b\",3],\"list\":[1,\"s\",{\"q\":1},[1]],"
+                + "\"o\":{\"fuel\":4,\"ox\":2,\"deep\":{\"x\":1},\"p\":[1,2,3]},\"wasObject\":{\"x\":1},\"nowObject\":5}")!;
+            var b = (Dictionary<string, object?>)MiniJson.Parse(
+                "{\"n\":4.25,\"z\":-0,\"same\":7,\"text\":\"B\",\"wasText\":9,\"nowText\":\"y\",\"none\":2,\"more\":1,"
+                + "\"v\":[2,20,-0],\"short\":[1,2],\"mixed\":[5,6,7],\"list\":[3,4,{\"q\":5},[2]],"
+                + "\"o\":{\"fuel\":0,\"deep\":{\"x\":3},\"p\":[3,2,1],\"extra\":1},\"wasObject\":3,\"nowObject\":{\"x\":2}}")!;
+            /* A field a key state leaves out is carried over as the same object. */
+            b["carried"] = a["carried"] = new List<object?> { 1.0, -0.0, 3.0 };
+            b["kept"] = a["kept"] = -0.0;
+
+            Assert.Equal(Read(new SimPacking.Fields((Dictionary<string, object?>)SimPacking.Blend(a, b, f)!)), Read(new SimPacking.Fields(a, b, f)));
+        }
+
+        /* Everything a state's fields can be read as, numbers bit for bit. */
+        static List<string> Read(SimPacking.Fields o, string under = "")
+        {
+            static string Bits(double? d) => d == null ? "null" : System.BitConverter.DoubleToInt64Bits(d.Value).ToString("x");
+            var read = new List<string>();
+            foreach (var name in o.Names)
+            {
+                var at = under + "/" + name;
+                var v = o.Vector(name);
+                read.Add($"{at} number {Bits(o.Maybe(name))} or {Bits(o.Number(name, 9))} text '{o.Text(name)}' vector {Bits(v.X)} {Bits(v.Y)} {Bits(v.Z)}");
+                if (o.Object(name) is { } inner)
+                {
+                    read.AddRange(Read(inner, at));
+                }
+                if (!o.Items(name, out var xs, out var ys))
+                {
+                    continue;
+                }
+                for (var i = 0; i < xs.Count; i++)
+                {
+                    read.Add($"{at}[{i}] number {Bits(o.Number(xs, ys, i))}");
+                    if (o.Object(xs, ys, i) is { } item)
+                    {
+                        read.AddRange(Read(item, $"{at}[{i}]"));
+                    }
+                }
+            }
+            return read;
+        }
+
         [Fact]
         public void Keys_that_miss_the_first_or_last_tick_are_refused()
         {

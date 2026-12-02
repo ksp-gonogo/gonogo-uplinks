@@ -430,6 +430,10 @@ export class KosRun implements PilotRun {
   private readonly idle: boolean = false;
 
   private session: number | undefined;
+  /* Names this run's open to the relay, so the simulation can be closed before the game has said which it is. */
+  private readonly key = crypto.randomUUID();
+  private opened = false;
+  private closed = false;
   /* Set when the simulation takes packed reviews, with the last key state sent to it. */
   private packs = false;
   private lastKey: Record<string, unknown> | undefined;
@@ -668,7 +672,8 @@ export class KosRun implements PilotRun {
   private async open(first: WireState): Promise<PilotCommand> {
     let opened: { session?: number; packs?: boolean; rates?: boolean; wholes?: boolean; error?: string };
     try {
-      opened = (await this.link.send({ op: "open" })) as typeof opened;
+      this.opened = true;
+      opened = (await this.link.send({ op: "open", key: this.key })) as typeof opened;
     } catch (e) {
       opened = { error: e instanceof Error ? e.message : String(e) };
     }
@@ -907,10 +912,13 @@ export class KosRun implements PilotRun {
     return this;
   }
 
-  /** Ends the simulation of this run in the game. */
+  /** Ends the simulation of this run in the game, one still being opened included. */
   close(): void {
-    if (this.session !== undefined)
-      void this.link.send({ op: "close", session: this.session });
+    if (this.closed || !this.opened) return;
+    this.closed = true;
+    const close = { op: "close", key: this.key, ...(this.session === undefined ? {} : { session: this.session }) };
+    /* Nothing is done with the answer, and after a cancel the link gives none. */
+    this.link.send(close).catch(() => {});
   }
 }
 

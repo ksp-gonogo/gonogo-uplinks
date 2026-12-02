@@ -251,7 +251,7 @@ namespace Gonogo.KosUplink.Sim
                 packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey);
             }
             var states = packed != null
-                ? new Ticks(packed.Count, i => State(packed.Tick(i)))
+                ? new Ticks(packed.Count, i => State(new SimPacking.Fields(packed.Around(i, out var to, out var f), to, f)))
                 : new Ticks(raw.Count, i => State((Dictionary<string, object?>)(raw[i] is MiniJson.Unread unread ? unread.Read() : raw[i])!));
             var held = Command(body.TryGetValue("held", out var h) ? h as Dictionary<string, object?> : null);
             var rate = body.TryGetValue("rate", out var r) && r is Dictionary<string, object?> moving
@@ -326,17 +326,17 @@ namespace Gonogo.KosUplink.Sim
             return s;
         }
 
-        static OrbitState TargetOrbit(Dictionary<string, object?> o) => new()
+        static OrbitState TargetOrbit(SimPacking.Fields o) => new()
         {
-            Body = Text(o, "body"),
-            SemiMajorAxis = Number(o, "sma", 0),
-            Eccentricity = Number(o, "ecc", 0),
-            Inclination = Number(o, "inc", 0),
-            Lan = Number(o, "lan", 0),
-            ArgumentOfPeriapsis = Number(o, "argPe", 0),
-            Apoapsis = Number(o, "apoapsis", 0),
-            Periapsis = Number(o, "periapsis", 0),
-            Period = Number(o, "period", 0),
+            Body = o.Text("body"),
+            SemiMajorAxis = o.Number("sma", 0),
+            Eccentricity = o.Number("ecc", 0),
+            Inclination = o.Number("inc", 0),
+            Lan = o.Number("lan", 0),
+            ArgumentOfPeriapsis = o.Number("argPe", 0),
+            Apoapsis = o.Number("apoapsis", 0),
+            Periapsis = o.Number("periapsis", 0),
+            Period = o.Number("period", 0),
         };
 
         static string Text(Dictionary<string, object?> o, string key) => o.TryGetValue(key, out var v) && v is string s ? s : "";
@@ -357,92 +357,107 @@ namespace Gonogo.KosUplink.Sim
                 : new Dictionary<string, string>(),
         };
 
-        static CraftState State(Dictionary<string, object?> o)
+        static CraftState State(Dictionary<string, object?> o) => State(new SimPacking.Fields(o));
+
+        static CraftState State(SimPacking.Fields o)
         {
             var state = new CraftState
             {
-                T = Number(o, "t", 0),
-                Body = Text(o, "body"),
-                BodyMu = Number(o, "bodyMu", 0),
-                BodyRadius = Number(o, "bodyRadius", 0),
-                RotationPeriod = Maybe(o, "rotationPeriod"),
-                Altitude = Number(o, "altitude", 0),
-                Apoapsis = Number(o, "apoapsis", 0),
-                Periapsis = Number(o, "periapsis", 0),
-                TimeToApoapsis = Maybe(o, "timeToApoapsis"),
-                TimeToPeriapsis = Maybe(o, "timeToPeriapsis"),
-                VerticalSpeed = Number(o, "verticalSpeed", 0),
-                SurfaceSpeed = Number(o, "surfaceSpeed", 0),
-                OrbitalSpeed = Number(o, "orbitalSpeed", 0),
-                Latitude = Number(o, "latitude", 0),
-                Longitude = Number(o, "longitude", 0),
-                Mass = Number(o, "mass", 0),
-                AvailableThrust = Number(o, "availableThrust", 0),
-                Pressure = Number(o, "pressure", 0),
-                DynamicPressure = Number(o, "dynamicPressure", 0),
-                Heading = Number(o, "heading", 0),
-                Pitch = Number(o, "pitch", 0),
-                Stage = (int)Number(o, "stage", 0),
-                Status = Text(o, "status"),
-                Position = Vector(o, "position"),
-                Velocity = Vector(o, "velocity"),
-                SurfaceVelocity = Vector(o, "surfaceVelocity"),
+                T = o.Number("t", 0),
+                Body = o.Text("body"),
+                BodyMu = o.Number("bodyMu", 0),
+                BodyRadius = o.Number("bodyRadius", 0),
+                RotationPeriod = o.Maybe("rotationPeriod"),
+                Altitude = o.Number("altitude", 0),
+                Apoapsis = o.Number("apoapsis", 0),
+                Periapsis = o.Number("periapsis", 0),
+                TimeToApoapsis = o.Maybe("timeToApoapsis"),
+                TimeToPeriapsis = o.Maybe("timeToPeriapsis"),
+                VerticalSpeed = o.Number("verticalSpeed", 0),
+                SurfaceSpeed = o.Number("surfaceSpeed", 0),
+                OrbitalSpeed = o.Number("orbitalSpeed", 0),
+                Latitude = o.Number("latitude", 0),
+                Longitude = o.Number("longitude", 0),
+                Mass = o.Number("mass", 0),
+                AvailableThrust = o.Number("availableThrust", 0),
+                Pressure = o.Number("pressure", 0),
+                DynamicPressure = o.Number("dynamicPressure", 0),
+                Heading = o.Number("heading", 0),
+                Pitch = o.Number("pitch", 0),
+                Stage = (int)o.Number("stage", 0),
+                Status = o.Text("status"),
+                Position = o.Vector("position"),
+                Velocity = o.Vector("velocity"),
+                SurfaceVelocity = o.Vector("surfaceVelocity"),
             };
-            if (o.TryGetValue("nodes", out var ns) && ns is List<object?> nodes)
+            if (o.Items("nodes", out var nodes, out var nodesTo))
             {
-                foreach (var n in nodes.OfType<Dictionary<string, object?>>())
+                for (var i = 0; i < nodes.Count; i++)
                 {
+                    if (o.Object(nodes, nodesTo, i) is not { } n)
+                    {
+                        continue;
+                    }
                     state.Nodes.Add(new NodeState
                     {
-                        Id = Text(n, "id"),
-                        At = Number(n, "at", 0),
-                        BurnVector = Vector(n, "burnVector"),
-                        Prograde = Number(n, "prograde", 0),
-                        Normal = Number(n, "normal", 0),
-                        Radial = Number(n, "radial", 0),
+                        Id = n.Text("id"),
+                        At = n.Number("at", 0),
+                        BurnVector = n.Vector("burnVector"),
+                        Prograde = n.Number("prograde", 0),
+                        Normal = n.Number("normal", 0),
+                        Radial = n.Number("radial", 0),
                     });
                 }
             }
-            if (o.TryGetValue("target", out var t) && t is Dictionary<string, object?> target)
+            if (o.Object("target") is { } target)
             {
                 state.Target = new TargetState
                 {
-                    Name = Text(target, "name"),
-                    Vessel = Text(target, "kind") == "vessel",
-                    Position = Vector(target, "position"),
-                    Velocity = Vector(target, "velocity"),
-                    Orbit = target.TryGetValue("orbit", out var to) && to is Dictionary<string, object?> orbit ? TargetOrbit(orbit) : null,
+                    Name = target.Text("name"),
+                    Vessel = target.Text("kind") == "vessel",
+                    Position = target.Vector("position"),
+                    Velocity = target.Vector("velocity"),
+                    Orbit = target.Object("orbit") is { } orbit ? TargetOrbit(orbit) : null,
                 };
             }
-            if (o.TryGetValue("stageResources", out var r) && r is Dictionary<string, object?> resources)
+            if (o.Object("stageResources") is { } resources)
             {
-                foreach (var kv in resources)
+                foreach (var name in resources.Names)
                 {
-                    state.StageResources[kv.Key] = kv.Value is double d ? d : 0;
+                    state.StageResources[name] = resources.Number(name, 0);
                 }
             }
-            foreach (var g in List(o, "actionGroups"))
+            if (o.Items("actionGroups", out var groups, out var groupsTo))
             {
-                if (g is double d)
+                for (var i = 0; i < groups.Count; i++)
                 {
-                    state.ActionGroups.Add((int)d);
+                    if (o.Number(groups, groupsTo, i) is { } d)
+                    {
+                        state.ActionGroups.Add((int)d);
+                    }
                 }
             }
-            foreach (var g in List(o, "planGroups"))
+            if (o.Items("planGroups", out var planned, out var plannedTo))
             {
-                if (g is double d)
+                for (var i = 0; i < planned.Count; i++)
                 {
-                    state.PlanGroups.Add((int)d);
+                    if (o.Number(planned, plannedTo, i) is { } d)
+                    {
+                        state.PlanGroups.Add((int)d);
+                    }
                 }
             }
-            if (o.TryGetValue("start", out var s) && s is Dictionary<string, object?> start)
+            if (o.Object("start") is { } start)
             {
-                state.Start = new ProgramStart
+                var args = new List<object>();
+                if (start.Items("args", out var given, out var givenTo))
                 {
-                    Cpu = Text(start, "cpu"),
-                    File = Text(start, "file"),
-                    Args = List(start, "args").Select(x => x is double d ? (object)d : Convert.ToString(x, CultureInfo.InvariantCulture) ?? "").ToList(),
-                };
+                    for (var i = 0; i < given.Count; i++)
+                    {
+                        args.Add(start.Number(given, givenTo, i) is { } d ? (object)d : Convert.ToString(given[i], CultureInfo.InvariantCulture) ?? "");
+                    }
+                }
+                state.Start = new ProgramStart { Cpu = start.Text("cpu"), File = start.Text("file"), Args = args };
             }
             return state;
         }
