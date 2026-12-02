@@ -44,7 +44,8 @@ export const checkInGame: CheckScript = async (text, path) => diagnosticsOf(awai
  * flight. A text that changes while a check is out is checked again once that
  * one answers, and the answer to a text that has since changed is dropped.
  * A check that fails, with no game connected or kOS refusing it, and a text
- * too long to send, report no problems, which clears any drawn before.
+ * too long to send, report no problems, which clears any drawn before, and
+ * report why the text was not checked.
  */
 export class ScriptChecker {
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +57,7 @@ export class ScriptChecker {
   constructor(
     private readonly path: string,
     private readonly check: CheckScript,
-    private readonly report: (text: string, found: readonly KosDiagnostic[]) => void,
+    private readonly report: (text: string, found: readonly KosDiagnostic[], unchecked?: string) => void,
     private readonly delayMs = CHECK_DELAY_MS,
   ) {}
 
@@ -83,19 +84,23 @@ export class ScriptChecker {
 
   private async send(text: string): Promise<void> {
     if (text.length > CHECK_MAX_CHARS) {
-      this.report(text, []);
+      this.report(text, [], "The script is too long to check as it is typed");
       return;
     }
     this.inFlight = true;
-    let found: readonly KosDiagnostic[] | undefined;
+    let found: readonly KosDiagnostic[] = [];
+    let unchecked: string | undefined;
     try {
       found = await this.check(text, this.path);
-    } catch {
-      found = undefined;
+    } catch (e) {
+      unchecked = e instanceof Error && e.message !== "" ? e.message : "kOS did not check it";
     }
     this.inFlight = false;
     if (this.stopped) return;
-    if (text === this.latest) this.report(text, found ?? []);
+    if (text === this.latest) {
+      if (unchecked === undefined) this.report(text, found);
+      else this.report(text, found, unchecked);
+    }
     const next = this.pending;
     this.pending = undefined;
     if (next !== undefined && next === this.latest) void this.send(next);

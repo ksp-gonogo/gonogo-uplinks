@@ -68,9 +68,19 @@ describe("checking a script as it is typed", () => {
     expect(report).toHaveBeenCalledWith("abc", []);
   });
 
-  it("clears the problems when the check fails, never keeping ones from an older text", async () => {
+  it("clears the problems when the check fails, never keeping ones from an older text, and says why it was not checked", async () => {
     const report = vi.fn();
     const checker = new ScriptChecker("launch.ks", async () => Promise.reject(new Error("No game is connected")), report);
+
+    checker.changed("print 1.");
+    await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
+
+    expect(report).toHaveBeenCalledWith("print 1.", [], "No game is connected");
+  });
+
+  it("reports a text kOS checked with no reason beside it", async () => {
+    const report = vi.fn();
+    const checker = new ScriptChecker("launch.ks", async () => [], report);
 
     checker.changed("print 1.");
     await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
@@ -87,7 +97,7 @@ describe("checking a script as it is typed", () => {
     await vi.advanceTimersByTimeAsync(CHECK_DELAY_MS);
 
     expect(check).not.toHaveBeenCalled();
-    expect(report).toHaveBeenCalledWith(expect.any(String), []);
+    expect(report).toHaveBeenCalledWith(expect.any(String), [], "The script is too long to check as it is typed");
   });
 
   it("sends nothing once stopped", async () => {

@@ -242,8 +242,14 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
     }, ANSWER_SECONDS * 1000);
   });
   const body = JSON.stringify(message);
-  /* An open reads the craft in the editor, which the game does as it takes the command, so it goes alone. */
-  if (opens || !heard.batches) {
+  const op = typeof message === "object" && message !== null ? Reflect.get(message, "op") : undefined;
+  /*
+   * An open reads the craft in the editor, which the game does as it takes
+   * the command, so it goes alone. So does anything that is not a step of a
+   * simulation already open, a `check` among them: the queued requests may go
+   * over `kos.sim.session`, which takes a review and a close and refuses the rest.
+   */
+  if (opens || !heard.batches || (op !== "review" && op !== "close")) {
     await dispatch(client, "kos.sim", requestId, body, [requestId]);
     return answered;
   }

@@ -137,6 +137,16 @@ describe("requests to a kOS simulation that has a command for the ones already o
     expect(game.commands.map((c) => `${c.by} ${c.op}`).sort()).toEqual(["kos.sim open", "kos.sim open", "kos.sim.session batch"]);
   });
 
+  it("leave a check to go alone by the command that takes one, while a simulation is open", async () => {
+    const game = answeringGame(true, true);
+    await relay({ op: "open" });
+
+    await Promise.all([relay({ op: "review", n: 1 }), relay({ op: "check", n: 2 }), relay({ op: "review", n: 3 })]);
+
+    expect(game.commands.map((c) => `${c.by} ${c.op}`).sort()).toEqual(["kos.sim check", "kos.sim open", "kos.sim.session batch"]);
+    expect(game.commands.find((c) => c.op === "batch")?.requests?.map((r) => r.body.n)).toEqual([1, 3]);
+  });
+
   it("go by the one command a simulation without it has", async () => {
     const game = answeringGame(true);
     await relay({ op: "open" });

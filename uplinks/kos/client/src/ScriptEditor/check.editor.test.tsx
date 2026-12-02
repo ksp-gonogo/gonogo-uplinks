@@ -45,6 +45,27 @@ describe("the Script Editor checking a script as it is typed", () => {
     doc.close();
   });
 
+  it("tells its widget why a script was not checked, and that the next one was", async () => {
+    let refuse = true;
+    const check = vi.fn(async (): Promise<readonly KosDiagnostic[]> => {
+      if (refuse) throw new Error("check is asked over kos.sim");
+      return [];
+    });
+    const onChecked = vi.fn();
+    const doc = new KosSharedDoc(fake.client, "launch.ks", "Mission Control", editorExtensions({ current: () => {} }, "launch.ks"));
+    await doc.open();
+    const { container, unmount } = render(<CodeEditor doc={doc} check={check} onChecked={onChecked} />);
+    await act(async () => {});
+    const view = EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
+    await waitFor(() => expect(onChecked).toHaveBeenLastCalledWith("check is asked over kos.sim"));
+
+    refuse = false;
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "print 2." }, userEvent: "input.type" }));
+    await waitFor(() => expect(onChecked).toHaveBeenLastCalledWith(undefined));
+    unmount();
+    doc.close();
+  });
+
   it("does not check a file that is not kerboscript", async () => {
     const check = vi.fn(async () => []);
     const { doc, unmount } = await open("notes.txt", check);

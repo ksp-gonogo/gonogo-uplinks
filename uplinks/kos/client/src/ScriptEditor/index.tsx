@@ -165,6 +165,8 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string[]>([]);
   const [active, setActive] = useState<string | null>(null);
+  /* The file kOS last failed to check, and why. */
+  const [unchecked, setUnchecked] = useState<{ path: string; why: string }>();
   const [docs, setDocs] = useState<Map<string, KosSharedDoc>>(new Map());
   const [notice, setNotice] = useState<{ tone: "info" | "warn"; text: string } | null>(null);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
@@ -428,6 +430,11 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
             </TextButton>
           ))}
           {ready && ready.editedBy.length > 0 && <span className="unsaved">Unsaved edits by {listOfNames(ready.editedBy)}</span>}
+          {unchecked && unchecked.path === active && (
+            <span className="unsaved" title={unchecked.why}>
+              Not checked by kOS
+            </span>
+          )}
         </StatusLine>
       )}
       <EditorArea>
@@ -439,7 +446,11 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
             label={`${asRun.path} rev ${asRun.rev}, as it ran`}
           />
         ) : ready ? (
-          <CodeEditor key={active ?? ""} doc={ready} />
+          <CodeEditor
+            key={active ?? ""}
+            doc={ready}
+            onChecked={(why) => setUnchecked(why === undefined ? undefined : { path: ready.path, why })}
+          />
         ) : (
           <EmptyState layout="fill">Opening</EmptyState>
         )}

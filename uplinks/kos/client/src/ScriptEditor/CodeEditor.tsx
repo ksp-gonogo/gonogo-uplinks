@@ -57,10 +57,21 @@ export function editorExtensions(save: { current: () => void }, label: string): 
  * to the shared text, and everything the shared text takes in, from this
  * screen or another, is drawn here. A `.ks` file is put through kOS's
  * compiler by `check` a moment after its text stops changing, and the
- * problems it finds are drawn on their lines.
+ * problems it finds are drawn on their lines. `onChecked` is told after each
+ * check: with nothing when kOS checked the text, and with why when it did not.
  */
-export function CodeEditor({ doc, check = checkInGame }: { doc: KosSharedDoc; check?: CheckScript }) {
+export function CodeEditor({
+  doc,
+  check = checkInGame,
+  onChecked,
+}: {
+  doc: KosSharedDoc;
+  check?: CheckScript;
+  onChecked?: (unchecked: string | undefined) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
+  const checked = useRef(onChecked);
+  checked.current = onChecked;
 
   useEffect(() => {
     if (!host.current) return;
@@ -83,8 +94,10 @@ export function CodeEditor({ doc, check = checkInGame }: { doc: KosSharedDoc; ch
     });
     showPresence();
     const checker = isScript(doc.path)
-      ? new ScriptChecker(doc.path, check, (text, found) => {
-          if (doc.state.doc.toString() === text) doc.dispatch({ effects: setDiagnostics.of(found) });
+      ? new ScriptChecker(doc.path, check, (text, found, unchecked) => {
+          if (doc.state.doc.toString() !== text) return;
+          doc.dispatch({ effects: setDiagnostics.of(found) });
+          checked.current?.(unchecked);
         })
       : undefined;
     const offChecks = checker
