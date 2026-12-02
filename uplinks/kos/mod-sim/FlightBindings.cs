@@ -211,8 +211,16 @@ namespace Gonogo.KosUplink.Sim
     {
         protected abstract string Path { get; }
 
+        /// <summary>The suffixes this type keeps in one table for all its instances, where it keeps any.</summary>
+        protected virtual ISuffixTable? Shared => null;
+
         public override ISuffixResult GetSuffix(string suffixName, bool failOkay = false)
         {
+            var shared = Shared?.Read(this, suffixName);
+            if (shared != null)
+            {
+                return new SuffixResult(shared);
+            }
             var r = base.GetSuffix(suffixName, failOkay: true);
             if (r != null || failOkay)
             {
@@ -220,6 +228,71 @@ namespace Gonogo.KosUplink.Sim
             }
             throw FlightBindings.Unanswered($"{Path}:{suffixName.ToUpperInvariant()}");
         }
+
+        public override BooleanValue HasSuffix(StringValue suffixName) =>
+            Shared?.Has(suffixName.ToString()) == true ? true : base.HasSuffix(suffixName);
+
+        public override ListValue GetSuffixNames()
+        {
+            var names = base.GetSuffixNames();
+            if (Shared == null)
+            {
+                return names;
+            }
+            var all = names.OfType<StringValue>().ToList();
+            foreach (var name in Shared.Names)
+            {
+                all.Add(name);
+            }
+            all.Sort((a, b) => string.CompareOrdinal(a.ToString(), b.ToString()));
+            return new ListValue(all);
+        }
+
+        public override bool SetSuffix(string suffixName, object value, bool failOkay = false)
+        {
+            if (Shared?.Has(suffixName) != true)
+            {
+                return base.SetSuffix(suffixName, value, failOkay);
+            }
+            if (failOkay)
+            {
+                return false;
+            }
+            throw new KOSSuffixUseException("set", suffixName, this);
+        }
+    }
+
+    /// <summary>One type's suffixes, read off whichever instance is asked.</summary>
+    interface ISuffixTable
+    {
+        IEnumerable<string> Names { get; }
+        bool Has(string name);
+        Structure? Read(Answered of, string name);
+    }
+
+    /// <summary>
+    /// The suffixes of <typeparamref name="T"/>, built once for the type. Every
+    /// suffix here only reads, and none shares a name with the suffixes kOS
+    /// gives every structure.
+    /// </summary>
+    sealed class SuffixTable<T> : ISuffixTable where T : Answered
+    {
+        /*
+         * kOS keeps a structure's suffixes on the instance and builds them
+         * again for each one. A script makes several of these structures every
+         * tick, so their suffixes are kept here instead.
+         */
+        readonly Dictionary<string, Func<T, Structure>> read = new(StringComparer.OrdinalIgnoreCase);
+
+        public SuffixTable<T> Add<R>(string name, Func<T, R> get) where R : Structure
+        {
+            read[name] = get;
+            return this;
+        }
+
+        public IEnumerable<string> Names => read.Keys;
+        public bool Has(string name) => read.ContainsKey(name);
+        public Structure? Read(Answered of, string name) => read.TryGetValue(name, out var get) ? get((T)of) : null;
     }
 
     sealed class Vessel : Answered
@@ -255,13 +328,14 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>SHIP:VELOCITY, against the body and against the air.</summary>
     sealed class OrbitableVelocity : Answered
     {
+        static readonly SuffixTable<OrbitableVelocity> Suffixes = new SuffixTable<OrbitableVelocity>()
+            .Add<Vector>("SURFACE", v => new Vector(v.s.State.SurfaceVelocity))
+            .Add<Vector>("ORBIT", v => new Vector(v.s.State.Velocity));
+        readonly KosSession s;
         protected override string Path => "SHIP:VELOCITY";
+        protected override ISuffixTable Shared => Suffixes;
 
-        public OrbitableVelocity(KosSession s)
-        {
-            AddSuffix("SURFACE", new Suffix<Vector>(() => new Vector(s.State.SurfaceVelocity)));
-            AddSuffix("ORBIT", new Suffix<Vector>(() => new Vector(s.State.Velocity)));
-        }
+        public OrbitableVelocity(KosSession s) { this.s = s; }
     }
 
     sealed class StageValues : Answered
@@ -328,8 +402,13 @@ namespace Gonogo.KosUplink.Sim
 
     sealed class TimeStamp : Answered
     {
+        static readonly SuffixTable<TimeStamp> Suffixes = new SuffixTable<TimeStamp>()
+            .Add<ScalarValue>("SECONDS", t => t.s.State.T);
+        readonly KosSession s;
         protected override string Path => "TIME";
-        public TimeStamp(KosSession s) { AddSuffix("SECONDS", new Suffix<ScalarValue>(() => s.State.T)); }
+        protected override ISuffixTable Shared => Suffixes;
+
+        public TimeStamp(KosSession s) { this.s = s; }
     }
 
     /// <summary>ETA:APOAPSIS and ETA:PERIAPSIS, where the predicted path has them ahead.</summary>
@@ -347,13 +426,18 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>Where the craft steers or points: HEADING(), PROGRADE, RETROGRADE and their surface forms, UP, NORTH and FACING, each with the vector it points along.</summary>
     sealed class Direction : Answered
     {
+        static readonly SuffixTable<Direction> Suffixes = new SuffixTable<Direction>()
+            .Add<Vector>("VECTOR", d => new Vector(d.session.Along(d.Steering)))
+            .Add<Vector>("FOREVECTOR", d => new Vector(d.session.Along(d.Steering)));
         public readonly Steering Steering;
+        readonly KosSession session;
         protected override string Path => ToString();
+        protected override ISuffixTable Shared => Suffixes;
 
         public Direction(Steering steering, KosSession session)
         {
             Steering = steering;
-            AddSuffix(new[] { "VECTOR", "FOREVECTOR" }, new Suffix<Vector>(() => new Vector(session.Along(Steering))));
+            this.session = session;
         }
 
         public override string ToString() => Steering.Kind switch

@@ -15,19 +15,19 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>A vector a script reads or works with: positions from the craft, velocities, and their arithmetic.</summary>
     sealed class Vector : Answered
     {
+        static readonly SuffixTable<Vector> Suffixes = new SuffixTable<Vector>()
+            .Add<ScalarValue>("X", v => v.Value.X)
+            .Add<ScalarValue>("Y", v => v.Value.Y)
+            .Add<ScalarValue>("Z", v => v.Value.Z)
+            .Add<ScalarValue>("MAG", v => v.Value.Length)
+            .Add<ScalarValue>("SQRMAGNITUDE", v => Vec.Dot(v.Value, v.Value))
+            .Add<Vector>("NORMALIZED", v => new Vector(v.Value.Normalized))
+            .Add<Vector>("VEC", v => new Vector(v.Value.Normalized));
         public readonly Vec Value;
         protected override string Path => "VECTOR";
+        protected override ISuffixTable Shared => Suffixes;
 
-        public Vector(Vec value)
-        {
-            Value = value;
-            AddSuffix("X", new Suffix<ScalarValue>(() => Value.X));
-            AddSuffix("Y", new Suffix<ScalarValue>(() => Value.Y));
-            AddSuffix("Z", new Suffix<ScalarValue>(() => Value.Z));
-            AddSuffix("MAG", new Suffix<ScalarValue>(() => Value.Length));
-            AddSuffix("SQRMAGNITUDE", new Suffix<ScalarValue>(() => Vec.Dot(Value, Value)));
-            AddSuffix(new[] { "NORMALIZED", "VEC" }, new Suffix<Vector>(() => new Vector(Value.Normalized)));
-        }
+        public Vector(Vec value) { Value = value; }
 
         public static Vector operator +(Vector a, Vector b) => new(a.Value + b.Value);
         public static Vector operator -(Vector a, Vector b) => new(a.Value - b.Value);
