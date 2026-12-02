@@ -381,16 +381,20 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>The body the craft is about, from the prediction's own figures for it.</summary>
     sealed class Body : Answered
     {
+        static readonly SuffixTable<Body> Suffixes = new SuffixTable<Body>()
+            .Add<StringValue>("NAME", b => new StringValue(b.s.State.Body))
+            .Add<ScalarValue>("MU", b => b.s.State.BodyMu)
+            .Add<ScalarValue>("RADIUS", b => b.s.State.BodyRadius)
+            .Add<Vector>("POSITION", b => new Vector(-b.s.State.Position));
+        readonly KosSession s;
         readonly string name;
         protected override string Path => name.ToUpperInvariant();
+        protected override ISuffixTable Shared => Suffixes;
 
         public Body(KosSession s)
         {
+            this.s = s;
             name = s.State.Body;
-            AddSuffix("NAME", new Suffix<StringValue>(() => new StringValue(s.State.Body)));
-            AddSuffix("MU", new Suffix<ScalarValue>(() => s.State.BodyMu));
-            AddSuffix("RADIUS", new Suffix<ScalarValue>(() => s.State.BodyRadius));
-            AddSuffix("POSITION", new Suffix<Vector>(() => new Vector(-s.State.Position)));
             if (s.State.RotationPeriod is double period)
             {
                 AddSuffix("ROTATIONPERIOD", new Suffix<ScalarValue>(() => period));
@@ -414,13 +418,14 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>ETA:APOAPSIS and ETA:PERIAPSIS, where the predicted path has them ahead.</summary>
     sealed class OrbitEta : Answered
     {
+        static readonly SuffixTable<OrbitEta> Suffixes = new SuffixTable<OrbitEta>()
+            .Add<ScalarValue>("APOAPSIS", e => e.s.State.TimeToApoapsis ?? throw FlightBindings.Unanswered("ETA:APOAPSIS on a path with no apoapsis ahead"))
+            .Add<ScalarValue>("PERIAPSIS", e => e.s.State.TimeToPeriapsis ?? throw FlightBindings.Unanswered("ETA:PERIAPSIS on a path with no periapsis ahead"));
+        readonly KosSession s;
         protected override string Path => "ETA";
+        protected override ISuffixTable Shared => Suffixes;
 
-        public OrbitEta(KosSession s)
-        {
-            AddSuffix("APOAPSIS", new Suffix<ScalarValue>(() => s.State.TimeToApoapsis ?? throw FlightBindings.Unanswered("ETA:APOAPSIS on a path with no apoapsis ahead")));
-            AddSuffix("PERIAPSIS", new Suffix<ScalarValue>(() => s.State.TimeToPeriapsis ?? throw FlightBindings.Unanswered("ETA:PERIAPSIS on a path with no periapsis ahead")));
-        }
+        public OrbitEta(KosSession s) { this.s = s; }
     }
 
     /// <summary>Where the craft steers or points: HEADING(), PROGRADE, RETROGRADE and their surface forms, UP, NORTH and FACING, each with the vector it points along.</summary>
@@ -561,34 +566,35 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>TARGET:ORBIT: the target's own orbit about its body.</summary>
     sealed class TargetOrbit : Answered
     {
+        /* The target flies on rails, so its orbit is the one the game lists, answered as given. */
+        static readonly SuffixTable<TargetOrbit> Suffixes = new SuffixTable<TargetOrbit>()
+            .Add<ScalarValue>("APOAPSIS", t => t.o.Apoapsis)
+            .Add<ScalarValue>("PERIAPSIS", t => t.o.Periapsis)
+            .Add<ScalarValue>("SEMIMAJORAXIS", t => t.o.SemiMajorAxis)
+            .Add<ScalarValue>("ECCENTRICITY", t => t.o.Eccentricity)
+            .Add<ScalarValue>("INCLINATION", t => t.o.Inclination)
+            .Add<ScalarValue>("LAN", t => t.o.Lan)
+            .Add<ScalarValue>("LONGITUDEOFASCENDINGNODE", t => t.o.Lan)
+            .Add<ScalarValue>("ARGUMENTOFPERIAPSIS", t => t.o.ArgumentOfPeriapsis)
+            .Add<ScalarValue>("PERIOD", t => t.o.Period)
+            .Add<OrbitBody>("BODY", t => new OrbitBody(t.o.Body));
+        readonly OrbitState o;
         protected override string Path => "TARGET:ORBIT";
+        protected override ISuffixTable Shared => Suffixes;
 
-        public TargetOrbit(OrbitState o)
-        {
-            /* The target flies on rails, so its orbit is the one the game lists, answered as given. */
-            AddSuffix("APOAPSIS", new Suffix<ScalarValue>(() => o.Apoapsis));
-            AddSuffix("PERIAPSIS", new Suffix<ScalarValue>(() => o.Periapsis));
-            AddSuffix("SEMIMAJORAXIS", new Suffix<ScalarValue>(() => o.SemiMajorAxis));
-            AddSuffix("ECCENTRICITY", new Suffix<ScalarValue>(() => o.Eccentricity));
-            AddSuffix("INCLINATION", new Suffix<ScalarValue>(() => o.Inclination));
-            AddSuffix(new[] { "LAN", "LONGITUDEOFASCENDINGNODE" }, new Suffix<ScalarValue>(() => o.Lan));
-            AddSuffix("ARGUMENTOFPERIAPSIS", new Suffix<ScalarValue>(() => o.ArgumentOfPeriapsis));
-            AddSuffix("PERIOD", new Suffix<ScalarValue>(() => o.Period));
-            AddSuffix("BODY", new Suffix<OrbitBody>(() => new OrbitBody(o.Body)));
-        }
+        public TargetOrbit(OrbitState o) { this.o = o; }
     }
 
     /// <summary>TARGET:ORBIT:BODY, answered by its name.</summary>
     sealed class OrbitBody : Answered
     {
+        static readonly SuffixTable<OrbitBody> Suffixes = new SuffixTable<OrbitBody>()
+            .Add<StringValue>("NAME", b => new StringValue(b.name));
         readonly string name;
         protected override string Path => "TARGET:ORBIT:BODY";
+        protected override ISuffixTable Shared => Suffixes;
 
-        public OrbitBody(string name)
-        {
-            this.name = name;
-            AddSuffix("NAME", new Suffix<StringValue>(() => new StringValue(name)));
-        }
+        public OrbitBody(string name) { this.name = name; }
 
         public override string ToString() => $"BODY(\"{name}\")";
     }
@@ -596,11 +602,17 @@ namespace Gonogo.KosUplink.Sim
     /// <summary>TARGET:VELOCITY: the target's own velocity, with the craft's added back to the velocity against it.</summary>
     sealed class TargetVelocity : Answered
     {
+        static readonly SuffixTable<TargetVelocity> Suffixes = new SuffixTable<TargetVelocity>()
+            .Add<Vector>("ORBIT", v => new Vector(v.relative + v.craft));
+        readonly Vec relative;
+        readonly Vec craft;
         protected override string Path => "TARGET:VELOCITY";
+        protected override ISuffixTable Shared => Suffixes;
 
         public TargetVelocity(Vec relative, Vec craft)
         {
-            AddSuffix("ORBIT", new Suffix<Vector>(() => new Vector(relative + craft)));
+            this.relative = relative;
+            this.craft = craft;
         }
     }
 
