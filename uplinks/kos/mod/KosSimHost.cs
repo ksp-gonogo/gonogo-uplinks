@@ -10,7 +10,10 @@ namespace Gonogo.KosUplink
     /// <summary>
     /// The threads the kOS simulations of predicted runs work on, away from
     /// the game's own. Commands are taken in the order they come, each by one
-    /// thread, which answers the requests it carries in their own order. With
+    /// thread, which answers the requests it carries in their own order. A
+    /// command that closes a simulation is taken ahead of every command
+    /// queued before it that closes none, so the requests still queued for
+    /// that simulation find it gone and are answered at once. With
     /// one thread every request is answered in the order it came; with more,
     /// two commands are answered in either order, so a caller sends a
     /// simulation its next request only once the last is answered. Each thread
@@ -41,6 +44,8 @@ namespace Gonogo.KosUplink
         readonly Func<Action<string, string, bool, Action<string, string>>> load;
         readonly Action<string, string> answer;
         readonly Queue<Asked> queue = new Queue<Asked>();
+        /* The commands that close a simulation, which are taken before any in the queue. */
+        readonly Queue<Asked> closes = new Queue<Asked>();
 
         readonly struct Asked
         {
@@ -87,8 +92,8 @@ namespace Gonogo.KosUplink
                 {
                     return;
                 }
-                queue.Enqueue(new Asked(requestId, body, sessionOnly));
-                if (queue.Count > free && alive < threads)
+                (Closes(body) ? closes : queue).Enqueue(new Asked(requestId, body, sessionOnly));
+                if (queue.Count + closes.Count > free && alive < threads)
                 {
                     alive++;
                     new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Gonogo kOS simulation" }.Start();
@@ -104,12 +109,12 @@ namespace Gonogo.KosUplink
                 Asked next;
                 lock (gate)
                 {
-                    while (queue.Count == 0 && !stopping)
+                    while (queue.Count + closes.Count == 0 && !stopping)
                     {
                         free++;
                         var pulsed = Monitor.Wait(gate, TimeSpan.FromSeconds(IdleSeconds));
                         free--;
-                        if (!pulsed && queue.Count == 0)
+                        if (!pulsed && queue.Count + closes.Count == 0)
                         {
                             alive--;
                             return;
@@ -120,7 +125,7 @@ namespace Gonogo.KosUplink
                         alive--;
                         return;
                     }
-                    next = queue.Dequeue();
+                    next = (closes.Count > 0 ? closes : queue).Dequeue();
                 }
                 var clock = Stopwatch.StartNew();
                 var waited = (Stopwatch.GetTimestamp() - next.At) * 1000.0 / Stopwatch.Frequency;
@@ -173,32 +178,73 @@ namespace Gonogo.KosUplink
         /// Whether a request's own <c>op</c> field is <c>open</c>. A CPU tag, a
         /// file name or a script saying the same is not.
         /// </summary>
-        public static bool AsksToOpen(string body)
+        public static bool AsksToOpen(string body) => OpOf(body, 0) == "open";
+
+        /// <summary>
+        /// Whether a command closes a simulation: its own <c>op</c> is
+        /// <c>close</c> or <c>closeAll</c>, or it is a <c>batch</c> with a
+        /// request whose <c>op</c> is <c>close</c>. A key, a CPU tag or a file
+        /// name saying the same is not.
+        /// </summary>
+        public static bool Closes(string body)
         {
-            /*
-             * Walked rather than parsed: a review carries many states, and this
-             * runs on the game's thread. Anything malformed is not an open, and
-             * goes to the simulation to be answered with why.
-             */
-            var i = 0;
-            if (!Take(body, ref i, '{'))
+            var op = OpOf(body, 0);
+            if (op == "close" || op == "closeAll")
+            {
+                return true;
+            }
+            var at = op == "batch" ? ValueOf(body, 0, "requests") : -1;
+            if (at < 0 || !Take(body, ref at, '['))
             {
                 return false;
             }
             while (true)
             {
-                var key = ReadString(body, ref i);
-                if (key == null || !Take(body, ref i, ':'))
+                var inner = ValueOf(body, at, "body");
+                if (inner >= 0 && OpOf(body, inner) == "close")
+                {
+                    return true;
+                }
+                if (!SkipValue(body, ref at))
                 {
                     return false;
                 }
-                if (key == "op")
+            }
+        }
+
+        /* The `op` of the object that starts at `i`, or null when it has none. */
+        static string? OpOf(string s, int i)
+        {
+            var at = ValueOf(s, i, "op");
+            return at < 0 ? null : ReadString(s, ref at);
+        }
+
+        /*
+         * Where the value of the field `name` starts in the object that starts
+         * at `i`, or -1. Walked rather than parsed: a review carries many
+         * states, and this runs on the game's thread. Anything malformed has no
+         * such field, and goes to the simulation to be answered with why.
+         */
+        static int ValueOf(string s, int i, string name)
+        {
+            if (!Take(s, ref i, '{'))
+            {
+                return -1;
+            }
+            while (true)
+            {
+                var key = ReadString(s, ref i);
+                if (key == null || !Take(s, ref i, ':'))
                 {
-                    return ReadString(body, ref i) == "open";
+                    return -1;
                 }
-                if (!SkipValue(body, ref i))
+                if (key == name)
                 {
-                    return false;
+                    return i;
+                }
+                if (!SkipValue(s, ref i))
+                {
+                    return -1;
                 }
             }
         }
@@ -308,6 +354,7 @@ namespace Gonogo.KosUplink
             {
                 stopping = true;
                 queue.Clear();
+                closes.Clear();
                 Monitor.PulseAll(gate);
             }
         }

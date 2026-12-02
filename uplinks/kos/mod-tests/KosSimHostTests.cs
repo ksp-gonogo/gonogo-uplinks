@@ -127,6 +127,55 @@ namespace Gonogo.KosUplink.Tests
         [InlineData("")]
         public void A_request_that_only_names_something_open_does_not_ask_to_open(string body) => Assert.False(KosSimHost.AsksToOpen(body));
 
+        [Theory]
+        [InlineData("{\"op\":\"close\",\"key\":\"p-1\",\"session\":4}")]
+        [InlineData("{\"session\":4,\"op\":\"close\"}")]
+        [InlineData("{\"op\":\"closeAll\"}")]
+        [InlineData("{\"op\":\"batch\",\"requests\":[{\"requestId\":\"a\",\"body\":{\"op\":\"review\",\"session\":3,\"states\":[{\"t\":0}]}},{\"requestId\":\"b\",\"body\":{\"op\":\"close\",\"session\":4}}]}")]
+        [InlineData("{\"requests\":[{\"body\":{\"session\":4,\"op\":\"close\"},\"requestId\":\"b\"}],\"op\":\"batch\"}")]
+        public void A_command_that_closes_a_simulation_is_known_as_one(string body) => Assert.True(KosSimHost.Closes(body));
+
+        [Theory]
+        [InlineData("{\"op\":\"review\",\"session\":1,\"states\":[{\"start\":{\"cpu\":\"close\",\"file\":\"close\"}}]}")]
+        [InlineData("{\"op\":\"open\",\"key\":\"close\"}")]
+        [InlineData("{\"op\":\"batch\",\"requests\":[]}")]
+        [InlineData("{\"op\":\"batch\",\"requests\":[{\"requestId\":\"close\",\"body\":{\"op\":\"review\",\"session\":3,\"states\":[{\"op\":\"close\"}]}}]}")]
+        [InlineData("{\"op\":\"review\",\"requests\":[{\"requestId\":\"b\",\"body\":{\"op\":\"close\",\"session\":4}}]}")]
+        [InlineData("{\"op\":\"batch\",\"requests\":[{\"requestId\":\"b\",\"body\":{\"op\":\"close")]
+        [InlineData("\"close\"")]
+        [InlineData("")]
+        public void A_command_that_only_names_a_close_is_not_one(string body) => Assert.False(KosSimHost.Closes(body));
+
+        [Fact]
+        public void A_close_is_taken_ahead_of_everything_queued_before_it_and_closes_keep_their_order()
+        {
+            var answers = new BlockingCollection<KeyValuePair<string, string>>();
+            using var busy = new ManualResetEventSlim();
+            using var go = new ManualResetEventSlim();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) =>
+                {
+                    if (id == "first")
+                    {
+                        busy.Set();
+                        go.Wait(TimeSpan.FromSeconds(10));
+                    }
+                    answer(id, "{}");
+                },
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+
+            host.Submit("first", "{\"op\":\"review\",\"session\":1,\"states\":[]}", sessionOnly: true);
+            Assert.True(busy.Wait(TimeSpan.FromSeconds(10)));
+            host.Submit("r1", "{\"op\":\"review\",\"session\":4,\"states\":[]}", sessionOnly: true);
+            host.Submit("open", "{\"op\":\"open\",\"key\":\"q-1\"}");
+            host.Submit("r2", "{\"op\":\"batch\",\"requests\":[{\"requestId\":\"x\",\"body\":{\"op\":\"review\",\"session\":4,\"states\":[]}}]}", sessionOnly: true);
+            host.Submit("c1", "{\"op\":\"close\",\"session\":4}", sessionOnly: true);
+            host.Submit("c2", "{\"op\":\"batch\",\"requests\":[{\"requestId\":\"y\",\"body\":{\"op\":\"close\",\"session\":5}}]}", sessionOnly: true);
+            go.Set();
+
+            Assert.Equal(new[] { "first", "c1", "c2", "r1", "open", "r2" }, Await(answers, 6).ConvertAll(a => a.Key));
+        }
+
         [Fact]
         public void A_host_given_two_threads_works_on_two_commands_at_once()
         {
