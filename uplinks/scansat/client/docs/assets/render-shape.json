@@ -3,24 +3,24 @@
   "engine": "chromium",
   "assets": {
     "altimetry-base-kerbin--default.png": {
-      "hash": "97d27b5f8ae53215",
-      "elements": 79,
-      "text": "4707ca43"
+      "hash": "bda79aaa703ed959",
+      "elements": 87,
+      "text": "1cb2f11c"
     },
     "biome-base-kerbin--default.png": {
-      "hash": "97d27b5f8ae53215",
-      "elements": 79,
-      "text": "4707ca43"
+      "hash": "bda79aaa703ed959",
+      "elements": 87,
+      "text": "1cb2f11c"
     },
     "coverage-under-kerbin-map--default.png": {
-      "hash": "c0a789a232ba0143",
-      "elements": 94,
-      "text": "4b23c3b7"
+      "hash": "6753fcfca94cdb8a",
+      "elements": 104,
+      "text": "11a9b937"
     },
     "imaging-over-kerbin--default.png": {
-      "hash": "5da23d5f0fa02beb",
-      "elements": 78,
-      "text": "dee43cba"
+      "hash": "d1954fbe8d51e9d7",
+      "elements": 88,
+      "text": "2fe78604"
     },
     "kerbin-partial-scan--default.png": {
       "hash": "48c7e0572194124e",
@@ -48,9 +48,9 @@
       "text": "6fca3a7f"
     },
     "two-footprints-over-kerbin--default.png": {
-      "hash": "97d27b5f8ae53215",
-      "elements": 79,
-      "text": "4707ca43"
+      "hash": "bda79aaa703ed959",
+      "elements": 87,
+      "text": "1cb2f11c"
     }
   }
 }
