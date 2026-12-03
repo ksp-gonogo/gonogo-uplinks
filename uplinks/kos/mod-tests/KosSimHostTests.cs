@@ -59,6 +59,44 @@ namespace Gonogo.KosUplink.Tests
         }
 
         [Fact]
+        public void A_command_that_asks_is_told_when_a_thread_takes_it_ahead_of_its_answers_and_one_that_does_not_is_told_nothing()
+        {
+            var answers = new BlockingCollection<KeyValuePair<string, string>>();
+            using var host = new KosSimHost(
+                () => (id, body, sessionOnly, answer) => { Thread.Sleep(40); answer(id == "b" ? "b-1" : id, "{}"); },
+                (id, body) => answers.Add(new KeyValuePair<string, string>(id, body)));
+
+            host.Submit("a", "{\"op\":\"review\"}");
+            host.Submit("b", "{\"op\":\"batch\",\"taken\":true,\"requests\":[]}");
+            host.Submit("c", "{\"op\":\"open\"}", taken: true);
+
+            var got = Await(answers, 5);
+            Assert.Equal(new[] { "a", "b", "b-1", "c", "c" }, got.ConvertAll(a => a.Key));
+            Assert.StartsWith("{\"taken\":true,\"waited\":", got[1].Value);
+            Assert.StartsWith("{\"waited\":", got[2].Value);
+            Assert.StartsWith("{\"taken\":true,\"waited\":", got[3].Value);
+            /* The mark is sent as the command is taken, which is after the one before it was worked on and before its own work. */
+            var waited = double.Parse(got[1].Value.Substring(23, got[1].Value.Length - 24), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(waited, 30, 5000);
+        }
+
+        [Theory]
+        [InlineData("{\"taken\":true}")]
+        [InlineData("{\"op\":\"batch\", \"taken\": true, \"requests\":[]}")]
+        [InlineData("{\"op\":\"review\",\"states\":[{\"taken\":false}],\"taken\":true}")]
+        public void A_command_whose_own_taken_is_true_asks_to_be_told_when_it_is_taken(string body) => Assert.True(KosSimHost.AsksWhenTaken(body));
+
+        [Theory]
+        [InlineData("{\"op\":\"review\"}")]
+        [InlineData("{\"taken\":false}")]
+        [InlineData("{\"taken\":\"true\"}")]
+        [InlineData("{\"key\":\"taken\"}")]
+        [InlineData("{\"op\":\"review\",\"states\":[{\"taken\":true}]}")]
+        [InlineData("{\"op\":\"batch\",\"requests\":[{\"requestId\":\"a\",\"body\":{\"taken\":true}}]}")]
+        [InlineData("not json")]
+        public void A_command_that_only_holds_something_taken_does_not_ask(string body) => Assert.False(KosSimHost.AsksWhenTaken(body));
+
+        [Fact]
         public void An_answer_that_is_not_an_object_is_sent_as_it_is()
         {
             Assert.Equal("echo 2", KosSimHost.Waited("echo 2", 3));
