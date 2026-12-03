@@ -242,7 +242,7 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
       if (!waiting.delete(requestId)) return;
       /* An open answered after this still opened a simulation, which nobody would close. */
       if (opens) unwanted.add(requestId);
-      reject(new Error("kOS did not answer"));
+      reject(new Error("Could not reach kOS"));
     }, ANSWER_SECONDS * 1000);
   });
   /*

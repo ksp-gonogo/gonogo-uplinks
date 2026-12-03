@@ -314,7 +314,7 @@ describe("the simulations a prediction's runs hold in the game", () => {
 
     await vi.advanceTimersByTimeAsync(30_000);
     await stepped;
-    expect(runs.map((run) => run.cannotFollow)).toEqual(Array.from({ length: 8 }, () => "kOS did not answer"));
+    expect(runs.map((run) => run.cannotFollow)).toEqual(Array.from({ length: 8 }, () => "Could not reach kOS"));
     for (const run of runs) run.close();
     expect(game.open.size).toBe(8);
 
