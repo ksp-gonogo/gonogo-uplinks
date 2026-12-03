@@ -37,6 +37,6 @@
   },
   "csharpNamespace": "GonogoTestFlightUplink",
   "client": {
-    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@releases/uplinks/releases/testflight/0.0.0-development/testflight.client.js"
+    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@testflight-client-v0.0.0-development/uplinks/releases/testflight/0.0.0-development/testflight.client.js"
   }
 }

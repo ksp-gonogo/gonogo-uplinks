@@ -4,14 +4,18 @@
 # 0.0.0-development, and every job here stamps the tag's version over it in its
 # own checkout before it builds or publishes.
 #
-# The client bundle is committed to the `releases` branch at the path its
-# baked `client.url` names, which is what jsDelivr serves: browsers refuse raw
-# GitHub URLs on CORS, and jsDelivr mirrors git trees, never release assets. So
-# no build output ever lands on main, and every release is rebuilt from source
-# rather than copied out of a tracked file that can drift behind it.
+# The client bundle is committed to a tag of its own, `<id>-client-v<version>`,
+# on a commit with no parent that holds only that release's folder, at the path
+# its baked `client.url` names. That is what jsDelivr serves: browsers refuse raw
+# GitHub URLs on CORS, and jsDelivr mirrors git trees, never release assets. A
+# tag per release keeps every ref small, where one branch holding every release
+# grows past jsDelivr's size limit for a ref. No build output ever lands on
+# main, and every release is rebuilt from source rather than copied out of a
+# tracked file that can drift behind it. The `*-client-v*` tags never start this
+# workflow.
 #
 # The mod zip goes on the tag's GitHub release, and only after the client is on
-# the branch, so a DLL is never downloadable before the bundle it fetches.
+# its tag, so a DLL is never downloadable before the bundle it fetches.
 #
 # Three rules keep a release from reaching players by accident:
 #
@@ -40,7 +44,7 @@ name: release
 
 on:
   push:
-    tags: ["*-v*"]
+    tags: ["*-v*", "!*-client-v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -204,36 +208,30 @@ jobs:
           node tooling/uplink-tools.mjs "$NAME" bake
           --bundle "$GITHUB_WORKSPACE/artifacts/${{ needs.resolve.outputs.id }}/${{ needs.resolve.outputs.id }}.client.js"
 
-      # Checks out the releases branch (a new one when there is none), copies the
-      # bundle and its sidecar to the path client.url names, refuses a version
-      # already published with different bytes, pushes, reads the push back from
-      # the remote, and asks jsDelivr to drop its cached copy of both URLs. A
-      # failed purge only delays the file, so it warns.
-      #
-      # Uplinks released together each commit to `releases` from the same parent,
-      # so all but the first push is refused. A refused push leaves the release
-      # committed in `uplinks/<name>/.releases`, and the script rebases it onto
-      # the remote and pushes again, a bounded number of times. No concurrency
-      # group serialises the jobs: GitHub keeps one pending run per group and
-      # cancels the rest, which would drop releases.
+      # Stages the bundle and its sidecar at the path client.url names in a fresh
+      # folder, refuses a client tag already on the remote with other bytes,
+      # commits them with no parent, pushes the tag, reads it back from the
+      # remote, and asks jsDelivr to drop its cached copy of both URLs. A failed
+      # purge only delays the file, so it warns. Every release has a tag of its
+      # own, so releases published together never contend for a ref.
       - name: Publish the client
         if: needs.resolve.outputs.dry != 'true' && fromJson(needs.resolve.outputs.leg).client
         run: >-
-          node tooling/publish-with-retry.mjs "$NAME" "$TAG"
-          "$GITHUB_WORKSPACE/artifacts/${{ needs.resolve.outputs.id }}"
+          node tooling/uplink-tools.mjs "$NAME" publish
+          --from "$GITHUB_WORKSPACE/artifacts/${{ needs.resolve.outputs.id }}"
+          --push --purge --tag "$TAG"
 
-      # The same command into a scratch folder that is a checkout of the branch
-      # the URL names, with no --push and no --purge.
+      # The same command into a scratch folder, with no --push and no --purge.
       - name: Dry run, what would be published
         if: needs.resolve.outputs.dry == 'true' && fromJson(needs.resolve.outputs.leg).client
         run: |
           set -euo pipefail
           scratch="$RUNNER_TEMP/releases-dry"
-          git init -q -b releases "$scratch"
+          mkdir -p "$scratch"
           node tooling/uplink-tools.mjs "$NAME" publish \
             --from "$GITHUB_WORKSPACE/artifacts/${{ needs.resolve.outputs.id }}" \
             --to "$scratch" --tag "$TAG"
-          echo "Would publish, on the releases branch:"
+          echo "Would publish, as the tag ${ID}-client-v${TAG#"${ID}-v"}:"
           (cd "$scratch" && find . -type f -not -path './.git/*' -exec sha256sum {} +)
           echo "Would create the GitHub release $TAG as a $([ "$PRERELEASE" = true ] && echo prerelease || echo 'full release') with:"
           ls artifacts/*.zip

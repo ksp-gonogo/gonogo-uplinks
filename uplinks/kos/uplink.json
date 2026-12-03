@@ -30,6 +30,6 @@
   },
   "csharpNamespace": "Gonogo.KosUplink",
   "client": {
-    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@releases/uplinks/releases/kos/0.0.0-development/kos.client.js"
+    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@kos-client-v0.0.0-development/uplinks/releases/kos/0.0.0-development/kos.client.js"
   }
 }

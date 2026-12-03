@@ -176,10 +176,10 @@ test("no job in a release waits on a group shared between releases", () => {
   );
 });
 
-test("the client is published through the retrying script, which pushes and purges", () => {
-  const step = steps(read("release.yml")).find((s) => s.includes("- name: Publish the client"));
-  assert.match(step, /node tooling\/publish-with-retry\.mjs "\$NAME" "\$TAG"/);
-  const script = readFileSync(join(ROOT, "tooling", "publish-with-retry.mjs"), "utf8");
-  assert.match(script, /"--push", "--purge", "--tag", tag/);
-  assert.match(script, /"uplinks", name, "\.releases"/);
+test("the client is published under its own tag, which pushes and purges, and never starts a release", () => {
+  const workflow = read("release.yml");
+  const step = steps(workflow).find((s) => s.includes("- name: Publish the client"));
+  assert.match(step, /node tooling\/uplink-tools\.mjs "\$NAME" publish/);
+  assert.match(step, /--push --purge --tag "\$TAG"/);
+  assert.match(workflow, /tags: \["\*-v\*", "!\*-client-v\*"\]/);
 });

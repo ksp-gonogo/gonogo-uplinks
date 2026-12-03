@@ -36,6 +36,6 @@
   },
   "csharpNamespace": "GonogoRealFuelsUplink",
   "client": {
-    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@releases/uplinks/releases/realfuels/0.0.0-development/realfuels.client.js"
+    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@realfuels-client-v0.0.0-development/uplinks/releases/realfuels/0.0.0-development/realfuels.client.js"
   }
 }

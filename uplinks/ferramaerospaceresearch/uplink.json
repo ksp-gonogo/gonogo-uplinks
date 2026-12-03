@@ -35,6 +35,6 @@
   },
   "csharpNamespace": "GonogoFerramAerospaceResearchUplink",
   "client": {
-    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@releases/uplinks/releases/aero/0.0.0-development/aero.client.js"
+    "url": "https://cdn.jsdelivr.net/gh/ksp-gonogo/gonogo-uplinks@aero-client-v0.0.0-development/uplinks/releases/aero/0.0.0-development/aero.client.js"
   }
 }
