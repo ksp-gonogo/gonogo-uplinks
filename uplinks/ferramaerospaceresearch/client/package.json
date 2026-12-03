@@ -23,13 +23,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@ksp-gonogo/ui-kit": "file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.52-4e3fc146b1c3.tgz",
+    "@ksp-gonogo/ui-kit": "file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.53-9bbbc1dc4d80.tgz",
     "styled-components": "^6.6.0"
   },
   "devDependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
-    "@ksp-gonogo/sitrep-sdk": "file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.52-9bb2b19e58a0.tgz",
-    "@ksp-gonogo/uplink-tools": "file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.52-f3e653633167.tgz",
+    "@ksp-gonogo/sitrep-sdk": "file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.53-b9aed3a4fec3.tgz",
+    "@ksp-gonogo/uplink-tools": "file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.53-412a4de6a902.tgz",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/jest-axe": "^3.5.9",
