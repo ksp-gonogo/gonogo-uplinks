@@ -288,7 +288,7 @@ namespace Gonogo.KosUplink.Sim
             lastT = Session.State.T;
             if (WritesCompiled())
             {
-                lock (KosShared.Gate)
+                lock (KosShared.Hold(KosShared.Shared.Pack))
                 {
                     clock.Advance(dt);
                 }

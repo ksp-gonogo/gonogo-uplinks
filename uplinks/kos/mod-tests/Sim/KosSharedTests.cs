@@ -4,6 +4,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Gonogo.KosUplink.Sim;
+using kOS.Safe;
+using kOS.Safe.Compilation;
+using kOS.Safe.Compilation.KS;
+using kOS.Safe.Execution;
+using kOS.Safe.Persistence;
+using kOS.Safe.Utilities;
 using Xunit;
 
 namespace Gonogo.KosUplink.Tests.Sim
@@ -53,9 +59,6 @@ namespace Gonogo.KosUplink.Tests.Sim
 
         [Theory]
         [InlineData("print \"before\". wait 0. runpath(\"lib.ks\").")]
-        [InlineData("print \"before\". wait 0. writejson(list(1, 2), \"a.json\").")]
-        [InlineData("writejson(list(1, 2), \"a.json\"). print \"before\". wait 0. print readjson(\"a.json\"):length.")]
-        [InlineData("print \"before\". wait 0. log \"x\" to \"a.txt\".")]
         public void A_tick_that_reaches_what_every_CPU_shares_waits_for_the_lock(string script)
         {
             var session = Open(script + "\nprint \"after\".\nwait 1.\n");
@@ -85,10 +88,13 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.Null(failed);
         }
 
-        [Fact]
-        public void A_tick_that_reaches_none_of_it_runs_while_another_thread_holds_the_lock()
+        [Theory]
+        [InlineData("print sqrt(16) + 1.")]
+        [InlineData("writejson(list(1, 2), \"a.json\"). print readjson(\"a.json\"):length.")]
+        [InlineData("log \"x\" to \"a.txt\". print exists(\"a.txt\"). copypath(\"a.txt\", \"b.txt\"). deletepath(\"b.txt\").")]
+        public void A_tick_that_reaches_none_of_it_runs_while_another_thread_holds_the_lock(string work)
         {
-            var session = Open("print \"before\". wait 0. print sqrt(16) + 1. print \"after\".\nwait 1.\n");
+            var session = Open("print \"before\". wait 0. " + work + " print \"after\".\nwait 1.\n");
             var tick = StepUntil(session, 0, "print:before");
             var done = new ManualResetEventSlim();
 
@@ -144,6 +150,122 @@ namespace Gonogo.KosUplink.Tests.Sim
             {
                 Directory.Delete(archive, recursive: true);
             }
+        }
+    }
+
+    /// <summary>
+    /// Shows that kOS's instruction ids, handed out from one counter every compile and
+    /// every unpacked .ksm draws on, repeat within one program when threads draw together.
+    /// </summary>
+    [Collection(KosStressCollection.Name)]
+    public class KosInstructionIdTests
+    {
+        public KosInstructionIdTests() => HeadlessKos.Start();
+
+        const string Source = "set total to 0. until total >= 3 { set total to total + 1. print \"n\" + total + sqrt(total). if total = 2 { log total to \"a.log\". } }";
+
+        sealed class Named : InternalPath
+        {
+            readonly string name;
+            public Named(string name) => this.name = name;
+            public override string Line(int line) => Source;
+            public override string ToString() => name;
+        }
+
+        static List<CodePart> Compile()
+        {
+            var shared = new SimShared { ScriptHandler = new SimScript() };
+            var functions = new SimFunctionManager(shared);
+            functions.Load();
+            var options = new CompilerOptions
+            {
+                LoadProgramsInSameAddressSpace = false,
+                FuncManager = functions,
+                BindManager = new SimBindingManager(shared),
+                IsCalledFromRun = true,
+            };
+            return shared.ScriptHandler.Compile(new Named("a.ks"), 1, Source, "program", options);
+        }
+
+        static List<CodePart> Unpack(byte[] bytes)
+        {
+            lock (KosShared.Hold(KosShared.Shared.Run))
+            {
+                return CompiledObject.UnPack(new Named("a.ksm"), "0", bytes);
+            }
+        }
+
+        static string? Repeated(IEnumerable<CodePart> parts)
+        {
+            var seen = new HashSet<int>();
+            foreach (var part in parts)
+            {
+                foreach (var code in part.MergeSections())
+                {
+                    if (!seen.Add(code.Id))
+                    {
+                        return $"instruction id {code.Id} given twice";
+                    }
+                }
+            }
+            return null;
+        }
+
+        static string? Hammer(KosShared.Shared lockKind, Func<List<CodePart>> make)
+        {
+            string? seen = null;
+            KosShared.Unguarded = lockKind;
+            try
+            {
+                for (var round = 0; round < 200 && seen == null; round++)
+                {
+                    var found = new string?[8];
+                    var threads = Enumerable.Range(0, 8).Select(n => new Thread(() =>
+                    {
+                        try
+                        {
+                            for (var i = 0; i < 20 && found[n] == null; i++)
+                            {
+                                found[n] = Repeated(make());
+                            }
+                        }
+                        catch (Exception e)
+                        {
+                            found[n] = e.Message;
+                        }
+                    })).ToList();
+                    threads.ForEach(t => t.Start());
+                    threads.ForEach(t => t.Join());
+                    seen = found.FirstOrDefault(f => f != null);
+                }
+            }
+            finally
+            {
+                KosShared.Unguarded = KosShared.Shared.None;
+            }
+            return seen;
+        }
+
+        [Fact]
+        public void Compiles_on_several_threads_give_each_program_its_own_instruction_ids() =>
+            Assert.Null(Hammer(KosShared.Shared.None, () => Compile()));
+
+        [Fact]
+        public void Compiles_on_several_threads_without_the_lock_are_seen_to_repeat_an_instruction_id() =>
+            Assert.NotNull(Hammer(KosShared.Shared.Compile, () => Compile()));
+
+        [PacksCompiledFilesFact]
+        public void Unpacks_on_several_threads_give_each_program_its_own_instruction_ids()
+        {
+            var bytes = new FileContent(Compile()).Bytes;
+            Assert.Null(Hammer(KosShared.Shared.None, () => Unpack(bytes)));
+        }
+
+        [PacksCompiledFilesFact]
+        public void Unpacks_on_several_threads_without_the_lock_are_seen_to_repeat_an_instruction_id()
+        {
+            var bytes = new FileContent(Compile()).Bytes;
+            Assert.NotNull(Hammer(KosShared.Shared.Run, () => Unpack(bytes)));
         }
     }
 

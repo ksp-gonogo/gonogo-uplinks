@@ -6,7 +6,7 @@ lock steering to heading(90, max(0, 90 - ship:altitude / (10 + sid))).
 // kOS keeps seeded generators in one table for every CPU, so each session takes a key of its own.
 randomseed("seed" + sid, 100 + sid).
 set i to 0.
-until i >= 16 {
+until i >= __PASSES__ {
   set height to round(ship:altitude).
   log "s" + sid + " i" + i to "flight.log".
   log "s" + sid + " i" + i to "0:/shared.log".
