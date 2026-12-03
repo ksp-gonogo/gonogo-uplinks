@@ -16,5 +16,5 @@
   "contractMinor": 12,
   "bundleUrl": "realfuels/realfuels.client.js",
   "integrity": "",
-  "sdkVersion": "1.1.0-rc.53"
+  "sdkVersion": "2.0.0-rc.54"
 }
