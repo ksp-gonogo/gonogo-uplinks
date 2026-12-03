@@ -249,8 +249,12 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     // One real 0% on the panel (AltLoRes) and no second one standing in for
     // the type nobody read.
+    const rows = () =>
+      Array.from(panel.querySelectorAll("[data-coverage-row]")).map(
+        (row) => row.textContent ?? "",
+      );
     await waitFor(() =>
-      expect(visibleText(panel).match(/0%/g) ?? []).toHaveLength(1),
+      expect(rows().join("|").match(/0\s?%/g) ?? []).toHaveLength(1),
     );
     expect(visibleText(panel)).toContain(NULL_DISPLAY);
   });
@@ -351,6 +355,51 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     await expectNoA11yViolations(container);
   });
+  it("starts collapsed to one summary line holding the mean of the known scan types, and expands on press", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
+    const meta = { quality: Quality.Loaded, source: "scansat" };
+    act(() => {
+      transport.emit("scansat.available", true, meta);
+    });
+    const panel = await screen.findByRole("region", {
+      name: /Scan coverage for Kerbin/i,
+    });
+    await waitFor(() =>
+      expect(transport.isSubscribed("scansat.coverage.Kerbin.2")).toBe(true),
+    );
+    act(() => {
+      transport.emit("scansat.coverage.Kerbin.2", 20, meta);
+      transport.emit("scansat.coverage.Kerbin.1", 40, meta);
+    });
+
+    const toggle = within(panel).getByRole("button", { name: /coverage/i });
+    await waitFor(() => expect(visibleText(panel)).toContain("30%"));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(panel).getByText("Biome")).not.toBeVisible();
+
+    act(() => {
+      toggle.click();
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(panel).getByText("Biome")).toBeVisible();
+
+    act(() => {
+      toggle.click();
+    });
+    expect(within(panel).getByText("Biome")).not.toBeVisible();
+  });
+
   it("registers under the label a locked panel is titled with", () => {
     const panel = getAugmentsForSlot("ground-track.sections").find(
       (augment) => augment.id === "scansat-coverage-panel",

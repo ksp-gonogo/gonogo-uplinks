@@ -23,6 +23,8 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  ChevronDownIcon,
+  ChevronRightIcon,
   LockScope,
   type LockSummary,
   NULL_DISPLAY,
@@ -32,7 +34,7 @@ import {
   useWidgetScope,
 } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
-import { useMemo } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
 import { useSavedLayer } from "../ScanCoverage/useSavedLayer.js";
 import type { SCANType } from "../schema.js";
@@ -63,6 +65,18 @@ function coveragePanel(read: CoverageRead) {
   // universal segment carries no props.
   const bodyName = useWidgetScope("ground-track")?.bodyName;
   const show = useAugmentSettings(COVERAGE_PANEL_ID).values.show !== false;
+  const [open, setOpen] = useState(false);
+  const [reads, setReads] = useState<ReadonlyMap<SCANType, number>>(new Map());
+  const report = useCallback((type: SCANType, pct: number | null) => {
+    setReads((prev) => {
+      if (prev.get(type) === (pct ?? undefined)) return prev;
+      const next = new Map(prev);
+      if (pct == null) next.delete(type);
+      else next.set(type, pct);
+      return next;
+    });
+  }, []);
+  const rowsId = useId();
 
   // Aggregate per-type range state across every scanning vessel on this
   // body: a type is "best" if any sensor is bestRange, "scanning" if any
@@ -93,23 +107,38 @@ function coveragePanel(read: CoverageRead) {
       aria-label={`Scan coverage for ${bodyName}`}
       style={COVERAGE_COLUMN}
     >
-      {/* One lock scope per row: a scan type the save has not unlocked
-          (Alt Hi wants Advanced Electrics) replaces its own row, and the
-          others keep drawing. */}
-      {COVERAGE_TYPES.map(({ type, label }) => (
-        <LockScope
-          key={type}
-          fallback={(lock) => <LockedCoverageRow label={label} lock={lock} />}
-        >
-          <CoverageRow
-            bodyName={bodyName}
-            scanType={type}
-            label={label}
-            range={rangeByType.get(type)}
-            read={read}
-          />
-        </LockScope>
-      ))}
+      <CoverageSummary
+        reads={reads}
+        open={open}
+        controls={rowsId}
+        onToggle={() => setOpen((o) => !o)}
+      />
+      {/* The rows stay mounted while collapsed: each one reports its figure up
+          for the summary, and a row is where a locked scan type is caught, so
+          the summary cannot read the Topics itself without locking the panel. */}
+      <div
+        id={rowsId}
+        style={open ? COVERAGE_ROWS : COVERAGE_ROWS_HIDDEN}
+      >
+        {/* One lock scope per row: a scan type the save has not unlocked
+            (Alt Hi wants Advanced Electrics) replaces its own row, and the
+            others keep drawing. */}
+        {COVERAGE_TYPES.map(({ type, label }) => (
+          <LockScope
+            key={type}
+            fallback={(lock) => <LockedCoverageRow label={label} lock={lock} />}
+          >
+            <CoverageRow
+              bodyName={bodyName}
+              scanType={type}
+              label={label}
+              range={rangeByType.get(type)}
+              read={read}
+              onRead={report}
+            />
+          </LockScope>
+        ))}
+      </div>
     </section>
   );
 }
@@ -157,20 +186,71 @@ const CoveragePanel = () => coveragePanel(readStreamCoverage);
 /** The same panel in Planning, reading the save's coverage. */
 const CoveragePanelPlanning = () => coveragePanel(readSavedCoverage);
 
+/**
+ * The collapsed face of the coverage readout: the mean of the scan types whose
+ * percentage is known for the mapped body (`reads`), with a button that shows
+ * or hides the per-type rows. Locked and unread types are left out of the mean,
+ * and with none known it draws the null token.
+ */
+function CoverageSummary({
+  reads,
+  open,
+  controls,
+  onToggle,
+}: Readonly<{
+  reads: ReadonlyMap<SCANType, number>;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}>) {
+  const known = [...reads.values()];
+  const mean =
+    known.length === 0
+      ? null
+      : Math.max(
+          0,
+          Math.min(100, known.reduce((a, b) => a + b, 0) / known.length),
+        );
+  return (
+    <button
+      type="button"
+      style={SUMMARY_BUTTON}
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      <span style={CHEVRON}>
+        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+      </span>
+      <span style={LABEL}>Coverage</span>
+      <span style={COVERAGE_VALUE}>
+        <Unit value={mean == null ? null : value("%", mean)} decimals={0} />
+      </span>
+    </button>
+  );
+}
+
 function CoverageRow({
   bodyName,
   scanType,
   label,
   range,
   read,
+  onRead,
 }: Readonly<{
   bodyName: string;
   scanType: SCANType;
   label: string;
   range: { inRange: boolean; bestRange: boolean } | undefined;
   read: CoverageRead;
+  onRead: (type: SCANType, pct: number | null) => void;
 }>) {
   const pct = read(bodyName, scanType);
+  const known = typeof pct === "number" ? pct : null;
+  useEffect(() => {
+    onRead(scanType, known);
+    return () => onRead(scanType, null);
+  }, [onRead, scanType, known]);
   // Null, not 0. "0% scanned" says this body is untouched, and it is the
   // figure an operator plans a whole mapping campaign around: read off a scan
   // type whose percentage never arrived, it sends them to fly a survey that
@@ -247,6 +327,34 @@ const COVERAGE_COLUMN: CSSProperties = {
   paddingTop: "var(--inset-below-rule)",
   marginTop: "var(--gap-related-compact)",
   borderTop: "1px solid var(--color-surface-raised)",
+};
+
+const COVERAGE_ROWS: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "3px",
+};
+
+const COVERAGE_ROWS_HIDDEN: CSSProperties = { display: "none" };
+
+const SUMMARY_BUTTON: CSSProperties = {
+  display: "flex",
+  alignItems: "baseline",
+  gap: "6px",
+  width: "100%",
+  padding: 0,
+  background: "none",
+  border: "none",
+  font: "inherit",
+  cursor: "pointer",
+  textAlign: "left",
+};
+
+const CHEVRON: CSSProperties = {
+  display: "inline-flex",
+  alignSelf: "center",
+  flexShrink: 0,
+  color: "var(--color-text-faint)",
 };
 
 const COVERAGE_GRID: CSSProperties = {

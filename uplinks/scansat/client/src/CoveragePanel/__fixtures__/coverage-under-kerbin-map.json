@@ -9,10 +9,9 @@
       "default"
     ],
     "hero": true,
-    "caption": "Map View over Kerbin with SCANsat's per-scan-type coverage rows beneath the map, and which types a satellite is scanning right now",
+    "caption": "Map View over Kerbin with SCANsat's coverage beneath the map, collapsed to its mean across the scan types; pressing it opens the per-scan-type rows",
     "paints": [
-      "Alt Hi",
-      "Biome"
+      "Coverage"
     ]
   },
   "_stream": {
