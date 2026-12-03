@@ -15,6 +15,11 @@ import {
 const ANSWER_SECONDS = 30;
 /** Seconds a request waits for a simulation that says when it takes a command to take the one that carries it. */
 const TAKEN_SECONDS = 600;
+/** What the stream says of a command it refused because no game was connected, and of one it accepted and can never send. */
+const NO_CLIENT = "noClient";
+const UNDELIVERED = "E_UNDELIVERED";
+/** What the operator reads when a request cannot reach the game's simulation. */
+const COULD_NOT_REACH = "Could not reach kOS";
 /** How the answer that says a command was taken starts. It answers no request. */
 const TAKEN_MARK = '{"taken":true';
 /** The most requests one command carries, and the most characters of them. */
@@ -67,7 +72,7 @@ function stopAfter(requestId: string, seconds: number): void {
     if (!take(requestId)) return;
     /* An open answered after this still opened a simulation, which nobody would close. */
     if (pending.opens) unwanted.add(requestId);
-    pending.reject(new Error("Could not reach kOS"));
+    pending.reject(new Error(COULD_NOT_REACH));
   }, seconds * 1000);
 }
 
@@ -87,6 +92,21 @@ function carry(command: string, ids: readonly string[]): void {
   const still = ids.filter((id) => waiting.has(id));
   for (const id of still) (waiting.get(id) as Waiting).command = command;
   if (still.length > 0) carried.set(command, new Set(still));
+}
+
+/*
+ * Ends every request still waiting, the ones not yet sent among them, for the
+ * answer the game can no longer send over a stream that has dropped.
+ */
+function loseLink(): void {
+  queued.length = 0;
+  for (const id of [...waiting.keys()]) {
+    const pending = take(id);
+    if (!pending) continue;
+    /* An open answered after this still opened a simulation, which nobody would close. */
+    if (pending.opens) unwanted.add(id);
+    pending.reject(new Error(COULD_NOT_REACH));
+  }
 }
 
 /* One subscription to the answers per stream, shared by every request. */
@@ -123,6 +143,15 @@ function listen(client: TelemetryClient): { batches: boolean; sessions: boolean;
       pending.reject(e instanceof Error ? e : new Error(String(e)));
     }
   });
+  /* A stream that cannot say when it drops leaves a request to the wait it already has. */
+  const stopAnswers = heard.stop;
+  const stopLink = client.onConnectionChange?.((connected) => {
+    if (!connected) loseLink();
+  });
+  heard.stop = () => {
+    stopAnswers();
+    stopLink?.();
+  };
   listening = heard;
   return heard;
 }
@@ -144,6 +173,9 @@ function refusal(e: unknown, check: boolean): string {
     const v = typeof e === "object" && e !== null ? Reflect.get(e, name) : undefined;
     return typeof v === "string" && v !== "" ? v : undefined;
   };
+  /* A command the stream refused for want of a connection carries the transport's `code` and no `errorCode`: nothing reached kOS to refuse it. */
+  const carried = field("code");
+  if (carried === NO_CLIENT || carried === UNDELIVERED) return COULD_NOT_REACH;
   const code = field("errorCode");
   if (code === CommandErrorCode.NotUnlocked)
     return check

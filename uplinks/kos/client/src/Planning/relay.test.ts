@@ -9,6 +9,30 @@ import "../uplink.js";
 import { BOOT_FILE_STEP, KosRun } from "./pilot/kosRun.js";
 import { relay } from "./relay.js";
 
+type LinkStatus = "connected" | "reconnecting" | "error" | "disconnected";
+
+/** A stub whose link to the game the test drops and restores, announcing each change the way a socket does. */
+class LinkTransport extends StubTransport {
+  private current: LinkStatus = "connected";
+  private readonly listeners = new Set<(status: LinkStatus) => void>();
+
+  constructor() {
+    super();
+    /* The base class holds `status` as an own field, which a getter on this class would never be asked for. */
+    Object.defineProperty(this, "status", { get: () => this.current });
+  }
+
+  override onStatusChange(listener: (status: LinkStatus) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  setLink(status: LinkStatus): void {
+    this.current = status;
+    for (const listener of this.listeners) listener(status);
+  }
+}
+
 const boot: PilotPlanStep = { id: "boot", kind: BOOT_FILE_STEP, inputs: { boots: JSON.stringify([["flight", "boot/launch.ks"]]) } };
 const state = { t: 0, body: "Kerbin", status: "prelaunch", stage: 0, stageResources: {} } as unknown as PilotState;
 
@@ -42,6 +66,20 @@ describe("a predicted run whose kOS simulation the game refuses", () => {
     await run.step(state);
 
     expect(run.cannotFollow).toBe("kOS refused the simulation: the game is not in the VAB or SPH");
+  });
+
+  it("says kOS could not be reached when the stream refused the command for want of a connection", async () => {
+    const transport = new StubTransport();
+    transport.setCommandHandler((command) => {
+      if (command === "kos.sim") throw Object.assign(new Error("not sent"), { code: "noClient" });
+      return { success: true };
+    });
+    setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+    const run = new KosRun([boot], { send: relay });
+
+    await run.step(state);
+
+    expect(run.cannotFollow).toBe("Could not reach kOS");
   });
 
   it("says why in the refusal's sentence when the game gave no words of its own", async () => {
@@ -459,5 +497,89 @@ describe("requests to a kOS simulation that says when it takes a command", () =>
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(await answers).toEqual(["Could not reach kOS"]);
+  });
+});
+
+describe("requests to a kOS simulation whose stream to the game drops", () => {
+  const settled = (asked: Promise<unknown>[]) =>
+    Promise.allSettled(asked).then((all) => all.map((a) => (a.status === "rejected" ? (a.reason as Error).message : a.value)));
+
+  /** A game that opens a simulation, then takes a command (when `takes`) and never answers it. */
+  function silentGame(takes: boolean) {
+    const transport = new LinkTransport();
+    transport.setCommandHandler((command, args) => {
+      if (command !== "kos.sim" && command !== "kos.sim.session") return { success: true };
+      const sent = args as { requestId: string; body: string };
+      const body = JSON.parse(sent.body) as { op?: string };
+      const emit = (answer: unknown) => transport.emit("kos.sim.result", { requestId: sent.requestId, body: JSON.stringify(answer) });
+      if (body.op === "open") {
+        emit({ taken: true, waited: 0 });
+        emit({ session: 1, batches: true, sessions: true });
+      } else if (takes) emit({ taken: true, waited: 0 });
+      return { success: true };
+    });
+    setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+    return transport;
+  }
+
+  it("each stop at once with kOS not reached, where the game has yet to take the command", async () => {
+    vi.useFakeTimers();
+    const transport = silentGame(false);
+    await relay({ op: "open" });
+
+    const answers = settled([relay({ op: "review" }), relay({ op: "review" })]);
+    await vi.advanceTimersByTimeAsync(1);
+    transport.setLink("reconnecting");
+
+    expect(await answers).toEqual(["Could not reach kOS", "Could not reach kOS"]);
+  });
+
+  it("each stop at once with kOS not reached, where the game took the command and has yet to answer", async () => {
+    vi.useFakeTimers();
+    const transport = silentGame(true);
+    await relay({ op: "open" });
+
+    const answers = settled([relay({ op: "review" })]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    transport.setLink("error");
+
+    expect(await answers).toEqual(["Could not reach kOS"]);
+  });
+
+  it("are not answered by a stream that came back, whose game has no memory of them", async () => {
+    vi.useFakeTimers();
+    const transport = silentGame(true);
+    await relay({ op: "open" });
+
+    const answers = settled([relay({ op: "review" })]);
+    await vi.advanceTimersByTimeAsync(1);
+    transport.setLink("reconnecting");
+    transport.setLink("connected");
+
+    expect(await answers).toEqual(["Could not reach kOS"]);
+  });
+
+  it("stop with kOS not reached for a command refused while the stream is down", async () => {
+    const transport = new LinkTransport();
+    transport.setLink("reconnecting");
+    transport.setCommandHandler(() => {
+      throw Object.assign(new Error("not sent"), { code: "noClient" });
+    });
+    setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+
+    await expect(relay({ op: "open" })).rejects.toThrow("Could not reach kOS");
+  });
+
+  it("keep waiting out the 10 minutes a queue holds a command on a stream that stays up", async () => {
+    vi.useFakeTimers();
+    queueingGame(590_000, 5_000);
+    const opened = relay({ op: "open" });
+    await vi.advanceTimersByTimeAsync(1);
+    await opened;
+
+    const answers = settled([relay({ op: "review" })]);
+    await vi.advanceTimersByTimeAsync(595_001);
+
+    expect(await answers).toEqual([{ held: 0 }]);
   });
 });
