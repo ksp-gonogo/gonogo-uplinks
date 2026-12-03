@@ -8,7 +8,7 @@
  * name the app stopped exporting builds and tests clean and throws only at load.
  * This builds the app's externals and SDK host from the gonogo checkout's source,
  * writes the app's import map into a page, and imports each newest bundle from
- * the releases branch in Chromium. A planted bundle importing a name that does
+ * its client tag (the releases branch for an Uplink with none yet) in Chromium. A planted bundle importing a name that does
  * not exist must fail or the check reports BLIND.
  *
  * Exits 0 when every bundle loads, 1 when one does not, 2 when BLIND.
@@ -62,18 +62,54 @@ function git(cwd, ...args) {
   return run.stdout;
 }
 
-/** Every Uplink's newest bundle on `ref`, its source included. */
-function newestBundles(root, ref) {
-  const base = "uplinks/releases";
+const CLIENT_TAG = /^(.+)-client-v(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/;
+const BUNDLE_ROOT = "uplinks/releases";
+
+/** The newest client tag of each Uplink, from tag names: `{ id, version, tag }` per Uplink. */
+export function newestClientTags(tags) {
+  const byId = new Map();
+  for (const tag of tags) {
+    const match = CLIENT_TAG.exec(tag);
+    if (match) byId.set(match[1], [...(byId.get(match[1]) ?? []), match[2]]);
+  }
+  return [...byId].map(([id, versions]) => {
+    const version = newestVersion(versions);
+    return { id, version, tag: `${id}-client-v${version}` };
+  });
+}
+
+/**
+ * Every Uplink's newest bundle, its source included. An Uplink's releases live
+ * under tags of their own, `<id>-client-v<version>`, so its newest is the
+ * highest such tag. One not yet published that way is read from the older
+ * `releases` branch `fallbackRef` when that exists.
+ */
+function newestBundles(root, fallbackRef) {
+  const tagged = newestClientTags(git(root, "tag", "--list", "*-client-v*").split("\n").filter(Boolean)).map(
+    ({ id, version, tag }) => ({
+      id,
+      version,
+      source: git(root, "show", `${tag}:${BUNDLE_ROOT}/${id}/${version}/${id}.client.js`),
+    }),
+  );
+  const have = new Set(tagged.map((bundle) => bundle.id));
+  const branchExists = spawnSync("git", ["rev-parse", "--verify", "--quiet", fallbackRef], { cwd: root }).status === 0;
   const names = (path) =>
-    git(root, "ls-tree", "--name-only", `${ref}:${path}`)
+    git(root, "ls-tree", "--name-only", `${fallbackRef}:${path}`)
       .split("\n")
       .filter(Boolean);
-  return names(base).map((id) => {
-    const versions = names(`${base}/${id}`).filter((version) => /^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version));
-    const version = newestVersion(versions);
-    return { id, version, source: git(root, "show", `${ref}:${base}/${id}/${version}/${id}.client.js`) };
-  });
+  const branch = !branchExists
+    ? []
+    : names(BUNDLE_ROOT)
+        .filter((id) => !have.has(id))
+        .map((id) => {
+          const versions = names(`${BUNDLE_ROOT}/${id}`).filter((version) => /^\d+\.\d+\.\d+(-rc\.\d+)?$/.test(version));
+          const version = newestVersion(versions);
+          return { id, version, source: git(root, "show", `${fallbackRef}:${BUNDLE_ROOT}/${id}/${version}/${id}.client.js`) };
+        });
+  const found = [...tagged, ...branch];
+  if (found.length === 0) throw new Error(`found no published client: no *-client-v* tag and nothing under ${fallbackRef}`);
+  return found;
 }
 
 /** Maps each package in the checkout to its source, so the externals need no package build. */

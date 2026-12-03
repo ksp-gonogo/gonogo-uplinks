@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { externalEntries, missingExport, newestVersion, PLANTED_EXPORT, verdict } from "./published-bundle-check.mjs";
+import { externalEntries, missingExport, newestClientTags, newestVersion, PLANTED_EXPORT, verdict } from "./published-bundle-check.mjs";
 
 const linkError = (name) => `SyntaxError: The requested module '@ksp-gonogo/ui-kit' does not provide an export named '${name}'`;
 const plantedFailed = { ok: false, message: linkError(PLANTED_EXPORT) };
@@ -36,4 +36,22 @@ test("the import map entries come from the sdk's list, and an empty list is refu
     ["@ksp-gonogo/ui-kit", "ext-ui-kit"],
   ]);
   assert.throws(() => externalEntries("nothing"), /no entries/);
+});
+
+test("the newest client tag of each Uplink wins, prereleases included and other tags ignored", () => {
+  assert.deepEqual(
+    newestClientTags([
+      "aero-client-v1.0.0",
+      "aero-client-v1.1.0-rc.2",
+      "aero-client-v1.1.0-rc.10",
+      "aero-v1.2.0",
+      "kos-client-v2.0.0-rc.1",
+      "kos-client-v2.0.0",
+      "releases",
+    ]),
+    [
+      { id: "aero", version: "1.1.0-rc.10", tag: "aero-client-v1.1.0-rc.10" },
+      { id: "kos", version: "2.0.0", tag: "kos-client-v2.0.0" },
+    ],
+  );
 });

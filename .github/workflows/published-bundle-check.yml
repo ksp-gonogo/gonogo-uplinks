@@ -3,8 +3,8 @@
 # A bundle keeps its bare imports until the app's import map resolves them, so a
 # name gonogo stops exporting shows only when the app loads the bundle. This
 # builds the app's externals from the head of ksp-gonogo/gonogo `ci-dev` and
-# imports each newest bundle on the `releases` branch in Chromium. The run goes
-# red and its summary names the Uplink and the missing export. Nothing depends
+# imports each Uplink's newest client tag (`<id>-client-v<version>`, or the
+# `releases` branch for one with none yet) in Chromium. The run goes red and its summary names the Uplink and the missing export. Nothing depends
 # on it and it is no required check, so it blocks nothing.
 #
 # A scheduled run uses the copy of this file on `main` and only dispatches this
@@ -48,7 +48,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch the published bundles
-        run: git fetch --no-tags origin +refs/heads/releases:refs/remotes/origin/releases
+        run: |
+          git fetch --tags --force origin
+          git fetch --no-tags origin +refs/heads/releases:refs/remotes/origin/releases
 
       - uses: actions/checkout@v4
         with:
