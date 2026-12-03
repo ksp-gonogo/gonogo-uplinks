@@ -856,7 +856,13 @@ export class KosRun implements PilotRun {
   /* A mark with whose it is, what its script holds from then on, and the step that gives what it waits for. */
   private marked(e: WireEvent, mark: PilotEvent, source: string, program: Program | undefined): PilotEvent {
     if (e.kind === "conflict") return mark;
-    const whose = { ...mark, ...(mark.source !== undefined ? { source } : {}), runner: e.cpu };
+    const started = e.kind === "waits" ? program?.step : undefined;
+    const whose = {
+      ...mark,
+      ...(mark.source !== undefined ? { source } : {}),
+      runner: e.cpu,
+      ...(started !== undefined ? { startedBy: started } : {}),
+    };
     const given = e.kind === "waits" ? this.giver(e.cpu, program, e.text) : undefined;
     return this.withHolds(e, source, given === undefined ? whose : { ...whose, givenBy: given });
   }
@@ -932,6 +938,19 @@ const IDLE: PilotRun = {
   step: () => ({ throttle: 0 }),
 };
 
+/** What the plan says beside each kOS step of a prediction made in flight, where no script is predicted. */
+export const NOT_IN_FLIGHT = "Not known: scripts are not predicted in flight yet";
+
+const KOS_STEPS: ReadonlySet<string> = new Set([BOOT_FILE_STEP, BOOT_FILES_STEP, SCRIPT_STEP, WAIT_SCRIPT_STEP]);
+
+/** The run of a plan flown in flight: covers nothing, and says on each kOS step why it is not known. */
+function notInFlight(plan: readonly PilotPlanStep[]): PilotRun {
+  const events: PilotEvent[] = plan
+    .filter((s) => KOS_STEPS.has(s.kind))
+    .map((s) => ({ t: 0, kind: "note", text: NOT_IN_FLIGHT, step: s.id, tone: "caution" }));
+  return events.length === 0 ? IDLE : { ...IDLE, events };
+}
+
 /**
  * The craft's own kOS scripts as a pilot for predicted runs: its boot files
  * from the pad, and each "kOS script" step's file when the flight reaches it,
@@ -942,7 +961,8 @@ export const kosPilot: Pilot = {
   id: "kos",
   alongside: true,
   begin(plan, _hand, flying, settings, link?: PilotLink): PilotRun {
-    if (flying || !link) return IDLE;
+    if (flying) return notInFlight(plan);
+    if (!link) return IDLE;
     const tags = (settings as Partial<KosPilotSettings> | undefined)?.tags;
     const run = new KosRun(plan, link, Array.isArray(tags) ? tags : null);
     return run.covers.size > 0 ? run : IDLE;

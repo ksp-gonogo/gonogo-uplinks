@@ -9,6 +9,7 @@ import {
   KosRun,
   kosPilot,
   markOf,
+  NOT_IN_FLIGHT,
   noCpuText,
   type ReviewAnswer,
   SCRIPT_STEP,
@@ -739,5 +740,29 @@ describe("the simulation a predicted run holds in the game", () => {
 
     const keys = sent.filter((m) => m.op === "open").map((m) => m.key);
     expect(new Set(keys).size).toBe(2);
+  });
+});
+
+describe("a plan with kOS steps predicted from a craft in flight", () => {
+  const boot: PilotPlanStep = { id: "b", kind: BOOT_FILE_STEP, inputs: {} };
+  const wait: PilotPlanStep = { id: "w", kind: WAIT_SCRIPT_STEP, inputs: { cpu: "flight", file: "launch.ks" } };
+  const other: PilotPlanStep = { id: "o", kind: "wait", inputs: {} };
+
+  it("covers nothing and says on each kOS step why it is not known", () => {
+    const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+    const run = kosPilot.begin([boot, other, wait], undefined, true, { tags: ["flight"] }, l);
+
+    expect(sent).toEqual([]);
+    expect(run.covers.size).toBe(0);
+    expect(run.events).toEqual([
+      { t: 0, kind: "note", text: NOT_IN_FLIGHT, step: "b", tone: "caution" },
+      { t: 0, kind: "note", text: NOT_IN_FLIGHT, step: "w", tone: "caution" },
+    ]);
+    expect(NOT_IN_FLIGHT).toBe("Not known: scripts are not predicted in flight yet");
+  });
+
+  it("says nothing for a plan with no kOS step", () => {
+    const { link: l } = link(() => ({ held: 0, command: FULL }));
+    expect(kosPilot.begin([other], undefined, true, { tags: ["flight"] }, l).events).toEqual([]);
   });
 });
