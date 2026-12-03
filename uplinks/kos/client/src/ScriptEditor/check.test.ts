@@ -134,7 +134,12 @@ describe("the check request", () => {
 
     expect(found).toEqual([{ line: 2, column: null, message: "bad" }]);
     const sent = transport.sentCommands.find((c) => c.command === "kos.sim");
-    expect(JSON.parse((sent?.args as { body: string }).body)).toEqual({ op: "check", path: "launch.ks", text: "print 1.\nset x to .\n" });
+    expect(JSON.parse((sent?.args as { body: string }).body)).toEqual({
+      op: "check",
+      path: "launch.ks",
+      text: "print 1.\nset x to .\n",
+      taken: true,
+    });
   });
 
   it("rejects with no game connected", async () => {

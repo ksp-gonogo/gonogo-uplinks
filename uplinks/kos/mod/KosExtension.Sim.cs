@@ -49,7 +49,8 @@ namespace Gonogo.KosUplink
                     return CommandResult.Fail(KosErrorCodes.NotInEditor, "the game is not in the VAB or SPH");
                 }
                 _simOpen = true;
-                _sim.Submit(a.RequestId, open);
+                /* The open queued is the game's own, which carries nothing of what was asked. */
+                _sim.Submit(a.RequestId, open, taken: KosSimHost.AsksWhenTaken(a.Body));
                 return CommandResult.Ok();
             });
             host.AddCommandHandler<KosSimSessionArgs, CommandResult>(KosChannels.SimSessionCommand, StepSim);

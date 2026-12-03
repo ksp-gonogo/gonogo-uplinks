@@ -5,8 +5,18 @@ import {
   type TelemetryClient,
 } from "@ksp-gonogo/sitrep-sdk";
 
-/** Seconds a request to the kOS simulation waits for its answer before the run is stopped. */
+/**
+ * Seconds a request to the kOS simulation waits for its answer before the run
+ * is stopped. They run from when the simulation says it has taken the command
+ * that carries the request, and again from each answer to another request of
+ * that command, which it works on in turn. For a simulation that never says
+ * so, they run from when the request was sent.
+ */
 const ANSWER_SECONDS = 30;
+/** Seconds a request waits for a simulation that says when it takes a command to take the one that carries it. */
+const TAKEN_SECONDS = 600;
+/** How the answer that says a command was taken starts. It answers no request. */
+const TAKEN_MARK = '{"taken":true';
 /** The most requests one command carries, and the most characters of them. */
 const BATCH_MOST = 64;
 const BATCH_CHARACTERS = 500_000;
@@ -22,9 +32,19 @@ interface Queued {
 }
 
 let nextRequest = 1;
-/* `batches` and `sessions` are what the game's simulation last said of itself when it opened one. */
-let listening: { client: TelemetryClient; stop: () => void; batches: boolean; sessions: boolean } | undefined;
-const waiting = new Map<string, { resolve: (body: unknown) => void; reject: (e: Error) => void; opens: boolean }>();
+/* `batches` and `sessions` are what the game's simulation last said of itself when it opened one. `takes` is whether it has ever said it took a command. */
+let listening: { client: TelemetryClient; stop: () => void; batches: boolean; sessions: boolean; takes: boolean } | undefined;
+interface Waiting {
+  resolve: (body: unknown) => void;
+  reject: (e: Error) => void;
+  opens: boolean;
+  /* The command that carries it, once it has gone. */
+  command?: string;
+  timer?: ReturnType<typeof setTimeout>;
+}
+const waiting = new Map<string, Waiting>();
+/* The requests still waiting that each command carried, by the command's request id. */
+const carried = new Map<string, Set<string>>();
 const queued: Queued[] = [];
 let sending = false;
 /*
@@ -38,20 +58,59 @@ const opening = new Map<string, { requestId?: string; closed: boolean }>();
 /* The simulations opened and not yet closed, by the key of the run each is for. */
 const opened = new Map<string, unknown>();
 
+/* Stops a request `seconds` from now, in place of whenever it was to be stopped before. */
+function stopAfter(requestId: string, seconds: number): void {
+  const pending = waiting.get(requestId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.timer = setTimeout(() => {
+    if (!take(requestId)) return;
+    /* An open answered after this still opened a simulation, which nobody would close. */
+    if (pending.opens) unwanted.add(requestId);
+    pending.reject(new Error("Could not reach kOS"));
+  }, seconds * 1000);
+}
+
+/* The request that waits under this id, which waits no longer. */
+function take(requestId: string): Waiting | undefined {
+  const pending = waiting.get(requestId);
+  if (!pending) return undefined;
+  waiting.delete(requestId);
+  clearTimeout(pending.timer);
+  const rest = pending.command === undefined ? undefined : carried.get(pending.command);
+  if (rest?.delete(requestId) && rest.size === 0 && pending.command !== undefined) carried.delete(pending.command);
+  return pending;
+}
+
+/* Marks which command carries these requests, so that word of the command reaches each. */
+function carry(command: string, ids: readonly string[]): void {
+  const still = ids.filter((id) => waiting.has(id));
+  for (const id of still) (waiting.get(id) as Waiting).command = command;
+  if (still.length > 0) carried.set(command, new Set(still));
+}
+
 /* One subscription to the answers per stream, shared by every request. */
-function listen(client: TelemetryClient): { batches: boolean; sessions: boolean } {
+function listen(client: TelemetryClient): { batches: boolean; sessions: boolean; takes: boolean } {
   if (listening?.client === client) return listening;
   listening?.stop();
-  const heard = { client, stop: () => {}, batches: false, sessions: false };
+  const heard = { client, stop: () => {}, batches: false, sessions: false, takes: false };
   heard.stop = client.subscribe("kos.sim.result", (payload) => {
     const answer = payload as { requestId?: string; body?: string } | null;
-    const pending = answer?.requestId ? waiting.get(answer.requestId) : undefined;
+    if (answer?.requestId && answer.body?.startsWith(TAKEN_MARK)) {
+      /* Everything sent before the first mark was given the wait of a simulation that sends none. */
+      if (!heard.takes) for (const id of waiting.keys()) stopAfter(id, TAKEN_SECONDS);
+      heard.takes = true;
+      for (const id of carried.get(answer.requestId) ?? []) stopAfter(id, ANSWER_SECONDS);
+      return;
+    }
     if (answer?.requestId && unwanted.delete(answer.requestId)) {
       closeUnwanted(answer.body);
       return;
     }
+    const pending = answer?.requestId ? take(answer.requestId) : undefined;
     if (!answer?.requestId || !pending) return;
-    waiting.delete(answer.requestId);
+    /* One thread works through a command's requests in turn, so an answer to one is when the work on the next began. */
+    if (pending.command !== undefined) for (const id of carried.get(pending.command) ?? []) stopAfter(id, ANSWER_SECONDS);
     try {
       const body = JSON.parse(answer.body ?? "{}") as { error?: string; batches?: boolean; sessions?: boolean };
       if (pending.opens) {
@@ -109,17 +168,14 @@ async function dispatch(
   command: "kos.sim" | "kos.sim.session",
   requestId: string,
   body: string,
-  carried: readonly string[],
+  ids: readonly string[],
   check = false,
 ): Promise<void> {
   const refuse = (e: unknown) => {
     const why = refusal(e, check);
-    for (const id of carried) {
-      const pending = waiting.get(id);
-      waiting.delete(id);
-      pending?.reject(new Error(why));
-    }
+    for (const id of ids) take(id)?.reject(new Error(why));
   };
+  carry(requestId, ids);
   try {
     const ack: unknown = await client.dispatch(command, { requestId, body }).result;
     if (typeof ack === "object" && ack !== null && Reflect.get(ack, "success") === false) refuse(ack);
@@ -147,11 +203,7 @@ async function sendQueued(): Promise<void> {
     const batch = queued.splice(0, count);
     const ids = batch.map((q) => q.requestId);
     if (!client) {
-      for (const id of ids) {
-        const pending = waiting.get(id);
-        waiting.delete(id);
-        pending?.reject(new Error("No game is connected"));
-      }
+      for (const id of ids) take(id)?.reject(new Error("No game is connected"));
       continue;
     }
     const requests = batch.map((q) => `{"requestId":${JSON.stringify(q.requestId)},"body":${q.body}}`);
@@ -159,7 +211,7 @@ async function sendQueued(): Promise<void> {
       client,
       listen(client).sessions ? "kos.sim.session" : "kos.sim",
       `kos-sim-${nextRequest++}`,
-      `{"op":"batch","requests":[${requests.join(",")}]}`,
+      `{"op":"batch","taken":true,"requests":[${requests.join(",")}]}`,
       ids,
     );
   }
@@ -198,9 +250,8 @@ export async function relay(message: unknown): Promise<unknown> {
 
 /* Stops waiting on an open, whose simulation is closed when the game answers it. */
 function abandon(requestId: string, why: string): void {
-  const pending = waiting.get(requestId);
+  const pending = take(requestId);
   if (!pending) return;
-  waiting.delete(requestId);
   unwanted.add(requestId);
   pending.reject(new Error(why));
 }
@@ -238,19 +289,16 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
   sent?.(requestId);
   const answered = new Promise<unknown>((resolve, reject) => {
     waiting.set(requestId, { resolve, reject, opens });
-    setTimeout(() => {
-      if (!waiting.delete(requestId)) return;
-      /* An open answered after this still opened a simulation, which nobody would close. */
-      if (opens) unwanted.add(requestId);
-      reject(new Error("Could not reach kOS"));
-    }, ANSWER_SECONDS * 1000);
+    stopAfter(requestId, heard.takes ? TAKEN_SECONDS : ANSWER_SECONDS);
   });
   /*
    * The answer can be rejected, by a close of the run or by the wait running out, while the dispatch below is still
    * awaited and nothing yet holds the promise. The caller still gets the rejection from the returned promise.
    */
   answered.catch(() => {});
-  const body = JSON.stringify(message);
+  /* `taken` asks the simulation to say when it takes the command, which one that does not know the word passes over. */
+  const direct = typeof message === "object" && message !== null && !Array.isArray(message);
+  const body = JSON.stringify(direct ? { ...message, taken: true } : message);
   const op = typeof message === "object" && message !== null ? Reflect.get(message, "op") : undefined;
   /*
    * An open reads the craft in the editor, which the game does as it takes
