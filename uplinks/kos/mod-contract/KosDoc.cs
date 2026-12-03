@@ -206,7 +206,7 @@ public class KosDocPeer
 /// <see cref="Rev"/>, <see cref="EditedBy"/>, <see cref="Peers"/>),
 /// <c>updates</c> (changes applied from <see cref="Version"/>:
 /// <see cref="ClientId"/>, <see cref="By"/>, <see cref="Changes"/>,
-/// <see cref="EditedBy"/>), <c>presence</c> (<see cref="Peers"/>),
+/// <see cref="EditedBy"/>, <see cref="SavedVersion"/>), <c>presence</c> (<see cref="Peers"/>),
 /// <c>saved</c> (<see cref="RequestId"/>, <see cref="Rev"/>,
 /// <see cref="Hash"/>, the <see cref="Version"/> saved, <see cref="By"/>,
 /// <see cref="Ut"/>), <c>renamed</c> (<see cref="NewPath"/>) and
@@ -244,7 +244,7 @@ public class KosDocEvent
     [SitrepUnit(Units.NotApplicable)]
     public int? Version { get; set; }
 
-    /// <summary>The version last saved to the Archive, on a <c>snapshot</c>.</summary>
+    /// <summary>The version last saved to the Archive, on a <c>snapshot</c> and on <c>updates</c>. Typing undone back to the saved text moves it to the current version.</summary>
     [SitrepUnit(Units.NotApplicable)]
     public int? SavedVersion { get; set; }
 

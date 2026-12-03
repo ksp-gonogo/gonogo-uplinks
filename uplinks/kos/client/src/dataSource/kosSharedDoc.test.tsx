@@ -73,6 +73,23 @@ describe("KosSharedDoc", () => {
     flight.close();
   });
 
+  it("is not unsaved once typing is undone back to the saved text", async () => {
+    const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");
+    await a.open();
+    a.dispatch({ changes: { from: 0, insert: "X" } });
+    await settled(a);
+    expect(a.unsaved).toBe(true);
+    expect(a.editedBy).toEqual(["Guidance"]);
+
+    a.dispatch({ changes: { from: 0, to: 1 } });
+    await settled(a);
+
+    expect(a.state.doc.toString()).toBe("PARAMETER min_fuel.\nSTAGE.\n");
+    expect(a.unsaved).toBe(false);
+    expect(a.editedBy).toEqual([]);
+    a.close();
+  });
+
   for (const seed of [1, 7, 42, 99, 2035]) {
     it(`two screens typing over each other end with the same text (seed ${seed})`, async () => {
       const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");

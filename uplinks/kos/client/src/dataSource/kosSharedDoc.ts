@@ -595,6 +595,7 @@ export class KosSharedDoc {
     });
     if (this.received.length > KEPT_UPDATES) this.received.splice(0, this.received.length - KEPT_UPDATES);
     this.editedByList = event.editedBy ?? this.editedByList;
+    this.savedVersionValue = event.savedVersion ?? this.savedVersionValue;
     const hadPending = sendableUpdates(state).length > 0;
     this.apply(receiveUpdates(state, updates));
     this.emitPresence();

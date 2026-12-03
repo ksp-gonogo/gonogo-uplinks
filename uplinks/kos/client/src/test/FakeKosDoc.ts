@@ -8,6 +8,7 @@ interface Doc {
   text: Text;
   version: number;
   savedVersion: number;
+  savedText: string;
   hash: string | null;
   rev: number | null;
   peers: Map<string, KosDocPeer>;
@@ -91,6 +92,7 @@ export class FakeKosDoc {
     const clash = regions.some((r) => r.clash);
     if (!clash) doc.savedVersion = doc.version;
     doc.rev = rev;
+    doc.savedText = text;
     const emit = (event: Record<string, unknown>) => setTimeout(() => this.transport.emit("kos.doc", event), 0);
     emit({ kind: "updates", path, version: start, clientId: "outside", by: null, changes: [JSON.stringify(change.toJSON())], editedBy: [...doc.editedBy] });
     emit({ kind: "outside", path, rev, baseRev: rev - 1, version: doc.version, savedVersion: doc.savedVersion, regions });
@@ -113,6 +115,7 @@ export class FakeKosDoc {
             text: Text.of((text ?? "").split("\n")),
             version: 0,
             savedVersion: 0,
+            savedText: text ?? "",
             hash: newest?.hash ?? null,
             rev: newest?.rev ?? null,
             peers: new Map(),
@@ -146,8 +149,11 @@ export class FakeKosDoc {
         for (const c of changes) doc.text = ChangeSet.fromJSON(JSON.parse(c)).apply(doc.text);
         doc.version += changes.length;
         const by = String(args.name);
-        if (!doc.editedBy.includes(by)) doc.editedBy.push(by);
-        emit({ kind: "updates", path, version: start, clientId, by, changes, editedBy: [...doc.editedBy] });
+        if (doc.text.toString() === doc.savedText) {
+          doc.savedVersion = doc.version;
+          doc.editedBy = [];
+        } else if (!doc.editedBy.includes(by)) doc.editedBy.push(by);
+        emit({ kind: "updates", path, version: start, clientId, by, changes, editedBy: [...doc.editedBy], savedVersion: doc.savedVersion });
         return { success: true };
       }
       case "kos.doc.cursor": {
@@ -174,6 +180,7 @@ export class FakeKosDoc {
         doc.hash = newest.hash;
         doc.rev = newest.rev;
         doc.savedVersion = doc.version;
+        doc.savedText = doc.text.toString();
         doc.editedBy = [];
         emit({
           kind: "saved",

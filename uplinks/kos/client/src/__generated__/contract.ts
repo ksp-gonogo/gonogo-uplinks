@@ -431,15 +431,16 @@ export interface KosDocPeer
 * `KosDocEvent.version`, `KosDocEvent.savedVersion`, `KosDocEvent.rev`,
 * `KosDocEvent.editedBy`, `KosDocEvent.peers`), `updates` (changes applied
 * from `KosDocEvent.version`: `KosDocEvent.clientId`, `KosDocEvent.by`,
-* `KosDocEvent.changes`, `KosDocEvent.editedBy`), `presence`
-* (`KosDocEvent.peers`), `saved` (`KosDocEvent.requestId`, `KosDocEvent.rev`,
-* `KosDocEvent.hash`, the `KosDocEvent.version` saved, `KosDocEvent.by`,
-* `KosDocEvent.ut`), `renamed` (`KosDocEvent.newPath`) and `outside` (an edit
-* made to the file outside Gonogo, already merged in by the `updates` before
-* it: `KosDocEvent.rev` it was kept as, `KosDocEvent.baseRev`, the
-* `KosDocEvent.version` after it, `KosDocEvent.savedVersion` and
-* `KosDocEvent.regions`). An outside edit's `updates` carry the
-* `KosDocEvent.clientId` `outside` and no `KosDocEvent.by`.
+* `KosDocEvent.changes`, `KosDocEvent.editedBy`, `KosDocEvent.savedVersion`),
+* `presence` (`KosDocEvent.peers`), `saved` (`KosDocEvent.requestId`,
+* `KosDocEvent.rev`, `KosDocEvent.hash`, the `KosDocEvent.version` saved,
+* `KosDocEvent.by`, `KosDocEvent.ut`), `renamed` (`KosDocEvent.newPath`) and
+* `outside` (an edit made to the file outside Gonogo, already merged in by the
+* `updates` before it: `KosDocEvent.rev` it was kept as,
+* `KosDocEvent.baseRev`, the `KosDocEvent.version` after it,
+* `KosDocEvent.savedVersion` and `KosDocEvent.regions`). An outside edit's
+* `updates` carry the `KosDocEvent.clientId` `outside` and no
+* `KosDocEvent.by`.
 */
 export interface KosDocEvent
 {
@@ -456,7 +457,10 @@ export interface KosDocEvent
 	* apply to on `updates`, the one saved on `saved`.
 	*/
 	version?: number | null;
-	/** The version last saved to the Archive, on a `snapshot`. */
+	/**
+	* The version last saved to the Archive, on a `snapshot` and on `updates`.
+	* Typing undone back to the saved text moves it to the current version.
+	*/
 	savedVersion?: number | null;
 	/**
 	* The Archive revision the text was opened from or saved as. Null for a file

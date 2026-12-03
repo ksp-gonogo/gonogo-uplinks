@@ -63,6 +63,8 @@ namespace Gonogo.KosUplink
             public string Text = "";
             public int Version;
             public int SavedVersion;
+            /// <summary>The text the Archive holds for this file as far as this document knows, to tell when typing has been undone.</summary>
+            public string SavedText = "";
             public string? BaseHash;
             public int? Rev;
             public bool FileDeleted;
@@ -136,6 +138,7 @@ namespace Gonogo.KosUplink
                     doc = new Doc
                     {
                         Text = (string)outcome.Fields["text"]!,
+                        SavedText = (string)outcome.Fields["text"]!,
                         BaseHash = (string)outcome.Fields["hash"]!,
                         Rev = outcome.Fields["rev"] as int?,
                     };
@@ -194,7 +197,13 @@ namespace Gonogo.KosUplink
             doc.Text = text;
             doc.Version += changes.Count;
             var by = NameOf(name);
-            if (changes.Count > 0 && !doc.EditedBy.Contains(by))
+            if (doc.Text == doc.SavedText)
+            {
+                // Typing undone back to the saved text leaves nothing unsaved.
+                doc.SavedVersion = doc.Version;
+                doc.EditedBy.Clear();
+            }
+            else if (changes.Count > 0 && !doc.EditedBy.Contains(by))
             {
                 doc.EditedBy.Add(by);
             }
@@ -214,6 +223,7 @@ namespace Gonogo.KosUplink
                 ["by"] = by,
                 ["changes"] = changes.ToArray(),
                 ["editedBy"] = doc.EditedBy.ToArray(),
+                ["savedVersion"] = doc.SavedVersion,
             });
             return CommandResult.Ok();
         }
@@ -270,6 +280,7 @@ namespace Gonogo.KosUplink
             doc.BaseHash = saved.Hash;
             doc.FileDeleted = false;
             doc.SavedVersion = doc.Version;
+            doc.SavedText = doc.Text;
             doc.Rev = saved.Rev;
             doc.EditedBy.Clear();
             _publish(new Dictionary<string, object?>
@@ -403,6 +414,7 @@ namespace Gonogo.KosUplink
             doc.BaseHash = edit.Hash;
             doc.FileDeleted = false;
             doc.Rev = edit.Rev;
+            doc.SavedText = edit.Text;
             if (!hadUnsaved && merged == edit.Text)
             {
                 doc.SavedVersion = doc.Version;

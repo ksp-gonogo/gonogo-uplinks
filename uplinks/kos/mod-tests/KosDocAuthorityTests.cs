@@ -115,6 +115,33 @@ namespace GonogoKosUplink.Tests
         }
 
         [Fact]
+        public void Push_ThatBringsTheTextBackToTheSavedText_ClearsWhoEditedAndMarksItSaved()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"d\"]]" });
+            Assert.Equal(new[] { "Guidance" }, (string[])Last("updates")["editedBy"]!);
+
+            _docs.Push("a.ks", "c1", "Guidance", 1, new[] { "[3,[1]]" });
+
+            var updates = Last("updates");
+            Assert.Equal("abc", _docs.TextOf("a.ks"));
+            Assert.Empty((string[])updates["editedBy"]!);
+            Assert.Equal(2, updates["savedVersion"]);
+        }
+
+        [Fact]
+        public void Push_ThatLeavesTheTextDifferentFromTheSavedText_KeepsTheEditorsAndTheSavedVersion()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
+
+            _docs.Push("a.ks", "c1", "Guidance", 0, new[] { "[3,[0,\"d\"]]" });
+
+            var updates = Last("updates");
+            Assert.Equal(new[] { "Guidance" }, (string[])updates["editedBy"]!);
+            Assert.Equal(0, updates["savedVersion"]);
+        }
+
+        [Fact]
         public void Push_AgainstAnOlderVersion_IsRefusedAndChangesNothing()
         {
             _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));
