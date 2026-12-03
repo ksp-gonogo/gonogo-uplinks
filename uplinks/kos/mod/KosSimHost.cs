@@ -52,17 +52,14 @@ namespace Gonogo.KosUplink
             public readonly string RequestId;
             public readonly string Body;
             public readonly bool SessionOnly;
-            /* Whether its sender is told when a thread takes it. */
-            public readonly bool Taken;
             /* When it was queued, in Stopwatch ticks. */
             public readonly long At;
 
-            public Asked(string requestId, string body, bool sessionOnly, bool taken)
+            public Asked(string requestId, string body, bool sessionOnly)
             {
                 RequestId = requestId;
                 Body = body;
                 SessionOnly = sessionOnly;
-                Taken = taken;
                 At = Stopwatch.GetTimestamp();
             }
         }
@@ -86,14 +83,8 @@ namespace Gonogo.KosUplink
             this.threads = Math.Max(1, threads);
         }
 
-        /// <summary>
-        /// Queues one request for the thread, starting it if it is not running.
-        /// With <paramref name="taken"/>, or where the request
-        /// <see cref="AsksWhenTaken"/>, the sender is answered
-        /// <see cref="TakenMark"/> under the request's id as a thread takes it,
-        /// ahead of any answer to it.
-        /// </summary>
-        public void Submit(string requestId, string body, bool sessionOnly = false, bool taken = false)
+        /// <summary>Queues one request for the thread, starting it if it is not running.</summary>
+        public void Submit(string requestId, string body, bool sessionOnly = false)
         {
             lock (gate)
             {
@@ -101,7 +92,7 @@ namespace Gonogo.KosUplink
                 {
                     return;
                 }
-                (Closes(body) ? closes : queue).Enqueue(new Asked(requestId, body, sessionOnly, taken || AsksWhenTaken(body)));
+                (Closes(body) ? closes : queue).Enqueue(new Asked(requestId, body, sessionOnly));
                 if (queue.Count + closes.Count > free && alive < threads)
                 {
                     alive++;
@@ -145,11 +136,6 @@ namespace Gonogo.KosUplink
                         answer(id, Waited(body, waited));
                     }
                 };
-                /* A command may sit behind minutes of others, and its sender can only time the work on it from here. */
-                if (next.Taken)
-                {
-                    timed(next.RequestId, TakenMark);
-                }
                 /* A request the simulation leaves unanswered, one for a session of an editor already left, gets no answer. */
                 try
                 {
@@ -186,32 +172,6 @@ namespace Gonogo.KosUplink
             }
             var field = "\"waited\":" + Math.Round(milliseconds, 3).ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "}";
             return answer.Substring(0, end) + (end > 1 ? "," : "") + field;
-        }
-
-        /// <summary>
-        /// What a sender that asked is answered as a thread takes its command,
-        /// with <c>waited</c> added as on any answer. It is no answer to the
-        /// command or to any request in it: those follow under their own ids.
-        /// </summary>
-        public const string TakenMark = "{\"taken\":true}";
-
-        /// <summary>
-        /// Whether a command's own <c>taken</c> field is <c>true</c>, which
-        /// asks for <see cref="TakenMark"/>. A request inside a batch, a state
-        /// or a script saying the same does not.
-        /// </summary>
-        public static bool AsksWhenTaken(string body)
-        {
-            var at = ValueOf(body, 0, "taken");
-            if (at < 0)
-            {
-                return false;
-            }
-            while (at < body.Length && char.IsWhiteSpace(body[at]))
-            {
-                at++;
-            }
-            return string.CompareOrdinal(body, at, "true", 0, 4) == 0;
         }
 
         /// <summary>
