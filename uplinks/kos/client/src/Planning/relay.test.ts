@@ -279,6 +279,33 @@ describe("the simulations a prediction's runs hold in the game", () => {
     expect([...game.open]).toEqual([]);
   });
 
+  it("leave no unhandled rejection when their run is closed before the game has taken the open's command", async () => {
+    const unhandled: unknown[] = [];
+    const hear = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", hear);
+    try {
+      const transport = new StubTransport();
+      transport.setCommandHandler(() => ({ success: true }));
+      setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+      transport.holdCommands();
+      const opened = relay({ op: "open", key: "run-1" }).then(
+        () => "opened",
+        (e: Error) => e.message,
+      );
+      await later(5);
+
+      await relay({ op: "close", key: "run-1" });
+      await later(5);
+      transport.answerHeldCommands();
+
+      expect(await opened).toBe("the run was closed");
+      await later(10);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", hear);
+    }
+  });
+
   it("are opened and closed with no review, and their runs stopped, when the game answers each open after the 30 second wait", async () => {
     vi.useFakeTimers();
     const game = sessionGame(40, 40_000);

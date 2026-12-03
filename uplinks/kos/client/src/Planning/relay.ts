@@ -245,6 +245,11 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
       reject(new Error("kOS did not answer"));
     }, ANSWER_SECONDS * 1000);
   });
+  /*
+   * The answer can be rejected, by a close of the run or by the wait running out, while the dispatch below is still
+   * awaited and nothing yet holds the promise. The caller still gets the rejection from the returned promise.
+   */
+  answered.catch(() => {});
   const body = JSON.stringify(message);
   const op = typeof message === "object" && message !== null ? Reflect.get(message, "op") : undefined;
   /*
