@@ -856,7 +856,7 @@ export class KosRun implements PilotRun {
   /* A mark with whose it is, what its script holds from then on, and the step that gives what it waits for. */
   private marked(e: WireEvent, mark: PilotEvent, source: string, program: Program | undefined): PilotEvent {
     if (e.kind === "conflict") return mark;
-    const started = e.kind === "waits" ? program?.step : undefined;
+    const started = e.kind === "waits" || e.kind === "waiting" ? program?.step : undefined;
     const whose = {
       ...mark,
       ...(mark.source !== undefined ? { source } : {}),

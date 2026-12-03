@@ -513,6 +513,7 @@ describe("a script waiting for an action group", () => {
       waits: "action group 3",
       source: "boot/launch.ks",
       runner: "flight",
+      startedBy: "boot",
       holds: [],
       ends: true,
     });
