@@ -34,7 +34,8 @@ public class KosRunArgs
     /// Caller-generated, per-call opaque correlation token. Echoed back
     /// verbatim on the matching <see cref="KosRunResult"/> so a client with
     /// several in-flight (different-CPU) calls can tell results apart,
-    /// one per request/response.
+    /// same role as <see cref="KosTerminalOpenArgs.LeaseToken"/>, but scoped
+    /// to a single request/response instead of a session.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public string RequestId { get; set; } = "";

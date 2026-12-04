@@ -13,8 +13,8 @@
     put together.
 
     The wire types, as KosRtConfig's wireTypes lists them: KosProcessorInfo,
-    KosTerminalFrame, KosKeystrokeArgs,
-    KosTerminalResizeArgs, KosRunArgs, KosRunResult,
+    KosTerminalFrame, KosTerminalOpenArgs, KosKeystrokeArgs,
+    KosTerminalResizeArgs, KosTerminalCloseArgs, KosRunArgs, KosRunResult,
     KosCancelArgs and KosFilesListArgs. No enum of any kind, so this slice
     needs no enum codegen leg.
 

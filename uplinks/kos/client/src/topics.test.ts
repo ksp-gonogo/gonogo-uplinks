@@ -191,8 +191,10 @@ describe("registerTypeUnits: the type-keyed half", () => {
     for (const typeName of [
       "KosProcessorInfo",
       "KosTerminalFrame",
+      "KosTerminalOpenArgs",
       "KosKeystrokeArgs",
       "KosTerminalResizeArgs",
+      "KosTerminalCloseArgs",
       "KosRunArgs",
       "KosRunResult",
     ]) {

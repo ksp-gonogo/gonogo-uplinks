@@ -13,6 +13,11 @@ import type { UplinkErrorCodeDeclaration } from "@ksp-gonogo/sitrep-sdk";
  */
 export const KosErrorCodes = {
   /**
+   * Another screen holds this CPU's terminal. A terminal is leased to one screen
+   * at a time and never taken from it; it frees when that screen closes it.
+   */
+  TerminalHeld: "kos.terminalHeld",
+  /**
    * The CPU is booting, running a program, or already running a script for
    * another request, so it is not at a prompt that can take one.
    */
@@ -115,6 +120,14 @@ export type KosErrorCodes = (typeof KosErrorCodes)[keyof typeof KosErrorCodes];
  * @category Error codes
  */
 export const KOS_ERROR_CODES: readonly UplinkErrorCodeDeclaration[] = [
+  {
+    id: "kos.terminalHeld",
+    kind: "refusal",
+    refines: "notClearToProceed",
+    origin: null,
+    sentence: "another screen is using this CPU's terminal",
+    meaning: "Another screen holds this CPU's terminal. A terminal is leased to one screen at a time and never taken from it; it frees when that screen closes it.",
+  },
   {
     id: "kos.cpuBusy",
     kind: "refusal",

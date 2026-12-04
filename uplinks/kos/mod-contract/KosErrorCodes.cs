@@ -9,6 +9,14 @@ namespace Gonogo.KosUplink;
 public static class KosErrorCodes
 {
     /// <summary>
+    /// Another screen holds this CPU's terminal. A terminal is leased to one
+    /// screen at a time and never taken from it; it frees when that screen
+    /// closes it.
+    /// </summary>
+    public static readonly RefusalCode TerminalHeld =
+        CommandErrorCode.NotClearToProceed.Refine("kos.terminalHeld", "another screen is using this CPU's terminal");
+
+    /// <summary>
     /// The CPU is booting, running a program, or already running a script for
     /// another request, so it is not at a prompt that can take one.
     /// </summary>

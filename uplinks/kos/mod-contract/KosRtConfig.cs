@@ -92,8 +92,10 @@ public static class KosRtConfig
             typeof(KosProcessorDraw),
             // kos.terminal.<coreId> interactive terminal, downlink frame + command args
             typeof(KosTerminalFrame),
+            typeof(KosTerminalOpenArgs),
             typeof(KosKeystrokeArgs),
             typeof(KosTerminalResizeArgs),
+            typeof(KosTerminalCloseArgs),
             // kos.run.<coreId> ad-hoc RPC, command args + result
             typeof(KosRunArgs),
             typeof(KosRunResult),

@@ -77,8 +77,10 @@ describe("generated contract.ts: Value usage resolves to core", () => {
 
     for (const name of [
       "KosRunArgs",
+      "KosTerminalOpenArgs",
       "KosKeystrokeArgs",
       "KosTerminalResizeArgs",
+      "KosTerminalCloseArgs",
     ]) {
       const start = src.indexOf(`export interface ${name}\n`);
       expect(

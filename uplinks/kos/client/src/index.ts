@@ -47,7 +47,9 @@ export type {
   KosRunResult,
   KosScriptEnd,
   KosScriptWait,
+  KosTerminalCloseArgs,
   KosTerminalFrame,
+  KosTerminalOpenArgs,
   KosTerminalResizeArgs,
 } from "./__generated__/contract.js";
 // This Uplink's own commands: the `CommandArgsMap`/`CommandReplyMap`

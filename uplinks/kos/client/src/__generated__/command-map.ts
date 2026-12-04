@@ -71,6 +71,8 @@ import type {
   KosRunArgs,
   KosSimArgs,
   KosSimSessionArgs,
+  KosTerminalCloseArgs,
+  KosTerminalOpenArgs,
   KosTerminalResizeArgs,
 } from "./contract.js";
 import type {
@@ -103,6 +105,8 @@ export interface GeneratedCommandArgsMap {
   "kos.run": KosRunArgs;
   "kos.sim": KosSimArgs;
   "kos.sim.session": KosSimSessionArgs;
+  "kos.terminal.close": KosTerminalCloseArgs;
+  "kos.terminal.open": KosTerminalOpenArgs;
   "kos.terminal.resize": KosTerminalResizeArgs;
 }
 
@@ -132,6 +136,8 @@ export interface GeneratedCommandReplyMap {
   "kos.run": CommandResult;
   "kos.sim": CommandResult;
   "kos.sim.session": CommandResult;
+  "kos.terminal.close": CommandResult;
+  "kos.terminal.open": CommandResult;
   "kos.terminal.resize": CommandResult;
 }
 
@@ -171,6 +177,8 @@ export const GENERATED_COMMAND_REPLY_TYPES = {
   "kos.run": "CommandResult",
   "kos.sim": "CommandResult",
   "kos.sim.session": "CommandResult",
+  "kos.terminal.close": "CommandResult",
+  "kos.terminal.open": "CommandResult",
   "kos.terminal.resize": "CommandResult",
 } as const satisfies Record<string, string>;
 
@@ -245,6 +253,8 @@ export const GENERATED_COMMAND_RAIL = {
   "kos.run": { replies: true, delayed: true },
   "kos.sim": { replies: true, delayed: true },
   "kos.sim.session": { replies: true, delayed: false },
+  "kos.terminal.close": { replies: true, delayed: true },
+  "kos.terminal.open": { replies: true, delayed: true },
   "kos.terminal.resize": { replies: true, delayed: true },
 } as const satisfies Record<string, GeneratedCommandRail>;
 
@@ -274,5 +284,7 @@ export const GENERATED_COMMAND_IDS = [
   "kos.run",
   "kos.sim",
   "kos.sim.session",
+  "kos.terminal.close",
+  "kos.terminal.open",
   "kos.terminal.resize",
 ] as const;

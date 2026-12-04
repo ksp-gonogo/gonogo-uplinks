@@ -672,6 +672,16 @@
       "result": "CommandResult"
     },
     {
+      "id": "kos.terminal.close",
+      "args": "KosTerminalCloseArgs",
+      "result": "CommandResult"
+    },
+    {
+      "id": "kos.terminal.open",
+      "args": "KosTerminalOpenArgs",
+      "result": "CommandResult"
+    },
+    {
       "id": "kos.terminal.resize",
       "args": "KosTerminalResizeArgs",
       "result": "CommandResult"
@@ -1062,6 +1072,10 @@
         {
           "name": "coreId",
           "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
         }
       ]
     },
@@ -1160,6 +1174,32 @@
       ]
     },
     {
+      "name": "KosTerminalCloseArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        }
+      ]
+    },
+    {
+      "name": "KosTerminalOpenArgs",
+      "fields": [
+        {
+          "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
+          "unit": "id"
+        }
+      ]
+    },
+    {
       "name": "KosTerminalResizeArgs",
       "fields": [
         {
@@ -1168,6 +1208,10 @@
         },
         {
           "name": "coreId",
+          "unit": "id"
+        },
+        {
+          "name": "leaseToken",
           "unit": "id"
         },
         {
@@ -1434,6 +1478,12 @@
       "refines": "notFound",
       "sentence": "there is no script at that path",
       "meaning": "There is no script at the path a run named, on the volume the path names."
+    },
+    {
+      "id": "kos.terminalHeld",
+      "refines": "notClearToProceed",
+      "sentence": "another screen is using this CPU's terminal",
+      "meaning": "Another screen holds this CPU's terminal. A terminal is leased to one screen at a time and never taken from it; it frees when that screen closes it."
     }
   ]
 }

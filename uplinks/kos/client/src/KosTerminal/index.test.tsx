@@ -255,7 +255,7 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     expect(await screen.findByText("HELD")).toBeTruthy();
   });
 
-  it("sizes the CPU's screen (kos.terminal.resize) on attach, with no claim on the terminal", async () => {
+  it("acquires the write lease (kos.terminal.open) on attach", async () => {
     const fixture = terminalFixture();
     render(
       <fixture.Provider>
@@ -265,13 +265,14 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     act(() => fixture.emit("kos.processors", ONE_CPU));
 
     await waitFor(() => {
-      const resize = sentCommand(fixture.commands, "kos.terminal.resize");
-      expect(resize).toBeDefined();
-      expect(resize?.args).toEqual({ coreId: 7, cols: 80, rows: 24 });
+      const open = sentCommand(fixture.commands, "kos.terminal.open");
+      expect(open).toBeDefined();
+      expect(open?.args.coreId).toBe(7);
+      expect(open?.args.leaseToken).toBeTruthy();
     });
   });
 
-  it("forwards keystrokes as kos.keystroke commands with just the coreId and the text", async () => {
+  it("forwards keystrokes as kos.keystroke commands with coreId + lease", async () => {
     const fixture = terminalFixture();
     render(
       <fixture.Provider>
@@ -287,11 +288,11 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
       const key = sentCommand(fixture.commands, "kos.keystroke");
       expect(key).toBeDefined();
       expect(key?.args.chars).toBe('PRINT "hi".\r');
-      expect(key?.args).toEqual({ coreId: 7, chars: 'PRINT "hi".\r' });
+      expect(key?.args.coreId).toBe(7);
     });
   });
 
-  it("read-only: registers no keystroke handler and sends no resize", async () => {
+  it("read-only: registers no keystroke handler and acquires no lease", async () => {
     const fixture = terminalFixture();
     render(
       <fixture.Provider>
@@ -304,11 +305,11 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     await waitFor(() =>
       expect(fixture.transport.isSubscribed("kos.terminal.7")).toBe(true),
     );
-    // ...but never wires input or sizes the CPU's screen.
+    // ...but never wires input or opens the lease.
     await new Promise((r) => setTimeout(r, 20));
     expect(termSpies.onData).not.toHaveBeenCalled();
     expect(
-      fixture.commands.some((c) => c.command === "kos.terminal.resize"),
+      fixture.commands.some((c) => c.command === "kos.terminal.open"),
     ).toBe(false);
   });
 
@@ -1064,19 +1065,15 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
 
     it("keeps the terminal attached and reopens it with one press, taking the keyboard back", async () => {
       const fixture = await attached(ONE_CPU, 7);
-      await waitFor(() =>
-        expect(sentCommands(fixture.commands, "kos.terminal.resize")).toHaveLength(
-          1,
-        ),
-      );
-      const resizes = () => sentCommands(fixture.commands, "kos.terminal.resize");
+      const open = () =>
+        fixture.commands.filter((c) => c.command === "kos.terminal.close");
 
       act(() => back().click());
 
       const cpu = screen.getByRole("button", { name: "lander" });
       expect(cpu).toHaveFocus();
       expect(termSpies.dispose).not.toHaveBeenCalled();
-      expect(resizes()).toHaveLength(1);
+      expect(open()).toHaveLength(0);
       expect(fixture.transport.isSubscribed("kos.terminal.7")).toBe(true);
       act(() =>
         fixture.emit("kos.terminal.7", {
@@ -1324,7 +1321,7 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     });
   });
 
-  it("sends nothing to the CPU when it unmounts", async () => {
+  it("releases the lease (kos.terminal.close) on unmount", async () => {
     const fixture = terminalFixture();
     const { unmount } = render(
       <fixture.Provider>
@@ -1333,56 +1330,40 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
     );
     act(() => fixture.emit("kos.processors", ONE_CPU));
     await waitFor(() =>
-      expect(sentCommands(fixture.commands, "kos.terminal.resize")).toHaveLength(
-        1,
-      ),
+      expect(
+        fixture.commands.some((c) => c.command === "kos.terminal.open"),
+      ).toBe(true),
     );
-    await act(async () => {});
 
     unmount();
-    window.dispatchEvent(new Event("pagehide"));
-    await act(async () => {});
-
-    expect(fixture.commands.map((c) => c.command)).toEqual([
-      "kos.terminal.resize",
-    ]);
+    await waitFor(() =>
+      expect(
+        fixture.commands.some((c) => c.command === "kos.terminal.close"),
+      ).toBe(true),
+    );
   });
 
-  it("lets two screens attach to the same CPU's terminal and both type into it", async () => {
-    const first = terminalFixture();
-    const second = terminalFixture();
+  it("releases the lease when the page is closed without unmounting", async () => {
+    const fixture = terminalFixture();
     render(
-      <>
-        <first.Provider>
-          <KosTerminalComponent id="kos-terminal-a" config={{}} />
-        </first.Provider>
-        <second.Provider>
-          <KosTerminalComponent id="kos-terminal-b" config={{}} />
-        </second.Provider>
-      </>,
+      <fixture.Provider>
+        <KosTerminalComponent id="kos-terminal" config={{}} />
+      </fixture.Provider>,
     );
-    act(() => first.emit("kos.processors", ONE_CPU));
-    act(() => second.emit("kos.processors", ONE_CPU));
-    await waitFor(() => expect(termSpies.onData).toHaveBeenCalledTimes(2));
-
-    act(() => termSpies.onData.mock.calls[0][0]("PRINT 1.\r"));
-    act(() => termSpies.onData.mock.calls[1][0]("PRINT 2.\r"));
-
-    await waitFor(() => {
-      expect(sentCommand(first.commands, "kos.keystroke")?.args).toEqual({
-        coreId: 7,
-        chars: "PRINT 1.\r",
-      });
-      expect(sentCommand(second.commands, "kos.keystroke")?.args).toEqual({
-        coreId: 7,
-        chars: "PRINT 2.\r",
-      });
-    });
-    expect(sentCommands(first.commands, "kos.terminal.resize")).toHaveLength(1);
-    expect(sentCommands(second.commands, "kos.terminal.resize")).toHaveLength(
-      1,
+    act(() => fixture.emit("kos.processors", ONE_CPU));
+    await waitFor(() =>
+      expect(
+        fixture.commands.some((c) => c.command === "kos.terminal.open"),
+      ).toBe(true),
     );
-    expect(screen.queryByRole("status")).toBeNull();
+    await act(async () => {});
+
+    window.dispatchEvent(new Event("pagehide"));
+    await waitFor(() =>
+      expect(
+        fixture.commands.some((c) => c.command === "kos.terminal.close"),
+      ).toBe(true),
+    );
   });
 
   it("has no accessible violations in the waiting state", async () => {
@@ -1866,8 +1847,8 @@ describe("KosTerminal: blocks a send with no comms path", () => {
 
     /*
      * Give any (incorrect) dispatch a chance to land before asserting none
-     * did. `sentCommands` also carries the `kos.terminal.resize`
-     * request sent on mount, so filter to the command
+     * did. `sentCommands` also carries the lease-lifecycle `kos.terminal.open`/
+     * `kos.terminal.resize` requests sent on mount, so filter to the command
      * under test rather than asserting on the raw envelope count.
      */
     await Promise.resolve();
@@ -2547,7 +2528,13 @@ describe("kOS terminal: live drive listing + copy-local", () => {
   });
 });
 
-describe("KosTerminal: attaching and its refusals", () => {
+describe("KosTerminal: the terminal lease and its refusals", () => {
+  const HELD = {
+    success: false,
+    errorCode: "notClearToProceed",
+    reason: "kos.terminalHeld",
+  } as const;
+
   beforeEach(() => {
     vi.clearAllMocks();
     clearRegistry();
@@ -2576,27 +2563,36 @@ describe("KosTerminal: attaching and its refusals", () => {
     return fixture;
   }
 
-  it("retries a size refused while the scene loads until it is accepted", async () => {
+  it("retries an open refused while the scene loads until the lease is held, then sizes the screen", async () => {
     const fixture = mount((command, nth) =>
-      command === "kos.terminal.resize" && nth < 3
+      command === "kos.terminal.open" && nth < 3
         ? { success: false, errorCode: "wrongState" }
         : {},
+    );
+
+    await waitFor(() =>
+      expect(sentCommands(fixture.commands, "kos.terminal.open")).toHaveLength(
+        2,
+      ),
+    );
+    expect(sentCommands(fixture.commands, "kos.terminal.resize")).toHaveLength(
+      0,
     );
 
     await waitFor(
       () =>
         expect(
           sentCommands(fixture.commands, "kos.terminal.resize"),
-        ).toHaveLength(3),
+        ).toHaveLength(1),
       { timeout: 4000 },
     );
+    expect(sentCommands(fixture.commands, "kos.terminal.open")).toHaveLength(3);
     await act(async () => {});
-    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("says a craft with no link is unreachable before anything is typed, and keeps asking", async () => {
     const fixture = mount((command, nth) =>
-      command === "kos.terminal.resize" && nth < 2
+      command === "kos.terminal.open" && nth < 2
         ? { success: false, errorCode: "noConnection" }
         : {},
     );
@@ -2605,28 +2601,69 @@ describe("KosTerminal: attaching and its refusals", () => {
     await waitFor(
       () =>
         expect(
-          sentCommands(fixture.commands, "kos.terminal.resize"),
+          sentCommands(fixture.commands, "kos.terminal.open"),
         ).toHaveLength(2),
       { timeout: 4000 },
     );
     await act(async () => {});
   });
 
-  it("stops asking at a refusal that will not clear by itself and says why", async () => {
+  it("shows another screen's hold in player words and does not ask again at once", async () => {
     const fixture = mount((command) =>
-      command === "kos.terminal.resize"
-        ? { success: false, errorCode: "range" }
-        : {},
+      command === "kos.terminal.open" ? HELD : {},
     );
 
-    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(
+      await screen.findByText("Another screen is using this CPU's terminal"),
+    ).toBeTruthy();
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await new Promise((resolve) => setTimeout(resolve, 1600));
     });
+    expect(sentCommands(fixture.commands, "kos.terminal.open")).toHaveLength(1);
     expect(sentCommands(fixture.commands, "kos.terminal.resize")).toHaveLength(
-      1,
+      0,
     );
   });
+
+  it("takes the terminal over once the other screen lets go", async () => {
+    const fixture = mount((command, nth) =>
+      command === "kos.terminal.open" && nth < 2 ? HELD : {},
+    );
+
+    expect(
+      await screen.findByText("Another screen is using this CPU's terminal"),
+    ).toBeTruthy();
+    await waitFor(
+      () =>
+        expect(
+          sentCommands(fixture.commands, "kos.terminal.resize"),
+        ).toHaveLength(1),
+      { timeout: 7000 },
+    );
+    expect(
+      screen.queryByText("Another screen is using this CPU's terminal"),
+    ).toBeNull();
+    await act(async () => {});
+  }, 10000);
+
+  it("renews a held lease so the game can free one whose screen vanished", async () => {
+    const fixture = mount(() => ({}));
+    await waitFor(() =>
+      expect(
+        sentCommands(fixture.commands, "kos.terminal.resize"),
+      ).toHaveLength(1),
+    );
+    expect(sentCommands(fixture.commands, "kos.terminal.open")).toHaveLength(1);
+
+    await waitFor(
+      () =>
+        expect(
+          sentCommands(fixture.commands, "kos.terminal.open").length,
+        ).toBeGreaterThanOrEqual(2),
+      { timeout: 7000 },
+    );
+    await act(async () => {});
+  }, 10000);
 
   it("shows a refused keystroke on the screen", async () => {
     mount((command) =>
@@ -2645,6 +2682,27 @@ describe("KosTerminal: attaching and its refusals", () => {
     expect(
       await screen.findByText("The CPU is busy and not at its prompt"),
     ).toBeTruthy();
+    await act(async () => {});
+  });
+
+  it("asks for the lease again when a keystroke finds it gone", async () => {
+    const fixture = mount((command) =>
+      command === "kos.keystroke" ? HELD : {},
+    );
+    await waitFor(() =>
+      expect(
+        sentCommands(fixture.commands, "kos.terminal.resize"),
+      ).toHaveLength(1),
+    );
+    await waitFor(() => expect(termSpies.onData).toHaveBeenCalled());
+
+    act(() => getOnData()("x\r"));
+
+    await waitFor(() =>
+      expect(sentCommands(fixture.commands, "kos.terminal.open")).toHaveLength(
+        2,
+      ),
+    );
     await act(async () => {});
   });
 });

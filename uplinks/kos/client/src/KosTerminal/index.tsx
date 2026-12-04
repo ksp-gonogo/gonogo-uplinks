@@ -57,7 +57,9 @@ import type {
   KosKeystrokeArgs,
   KosProcessorInfo,
   KosRunArgs,
+  KosTerminalCloseArgs,
   KosTerminalFrame,
+  KosTerminalOpenArgs,
   KosTerminalResizeArgs,
 } from "../__generated__/contract.js";
 import { parseScriptArgs } from "../KosScriptRunner/args.js";
@@ -70,8 +72,9 @@ import {
   matchLineEdit,
 } from "./lineEditShortcuts.js";
 import { ScriptList, scriptRows, useUnseenScriptErrors } from "./ScriptList.js";
+import { tabLeaseToken } from "./tabLeaseToken.js";
 import { useKosScriptListing } from "./useKosScriptListing.js";
-import { useTerminalAttach } from "./useTerminalAttach.js";
+import { useTerminalLease } from "./useTerminalLease.js";
 import "@xterm/xterm/css/xterm.css";
 
 /**
@@ -659,7 +662,7 @@ function KosTerminalLive({
   }, [wentBack]);
 
   // The live screen is a keyed child so switching CPUs fully remounts it (fresh
-  // xterm + fresh attach) and its xterm effect runs on mount, once a coreId
+  // xterm + fresh lease) and its xterm effect runs on mount, once a coreId
   // exists. It stays mounted, hidden, under the menu, so going back keeps the
   // terminal attached.
   return (
@@ -747,6 +750,15 @@ function KosTerminalScreen({
   erroredElsewhere,
   onBack,
 }: Readonly<KosTerminalScreenProps>) {
+  // One opaque write-lease token per attach: the mod uses it to arbitrate the
+  // single-owner shared screen. Keyed by coreId (via the parent), so a CPU
+  // switch mints a fresh token with a clean open/close. It is also kept for
+  // the tab per CPU, so a reload reclaims the lease the old page held.
+  const leaseTokenRef = useRef<string>("");
+  if (leaseTokenRef.current === "")
+    leaseTokenRef.current = tabLeaseToken(coreId);
+  const leaseToken = leaseTokenRef.current;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const composerWrapRef = useRef<HTMLDivElement>(null);
@@ -935,29 +947,43 @@ function KosTerminalScreen({
   //
   // The terminal IS its own signal-delay UX: xterm echoes each keystroke only
   // after the full round trip, so the delay shows as the terminal's own
-  // latency. The terminal-control commands stay off the panel's delay
+  // latency. The four terminal-control commands stay off the panel's delay
   // rail, where a per-keystroke list would fight that surface.
   const keystrokeCmd = useCommand("kos.keystroke", { rail: false });
+  const openCmd = useCommand("kos.terminal.open", { rail: false });
+  const closeCmd = useCommand("kos.terminal.close", { rail: false });
   const resizeCmd = useCommand("kos.terminal.resize", { rail: false });
   const runCmd = useCommand("kos.run", { rail: false });
   const { dangerouslySendWithoutInput: sendKeystroke } = keystrokeCmd;
+  const { dangerouslySendWithoutInput: sendOpen } = openCmd;
+  const { dangerouslySendWithoutInput: sendClose } = closeCmd;
   const { dangerouslySendWithoutInput: sendResize } = resizeCmd;
 
   /*
-   * The widget's FIXED terminal size is imposed on the CPU screen on attach
-   * (the telnet NAWS-once pattern): no dynamic fit-to-pixels. See KOS_TERM_*.
+   * The lease on the CPU's terminal. The widget's FIXED terminal size is
+   * imposed on the CPU screen once the lease is held (the telnet NAWS-once
+   * pattern): no dynamic fit-to-pixels. See KOS_TERM_*.
    */
-  const attach = useTerminalAttach({
+  const lease = useTerminalLease({
     readOnly,
     streamHeld: screenHeld,
+    sendOpen: useCallback(
+      () => sendOpen({ coreId, leaseToken } satisfies KosTerminalOpenArgs),
+      [sendOpen, coreId, leaseToken],
+    ),
     sendResize: useCallback(
       () =>
         sendResize({
           coreId,
+          leaseToken,
           cols: KOS_TERM_COLS,
           rows: KOS_TERM_ROWS,
         } satisfies KosTerminalResizeArgs),
-      [sendResize, coreId],
+      [sendResize, coreId, leaseToken],
+    ),
+    sendClose: useCallback(
+      () => sendClose({ coreId, leaseToken } satisfies KosTerminalCloseArgs),
+      [sendClose, coreId, leaseToken],
     ),
   });
 
@@ -980,9 +1006,9 @@ function KosTerminalScreen({
   sendKeystrokeRef.current = (chars: string, label?: string) => {
     if (readOnly || noPath) return;
     sendKeystroke(
-      { coreId, chars } satisfies KosKeystrokeArgs,
+      { coreId, leaseToken, chars } satisfies KosKeystrokeArgs,
       label ? { label, topic: terminalTopic } : undefined,
-    ).then(attach.onKeystrokeAccepted, attach.onKeystrokeRefused);
+    ).then(lease.onKeystrokeAccepted, lease.onKeystrokeRefused);
   };
 
   /*
@@ -1550,16 +1576,16 @@ function KosTerminalScreen({
             No path: commands are not being sent
           </NoPathBadge>
         )}
-        {!readOnly && attach.notice ? (
-          <TerminalNotice role="status" $kind={attach.notice.kind}>
-            {attach.notice.text}
-          </TerminalNotice>
+        {!readOnly && lease.notice ? (
+          <LeaseNotice role="status" $kind={lease.notice.kind}>
+            {lease.notice.text}
+          </LeaseNotice>
         ) : (
           !readOnly &&
           runNotice && (
-            <TerminalNotice role="status" $kind="keystroke">
+            <LeaseNotice role="status" $kind="keystroke">
               {runNotice}
-            </TerminalNotice>
+            </LeaseNotice>
           )
         )}
         {screenHeld && (
@@ -1847,11 +1873,11 @@ const NoPathBadge = styled.div`
 `;
 
 /**
- * The attach and keystroke refusals, pinned bottom-left where the delay strip
+ * The lease and keystroke refusals, pinned bottom-left where the delay strip
  * and the Back button leave room. A wait for the CPU reads as caution; a
  * refusal that will not clear by itself reads as no-go.
  */
-const TerminalNotice = styled.div<{
+const LeaseNotice = styled.div<{
   $kind: "waiting" | "refused" | "keystroke";
 }>`
   position: absolute;
