@@ -136,6 +136,21 @@ namespace GonogoKosUplink.Tests
         }
 
         /// <summary>
+        /// Planning answers every craft Topic it does not model as not known, so
+        /// each delayed kOS Topic not held at home is declared kept at home: the
+        /// CPU list and the terminal stay on the live stream while Planning is open.
+        /// </summary>
+        [Fact]
+        public void EveryDelayedChannelNotHeldAtHome_IsKeptAtHome()
+        {
+            var manifest = new KosExtension().Manifest;
+
+            var craftChannels = manifest.Channels.Where(c => c.Delay == DelayRole.Delayed && !c.HeldAtHome).ToList();
+            Assert.Contains(craftChannels, c => c.Topic == KosChannels.ProcessorsTopic);
+            Assert.All(craftChannels, c => Assert.True(c.KeptAtHome, c.Topic));
+        }
+
+        /// <summary>
         /// A simulation is opened by <c>kos.sim</c>, which needs the CPU
         /// researched, so the command that steps one already open states no
         /// requirement and is taken without the wait a requirement brings.

@@ -263,6 +263,7 @@ namespace Gonogo.KosUplink
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
+                    KeptAtHome = true,
                     Requires = NeedsProcessor,
                 },
                 // What each CPU runs and how its last scripts ended: heard from
@@ -275,6 +276,7 @@ namespace Gonogo.KosUplink
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
+                    KeptAtHome = true,
                     Requires = NeedsProcessor,
                 },
                 // The Archive and the shared texts are held at mission control:
@@ -326,6 +328,7 @@ namespace Gonogo.KosUplink
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
+                    KeptAtHome = true,
                     Requires = NeedsProcessor,
                 },
                 // P2: kos.file. The kos.terminal.<coreId> screen downlink is a
@@ -452,6 +455,7 @@ namespace Gonogo.KosUplink
             Delivery = Delivery.ReliableOrdered,
             Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
             Delay = DelayRole.Delayed,
+            KeptAtHome = true,
             PerVesselNode = true,
             VesselIdForKey = VesselIdForCore,
             IsKeyframe = value => value is IDictionary<string, object?> d
@@ -497,6 +501,7 @@ namespace Gonogo.KosUplink
             Delivery = Delivery.ReliableOrdered,
             Emission = new EmissionPolicy(keyframeIntervalUt: 3600, quantum: EmissionQuantum.Absolute(0)),
             Delay = DelayRole.Delayed,
+            KeptAtHome = true,
             PerVesselNode = true,
             VesselIdForKey = VesselIdForCore,
             Requires = NeedsProcessor,
