@@ -679,6 +679,7 @@ registerComponent({
   tags: ["kos", "control"],
   defaultSize: { w: 18, h: 16 },
   minSize: { w: 10, h: 10 },
+  expandable: true,
   component: ScriptEditorComponent,
   actions: scriptEditorActions,
   owner: KOS,
