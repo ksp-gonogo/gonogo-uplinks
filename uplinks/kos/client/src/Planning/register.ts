@@ -27,6 +27,32 @@ export function kosPilotSettings(
   return { tags: cpus.flatMap((c) => (c.tag ? [c.tag] : [])), files };
 }
 
+/**
+ * A key for everything the kOS pilot's relay answers from, or null when that cannot be summed up.
+ * The simulation runs the scripts the craft's CPUs carry and whatever a script or boot file runs in
+ * turn, which may be any file the Archive holds, so the key takes the content hash of every file
+ * the Archive lists along with each CPU as the loadout describes it. A CPU file the Archive does
+ * not list or cannot hash, an Archive not yet heard and a craft not in the VAB or SPH give null.
+ */
+export function kosRelayKey(
+  scene: { scene?: string | null } | undefined,
+  loadout: unknown,
+  archive: readonly KosArchiveEntry[] | undefined,
+): string | null {
+  if (scene?.scene !== "Editor" || loadout === undefined || archive === undefined) return null;
+  const cpus = parseLoadout(loadout);
+  const hashes = new Map(archive.map((e) => [e.path, e.hash ?? null]));
+  if (cpus.flatMap(filesOf).some((path) => hashes.get(path) == null)) return null;
+  const files = archive
+    .filter((e) => !e.isDir)
+    .map((e) => [e.path, e.hash ?? null] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify({
+    cpus: cpus.map((c) => [c.partId, c.part, c.tag, c.bootFile, c.capacity, c.files]),
+    files,
+  });
+}
+
 registerPilot({
   id: "kos",
   steps: [BOOT_FILE_STEP, BOOT_FILES_STEP, SCRIPT_STEP, WAIT_SCRIPT_STEP],
@@ -34,4 +60,5 @@ registerPilot({
   deps: ["spaceCenter.scene", "kos.loadout", "kos.archive.files"],
   settings: (topics) => kosPilotSettings(topics["spaceCenter.scene"], topics["kos.loadout"], topics["kos.archive.files"]),
   relay,
+  relayKey: (topics) => kosRelayKey(topics["spaceCenter.scene"], topics["kos.loadout"], topics["kos.archive.files"]),
 });
