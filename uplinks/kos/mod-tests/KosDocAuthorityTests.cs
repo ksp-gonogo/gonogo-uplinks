@@ -233,6 +233,16 @@ namespace GonogoKosUplink.Tests
         }
 
         [Fact]
+        public void Cursor_FromARenamedScreen_ShowsItsNewName()
+        {
+            _docs.Open("r1", "a.ks", "c1", "Station ABCD", _ => File("abc"));
+
+            _docs.Cursor("a.ks", "c1", "Flight Director", 0, 0, 0);
+
+            Assert.Equal(new[] { "Flight Director" }, Names(Last("presence")));
+        }
+
+        [Fact]
         public void Renamed_CarriesTheOpenTextToTheNewPath()
         {
             _docs.Open("r1", "a.ks", "c1", "Guidance", _ => File("abc"));

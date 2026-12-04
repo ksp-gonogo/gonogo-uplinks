@@ -161,7 +161,9 @@ export class FakeKosDoc {
         if (!doc) return { success: false, errorCode: "notFound", reason: "kos.docNotOpen" };
         const peer = doc.peers.get(clientId) ?? { clientId, name: String(args.name), head: 0, anchor: 0, version: -1 };
         doc.peers.set(clientId, peer);
-        const moved = peer.head !== args.head || peer.anchor !== args.anchor || peer.version !== args.version;
+        const renamed = peer.name !== String(args.name);
+        peer.name = String(args.name);
+        const moved = renamed || peer.head !== args.head || peer.anchor !== args.anchor || peer.version !== args.version;
         Object.assign(peer, { head: args.head, anchor: args.anchor, version: args.version });
         if (moved) emit({ kind: "presence", path, peers: [...doc.peers.values()] });
         return { success: true };

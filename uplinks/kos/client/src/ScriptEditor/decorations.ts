@@ -1,5 +1,5 @@
 import { RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { KosDocPresence, KosOutsideMark } from "../dataSource/kosSharedDoc.js";
 
 /** The colours other screens' cursors take, in the order screens are met. Each reads on the editor's dark background. */
@@ -134,5 +134,55 @@ const stopField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-/** The state fields that draw other screens' cursors, the outside-edit marks and a run's stop line. */
-export const sharedDecorations = [presenceField, outsideField, stopField];
+interface TagPlacement {
+  tag: HTMLElement;
+  below: boolean;
+  end: boolean;
+}
+
+/**
+ * Keeps each screen's name tag whole inside the editor's scrolling area. The tag sits above its
+ * cursor and starts at it, so it drops below the cursor on the first visible line and ends at the
+ * cursor when it would pass the right edge.
+ */
+const keepTagsInView = ViewPlugin.fromClass(
+  class {
+    readonly onScroll = () => this.measure();
+    constructor(readonly view: EditorView) {
+      view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
+      this.measure();
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.geometryChanged || u.transactions.some((t) => t.effects.some((e) => e.is(setPresence)))) {
+        this.measure();
+      }
+    }
+    destroy() {
+      this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
+    }
+    measure() {
+      this.view.requestMeasure<TagPlacement[]>({
+        read: (view) => {
+          const edge = view.scrollDOM.getBoundingClientRect();
+          return Array.from(view.dom.querySelectorAll<HTMLElement>(".cm-remoteCaret__name")).map((tag) => {
+            const caret = tag.parentElement?.getBoundingClientRect() ?? edge;
+            return {
+              tag,
+              below: caret.top - tag.offsetHeight < edge.top,
+              end: caret.left - 2 + tag.offsetWidth > edge.right,
+            };
+          });
+        },
+        write: (placements) => {
+          for (const { tag, below, end } of placements) {
+            tag.classList.toggle("cm-remoteCaret__name--below", below);
+            tag.classList.toggle("cm-remoteCaret__name--end", end);
+          }
+        },
+      });
+    }
+  },
+);
+
+/** The state fields that draw other screens' cursors, the outside-edit marks and a run's stop line, and what keeps the cursors' name tags in view. */
+export const sharedDecorations = [presenceField, outsideField, stopField, keepTagsInView];

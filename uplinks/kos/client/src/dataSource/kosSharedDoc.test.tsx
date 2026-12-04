@@ -149,6 +149,20 @@ describe("KosSharedDoc", () => {
     b.close();
   });
 
+  it("shows a screen's new name on its cursor once it renames", async () => {
+    const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");
+    const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Station ABCD");
+    await a.open();
+    await b.open();
+
+    b.rename("Flight Director");
+    await new Promise((r) => setTimeout(r, 150));
+
+    expect(a.presence().map((p) => p.name)).toEqual(["Flight Director"]);
+    a.close();
+    b.close();
+  });
+
   it("saves everyone's typing as one revision and tells every screen", async () => {
     const a = new KosSharedDoc(fake.client, "lib/staging.ks", "Guidance");
     const b = new KosSharedDoc(fake.client, "lib/staging.ks", "Flight Director");

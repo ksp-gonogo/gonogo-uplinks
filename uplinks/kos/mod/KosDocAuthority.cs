@@ -245,7 +245,9 @@ namespace Gonogo.KosUplink
                 peer = new Peer { Name = NameOf(name), Version = -1 };
                 doc.Peers[clientId] = peer;
             }
-            var moved = peer.Version != version || peer.Head != Math.Max(0, head) || peer.Anchor != Math.Max(0, anchor);
+            var renamed = peer.Name != NameOf(name);
+            peer.Name = NameOf(name);
+            var moved = renamed || peer.Version != version || peer.Head != Math.Max(0, head) || peer.Anchor != Math.Max(0, anchor);
             peer.Version = version;
             peer.Head = Math.Max(0, head);
             peer.Anchor = Math.Max(0, anchor);

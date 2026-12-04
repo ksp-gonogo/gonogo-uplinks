@@ -136,7 +136,7 @@ export class KosSharedDoc {
   constructor(
     private readonly client: TelemetryClient,
     path: string,
-    private readonly name: string,
+    private name: string,
     private readonly extensions: Extension = [],
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
   ) {
@@ -488,6 +488,13 @@ export class KosSharedDoc {
           for (const listener of this.pushRefusedListeners) listener(error);
         },
       );
+  }
+
+  /** Changes the name the other screens see on this screen's cursor, and sends it at once. */
+  rename(name: string): void {
+    if (name === this.name) return;
+    this.name = name;
+    this.sendCursorNow();
   }
 
   private sendCursor(): void {

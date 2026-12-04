@@ -7,6 +7,7 @@ import {
   CloseIcon,
   PlayIcon,
   EmptyState,
+  FilterRegion,
   IconButton,
   Notice,
   Panel,
@@ -14,6 +15,7 @@ import {
   Section,
   Tabs,
   TextButton,
+  useRowFilter,
 } from "@ksp-gonogo/ui-kit";
 import type { ComponentType, ReactNode } from "react";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -184,6 +186,10 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   docsRef.current = docs;
 
   useEffect(() => archive?.onFiles(setEntries), [archive]);
+
+  useEffect(() => {
+    for (const doc of docsRef.current.values()) doc.rename(name);
+  }, [name]);
 
   useEffect(() => () => {
     for (const doc of docsRef.current.values()) doc.close();
@@ -396,7 +402,8 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
 
   /* A dot folder such as .git holds tools' files, which are left out of the tree as they are from every picker. */
   const listed = entries?.filter((e) => isPickablePath(e.path)) ?? null;
-  const rows = listed ? treeRows(listed, collapsed) : [];
+  const filter = useRowFilter({ label: "Filter files", placeholder: "Filter files..." });
+  const rows = listed ? filteredRows(listed, collapsed, filter) : [];
   const ready = activeDoc?.isOpen ? activeDoc : undefined;
   const marks = ready ? ready.outsideMarks() : [];
   const clash = marks.some((m) => m.clash);
@@ -499,40 +506,45 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
                 </>
               )}
             </FilesHead>
-            <ArchiveTree
-              rows={rows}
-              collapsed={collapsed}
-              active={active}
-              empty={
-                <>
-                  {entries === null && <EmptyState layout="inline">Reading the Archive</EmptyState>}
-                  {listed?.length === 0 && <EmptyState layout="inline">The Archive is empty</EmptyState>}
-                </>
-              }
-              onToggle={(folder) =>
-                setCollapsed((s) => {
-                  const next = new Set(s);
-                  if (next.has(folder)) next.delete(folder);
-                  else next.add(folder);
-                  return next;
-                })
-              }
-              onPick={(entry) => {
-                setFilesOpen(false);
-                void openFile(entry.path);
-              }}
-              unpickable={(entry) => (isEditable(entry.path) ? null : NOT_EDITABLE)}
-              inRow={(entry) =>
-                (entry.isDir ? [] : othersIn(entry.path)).map((p) => (
-                  <Here key={p.clientId} $colour={colourFor(p.name)} title={`${p.name} has this file open`}>
-                    {p.name}
-                  </Here>
-                ))
-              }
-              beside={(entry) =>
-                !entry.isDir && vessel.cpus.length > 0 && <CpuColumn entry={entry} vessel={vessel} />
-              }
-            />
+            <FilterRegion filter={filter} fill>
+              <ArchiveTree
+                rows={rows}
+                collapsed={collapsed}
+                active={active}
+                empty={
+                  <>
+                    {entries === null && <EmptyState layout="inline">Reading the Archive</EmptyState>}
+                    {listed?.length === 0 && <EmptyState layout="inline">The Archive is empty</EmptyState>}
+                    {listed && listed.length > 0 && rows.length === 0 && (
+                      <EmptyState layout="inline">No file matches the filter</EmptyState>
+                    )}
+                  </>
+                }
+                onToggle={(folder) =>
+                  setCollapsed((s) => {
+                    const next = new Set(s);
+                    if (next.has(folder)) next.delete(folder);
+                    else next.add(folder);
+                    return next;
+                  })
+                }
+                onPick={(entry) => {
+                  setFilesOpen(false);
+                  void openFile(entry.path);
+                }}
+                unpickable={(entry) => (isEditable(entry.path) ? null : NOT_EDITABLE)}
+                inRow={(entry) =>
+                  (entry.isDir ? [] : othersIn(entry.path)).map((p) => (
+                    <Here key={p.clientId} $colour={colourFor(p.name)} title={`${p.name} has this file open`}>
+                      {p.name}
+                    </Here>
+                  ))
+                }
+                beside={(entry) =>
+                  !entry.isDir && vessel.cpus.length > 0 && <CpuColumn entry={entry} vessel={vessel} />
+                }
+              />
+            </FilterRegion>
           </Files>
         )}
         {(open.length > 0 || !narrow) && (
@@ -665,6 +677,15 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
 /* The widget's panel: its title row and delay rail, the editor filling the body below. */
 function EditorPanel({ children }: { children: ReactNode }) {
   return <Panel panelTitle="kOS SCRIPT EDITOR" sections={<Section fill>{children}</Section>} />;
+}
+
+/** The tree's rows, or with the filter narrowing, the files it matches and the folders above them, every folder open. */
+function filteredRows(entries: readonly KosArchiveEntry[], collapsed: ReadonlySet<string>, filter: kit.RowFilter) {
+  if (!filter.active) return treeRows(entries, collapsed);
+  const matching = (e: KosArchiveEntry) => !e.isDir && filter.matches(e.path);
+  return treeRows(entries, new Set()).filter(({ entry }) =>
+    entry.isDir ? entries.some((f) => f.path.startsWith(`${entry.path}/`) && matching(f)) : matching(entry),
+  );
 }
 
 /** The last part of an Archive path: "staging.ks" for "lib/staging.ks". */

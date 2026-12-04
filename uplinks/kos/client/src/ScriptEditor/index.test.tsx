@@ -94,6 +94,19 @@ describe("Script Editor", () => {
     expect(screen.getByTitle("Guidance has this file open")).toBeTruthy();
   });
 
+  it("narrows the Archive list to the files the filter box matches, with the folders above them", async () => {
+    renderEditor();
+    await screen.findAllByRole("treeitem");
+
+    await userEvent.type(screen.getByRole("searchbox", { name: "Filter files" }), "stag");
+
+    expect((await screen.findAllByRole("treeitem")).map((r) => r.textContent)).toEqual(["lib/", "staging.ks"]);
+
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Filter files" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Filter files" }), "zzz");
+    expect(await screen.findByText("No file matches the filter")).toBeTruthy();
+  });
+
   it("leaves dot folders such as .git out of the tree", async () => {
     const { archive } = renderEditor();
     archive.folders.add(".git");
