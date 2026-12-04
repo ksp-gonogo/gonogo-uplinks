@@ -334,15 +334,14 @@ namespace Gonogo.KosUplink
             },
             Commands = new List<CommandDeclaration>
             {
-                // All five ride gonogo's SignalDelay to the craft, declared on
+                // Both ride gonogo's SignalDelay to the craft, declared on
                 // their args types in this Uplink's contract slice rather than
                 // here, so the client reads the same answer
-                // (SitrepCommandAttribute.Delay). Keystrokes, open and close
-                // are genuine remote input, with the lease-token and idle guards
-                // re-checked at delivery on the main thread.
-                new CommandDeclaration { Command = KosChannels.TerminalOpenCommand, Subject = KosChannels.TerminalPrefix + "{args.CoreId}", Requires = NeedsProcessor },
+                // (SitrepCommandAttribute.Delay). Keystrokes are genuine remote
+                // input, with the CPU-exists guard re-checked at delivery on the
+                // main thread.
                 new CommandDeclaration { Command = KosChannels.KeystrokeCommand, Subject = KosChannels.TerminalPrefix + "{args.CoreId}", Requires = NeedsProcessor },
-                // Resize delays with the rest, which costs a converging
+                // Resize delays like the keystroke, which costs a converging
                 // terminal: the mod keeps diffing its cursor-addressed screen at
                 // the old width for a light-time round trip, so xterm draws
                 // those diffs at the wrong column until the new width lands. The
@@ -350,7 +349,6 @@ namespace Gonogo.KosUplink
                 // reflow a terminal another console is reading in real time, and
                 // a resize is an order like any other.
                 new CommandDeclaration { Command = KosChannels.TerminalResizeCommand, Subject = KosChannels.TerminalPrefix + "{args.CoreId}", Requires = NeedsProcessor },
-                new CommandDeclaration { Command = KosChannels.TerminalCloseCommand, Subject = KosChannels.TerminalPrefix + "{args.CoreId}", Requires = NeedsProcessor },
                 // kos.run, general-purpose ad-hoc RPC. Single-in-flight-per-CPU:
                 // a second kos.run for a CPU that already has one in flight is
                 // rejected (KosRunManager.TryArm), mirroring the idle-prompt
@@ -507,21 +505,11 @@ namespace Gonogo.KosUplink
         // ----------------------------------------------------------------
         // Interactive terminal commands: dispatched on the Courier thread,
         // marshalled to the KSP main thread (same drop-not-run discipline as
-        // Exec). The KosTerminalManager holds the lease + screen state; every
+        // Exec). The KosTerminalManager holds the screen state; every
         // call here runs on the main thread so no locking is needed. None of
         // this touches kOS/Unity types directly (KosTerminalManager doesn't
         // either): it's all KSP-free.
         // ----------------------------------------------------------------
-
-        private CommandResult TerminalOpen(KosTerminalOpenArgs args)
-        {
-            if (args == null)
-            {
-                return CommandResult.Fail(CommandErrorCode.NotFound);
-            }
-            return RunOnMainThread(() =>
-                _terminalManager?.Open(args.CoreId, args.LeaseToken) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
-        }
 
         private CommandResult Keystroke(KosKeystrokeArgs args)
         {
@@ -530,7 +518,7 @@ namespace Gonogo.KosUplink
                 return CommandResult.Fail(CommandErrorCode.NotFound);
             }
             return RunOnMainThread(() =>
-                _terminalManager?.Keystroke(args.CoreId, args.LeaseToken, args.Chars) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
+                _terminalManager?.Keystroke(args.CoreId, args.Chars) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
         }
 
         private CommandResult TerminalResize(KosTerminalResizeArgs args)
@@ -540,17 +528,7 @@ namespace Gonogo.KosUplink
                 return CommandResult.Fail(CommandErrorCode.NotFound);
             }
             return RunOnMainThread(() =>
-                _terminalManager?.Resize(args.CoreId, args.LeaseToken, args.Cols, args.Rows) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
-        }
-
-        private CommandResult TerminalClose(KosTerminalCloseArgs args)
-        {
-            if (args == null)
-            {
-                return CommandResult.Fail(CommandErrorCode.NotFound);
-            }
-            return RunOnMainThread(() =>
-                _terminalManager?.Close(args.CoreId, args.LeaseToken) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
+                _terminalManager?.Resize(args.CoreId, args.Cols, args.Rows) ?? CommandResult.Fail(CommandErrorCode.ModeUnavailable));
         }
 
         /// <summary>

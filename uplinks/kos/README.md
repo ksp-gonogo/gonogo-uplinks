@@ -150,8 +150,6 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 | `kos.run` | `KosRunArgs` | `CommandResult` |
 | `kos.sim` | `KosSimArgs` | `CommandResult` |
 | `kos.sim.session` | `KosSimSessionArgs` | `CommandResult` |
-| `kos.terminal.close` | `KosTerminalCloseArgs` | `CommandResult` |
-| `kos.terminal.open` | `KosTerminalOpenArgs` | `CommandResult` |
 | `kos.terminal.resize` | `KosTerminalResizeArgs` | `CommandResult` |
 
 | Args | Fields |
@@ -174,16 +172,14 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 | `KosFilesReadArgs` | `coreId` id, `path` text, `requestId` id, `volume` text |
 | `KosFilesRenameArgs` | `coreId` id, `expectedHash` id, `newPath` text, `path` text, `requestId` id, `volume` text |
 | `KosFilesWriteArgs` | `coreId` id, `expectedHash` id, `path` text, `requestId` id, `text` text, `volume` text |
-| `KosKeystrokeArgs` | `chars` text, `coreId` id, `leaseToken` id |
+| `KosKeystrokeArgs` | `chars` text, `coreId` id |
 | `KosLoadoutBootArgs` | `partId` id, `path` text |
 | `KosLoadoutFileArgs` | `on` flag, `partId` id, `path` text |
 | `KosLoadoutTagArgs` | `partId` id, `tag` text |
 | `KosRunArgs` | `copyToLocal` flag, `coreId` id, `path` text, `requestId` id, `text` text |
 | `KosSimArgs` | `body` text, `requestId` id |
 | `KosSimSessionArgs` | `body` text, `requestId` id |
-| `KosTerminalCloseArgs` | `coreId` id, `leaseToken` id |
-| `KosTerminalOpenArgs` | `coreId` id, `leaseToken` id |
-| `KosTerminalResizeArgs` | `cols` count, `coreId` id, `leaseToken` id, `rows` count |
+| `KosTerminalResizeArgs` | `cols` count, `coreId` id, `rows` count |
 
 </details>
 
@@ -202,7 +198,6 @@ Edit kOS scripts in the Archive together: every screen types into the same file,
 
 | Code | Refines | Reads as | Meaning |
 | --- | --- | --- | --- |
-| `kos.terminalHeld` | `notClearToProceed` | another screen is using this CPU's terminal | Another screen holds this CPU's terminal. A terminal is leased to one screen at a time and never taken from it; it frees when that screen closes it. |
 | `kos.cpuBusy` | `notClearToProceed` | the CPU is busy and not at its prompt | The CPU is booting, running a program, or already running a script for another request, so it is not at a prompt that can take one. |
 | `kos.scriptNotFound` | `notFound` | there is no script at that path | There is no script at the path a run named, on the volume the path names. |
 | `kos.noRoom` | `limitReached` | the CPU's drive has no room for the script | The CPU's own drive has no room for the copy of the script a run asked for. |

@@ -6,9 +6,9 @@ using Xunit;
 namespace GonogoKosUplink.Tests
 {
     /// <summary>
-    /// Headless coverage of <see cref="KosTerminalManager"/>: the lease
-    /// arbitration, the reject-with-notification rule (Q-P3-2), and the
-    /// subscription-gated downlink poll (full-repaint on open / new subscriber,
+    /// Headless coverage of <see cref="KosTerminalManager"/>: input from
+    /// any number of screens, and the
+    /// subscription-gated downlink poll (full-repaint on resize / new subscriber,
     /// diffs otherwise, silence when unwatched). The kOS screen is faked via
     /// <see cref="FakeScreen"/> so no live KSP/Unity process is needed, exactly
     /// the split that keeps the manager free of kOS types.
@@ -22,6 +22,7 @@ namespace GonogoKosUplink.Tests
             public readonly List<bool> ReseedCalls = new List<bool>();
             public bool ReturnOutput = true;
             public bool CanType = true;
+            public bool ProgramLooping;
             public string Chunk = "out";
 
             public TerminalReadResult ReadChunk(bool forceReseed)
@@ -149,75 +150,76 @@ namespace GonogoKosUplink.Tests
         }
 
         [Fact]
-        public void Open_GrantsLease_ThenSameTokenIsIdempotent()
+        public void Keystroke_UnknownCpu_IsNotFound()
         {
             var h = new Harness();
-            Assert.True(h.Manager.Open(7, "tokenA").Success);
-            Assert.True(h.Manager.Open(7, "tokenA").Success);
-        }
-
-        [Fact]
-        public void Open_RenewalByTheHolder_DoesNotForceAFullRepaint()
-        {
-            var h = new Harness();
-            h.Subscribe(7);
-            h.Manager.Open(7, "tokenA");
-            h.Tick();
-            var polled = h.Screens[7].ReseedCalls.Count;
-
-            h.Manager.Open(7, "tokenA");
-            h.Tick();
-
-            Assert.Equal(polled + 1, h.Screens[7].ReseedCalls.Count);
-            Assert.False(h.Screens[7].ReseedCalls[polled]);
-        }
-
-        [Fact]
-        public void Open_ByDifferentToken_IsRejected_NotStolen()
-        {
-            var h = new Harness();
-            Assert.True(h.Manager.Open(7, "tokenA").Success);
-
-            var second = h.Manager.Open(7, "tokenB");
-            Assert.False(second.Success);
-            Assert.Equal(KosErrorCodes.TerminalHeld, second.ErrorCode);
-
-            // The original holder still owns the lease (no silent steal).
-            Assert.True(h.Manager.Keystroke(7, "tokenA", "x").Success);
-            Assert.False(h.Manager.Keystroke(7, "tokenB", "x").Success);
-        }
-
-        [Fact]
-        public void Open_UnknownCpu_IsNotFound()
-        {
-            var h = new Harness();
-            var r = h.Manager.Open(99, "tokenA");
+            var r = h.Manager.Keystroke(99, "x");
             Assert.False(r.Success);
             Assert.Equal(CommandErrorCode.NotFound, r.ErrorCode);
         }
 
         [Fact]
-        public void Keystroke_OnlyLeaseHolderMayType()
+        public void Keystroke_NeedsNoPriorOpen()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
 
-            Assert.True(h.Manager.Keystroke(7, "tokenA", "ls.").Success);
+            Assert.True(h.Manager.Keystroke(7, "ls.").Success);
+
             Assert.Equal(new[] { "ls." }, h.Screens[7].Typed);
+        }
 
-            var reject = h.Manager.Keystroke(7, "wrong", "x");
-            Assert.False(reject.Success);
-            Assert.Equal(KosErrorCodes.TerminalHeld, reject.ErrorCode);
-            Assert.Single(h.Screens[7].Typed);
+        [Fact]
+        public void Keystroke_TwoScreensTypeIntoTheSameCpu_BothReachIt()
+        {
+            var h = new Harness();
+            h.Subscribe(7);
+            h.Subscribe(7);
+
+            Assert.True(h.Manager.Keystroke(7, "PRINT 1.\r").Success);
+            Assert.True(h.Manager.Keystroke(7, "PRINT 2.\r").Success);
+            Assert.True(h.Manager.Keystroke(7, "PRINT 3.\r").Success);
+
+            Assert.Equal(new[] { "PRINT 1.\r", "PRINT 2.\r", "PRINT 3.\r" }, h.Screens[7].Typed);
+        }
+
+        /// <summary>
+        /// A boot file looping on the CPU does not stop a screen typing into its
+        /// terminal: kOS queues remote input (<c>forceQueue</c>) behind the
+        /// running program, and the manager sends it on whatever the CPU is doing.
+        /// </summary>
+        [Fact]
+        public void Keystroke_WhileABootProgramLoops_ReachesTheCpuFromEveryScreen()
+        {
+            var h = new Harness();
+            h.Screens[7] = new FakeScreen { ProgramLooping = true };
+            h.Subscribe(7);
+            h.Subscribe(7);
+            for (var i = 0; i < 5; i++) h.Tick();
+
+            Assert.True(h.Manager.Keystroke(7, "PRINT 1.\r").Success);
+            Assert.True(h.Manager.Keystroke(7, "\u0003").Success);
+
+            Assert.Equal(new[] { "PRINT 1.\r", "\ue000" }, h.Screens[7].Typed);
+        }
+
+        [Fact]
+        public void Keystroke_IsNotRefusedHoweverLongNobodyHasTyped()
+        {
+            var h = new Harness();
+            Assert.True(h.Manager.Keystroke(7, "a").Success);
+
+            for (var i = 0; i < 60; i++) h.Tick();
+
+            Assert.True(h.Manager.Keystroke(7, "b").Success);
+            Assert.Equal(new[] { "a", "b" }, h.Screens[7].Typed);
         }
 
         [Fact]
         public void Keystroke_CtrlC_ReachesKosAsItsBreakKey()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
 
-            Assert.True(h.Manager.Keystroke(7, "tokenA", "\u0003").Success);
+            Assert.True(h.Manager.Keystroke(7, "\u0003").Success);
 
             Assert.Equal(new[] { "\ue000" }, h.Screens[7].Typed);
         }
@@ -226,9 +228,8 @@ namespace GonogoKosUplink.Tests
         public void Keystroke_OtherInput_IsPassedOnUnchanged()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
 
-            h.Manager.Keystroke(7, "tokenA", "PRINT 1.\r\b\u001b[A");
+            h.Manager.Keystroke(7, "PRINT 1.\r\b\u001b[A");
 
             Assert.Equal(new[] { "PRINT 1.\r\b\u001b[A" }, h.Screens[7].Typed);
         }
@@ -237,24 +238,37 @@ namespace GonogoKosUplink.Tests
         public void Keystroke_WhenScreenRefusesInput_IsModeUnavailable()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-            h.Screens[7].CanType = false;
+            h.Screens[7] = new FakeScreen { CanType = false };
 
-            var r = h.Manager.Keystroke(7, "tokenA", "x");
+            var r = h.Manager.Keystroke(7, "x");
             Assert.False(r.Success);
             Assert.Equal(CommandErrorCode.ModeUnavailable, r.ErrorCode);
         }
 
         [Fact]
-        public void Resize_HolderResizes_NonHolderRejected()
+        public void Resize_AnyScreenMayResize_AndTheCpuRepaintsForEveryViewer()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
+            h.Subscribe(7);
+            h.Tick();
+            var polled = h.Screens[7].ReseedCalls.Count;
 
-            Assert.True(h.Manager.Resize(7, "tokenA", 80, 24).Success);
+            Assert.True(h.Manager.Resize(7, 80, 24).Success);
+            Assert.True(h.Manager.Resize(7, 80, 24).Success);
+            h.Tick();
+
             Assert.Equal((80, 24), h.Screens[7].LastResize);
+            Assert.Equal(polled + 1, h.Screens[7].ReseedCalls.Count);
+            Assert.True(h.Screens[7].ReseedCalls[polled]);
+        }
 
-            Assert.False(h.Manager.Resize(7, "nope", 100, 40).Success);
+        [Fact]
+        public void Resize_UnknownCpu_IsNotFound()
+        {
+            var h = new Harness();
+            var r = h.Manager.Resize(99, 80, 24);
+            Assert.False(r.Success);
+            Assert.Equal(CommandErrorCode.NotFound, r.ErrorCode);
         }
 
         /// <summary>
@@ -272,85 +286,14 @@ namespace GonogoKosUplink.Tests
         public void Resize_WithANonPositiveDimension_IsRefusedNotAcked(int cols, int rows)
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-            Assert.True(h.Manager.Resize(7, "tokenA", 80, 24).Success);
+            Assert.True(h.Manager.Resize(7, 80, 24).Success);
 
-            var r = h.Manager.Resize(7, "tokenA", cols, rows);
+            var r = h.Manager.Resize(7, cols, rows);
 
             Assert.False(r.Success);
             Assert.Equal(CommandErrorCode.Range, r.ErrorCode);
             // The screen keeps the size it actually has.
             Assert.Equal((80, 24), h.Screens[7].LastResize);
-        }
-
-        [Fact]
-        public void Close_ReleasesLease_SoAnotherTokenCanOpen()
-        {
-            var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-            Assert.True(h.Manager.Close(7, "tokenA").Success);
-
-            // Lease is free, a different token may now acquire it.
-            Assert.True(h.Manager.Open(7, "tokenB").Success);
-            Assert.True(h.Manager.Keystroke(7, "tokenB", "x").Success);
-        }
-
-        [Fact]
-        public void Close_WithWrongToken_DoesNotRelease()
-        {
-            var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-            Assert.True(h.Manager.Close(7, "wrong").Success); // no-op ack
-
-            // Original holder still owns it; the wrong closer can't open over it.
-            Assert.False(h.Manager.Open(7, "other").Success);
-            Assert.True(h.Manager.Keystroke(7, "tokenA", "x").Success);
-        }
-
-        [Fact]
-        public void Open_SameTokenAfterReload_Succeeds_DifferentTokenStillRefused()
-        {
-            var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-
-            Assert.True(h.Manager.Open(7, "tokenA").Success);
-            var other = h.Manager.Open(7, "tokenB");
-            Assert.False(other.Success);
-            Assert.Equal(KosErrorCodes.TerminalHeld, other.ErrorCode);
-        }
-
-        [Fact]
-        public void Lease_IdleHolder_LapsesSoAnotherTokenCanOpen()
-        {
-            var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-
-            for (var i = 0; i < (int)KosTerminalManager.LeaseIdleSeconds - 1; i++)
-            {
-                h.Tick();
-            }
-            Assert.False(h.Manager.Open(7, "tokenB").Success);
-
-            h.Tick();
-            Assert.True(h.Manager.Open(7, "tokenB").Success);
-            Assert.False(h.Manager.Keystroke(7, "tokenA", "x").Success);
-            Assert.True(h.Manager.Keystroke(7, "tokenB", "x").Success);
-        }
-
-        [Fact]
-        public void Lease_KeystrokeAndResizeKeepItFromLapsing()
-        {
-            var h = new Harness();
-            h.Manager.Open(7, "tokenA");
-            var half = (int)KosTerminalManager.LeaseIdleSeconds / 2 + 1;
-
-            for (var i = 0; i < half; i++) h.Tick();
-            Assert.True(h.Manager.Keystroke(7, "tokenA", "x").Success);
-            for (var i = 0; i < half; i++) h.Tick();
-            Assert.True(h.Manager.Resize(7, "tokenA", 80, 24).Success);
-            for (var i = 0; i < half; i++) h.Tick();
-
-            Assert.False(h.Manager.Open(7, "tokenB").Success);
         }
 
         [Fact]
@@ -502,20 +445,18 @@ namespace GonogoKosUplink.Tests
         }
 
         [Fact]
-        public void Poll_DropsLeaseWhenCpuDisappears()
+        public void Keystroke_AfterTheCpuDisappears_IsNotFound()
         {
             var h = new Harness();
-            h.Manager.Open(7, "tokenA");
             h.Subscribed.Add(7);
             h.Tick();
 
-            // CPU 7 vanishes (vessel unload).
             h.CoreIds = new List<int>();
             h.Tick();
 
-            // CPU 7 comes back: the stale lease is gone, so a new token opens.
+            Assert.Equal(CommandErrorCode.NotFound, h.Manager.Keystroke(7, "x").ErrorCode);
             h.CoreIds = new List<int> { 7 };
-            Assert.True(h.Manager.Open(7, "tokenB").Success);
+            Assert.True(h.Manager.Keystroke(7, "x").Success);
         }
     }
 }

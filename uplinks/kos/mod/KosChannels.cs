@@ -42,17 +42,11 @@ namespace Gonogo.KosUplink
         /// </summary>
         public const string TerminalPrefix = "kos.terminal.";
 
-        /// <summary>Command: acquire the single-owner write lease on a CPU terminal (<see cref="Sitrep.Contract.KosTerminalOpenArgs"/>).</summary>
-        public const string TerminalOpenCommand = "kos.terminal.open";
-
-        /// <summary>Command: type input into a leased CPU terminal (<see cref="Sitrep.Contract.KosKeystrokeArgs"/>).</summary>
+        /// <summary>Command: type input into a CPU terminal (<see cref="Sitrep.Contract.KosKeystrokeArgs"/>).</summary>
         public const string KeystrokeCommand = "kos.keystroke";
 
-        /// <summary>Command: resize a leased CPU terminal (<see cref="Sitrep.Contract.KosTerminalResizeArgs"/>).</summary>
+        /// <summary>Command: resize a CPU terminal (<see cref="Sitrep.Contract.KosTerminalResizeArgs"/>).</summary>
         public const string TerminalResizeCommand = "kos.terminal.resize";
-
-        /// <summary>Command: release the write lease on a CPU terminal (<see cref="Sitrep.Contract.KosTerminalCloseArgs"/>).</summary>
-        public const string TerminalCloseCommand = "kos.terminal.close";
 
         /// <summary>The concrete downlink sub-topic (relative to <see cref="TerminalPrefix"/>) for one CPU: the <c>KOSCoreId</c> as a string.</summary>
         public static string TerminalSubTopic(int coreId) => coreId.ToString(System.Globalization.CultureInfo.InvariantCulture);

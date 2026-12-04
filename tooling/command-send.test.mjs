@@ -29,8 +29,8 @@ const SEND_WITHOUT_INPUT = {
     why: "forwards the launch countdown the main screen computes, no press",
   },
   "uplinks/kos/client/src/KosTerminal/index.tsx": {
-    reads: 4,
-    why: "terminal keystrokes, open, close and resize: typed text and a lease, no button",
+    reads: 2,
+    why: "terminal keystrokes and resize: typed text, no button",
   },
   "uplinks/principia/client/src/PlanComposer/index.tsx": {
     reads: 1,
