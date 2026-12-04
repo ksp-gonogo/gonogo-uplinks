@@ -254,7 +254,6 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KosKeystrokeArgs": {
     chars: "text",
     coreId: "id",
-    leaseToken: "id",
   },
   "KosLoadoutBootArgs": {
     partId: "id",
@@ -338,23 +337,14 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     body: "text",
     requestId: "id",
   },
-  "KosTerminalCloseArgs": {
-    coreId: "id",
-    leaseToken: "id",
-  },
   "KosTerminalFrame": {
     chunk: "text",
     coreId: "id",
     fullRepaint: "flag",
   },
-  "KosTerminalOpenArgs": {
-    coreId: "id",
-    leaseToken: "id",
-  },
   "KosTerminalResizeArgs": {
     cols: "count",
     coreId: "id",
-    leaseToken: "id",
     rows: "count",
   },
   "KosTraceFrame": {

@@ -65,46 +65,13 @@ public class KosTerminalFrame
 }
 
 /// <summary>
-/// Args for <c>kos.terminal.open</c>: acquires the single-owner write lease on
-/// a CPU's shared terminal (kOS has one Interpreter/Screen per CPU; every
-/// viewer shares it, so writes must be arbitrated). On success the mod starts
-/// (or attaches) the screen downlink and emits a <see cref="KosTerminalFrame"/>
-/// full repaint. A second <c>open</c> on a CPU already leased by a different
-/// holder is rejected with <c>CommandErrorCode.ModeUnavailable</c> (no silent
-/// steal): the caller stays a read-only downlink viewer. Delivered delayed
-/// (rides gonogo's uplink delay); the CPU-exists guard is re-checked at
-/// delivery on the KSP main thread.
-/// </summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-[SitrepCommand("kos.terminal.open")]
-public class KosTerminalOpenArgs
-{
-    /// <summary>Target CPU, identified by its <see cref="KosProcessorInfo.CoreId"/>.</summary>
-    [SitrepUnit(Units.Id)]
-    public int CoreId { get; set; }
-
-    /// <summary>
-    /// Caller-generated, per-terminal-instance opaque lease token. The mod
-    /// records it as the CPU's current write-lease holder; every subsequent
-    /// <c>kos.keystroke</c>/<c>kos.terminal.resize</c>/<c>kos.terminal.close</c>
-    /// must present the same token or is rejected. This is how the mod tells
-    /// lease holders apart without a client identity on the command channel.
-    /// </summary>
-    [SitrepUnit(Units.Id)]
-    public string LeaseToken { get; set; } = "";
-}
-
-/// <summary>
-/// Args for <c>kos.keystroke</c>: types input into the leased CPU's terminal
+/// Args for <c>kos.keystroke</c>: types input into a CPU's terminal
 /// via kOS's public, frozen-signature
 /// <c>TermWindow.ProcessOneInputChar(ch, whichTelnet: null, forceQueue: true)</c>.
 /// <see cref="Chars"/> may be a single character (char-by-char mode) or a whole
 /// composed line (line-mode collapses N signal delay round-trips to one).
-/// Rejected with <c>CommandErrorCode.ModeUnavailable</c> if
-/// <see cref="LeaseToken"/> does not match the CPU's current lease holder.
+/// Any screen may send it at any time; input from several screens reaches the
+/// CPU in the order it arrives.
 /// Delivered delayed: the keystroke reaches the craft at <c>UT + uplink</c>
 /// under gonogo's SignalDelay, which is the sole delay authority (kOS's own
 /// input path is immediate, so there is no double-counting).
@@ -120,10 +87,6 @@ public class KosKeystrokeArgs
     [SitrepUnit(Units.Id)]
     public int CoreId { get; set; }
 
-    /// <summary>The write-lease token from <see cref="KosTerminalOpenArgs.LeaseToken"/>; must match the CPU's current holder.</summary>
-    [SitrepUnit(Units.Id)]
-    public string LeaseToken { get; set; } = "";
-
     /// <summary>The character(s) to type: one char, or a whole line in line-mode.</summary>
     [SitrepUnit(Units.Text)]
     public string Chars { get; set; } = "";
@@ -132,9 +95,9 @@ public class KosKeystrokeArgs
 /// <summary>
 /// Args for <c>kos.terminal.resize</c>: sets the CPU screen's column/row count
 /// (kOS's NAWS equivalent), via the sanctioned resize input sequence
-/// that reaches <c>ScreenBuffer.SetSize</c>. Rejected with
-/// <c>CommandErrorCode.ModeUnavailable</c> on a lease-token mismatch. Delivered
-/// delayed.
+/// that reaches <c>ScreenBuffer.SetSize</c>. Any screen
+/// may send it; a screen sending it also forces a full repaint of the terminal
+/// for every viewer. Delivered delayed.
 /// </summary>
 [SitrepContract]
 #if SITREP_CODEGEN
@@ -147,10 +110,6 @@ public class KosTerminalResizeArgs
     [SitrepUnit(Units.Id)]
     public int CoreId { get; set; }
 
-    /// <summary>The write-lease token; must match the CPU's current holder.</summary>
-    [SitrepUnit(Units.Id)]
-    public string LeaseToken { get; set; } = "";
-
     /// <summary>Desired column count.</summary>
     [SitrepUnit(Units.Count)]
     public int Cols { get; set; }
@@ -158,27 +117,4 @@ public class KosTerminalResizeArgs
     /// <summary>Desired row count.</summary>
     [SitrepUnit(Units.Count)]
     public int Rows { get; set; }
-}
-
-/// <summary>
-/// Args for <c>kos.terminal.close</c>: releases the write lease if
-/// <see cref="LeaseToken"/> matches the CPU's current holder (a mismatched
-/// token is a no-op ack, never steals). Once no holder remains the mod stops
-/// polling that CPU's screen (the downlink is subscription-gated regardless).
-/// Delivered delayed.
-/// </summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-[SitrepCommand("kos.terminal.close")]
-public class KosTerminalCloseArgs
-{
-    /// <summary>Target CPU, identified by its <see cref="KosProcessorInfo.CoreId"/>.</summary>
-    [SitrepUnit(Units.Id)]
-    public int CoreId { get; set; }
-
-    /// <summary>The write-lease token to release; a non-matching token releases nothing.</summary>
-    [SitrepUnit(Units.Id)]
-    public string LeaseToken { get; set; } = "";
 }

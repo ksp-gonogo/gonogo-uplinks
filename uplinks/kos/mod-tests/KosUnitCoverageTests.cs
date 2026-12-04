@@ -22,7 +22,7 @@ namespace GonogoKosUplink.Tests
     ///
     /// <para><b>No quantities at all.</b> Every property here is an
     /// <c>Id</c>/<c>Text</c>/<c>Flag</c>/<c>Count</c>, so the attribute gate does
-    /// all the work: a bare <c>string LeaseToken</c> added to one of the terminal
+    /// all the work: a bare <c>string Name</c> added to one of the terminal
     /// arg types would be invisible to any Value-based check and is caught here.
     /// The <c>Units.Count</c> pair on <see cref="KosTerminalResizeArgs"/> shows
     /// the two halves are separate: <c>Count</c> is deliberately not in
@@ -44,7 +44,7 @@ namespace GonogoKosUplink.Tests
                 "Units.Count");
 
         /// <summary>
-        /// All ten are reached by the sweep, and nothing else is.
+        /// All of them are reached by the sweep, and nothing else is.
         /// <see cref="EveryScalarWirePropertyDeclaresAUnit"/> passes vacuously on
         /// any type the sweep does not reach, and this slice spans three files, so
         /// one of them losing its <c>[SitrepContract]</c> tags wholesale would
@@ -55,9 +55,8 @@ namespace GonogoKosUplink.Tests
             UnitCoverageAssertion.AssertContractTypesAreExactly(
                 typeof(KosProcessorInfo).Assembly,
                 nameof(KosProcessorInfo),
-                nameof(KosTerminalFrame), nameof(KosTerminalOpenArgs),
+                nameof(KosTerminalFrame),
                 nameof(KosKeystrokeArgs), nameof(KosTerminalResizeArgs),
-                nameof(KosTerminalCloseArgs),
                 nameof(KosRunArgs), nameof(KosRunResult), nameof(KosCancelArgs), nameof(KosLogEntry),
                 nameof(KosFilesListArgs), nameof(KosFilesReadArgs), nameof(KosFilesWriteArgs),
                 nameof(KosFilesDeleteArgs), nameof(KosFilesRenameArgs), nameof(KosFilesHashesArgs), nameof(KosTraceFrame),

@@ -14,7 +14,7 @@ namespace Gonogo.KosUplink
     /// <c>kOSProcessor</c> + kOS's own <c>ScreenSnapShot</c>/<c>DiffFrom</c> +
     /// <c>TerminalXtermMapper</c>; headless tests supply a fake. Keeping this
     /// as an interface is what lets <see cref="KosTerminalManager"/>, all the
-    /// lease/cadence/publish logic: stay free of any kOS/Unity type and run
+    /// cadence/publish logic: stay free of any kOS/Unity type and run
     /// under the xunit headless runner.
     /// </summary>
     internal interface IKosTerminalScreen
@@ -56,7 +56,7 @@ namespace Gonogo.KosUplink
     }
 
     /// <summary>
-    /// Owns the interactive terminal downlink + write-lease for every kOS CPU,
+    /// Owns the interactive terminal downlink and its input for every kOS CPU,
     /// replacing the standalone telnet proxy. All state lives on the KSP main
     /// thread: <see cref="Poll"/> is driven from the dispatcher addon's
     /// <c>Update</c>, and every command handler is marshalled to the same
@@ -87,11 +87,14 @@ namespace Gonogo.KosUplink
     /// is harmless (a full repaint is just a bigger diff, not a correctness
     /// issue).</para>
     ///
-    /// <para><b>Uplink lease:</b> one holder per CPU, keyed by the caller's
-    /// opaque lease token (<see cref="KosTerminalOpenArgs.LeaseToken"/>). A
-    /// second <c>open</c> by a different token is rejected
-    /// (<see cref="KosErrorCodes.TerminalHeld"/>): never a silent steal;
-    /// keystrokes/resizes from a non-holder are rejected the same way.</para>
+    /// <para><b>Uplink input:</b> any screen may type into or resize any CPU's
+    /// terminal at any time, alongside every other screen. Keystrokes from
+    /// several screens are queued into the one kOS input buffer in the order
+    /// the mod receives them, which is how a shared console behaves; the
+    /// commands are handled whole on the main thread, so a composed line sent
+    /// as one keystroke is never split by another screen's input. Every
+    /// screen asks for the same fixed terminal size, so a resize repeats the
+    /// size the CPU already has and only forces a clean repaint.</para>
     /// </summary>
     internal sealed class KosTerminalManager
     {
@@ -118,21 +121,6 @@ namespace Gonogo.KosUplink
         }
 
         private readonly Dictionary<int, Session> _sessions = new Dictionary<int, Session>();
-        // Current single-owner write-lease holder per CPU (coreId -> token).
-        private readonly Dictionary<int, string> _leases = new Dictionary<int, string>();
-        // Poll-clock reading at the holder's last open, keystroke or resize.
-        private readonly Dictionary<int, double> _leaseLastSeen = new Dictionary<int, double>();
-
-        /// <summary>
-        /// How long a lease holder may send nothing before another screen can
-        /// take the CPU's terminal. A closed tab or crashed screen can lose its
-        /// close, and the game is not told when a screen's connection drops, so
-        /// without this it would hold the CPU until the scene changed. A held
-        /// terminal re-sends its open every few seconds (the client's
-        /// <c>LEASE_BEAT_MS</c>), so this is several missed beats and not the
-        /// time an operator spends reading.
-        /// </summary>
-        public const double LeaseIdleSeconds = 15.0;
 
         // THREAD-SAFE: the set of CPUs with an individual subscribe
         // transition pending a reseed, as reported by NotifySubscribed
@@ -145,11 +133,6 @@ namespace Gonogo.KosUplink
         private readonly ConcurrentDictionary<int, byte> _pendingReseeds = new ConcurrentDictionary<int, byte>();
 
         private double _accumulatedSeconds;
-
-        // Real seconds summed from Poll's deltas. The lease lapse reads this
-        // rather than UT, which jumps under time warp and stands still when
-        // nobody is polling the game clock.
-        private double _clockSeconds;
 
         /// <param name="knownCoreIds">Current CPU <c>KOSCoreId</c>s (main thread; real impl reads <c>kOSProcessor.AllInstances()</c>).</param>
         /// <param name="isSubscribed">Is <c>kos.terminal.&lt;coreId&gt;</c> currently subscribed (e.g. <c>host.IsAnyTopicSubscribed</c>)? A pure "should I bother reading/publishing this CPU's screen at all" gate, the reseed decision is <see cref="NotifySubscribed"/>'s job, not this one.</param>
@@ -209,7 +192,6 @@ namespace Gonogo.KosUplink
         /// </summary>
         public void Poll(double deltaSeconds)
         {
-            _clockSeconds += deltaSeconds;
             _accumulatedSeconds += deltaSeconds;
             if (_accumulatedSeconds < _pollIntervalSeconds)
             {
@@ -307,54 +289,17 @@ namespace Gonogo.KosUplink
             foreach (var coreId in drop)
             {
                 _sessions.Remove(coreId);
-                _leases.Remove(coreId);
-                _leaseLastSeen.Remove(coreId);
                 _pendingReseeds.TryRemove(coreId, out _);
             }
         }
 
-        /// <summary>
-        /// Acquire the single-owner write lease. Reject (no steal) if held by a
-        /// different token, unless that holder has been idle for
-        /// <see cref="LeaseIdleSeconds"/>.
-        /// </summary>
-        public CommandResult Open(int coreId, string leaseToken)
+        /// <summary>Type input into a CPU's terminal.</summary>
+        public CommandResult Keystroke(int coreId, string chars)
         {
-            if (string.IsNullOrEmpty(leaseToken))
-            {
-                return CommandResult.Fail(CommandErrorCode.NotFound);
-            }
             if (!CpuPresent(coreId))
             {
                 return CommandResult.Fail(CommandErrorCode.NotFound);
             }
-            if (_leases.TryGetValue(coreId, out var holder) && holder != leaseToken && !HolderIdle(coreId))
-            {
-                // Rejected with a reason, never a silent steal.
-                return CommandResult.Fail(KosErrorCodes.TerminalHeld);
-            }
-            var renewal = _leases.TryGetValue(coreId, out var current)
-                && current == leaseToken
-                && !HolderIdle(coreId);
-            _leases[coreId] = leaseToken;
-            _leaseLastSeen[coreId] = _clockSeconds;
-            // A renewal by the live holder repeats every few seconds and has
-            // nothing new to show; only a new or lapsed holder needs a repaint.
-            if (!renewal)
-            {
-                GetOrCreateSession(coreId).PendingReseed = true;
-            }
-            return CommandResult.Ok();
-        }
-
-        /// <summary>Type input into a CPU held by <paramref name="leaseToken"/>.</summary>
-        public CommandResult Keystroke(int coreId, string leaseToken, string chars)
-        {
-            if (!HoldsLease(coreId, leaseToken))
-            {
-                return CommandResult.Fail(KosErrorCodes.TerminalHeld);
-            }
-            _leaseLastSeen[coreId] = _clockSeconds;
             var screen = GetOrCreateSession(coreId).Screen;
             if (screen == null)
             {
@@ -378,7 +323,7 @@ namespace Gonogo.KosUplink
         public static string ToKosInput(string chars) => chars.Replace('\u0003', KosBreakKey);
 
         /// <summary>
-        /// Resize a CPU screen held by <paramref name="leaseToken"/>.
+        /// Resize a CPU screen.
         ///
         /// <para>A non-positive dimension is refused rather than acked.
         /// <c>kos.terminal.resize</c> is a declared public command, so a client
@@ -390,11 +335,11 @@ namespace Gonogo.KosUplink
         /// resize that never happened, so it is refused with
         /// <see cref="CommandErrorCode.Range"/> instead.</para>
         /// </summary>
-        public CommandResult Resize(int coreId, string leaseToken, int cols, int rows)
+        public CommandResult Resize(int coreId, int cols, int rows)
         {
-            if (!HoldsLease(coreId, leaseToken))
+            if (!CpuPresent(coreId))
             {
-                return CommandResult.Fail(KosErrorCodes.TerminalHeld);
+                return CommandResult.Fail(CommandErrorCode.NotFound);
             }
             if (cols <= 0 || rows <= 0)
             {
@@ -403,7 +348,6 @@ namespace Gonogo.KosUplink
                     "No terminal size to resize to. Both cols and rows must be above 0, "
                         + "and an absent or unreadable dimension arrives here as 0.");
             }
-            _leaseLastSeen[coreId] = _clockSeconds;
             var screen = GetOrCreateSession(coreId).Screen;
             if (screen == null)
             {
@@ -415,26 +359,6 @@ namespace Gonogo.KosUplink
             GetOrCreateSession(coreId).PendingReseed = true;
             return CommandResult.Ok();
         }
-
-        /// <summary>Release the lease if the token matches; a mismatch is a harmless no-op ack.</summary>
-        public CommandResult Close(int coreId, string leaseToken)
-        {
-            if (_leases.TryGetValue(coreId, out var holder) && holder == leaseToken)
-            {
-                _leases.Remove(coreId);
-                _leaseLastSeen.Remove(coreId);
-            }
-            return CommandResult.Ok();
-        }
-
-        private bool HolderIdle(int coreId) =>
-            !_leaseLastSeen.TryGetValue(coreId, out var seen)
-            || _clockSeconds - seen >= LeaseIdleSeconds;
-
-        private bool HoldsLease(int coreId, string leaseToken) =>
-            !string.IsNullOrEmpty(leaseToken)
-            && _leases.TryGetValue(coreId, out var holder)
-            && holder == leaseToken;
 
         private bool CpuPresent(int coreId)
         {

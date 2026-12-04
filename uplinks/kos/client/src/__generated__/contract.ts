@@ -826,9 +826,7 @@ export interface KosRunArgs
 	/**
 	* Caller-generated, per-call opaque correlation token. Echoed back verbatim on
 	* the matching `KosRunResult` so a client with several in-flight
-	* (different-CPU) calls can tell results apart, same role as
-	* `KosTerminalOpenArgs.leaseToken`, but scoped to a single request/response
-	* instead of a session.
+	* (different-CPU) calls can tell results apart, one per request/response.
 	*/
 	requestId: string;
 	/**
@@ -1191,81 +1189,36 @@ export interface KosTerminalFrame
 	fullRepaint: boolean;
 }
 /**
-* Args for `kos.terminal.open`: acquires the single-owner write lease on a
-* CPU's shared terminal (kOS has one Interpreter/Screen per CPU; every viewer
-* shares it, so writes must be arbitrated). On success the mod starts (or
-* attaches) the screen downlink and emits a `KosTerminalFrame` full repaint. A
-* second `open` on a CPU already leased by a different holder is rejected with
-* `CommandErrorCode.ModeUnavailable` (no silent steal): the caller stays a
-* read-only downlink viewer. Delivered delayed (rides gonogo's uplink delay);
-* the CPU-exists guard is re-checked at delivery on the KSP main thread.
-*/
-export interface KosTerminalOpenArgs
-{
-	/** Target CPU, identified by its `KosProcessorInfo.coreId`. */
-	coreId: number;
-	/**
-	* Caller-generated, per-terminal-instance opaque lease token. The mod records
-	* it as the CPU's current write-lease holder; every subsequent
-	* `kos.keystroke`/`kos.terminal.resize`/`kos.terminal.close` must present the
-	* same token or is rejected. This is how the mod tells lease holders apart
-	* without a client identity on the command channel.
-	*/
-	leaseToken: string;
-}
-/**
-* Args for `kos.keystroke`: types input into the leased CPU's terminal via
-* kOS's public, frozen-signature `TermWindow.ProcessOneInputChar(ch,
-* whichTelnet: null, forceQueue: true)`. `KosKeystrokeArgs.chars` may be a
-* single character (char-by-char mode) or a whole composed line (line-mode
-* collapses N signal delay round-trips to one). Rejected with
-* `CommandErrorCode.ModeUnavailable` if `KosKeystrokeArgs.leaseToken` does not
-* match the CPU's current lease holder. Delivered delayed: the keystroke
-* reaches the craft at `UT + uplink` under gonogo's SignalDelay, which is the
-* sole delay authority (kOS's own input path is immediate, so there is no
-* double-counting).
+* Args for `kos.keystroke`: types input into a CPU's terminal via kOS's
+* public, frozen-signature `TermWindow.ProcessOneInputChar(ch, whichTelnet:
+* null, forceQueue: true)`. `KosKeystrokeArgs.chars` may be a single character
+* (char-by-char mode) or a whole composed line (line-mode collapses N signal
+* delay round-trips to one). Any screen may send it at any time; input from
+* several screens reaches the CPU in the order it arrives. Delivered delayed:
+* the keystroke reaches the craft at `UT + uplink` under gonogo's SignalDelay,
+* which is the sole delay authority (kOS's own input path is immediate, so
+* there is no double-counting).
 */
 export interface KosKeystrokeArgs
 {
 	/** Target CPU, identified by its `KosProcessorInfo.coreId`. */
 	coreId: number;
-	/**
-	* The write-lease token from `KosTerminalOpenArgs.leaseToken`; must match the
-	* CPU's current holder.
-	*/
-	leaseToken: string;
 	/** The character(s) to type: one char, or a whole line in line-mode. */
 	chars: string;
 }
 /**
 * Args for `kos.terminal.resize`: sets the CPU screen's column/row count
 * (kOS's NAWS equivalent), via the sanctioned resize input sequence that
-* reaches `ScreenBuffer.SetSize`. Rejected with
-* `CommandErrorCode.ModeUnavailable` on a lease-token mismatch. Delivered
+* reaches `ScreenBuffer.SetSize`. Any screen may send it; a screen sending it
+* also forces a full repaint of the terminal for every viewer. Delivered
 * delayed.
 */
 export interface KosTerminalResizeArgs
 {
 	/** Target CPU, identified by its `KosProcessorInfo.coreId`. */
 	coreId: number;
-	/** The write-lease token; must match the CPU's current holder. */
-	leaseToken: string;
 	/** Desired column count. */
 	cols: number;
 	/** Desired row count. */
 	rows: number;
-}
-/**
-* Args for `kos.terminal.close`: releases the write lease if
-* `KosTerminalCloseArgs.leaseToken` matches the CPU's current holder (a
-* mismatched token is a no-op ack, never steals). Once no holder remains the
-* mod stops polling that CPU's screen (the downlink is subscription-gated
-* regardless). Delivered delayed.
-*/
-export interface KosTerminalCloseArgs
-{
-	/** Target CPU, identified by its `KosProcessorInfo.coreId`. */
-	coreId: number;
-	/** The write-lease token to release; a non-matching token releases nothing. */
-	leaseToken: string;
 }

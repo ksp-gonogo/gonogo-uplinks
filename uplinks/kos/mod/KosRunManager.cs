@@ -125,8 +125,7 @@ namespace Gonogo.KosUplink
         /// <summary>
         /// Arm a pending run for <paramref name="coreId"/>. Returns false,
         /// caller should reject the command (mirrors <c>ModeUnavailable</c>,
-        /// the same "reject, never silently clobber" posture as
-        /// <c>KosTerminalManager.Open</c>'s lease conflict): when a run is
+        /// "reject, never silently clobber"): when a run is
         /// already in flight for this CPU, or <paramref name="requestId"/> is
         /// empty. The client's own per-CPU FIFO queue (mirroring
         /// <c>KosComputeSession</c>) is expected to prevent this in the
