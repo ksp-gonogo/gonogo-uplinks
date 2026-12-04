@@ -99,11 +99,11 @@ describe("what each CPU is doing at a moment of the predicted flight", () => {
     expect(slept.filter((e) => e.kind === "note" && e.ends)).toEqual([]);
   });
 
-  it("draws one row a CPU, with no state for one that has run nothing", async () => {
+  it("draws one row a CPU that has run something, and none for one that has run nothing", async () => {
     const { container } = render(<CpuStateList cpus={["flight", "science"]} states={cpuStates(run, 2.5)} />);
 
     const rows = screen.getAllByRole("listitem");
-    expect(rows.map((r) => r.textContent)).toEqual(["flightnode.ksWaitingmaneuver node", "science"]);
+    expect(rows.map((r) => r.textContent)).toEqual(["flightnode.ksWaitingmaneuver node"]);
     await expectNoA11yViolations(container);
   });
 });
