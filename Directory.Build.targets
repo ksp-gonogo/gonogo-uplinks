@@ -14,11 +14,14 @@
   </PropertyGroup>
   <Target Name="BakeClientSourceWhenMissing"
           BeforeTargets="CoreCompile"
-          Condition="Exists('$(GonogoUplinkDir)\uplink.json') And !Exists('$(GonogoBakedProvenance)')">
-    <Exec Command="node &quot;$(MSBuildThisFileDirectory)tooling/uplink-tools.mjs&quot; $(GonogoUplinkName) bake" />
-    <!-- The plugin project globs its sources before this runs, so files written just now are added by hand. -->
+          Condition="Exists('$(GonogoUplinkDir)\uplink.json')">
+    <Exec Condition="!Exists('$(GonogoBakedProvenance)')"
+          Command="node &quot;$(MSBuildThisFileDirectory)tooling/uplink-tools.mjs&quot; $(GonogoUplinkName) bake" />
+    <!-- The plugin project globs its sources before any bake, which another project of the same
+         Uplink may run first, so the baked files are added by hand whoever wrote them. -->
     <ItemGroup Condition="'$(MSBuildProjectDirectory)' == '$(GonogoUplinkDir)\mod'">
-      <GonogoBaked Include="$(GonogoUplinkDir)\mod\ClientSource.g.cs;$(GonogoUplinkDir)\mod\ExpectedClientHash.g.cs;$(GonogoBakedProvenance)" />
+      <!-- Named relative to the project, as the glob names them, or Remove misses them and csc sees each twice. -->
+      <GonogoBaked Include="ClientSource.g.cs;ExpectedClientHash.g.cs;Provenance.g.cs" />
       <Compile Remove="@(GonogoBaked)" />
       <Compile Include="@(GonogoBaked)" Condition="Exists('%(FullPath)')" />
     </ItemGroup>

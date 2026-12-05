@@ -11,8 +11,8 @@ importers:
   uplinks/ferramaerospaceresearch/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -21,11 +21,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -75,8 +75,8 @@ importers:
   uplinks/kerbalism/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -85,11 +85,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -145,8 +145,8 @@ importers:
         specifier: 1.13.0
         version: 1.13.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -155,11 +155,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -230,8 +230,8 @@ importers:
         specifier: ^6.38.1
         version: 6.43.15
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
@@ -249,11 +249,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -312,8 +312,8 @@ importers:
   uplinks/mechjeb/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -322,11 +322,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -379,8 +379,8 @@ importers:
   uplinks/principia/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -389,11 +389,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -449,8 +449,8 @@ importers:
   uplinks/realantennas/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -459,11 +459,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -513,8 +513,8 @@ importers:
   uplinks/realfuels/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -523,11 +523,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -577,8 +577,8 @@ importers:
   uplinks/rp1/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -587,11 +587,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -647,8 +647,8 @@ importers:
   uplinks/scansat/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -657,11 +657,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -708,8 +708,8 @@ importers:
   uplinks/testflight/client:
     dependencies:
       '@ksp-gonogo/ui-kit':
-        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz
-        version: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz
+        version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       styled-components:
         specifier: ^6.6.0
         version: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -718,11 +718,11 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@ksp-gonogo/sitrep-sdk':
-        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz
-        version: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: file:../../../vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz
+        version: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/uplink-tools':
-        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz
-        version: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)
+        specifier: file:../../../vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz
+        version: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -1156,9 +1156,9 @@ packages:
   '@ksp-gonogo/kerbcast@1.13.0':
     resolution: {integrity: sha512-a1+kfppP4kXcI750vOvdlhCsVwGO3fJG6VkldmrL1ongbuu5M4Ym7+KdZU3wAUueJlIfgdWzg/nMoCPdtF5isg==}
 
-  '@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz':
-    resolution: {integrity: sha512-IEU3Dh7WuImq+bNzDtThNiiK3Xx20btW7GFltghjZYMhi5Ol3grfGKTocchTTxILC6eK3/Sn/HtHYiAi6RgZIw==, tarball: file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz}
-    version: 1.0.0-pin.g7bc5113ceb43
+  '@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz':
+    resolution: {integrity: sha512-Vl84+XVIECsZcdmpoV9gMktyB6aKqOMHOE+h8ZMq2nBL2XkGiJMFUQ55ZXvL5jiDAI2Yg6lokWjzvVNTYwRQIQ==, tarball: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz}
+    version: 1.1.0-rc.57
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^18 || ^19
@@ -1171,12 +1171,12 @@ packages:
       styled-components:
         optional: true
 
-  '@ksp-gonogo/ui-kit@file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz':
-    resolution: {integrity: sha512-jJzT3uhYahun3UkKpeeMwcrEZLKO2TCyLNTjsPEwKEorvTQUymPNmL1+wLbUB96Jww8u4L9dsVg6O72M93SA8A==, tarball: file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz}
-    version: 1.0.0-pin.g7bc5113ceb43
+  '@ksp-gonogo/ui-kit@file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz':
+    resolution: {integrity: sha512-WVAnPLOdfEBqd7crwdK2iNZCgRHHcghSARZbFXrx3HRQdYWBTvQnT0NN0u75G5DSs/qZKGLMLRbGhdaky6Ccpw==, tarball: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz}
+    version: 1.1.0-rc.57
     peerDependencies:
       '@fontsource/jetbrains-mono': ^5.0.0
-      '@ksp-gonogo/sitrep-sdk': 1.0.0-pin.g7bc5113ceb43
+      '@ksp-gonogo/sitrep-sdk': 1.1.0-rc.57
       jest-axe: ^10.0.0
       react: ^18.0.0
       styled-components: ^6.0.0
@@ -1186,13 +1186,13 @@ packages:
       jest-axe:
         optional: true
 
-  '@ksp-gonogo/uplink-tools@file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz':
-    resolution: {integrity: sha512-Fvk/UoziEsJbZ+Cts9lOmNj8KuniPUjTlVPiKIreKS0nBO5uWQwDO8k5JrvAWwdCnzjMc9hYTE421IX/xiogrg==, tarball: file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz}
-    version: 1.0.0-pin.g7bc5113ceb43
+  '@ksp-gonogo/uplink-tools@file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz':
+    resolution: {integrity: sha512-aKc7S/dVvZw0MqFybJ7DspMRZqRQdWdWsqtQhPOPg9Upi7JmqmeYDsM2N5SnzP7CVxVXC03XgLMIBp0W8LMeSQ==, tarball: file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz}
+    version: 1.1.0-rc.57
     hasBin: true
     peerDependencies:
-      '@ksp-gonogo/sitrep-sdk': 1.0.0-pin.g7bc5113ceb43
-      '@ksp-gonogo/ui-kit': 1.0.0-pin.g7bc5113ceb43
+      '@ksp-gonogo/sitrep-sdk': 1.1.0-rc.57
+      '@ksp-gonogo/ui-kit': 1.1.0-rc.57
       '@testing-library/react': ^16.0.0
       esbuild: ^0.25.0 || ^0.28.0
       playwright: ^1.50.0
@@ -2626,27 +2626,27 @@ snapshots:
     dependencies:
       mediabunny: 1.66.0
 
-  '@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     optionalDependencies:
       '@testing-library/react': 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react: 18.3.1
       styled-components: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
 
-  '@ksp-gonogo/ui-kit@file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@ksp-gonogo/ui-kit@file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
-      '@ksp-gonogo/sitrep-sdk': file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@ksp-gonogo/sitrep-sdk': file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       react: 18.3.1
       styled-components: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     optionalDependencies:
       '@fontsource/jetbrains-mono': 5.3.0
       jest-axe: 10.0.0
 
-  '@ksp-gonogo/uplink-tools@file:vendor/ksp-gonogo-uplink-tools-1.0.0-pin.g7bc5113ceb43-f442de5a47ee.tgz(e674561210d7adb189cdf871de9e1763)':
+  '@ksp-gonogo/uplink-tools@file:vendor/ksp-gonogo-uplink-tools-1.1.0-rc.57-bd8011663c3b.tgz(7b4627909fb971c2cc81355a580f1833)':
     dependencies:
       '@clack/prompts': 1.8.1
-      '@ksp-gonogo/sitrep-sdk': file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@ksp-gonogo/sitrep-sdk': file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
     optionalDependencies:
-      '@ksp-gonogo/ui-kit': file:vendor/ksp-gonogo-ui-kit-1.0.0-pin.g7bc5113ceb43-ba692aac57b0.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.0.0-pin.g7bc5113ceb43-916840f7ef24.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+      '@ksp-gonogo/ui-kit': file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.57-b32d0cb13256.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.57-0a46fb97a762.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@testing-library/react': 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       esbuild: 0.28.2
       playwright: 1.65.1
