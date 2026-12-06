@@ -234,16 +234,9 @@ export {
 // The Ship Systems Processor handle + its result type, the single per-frame
 // derivation the widget and its badge both consume.
 export { SHIP_SYSTEMS, type ShipSystems } from "./processor.js";
-// The consumable-level forward model, re-exported rather than imported for
-// side effect alone for the same reason `./topics` is: a bare side-effect
-// import is elided from the emitted declaration and bundlers
-// tree-shake the registration with it. Registering here is what elects this
-// Uplink's model over core's vanilla for `vessel.resources` on any store a
-// TelemetryProvider builds.
+// The first time each resource aboard empties or fills, off the rates Kerbalism measured.
 export {
-  RESOURCE_RATE_HORIZON_SECONDS,
   type ResourceBoundary,
   type ResourceBoundaryCrossing,
-  reckonResourceLevels,
   resourceBoundaryCrossings,
 } from "./resourceReckoning.js";

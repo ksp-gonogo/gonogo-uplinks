@@ -2,7 +2,6 @@ import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
-  reckonResourceLevels,
   resourceBoundaryCrossings,
 } from "./resourceReckoning.js";
 
@@ -69,32 +68,7 @@ function lifeSupport(
   } as unknown as LifeSupport;
 }
 
-function waterAt(
-  observed: Resources,
-  life: LifeSupport,
-  profile: Profile | undefined,
-  ut: number,
-): number {
-  const answer = reckonResourceLevels(observed, life, ut, profile);
-  if (!("reckon" in answer)) throw new Error("the model declined");
-  const water = answer.reckon(ut).resources.Water.current;
-  return (water as { magnitude: number }).magnitude;
-}
-
 describe("a process that stops when its input runs out", () => {
-  it("keeps producing while its input lasts", () => {
-    expect(waterAt(levels(50, 10), lifeSupport(), PROFILE, 400)).toBeCloseTo(
-      10 + 0.03 * 400,
-    );
-  });
-
-  it("stops producing at the instant the input is empty, and the crew goes on drinking", () => {
-    // Waste water is empty at UT 500, water is 25 then and falls at 0.05 after.
-    expect(waterAt(levels(50, 10), lifeSupport(), PROFILE, 700)).toBeCloseTo(
-      25 - 0.05 * 200,
-    );
-  });
-
   it("names the moment water runs out after the producer stopped", () => {
     expect(
       resourceBoundaryCrossings(levels(50, 10), lifeSupport(), PROFILE).find(
@@ -110,32 +84,6 @@ describe("a process that stops when its input runs out", () => {
         (crossing) => crossing.resource,
       ),
     ).toEqual(["WasteWater"]);
-  });
-
-  it("does not stop a process whose input was already empty when measured", () => {
-    // The measured water rate already shows the stalled recycler.
-    expect(
-      waterAt(
-        levels(0, 10),
-        lifeSupport({ rates: { Water: 0.03 } }),
-        PROFILE,
-        100,
-      ),
-    ).toBeCloseTo(10 + 0.03 * 100);
-  });
-
-  it("leaves a stopped, broken or unprofiled process out of it", () => {
-    for (const life of [
-      lifeSupport({ running: false }),
-      lifeSupport({ broken: true }),
-    ]) {
-      expect(waterAt(levels(50, 10), life, PROFILE, 700)).toBeCloseTo(
-        10 + 0.03 * 700,
-      );
-    }
-    expect(waterAt(levels(50, 10), lifeSupport(), undefined, 700)).toBeCloseTo(
-      10 + 0.03 * 700,
-    );
   });
 
   it("carries the stop on to a second process fed by what the first one made", () => {

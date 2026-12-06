@@ -15,13 +15,6 @@
       "note": "The next change of light found by moving the vessel and the bodies forward"
     },
     {
-      "detector": "R1",
-      "file": "src/resourceReckoning.ts",
-      "symbol": "<module>",
-      "kind": "reckoning",
-      "note": "The vessel.resources reckoner integrates the supply rates forward"
-    },
-    {
       "detector": "R4",
       "file": "src/resourceReckoning.ts",
       "symbol": "firstCrossing",
