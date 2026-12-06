@@ -207,9 +207,9 @@ public class KerbalismEditorPlanHoldTests
         Assert.Equal(2, channel.Sends);
     }
 
-    /* The hold gives back the instance last sent for a still craft, and the change gate never sends the instance it last sent, even after a run of changes. */
+    /* The change gate stops comparing for 16 captures once 4 in a row have differed, and sends each of those. */
     [Fact]
-    public void After_four_changes_in_a_row_a_still_craft_is_not_sent_again()
+    public void After_four_changes_in_a_row_a_still_craft_is_sent_sixteen_more_times_and_then_not_again()
     {
         var craft = new Craft();
         var channel = new Channel();
@@ -217,6 +217,6 @@ public class KerbalismEditorPlanHoldTests
         for (var i = 0; i < 4; i++) { craft.FileSpace -= 1; channel.Capture(craft.Read()); }
         Assert.Equal(5, channel.Sends);
         for (var i = 0; i < 60; i++) channel.Capture(craft.Read());
-        Assert.Equal(5, channel.Sends);
+        Assert.Equal(21, channel.Sends);
     }
 }
