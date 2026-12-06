@@ -212,6 +212,7 @@ export type {
   ResourceGraph,
   ResourceRow,
   Summary,
+  ResourceBoundary,
   SummaryInput,
   WearRow,
 } from "./ecosystem.js";
@@ -227,16 +228,13 @@ export {
   closedLoops,
   diagnose,
   resourceFacts,
+  rowCrossingsOf,
   stronglyConnected,
   summarise,
   wearRows,
+  withCrossings,
 } from "./ecosystem.js";
 // The Ship Systems Processor handle + its result type, the single per-frame
 // derivation the widget and its badge both consume.
 export { SHIP_SYSTEMS, type ShipSystems } from "./processor.js";
-// The first time each resource aboard empties or fills, off the rates Kerbalism measured.
-export {
-  type ResourceBoundary,
-  type ResourceBoundaryCrossing,
-  resourceBoundaryCrossings,
-} from "./resourceReckoning.js";
+

@@ -6,16 +6,13 @@ import type {
   TopicReading,
   Value,
 } from "@ksp-gonogo/sitrep-sdk";
-import { deriveReading, observedAt, value } from "@ksp-gonogo/sitrep-sdk";
+import { deriveReading, observedAt } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOr } from "@ksp-gonogo/ui-kit";
 import type {
   KerbalismLifeSupport,
   KerbalismProfile,
 } from "./__generated__/contract.js";
-import { type RowCrossing, type Summary, summarise } from "./ecosystem.js";
-import { LevelHistory, reconcileCrossing } from "./levelTrend.js";
-import { RateHold } from "./rateHold.js";
-import { resourceBoundaryCrossings } from "./resourceReckoning.js";
+import { type Summary, summarise } from "./ecosystem.js";
 import { KERBALISM } from "./uplink.js";
 
 // The single per-frame derivation the Ship Systems widget AND its panel badge
@@ -79,44 +76,6 @@ export interface LevelsProvenance {
   asOfUt: Value<"ut"> | undefined;
 }
 
-/*
- * The levels seen at recent observations, which the crossings are checked
- * against. A processor is handed the newest payloads only, so the history
- * sits beside it; an observation seen twice is recorded once.
- */
-const levelHistory = new LevelHistory();
-
-/*
- * The last real measured rate of each resource, so a stray near-zero sample of
- * the opposite sign does not turn a countdown to empty into one to full.
- */
-const rateHold = new RateHold();
-
-/** Clears the observed levels and held rates, for a test that needs a fresh vessel. */
-export function resetLevelHistory(): void {
-  levelHistory.reset();
-  rateHold.reset();
-}
-
-/** The life-support payload with each measured rate replaced by its held one. */
-function withHeldRates(
-  lifeSupport: KerbalismLifeSupport | undefined,
-): KerbalismLifeSupport | undefined {
-  const rates = lifeSupport?.rates;
-  const asOfUt = lifeSupport?.asOfKerbalismUt?.magnitude;
-  if (!lifeSupport || !rates || asOfUt === undefined) return lifeSupport;
-  const measured: Record<string, number> = {};
-  for (const [name, rate] of Object.entries(rates)) {
-    if (rate != null) measured[name] = rate.magnitude;
-  }
-  const held = rateHold.filter(asOfUt, measured);
-  const heldRates: typeof rates = { ...rates };
-  for (const [name, rate] of Object.entries(held)) {
-    if (rate !== measured[name]) heldRates[name] = value("units/s", rate);
-  }
-  return { ...lifeSupport, rates: heldRates };
-}
-
 /**
  * `kerbalism:ship-systems`. The owner-stamped Processor handle. Import it to
  * consume the derivation, never re-declare it: a second registration under the
@@ -133,19 +92,15 @@ export const SHIP_SYSTEMS = KERBALISM.registerProcessor({
     // separately. It also carries the observation's own UT.
     { reading: "vessel.resources" },
     "vessel.crew",
-    // Which craft the levels are of, so the history of one is never fitted into another's.
-    "vessel.identity",
   ] as const,
   compute: ([
     profileTopic,
     lifeSupportTopic,
     resourcesReading,
     crew,
-    identity,
   ]): ShipSystems => {
     const profile = profileTopic ?? undefined;
     const lifeSupport = lifeSupportTopic ?? undefined;
-    if (levelHistory.follow(identity?.vesselId ?? undefined)) rateHold.reset();
     // `stored`/`capacity` were never Kerbalism-specific: they come off the
     // generic `vessel.resources` levels, keyed by KSP resource name.
     //
@@ -169,36 +124,6 @@ export const SHIP_SYSTEMS = KERBALISM.registerProcessor({
     }
     const crewCount = magnitudeOr(crew?.count, 0);
     const moved = movedLevels(resourcesReading);
-    // The one prediction there is: the model's crossing, off the last observed
-    // levels. A resource it has none for is simply absent here.
-    const crossings: Record<string, RowCrossing> = {};
-    for (const c of resourceBoundaryCrossings(
-      resources ?? null,
-      withHeldRates(lifeSupport),
-      profile,
-    )) {
-      crossings[c.resource] = {
-        boundary: c.boundary,
-        atUt: c.atUt.magnitude,
-      };
-    }
-    if (observedAtUt !== undefined) {
-      levelHistory.record(observedAtUt.magnitude, stored);
-      for (const [name, level] of Object.entries(stored)) {
-        if (lifeSupport?.rates?.[name] === undefined) continue;
-        const reconciled = reconcileCrossing(
-          crossings[name] ?? null,
-          levelHistory.trend(name, capacity[name] ?? 0),
-          {
-            current: level,
-            capacity: capacity[name] ?? 0,
-            ut: observedAtUt.magnitude,
-          },
-        );
-        if (reconciled === null) delete crossings[name];
-        else crossings[name] = reconciled;
-      }
-    }
     const figures = deriveReading(
       resourcesReading,
       (observed) => levelFigures(observed, () => true),
@@ -215,7 +140,6 @@ export const SHIP_SYSTEMS = KERBALISM.registerProcessor({
         capacity,
         crew: crewCount,
         levelsRead: resources !== undefined,
-        crossings,
       }),
       profile,
       lifeSupport,

@@ -17,6 +17,8 @@ export interface RunSpec {
   resources: Readonly<Record<string, RunResource>>;
   /** The resources that reach none along the run, and when, in seconds from the start. */
   empties?: Readonly<Record<string, number>>;
+  /** The resources that fill along the run, and when, in seconds from the start. */
+  fulls?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -61,11 +63,18 @@ export function relayedRunOf(spec: RunSpec): RelayedRun {
       names,
       amounts: names.map((name) => [...spec.resources[name].current]),
     },
-    events: Object.entries(spec.empties ?? {}).map(([resource, t]) => ({
-      kind: "resource-empty" as const,
-      ut: spec.startUt + t,
-      resource,
-    })),
+    events: [
+      ...Object.entries(spec.empties ?? {}).map(([resource, t]) => ({
+        kind: "resource-empty" as const,
+        ut: spec.startUt + t,
+        resource,
+      })),
+      ...Object.entries(spec.fulls ?? {}).map(([resource, t]) => ({
+        kind: "resource-full" as const,
+        ut: spec.startUt + t,
+        resource,
+      })),
+    ].sort((a, b) => a.ut - b.ut),
     regime: { depth: 70_000, throttle: 0, resting: false },
     steps: {},
   };

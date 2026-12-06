@@ -8,20 +8,6 @@
       "note": "The crew reckoner carries the rule accumulators forward on a fitted slope"
     },
     {
-      "detector": "R4",
-      "file": "src/resourceReckoning.ts",
-      "symbol": "firstCrossing",
-      "kind": "reckoning",
-      "note": "The first time a resource reaches empty or full, from its rate"
-    },
-    {
-      "detector": "R5",
-      "file": "src/resourceReckoning.ts",
-      "symbol": "movingLevels",
-      "kind": "reckoning",
-      "note": "Which levels are moving, judged from their rates"
-    },
-    {
       "detector": "R5",
       "file": "src/levelTrend.ts",
       "symbol": "LevelHistory",
