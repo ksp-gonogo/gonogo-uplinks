@@ -171,21 +171,60 @@ export interface AeroEditorTables
 	parachutes: AeroParachuteSpec[];
 }
 /**
+* The `aero.flightTables` channel: Ferram Aerospace Research's own force and
+* moment on the vessel in flight, sampled across a grid of flow conditions for
+* the arrangement of parts it has now, so a prediction can fly the vessel with
+* FAR's aerodynamics without FAR present. Useful for predicting an ascent or
+* an entry already under way on a game Ferram Aerospace Research flies. A
+* single object, or `null` when nothing is flying or no table has been built
+* for the vessel yet.
+*
+* **One table.** Only the parts attached now are described. A new table
+* follows a stage separation, a docking, a part lost, a change of the part the
+* vessel is controlled from, or FAR reshaping the vessel, a few seconds after
+* it. A table is built while the vessel is under physics, in the air of the
+* body whose sphere of influence it is in, whether or not the vessel is inside
+* that air. About a body with no atmosphere no table can be built.
+*
+* **Which craft the table is for.** `AeroFlightTables.craftKey` is made from
+* `vessel.parts` as `AeroEditorTables` describes for `editor.parts`: for each
+* part sorted by `Id` in ordinal order, `id@x,y,z` in whole millimetres,
+* joined with `;`.
+*/
+export interface AeroFlightTables
+{
+	/** The vessel this table is for, as described on the type. */
+	craftKey: string;
+	/** The version of Ferram Aerospace Research the table was sampled from. */
+	farVersion: string;
+	/**
+	* The ratio of specific heats of the air the table was sampled in. FAR's shock
+	* curves depend on it, so a flight in air with another value is not described
+	* by this table.
+	*/
+	adiabaticIndex: Value<"1">;
+	/** The table for the parts attached now. A list of one. */
+	tables: AeroConfigTable[];
+	/** Each RealChuteFAR parachute on the vessel. Empty for a vessel with none. */
+	parachutes: AeroParachuteSpec[];
+}
+/**
 * FAR's force and moment on one arrangement of the craft's parts, as three
 * packed blocks of coefficients over dynamic pressure, with the axes they are
 * sampled on and the frame they are in. Useful for working out the air's push
-* on the craft at any flow by interpolation. Part of {@link AeroEditorTables}.
+* on the craft at any flow by interpolation. Part of {@link AeroEditorTables}
+* and {@link AeroFlightTables}.
 *
 * **Frame and angles.** Everything is in the craft's frame, the frame
-* `editor.parts` positions are in. The body axes are
-* `AeroConfigTable.noseAxis` (forward), `AeroConfigTable.rightAxis` and
-* `AeroConfigTable.upAxis`, with down the negative of up. The flow is the
-* velocity of the craft through the air, taken in those axes as `(forward,
-* right, down)`. The angle of attack is `atan2(down, forward)` in degrees, so
-* a positive angle is the nose above the path, and the sideslip is `asin(right
-* / speed)` in degrees, so a positive angle is the craft moving to its right.
-* Angles repeat every 360 degrees: the angle-of-attack axis lists 180 and not
-* -180.
+* `editor.parts` positions are in, or `vessel.parts` positions in flight. The
+* body axes are `AeroConfigTable.noseAxis` (forward),
+* `AeroConfigTable.rightAxis` and `AeroConfigTable.upAxis`, with down the
+* negative of up. The flow is the velocity of the craft through the air, taken
+* in those axes as `(forward, right, down)`. The angle of attack is
+* `atan2(down, forward)` in degrees, so a positive angle is the nose above the
+* path, and the sideslip is `asin(right / speed)` in degrees, so a positive
+* angle is the craft moving to its right. Angles repeat every 360 degrees: the
+* angle-of-attack axis lists 180 and not -180.
 *
 * **Entries.** Each entry is six 32-bit floats: the force over dynamic
 * pressure along the craft frame's x, y and z, in square metres, then the
@@ -214,8 +253,8 @@ export interface AeroEditorTables
 export interface AeroConfigTable
 {
 	/**
-	* The `Id`s on `editor.parts` of the parts attached in this arrangement,
-	* sorted in ordinal order.
+	* The `Id`s on `editor.parts`, or `vessel.parts` in flight, of the parts
+	* attached in this arrangement, sorted in ordinal order.
 	*/
 	partIds: string[];
 	/** The point the moments are about, in the craft's frame. */
@@ -258,11 +297,14 @@ export interface AeroConfigTable
 /**
 * One RealChuteFAR parachute on the craft: when it opens, and how big it is.
 * Useful for predicting when a capsule's parachute opens and what it does to
-* the descent. Part of {@link AeroEditorTables}.
+* the descent. Part of {@link AeroEditorTables} and {@link AeroFlightTables}.
 */
 export interface AeroParachuteSpec
 {
-	/** The `Id` on `editor.parts` of the part that carries the parachute. */
+	/**
+	* The `Id` on `editor.parts`, or `vessel.parts` in flight, of the part that
+	* carries the parachute.
+	*/
 	partId: string;
 	/** The air pressure at and above which the parachute opens. */
 	minPressure: Value<"kPa">;

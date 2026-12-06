@@ -37,6 +37,8 @@
     <Compile Include="..\mod\AeroTablePacking.cs" />
     <Compile Include="..\mod\AeroTableWire.cs" />
     <Compile Include="..\mod\FarEditorSim.cs" />
+    <Compile Include="..\mod\FarFlightSim.cs" />
+    <Compile Include="..\mod\AeroFlightService.cs" />
     <None Include="fixtures\part-sets.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

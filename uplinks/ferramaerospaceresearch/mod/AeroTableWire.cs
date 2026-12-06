@@ -3,6 +3,17 @@ using System.Linq;
 
 namespace GonogoFerramAerospaceResearchUplink
 {
+    /// <summary>What a tick of the table build hands the courier thread.</summary>
+    internal sealed class AeroTablesCaptured
+    {
+        public double Ut;
+
+        /// <summary>The payload, or null for the withdrawal when the editor or flight was left.</summary>
+        public Dictionary<string, object?>? Payload;
+
+        public double BuildSeconds;
+    }
+
     /// <summary>A finished configuration, ready for the wire.</summary>
     internal sealed class BuiltTable
     {
@@ -46,7 +57,7 @@ namespace GonogoFerramAerospaceResearchUplink
         public double DeployedArea { get; }
     }
 
-    /// <summary>Builds the <c>aero.editorTables</c> payload as the plain dictionary tree the wire writer walks.</summary>
+    /// <summary>Builds the <c>aero.editorTables</c> and <c>aero.flightTables</c> payloads as the plain dictionary tree the wire writer walks.</summary>
     internal static class AeroTableWire
     {
         /// <summary>Kilopascals in one standard atmosphere, as FAR converts its pressures with.</summary>

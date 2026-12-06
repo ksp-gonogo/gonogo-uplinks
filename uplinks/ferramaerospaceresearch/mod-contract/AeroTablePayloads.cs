@@ -66,13 +66,67 @@ public sealed class AeroEditorTables
 }
 
 /// <summary>
+/// The <c>aero.flightTables</c> channel: Ferram Aerospace Research's own force
+/// and moment on the vessel in flight, sampled across a grid of flow conditions
+/// for the arrangement of parts it has now, so a prediction can fly the vessel
+/// with FAR's aerodynamics without FAR present. Useful for predicting an ascent
+/// or an entry already under way on a game Ferram Aerospace Research flies. A
+/// single object, or <c>null</c> when nothing is flying or no table has been
+/// built for the vessel yet.
+///
+/// <para><b>One table.</b> Only the parts attached now are described. A new
+/// table follows a stage separation, a docking, a part lost, a change of the
+/// part the vessel is controlled from, or FAR reshaping the vessel, a few
+/// seconds after it. A table is built while the vessel is under physics, in the
+/// air of the body whose sphere of influence it is in, whether or not the vessel
+/// is inside that air. About a body with no atmosphere no table can be
+/// built.</para>
+///
+/// <para><b>Which craft the table is for.</b> <see cref="CraftKey"/> is made from
+/// <c>vessel.parts</c> as <see cref="AeroEditorTables"/> describes for
+/// <c>editor.parts</c>: for each part sorted by <c>Id</c> in ordinal order,
+/// <c>id@x,y,z</c> in whole millimetres, joined with <c>;</c>.</para>
+/// </summary>
+[SitrepContract]
+[SitrepTopic("aero.flightTables")]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public sealed class AeroFlightTables
+{
+    /// <summary>The vessel this table is for, as described on the type.</summary>
+    [SitrepUnit(Units.Text)]
+    public string CraftKey { get; set; } = "";
+
+    /// <summary>The version of Ferram Aerospace Research the table was sampled from.</summary>
+    [SitrepUnit(Units.Text)]
+    public string FarVersion { get; set; } = "";
+
+    /// <summary>
+    /// The ratio of specific heats of the air the table was sampled in. FAR's
+    /// shock curves depend on it, so a flight in air with another value is not
+    /// described by this table.
+    /// </summary>
+    [SitrepUnit(Units.Dimensionless)]
+    public double AdiabaticIndex { get; set; }
+
+    /// <summary>The table for the parts attached now. A list of one.</summary>
+    public List<AeroConfigTable> Tables { get; set; } = new();
+
+    /// <summary>Each RealChuteFAR parachute on the vessel. Empty for a vessel with none.</summary>
+    public List<AeroParachuteSpec> Parachutes { get; set; } = new();
+}
+
+/// <summary>
 /// FAR's force and moment on one arrangement of the craft's parts, as three
 /// packed blocks of coefficients over dynamic pressure, with the axes they are
 /// sampled on and the frame they are in. Useful for working out the air's push
-/// on the craft at any flow by interpolation. Part of {@link AeroEditorTables}.
+/// on the craft at any flow by interpolation. Part of {@link AeroEditorTables} and
+/// {@link AeroFlightTables}.
 ///
 /// <para><b>Frame and angles.</b> Everything is in the craft's frame, the
-/// frame <c>editor.parts</c> positions are in. The body axes are
+/// frame <c>editor.parts</c> positions are in, or <c>vessel.parts</c>
+/// positions in flight. The body axes are
 /// <see cref="NoseAxis"/> (forward), <see cref="RightAxis"/> and
 /// <see cref="UpAxis"/>, with down the negative of up. The flow is the velocity
 /// of the craft through the air, taken in those axes as
@@ -112,7 +166,7 @@ public sealed class AeroEditorTables
 #endif
 public sealed class AeroConfigTable
 {
-    /// <summary>The <c>Id</c>s on <c>editor.parts</c> of the parts attached in this arrangement, sorted in ordinal order.</summary>
+    /// <summary>The <c>Id</c>s on <c>editor.parts</c>, or <c>vessel.parts</c> in flight, of the parts attached in this arrangement, sorted in ordinal order.</summary>
     [SitrepUnit(Units.Id)]
     public List<string> PartIds { get; set; } = new();
 
@@ -180,7 +234,8 @@ public sealed class AeroConfigTable
 /// <summary>
 /// One RealChuteFAR parachute on the craft: when it opens, and how big it is.
 /// Useful for predicting when a capsule's parachute opens and what it does to the
-/// descent. Part of {@link AeroEditorTables}.
+/// descent. Part of {@link AeroEditorTables} and
+/// {@link AeroFlightTables}.
 /// </summary>
 [SitrepContract]
 #if SITREP_CODEGEN
@@ -188,7 +243,7 @@ public sealed class AeroConfigTable
 #endif
 public sealed class AeroParachuteSpec
 {
-    /// <summary>The <c>Id</c> on <c>editor.parts</c> of the part that carries the parachute.</summary>
+    /// <summary>The <c>Id</c> on <c>editor.parts</c>, or <c>vessel.parts</c> in flight, of the part that carries the parachute.</summary>
     [SitrepUnit(Units.Id)]
     public string PartId { get; set; } = "";
 
