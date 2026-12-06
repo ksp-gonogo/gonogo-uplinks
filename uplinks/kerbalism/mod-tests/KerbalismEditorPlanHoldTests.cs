@@ -207,16 +207,21 @@ public class KerbalismEditorPlanHoldTests
         Assert.Equal(2, channel.Sends);
     }
 
-    /* The change gate stops comparing for 16 captures once 4 in a row have differed, and sends each of those. */
+    /* A core that skips comparing after a run of changes sends the held instance no more than any other, because the hold keeps giving back the one it holds for as long as the craft is still. */
     [Fact]
-    public void After_four_changes_in_a_row_a_still_craft_is_sent_sixteen_more_times_and_then_not_again()
+    public void After_four_changes_in_a_row_a_still_craft_is_given_back_as_the_one_instance_held()
     {
         var craft = new Craft();
-        var channel = new Channel();
-        channel.Capture(craft.Read());
-        for (var i = 0; i < 4; i++) { craft.FileSpace -= 1; channel.Capture(craft.Read()); }
-        Assert.Equal(5, channel.Sends);
-        for (var i = 0; i < 60; i++) channel.Capture(craft.Read());
-        Assert.Equal(21, channel.Sends);
+        var hold = new EditorPlanHold();
+        hold.Take(craft.Read());
+        Dictionary<string, object?>? held = null;
+        for (var i = 0; i < 4; i++)
+        {
+            craft.FileSpace -= 1;
+            var next = hold.Take(craft.Read());
+            Assert.NotSame(held, next);
+            held = next;
+        }
+        for (var i = 0; i < 60; i++) Assert.Same(held, hold.Take(craft.Read()));
     }
 }
