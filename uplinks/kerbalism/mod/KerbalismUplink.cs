@@ -578,10 +578,11 @@ namespace Gonogo.KerbalismUplink
             if (captured is not EditorPlanSample sample) return;
             if (!KerbalismCapture.ShouldPublishEditorPlan(_editorPlanLive, sample.Payload != null)) return;
             _editorPlanLive = sample.Payload != null;
-            _editorPlan?.Publish(sample.Payload, sample.Ut);
+            _editorPlan?.Publish(_editorPlanHold.Take(sample.Payload), sample.Ut);
         }
 
         private bool _editorPlanLive;
+        private readonly EditorPlanHold _editorPlanHold = new();
 
         private sealed class EditorPlanSample
         {
