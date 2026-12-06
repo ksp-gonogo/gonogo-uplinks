@@ -696,7 +696,7 @@ function baseName(path: string): string {
 registerComponent({
   id: "kos-script-editor",
   name: "Script Editor",
-  description: "Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.",
+  description: "Edit kOS scripts in the Archive together: everyone can edit each file at the same time. Scripts can be simulated in Planning mode.",
   tags: ["kos", "control"],
   defaultSize: { w: 18, h: 16 },
   minSize: { w: 10, h: 10 },

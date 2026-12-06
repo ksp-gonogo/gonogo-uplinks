@@ -1,0 +1,17 @@
+{
+  "_meta": {
+    "notes": "The editor with circularise.ks open and a second screen, Flight, in the same file with its cursor on the burn-time line. Opening a file is a command and its answer, which a recorded stream cannot give, so gonogo-render.setup.tsx stands up the Archive and the shared text from src/test/scriptEditorScene.tsx and this scene presses the file open."
+  },
+  "_scene": {
+    "widget": "kos-script-editor",
+    "caption": "circularise.ks open in the Script Editor, with a second screen, Flight, editing the same file at its own cursor",
+    "config": {},
+    "size": { "w": 24, "h": 20 },
+    "modes": ["default"],
+    "hero": true
+  },
+  "_stream": {
+    "pinnedUt": 1000000,
+    "emits": []
+  }
+}

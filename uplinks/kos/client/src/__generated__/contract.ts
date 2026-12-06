@@ -719,8 +719,8 @@ export interface KosLoadoutFileArgs
 	/** The CPU part, by its `KosLoadoutCpu.partId`. */
 	partId: string;
 	/**
-	* The Archive path, such as `lib/launch.ks`, under the path rules of
-	* `kos.files.read`.
+	* The Archive path, under the path rules of `kos.files.read`, except that a
+	* compiled .ksm file is taken.
 	*/
 	path: string;
 	/** True to give the CPU the file at launch, false to take it off. */
