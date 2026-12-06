@@ -6,6 +6,7 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
+  NULL_DISPLAY,
   Band,
   DataTable,
   EmptyState,
@@ -43,6 +44,8 @@ export interface SupplyRow {
   unknownAfter?: number;
   /** True where the resource only stops being known after the end of the plan, so what is left at the end is still a figure the models stand behind. */
   endKnown?: boolean;
+  /** True where the craft holds none of the resource at the start and never runs out of it during the flight, having had nothing to run out of. */
+  emptyFromStart?: boolean;
   /** True where a store that feeds the crew is not known before the moment, so the moment is the latest it can be and not one the models stand behind. */
   atLatest?: boolean;
 }
@@ -163,6 +166,23 @@ export function supplyRows(
           soonest === undefined || m.ut < soonest ? m.ut : soonest,
         undefined,
       );
+    /* Nothing held at either end and no mark that it ran out: it was never stocked. */
+    const emptyFromStart =
+      held.current <= 0 &&
+      end.current <= 0 &&
+      !series.marks.some(
+        (m) => m.condition === `out.${resource}` && !m.consequence,
+      );
+    if (emptyFromStart && lost === undefined) {
+      rows.push({
+        resource,
+        end: end.current,
+        capacity: end.max,
+        emptyFromStart,
+        projected: false,
+      });
+      continue;
+    }
     const push = (row: SupplyRow) =>
       rows.push(
         lost === undefined
@@ -464,6 +484,8 @@ export function SuppliesSection() {
                   "Not known"
                 ) : r.atLatest && r.runsOutAt !== undefined ? (
                   `${span(r.runsOutLatestAt ?? r.runsOutAt)} at the latest`
+                ) : r.emptyFromStart ? (
+                  NULL_DISPLAY
                 ) : r.runsOutAt === undefined ? (
                   "Enough"
                 ) : r.runsOutLatestAt === undefined ||

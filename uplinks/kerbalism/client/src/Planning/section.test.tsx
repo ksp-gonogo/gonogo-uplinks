@@ -70,6 +70,45 @@ describe("the Supplies section of the Planning pane", () => {
     ]);
   });
 
+  const nitrogen = (amounts: number[], marks: unknown[] = []) =>
+    ({
+      samples: amounts.map((current, i) => ({
+        ut: 1000 + i * 100,
+        amounts: { Nitrogen: { current, max: 993.9 } },
+      })),
+      marks,
+    }) as unknown as typeof series;
+  const NITROGEN = new Set(["Nitrogen"]);
+
+  it("writes a dash under Runs out for a supply that is empty from the start, which never runs out", async () => {
+    const never = nitrogen([0, 0, 0]);
+    expect(supplyRows(never, NITROGEN)).toEqual([
+      { resource: "Nitrogen", end: 0, capacity: 993.9, emptyFromStart: true, projected: false },
+    ]);
+    const fixture = setupStreamFixture({ pinnedUt: 1000 });
+    render(
+      <fixture.Provider>
+        <SuppliesSection />
+      </fixture.Provider>,
+    );
+    act(() => fixture.emit("kerbalism.profile", { name: "Default", resources: { Nitrogen: { isSupply: true } } }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    act(() => setPlanningResources(never));
+    const cells = within(screen.getByRole("rowheader", { name: "Nitrogen" }).closest("tr") as HTMLElement).getAllByRole("cell");
+    expect(cells.map((c) => c.textContent)).toEqual(["0 of 993.9 units", "—"]);
+  });
+
+  it("gives when a supply runs out where it was filled during the flight and then emptied", () => {
+    const filled = nitrogen([0, 50, 0], [
+      { ut: 1180, label: "Nitrogen out", condition: "out.Nitrogen", projected: false },
+    ]);
+    const [row] = supplyRows(filled, NITROGEN);
+    expect(row).toMatchObject({ resource: "Nitrogen", end: 0, runsOutAt: 180 });
+    expect(row).not.toHaveProperty("emptyFromStart");
+  });
+
   it("says a resource is not known where the models mark it so, rather than giving figures for it", async () => {
     const marked = {
       ...series,
