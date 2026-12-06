@@ -183,18 +183,6 @@ describe("the Aerodynamics section of the Planning pane", () => {
     expect(screen.getByText("Waiting for aero data")).toBeTruthy();
   });
 
-  it("draws the flying vessel's table from its own parts when no craft is open in the editor", async () => {
-    const { fixture } = mount();
-    fixture.emit("aero.tables.available", true);
-    fixture.emit("vessel.parts", parts);
-    fixture.emit("aero.flightTables", tables(craftKeyOf(parts as never)));
-    fixture.emit("vessel.structure", { currentStage: 0, partCount: 3 });
-    await waitFor(() => expect(screen.getByText("FAR 0.17.0.0")).toBeTruthy());
-    expect(
-      screen.getByText("Parts a planned stage drops still add to FAR's forces"),
-    ).toBeTruthy();
-  });
-
   it("draws the model, its limits and the four charts, each named with its unit", async () => {
     const { fixture, view } = mount();
     fixture.emit("aero.tables.available", true);

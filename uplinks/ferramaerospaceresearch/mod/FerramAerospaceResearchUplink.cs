@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Sitrep.Contract;
-using UnityEngine;
 
 namespace GonogoFerramAerospaceResearchUplink
 {
@@ -45,7 +44,6 @@ namespace GonogoFerramAerospaceResearchUplink
         public const string TablesAvailableTopic = "aero.tables.available";
         public const string StateTopic = "aero.state";
         public const string TablesTopic = "aero.editorTables";
-        public const string FlightTablesTopic = "aero.flightTables";
 
         /// <summary>
         /// The FAR build every member name in <see cref="AeroReflection"/> was
@@ -54,7 +52,7 @@ namespace GonogoFerramAerospaceResearchUplink
         /// guessing, which matters here because the whole reading hangs off one
         /// struct's field names.
         /// </summary>
-        private const string ReadAgainstVersion = "FAR v0.16.1.2 for the aerodynamic state, v0.17.0.0 for the editor and flight tables";
+        private const string ReadAgainstVersion = "FAR v0.16.1.2 for the aerodynamic state, v0.17.0.0 for the editor tables";
 
         /// <summary>
         /// Fields published per UT second. One capture per tick emits one payload
@@ -80,18 +78,6 @@ namespace GonogoFerramAerospaceResearchUplink
         private static readonly PerfBudget AeroTableBudget = new PerfBudget(
             "FerramAerospaceResearchUplink tables published", threshold: 8, windowSec: 10.0, unit: "tables");
 
-        /// <summary>
-        /// Flight table builds published per ten seconds. A build waits for the
-        /// craft to hold still and for FAR to keep one shape of it, so a faster
-        /// rate means builds are being restarted by something that is not a
-        /// change to the craft.
-        /// </summary>
-        private static readonly PerfBudget AeroFlightTableBudget = new PerfBudget(
-            "FerramAerospaceResearchUplink flight tables published", threshold: 8, windowSec: 10.0, unit: "tables");
-
-        private readonly FarFlightSim _flightSim = new FarFlightSim();
-        private AeroFlightService? _flight;
-        private IChannelPublisher? _flightOut;
         private readonly AeroReflection _far = new AeroReflection();
         private readonly FarEditorSim _editor = new FarEditorSim();
         private AeroTableService? _tables;
@@ -169,18 +155,6 @@ namespace GonogoFerramAerospaceResearchUplink
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     AbsenceIsData = true,
                 },
-                // A reading of the flying craft, delayed like any other. No table
-                // is a real state (nothing is flying, or none is built for the
-                // craft yet), not a table still to come.
-                new ChannelDeclaration
-                {
-                    Topic = FlightTablesTopic,
-                    Kind = SampleKind.Discrete,
-                    Delivery = Delivery.LossyLatest,
-                    Delay = DelayRole.Delayed,
-                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
-                    AbsenceIsData = true,
-                },
             },
         };
 
@@ -212,16 +186,6 @@ namespace GonogoFerramAerospaceResearchUplink
             // reads it, so a tick nobody is watching skips a reflection walk and
             // starves nothing downstream.
             host.AddSampledSource(CaptureOnMain, HandleOnCourier, StateTopic);
-
-            if (_flightSim.IsAvailable)
-            {
-                _flight = new AeroFlightService(_flightSim, () => Time.realtimeSinceStartup);
-                _flightOut = host.Publisher(FlightTablesTopic);
-                host.AddSampledSource(CaptureFlightOnMain, HandleFlightOnCourier, FlightTablesTopic);
-
-                // Ungated, for the same reason as the editor's scene check below.
-                host.AddSampledSource(CaptureFlightExitOnMain, HandleFlightOnCourier);
-            }
 
             if (_editor.IsAvailable)
             {
@@ -276,104 +240,6 @@ namespace GonogoFerramAerospaceResearchUplink
                 host_Log(ex);
                 return null;
             }
-        }
-
-        /// <summary>MAIN-THREAD: one step of the flight table build for the reported vessel.</summary>
-        internal object? CaptureFlightOnMain(KspSnapshot? snapshot)
-        {
-            if (snapshot == null || _flight == null)
-            {
-                return null;
-            }
-
-            try
-            {
-                var vessel = FlyingVessel();
-                return _flight.Step(vessel == null ? null : GatherFlight(vessel), snapshot.Ut);
-            }
-            catch (Exception ex)
-            {
-                host_Log(ex);
-                return null;
-            }
-        }
-
-        /// <summary>MAIN-THREAD: the check that owes the withdrawal when flight is left unwatched.</summary>
-        internal object? CaptureFlightExitOnMain(KspSnapshot? snapshot) =>
-            snapshot == null || _flight == null || FlyingVessel() != null ? null : _flight.Step(null, snapshot.Ut);
-
-        /// <summary>COURIER-THREAD: publish a finished flight table, or the withdrawal when flight was left.</summary>
-        internal void HandleFlightOnCourier(object? captured)
-        {
-            if (captured is not AeroTablesCaptured cap)
-            {
-                return;
-            }
-
-            if (cap.Payload != null)
-            {
-                AeroFlightTableBudget.Record(1, cap.Ut);
-            }
-
-            _flightOut?.Publish(cap.Payload, cap.Ut);
-        }
-
-        /// <summary>The reported vessel while it is flying with its parts loaded.</summary>
-        private Vessel? FlyingVessel()
-        {
-            if (!HighLogic.LoadedSceneIsFlight)
-            {
-                return null;
-            }
-
-            var vessel = ScopedVessel();
-            return vessel != null && vessel.loaded && vessel.rootPart != null ? vessel : null;
-        }
-
-        /// <summary>
-        /// MAIN-THREAD: the craft as plain numbers. Part ids and positions are
-        /// the ones <c>vessel.parts</c> publishes: each part's flight id, at its
-        /// original position in the root part's frame.
-        /// </summary>
-        private FlightCraft GatherFlight(Vessel vessel)
-        {
-            var root = vessel.rootPart.transform;
-            var control = vessel.ReferenceTransform != null ? vessel.ReferenceTransform : root;
-            var body = vessel.mainBody;
-            var centre = root.InverseTransformPoint(vessel.CoM);
-            var parts = new List<Part>(vessel.parts);
-            static double[] V(Vector3 v) => new double[] { v.x, v.y, v.z };
-            static string Id(Part p) => p.flightID.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return new FlightCraft
-            {
-                Vessel = vessel,
-                Body = body,
-                BodyName = body.bodyName,
-                AtmosphereDepth = body.atmosphere ? body.atmosphereDepth : 0,
-                UnderPhysics = !vessel.packed,
-                Parts = parts.ConvertAll(p => new ConfigPart(Id(p), null, p.inverseStage, false, p.orgPos.x, p.orgPos.y, p.orgPos.z)),
-                CraftAxesInWorld = new[] { V(root.right), V(root.up), V(root.forward) },
-                BodyAxesInWorld = new[] { V(control.up), V(control.right), V(-control.forward) },
-                CentreOfMass = V(centre),
-                Latitude = vessel.latitude,
-                Longitude = vessel.longitude,
-                Parachutes = () =>
-                {
-                    var chutes = new List<BuiltParachute>();
-                    foreach (var part in parts)
-                    {
-                        foreach (PartModule module in part.Modules)
-                        {
-                            if (_editor.ReadChute(module) is { } c)
-                            {
-                                chutes.Add(new BuiltParachute(Id(part), c.MinPressureAtm, c.DeployAltitude, c.PreDeployedArea, c.DeployedArea));
-                            }
-                        }
-                    }
-
-                    return chutes;
-                },
-            };
         }
 
         private static void host_Log(Exception ex) =>
@@ -464,20 +330,7 @@ namespace GonogoFerramAerospaceResearchUplink
                 new UplinkHealthFact("voxelisation", _far.VoxelizationAvailable ? "resolved" : "qualifier not found"),
                 new UplinkHealthFact("read against", ReadAgainstVersion),
                 new UplinkHealthFact("editor simulator", _editor.IsAvailable ? "resolved" : "type or members not found"),
-                new UplinkHealthFact("flight predictor", _flightSim.IsAvailable ? "resolved" : "type or members not found"),
             };
-            if (_flight != null)
-            {
-                facts.Add(new UplinkHealthFact("flight tables", _flight.State));
-                if (!double.IsNaN(_flight.LastBuildSeconds))
-                {
-                    facts.Add(new UplinkHealthFact(
-                        "last flight table build",
-                        _flight.LastBuildSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
-                            + " s, worst hold-out error "
-                            + (_flight.LastHoldOutError * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " %"));
-                }
-            }
             if (_tables != null)
             {
                 facts.Add(new UplinkHealthFact("editor tables", _tables.State));
@@ -495,7 +348,7 @@ namespace GonogoFerramAerospaceResearchUplink
             {
                 return new UplinkHealth(UplinkHealthState.Unavailable, "Ferram Aerospace Research not loaded", facts);
             }
-            if (!_far.AirspeedAvailable || !_far.VoxelizationAvailable || !_editor.IsAvailable || !_flightSim.IsAvailable)
+            if (!_far.AirspeedAvailable || !_far.VoxelizationAvailable || !_editor.IsAvailable)
             {
                 // Degraded rather than Unavailable: the aerodynamic state still
                 // reaches the operator, and naming which part of it does not is

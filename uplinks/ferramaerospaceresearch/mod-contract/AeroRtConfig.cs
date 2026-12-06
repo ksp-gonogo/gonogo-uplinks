@@ -41,7 +41,6 @@ public static class AeroRtConfig
         {
             typeof(AeroState),
             typeof(AeroEditorTables),
-            typeof(AeroFlightTables),
             typeof(AeroConfigTable),
             typeof(AeroParachuteSpec),
         };

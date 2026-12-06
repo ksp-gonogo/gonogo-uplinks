@@ -64,7 +64,6 @@ Angle of attack, stall, lift and drag from FAR.
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
 | `aero.editorTables` | `AeroEditorTables` | lossy-latest | delayed |
-| `aero.flightTables` | `AeroFlightTables` | lossy-latest | delayed |
 | `aero.state` | `AeroState` | lossy-latest | delayed |
 | `aero.available` | — | lossy-latest | true-now |
 | `aero.tables.available` | — | lossy-latest | true-now |

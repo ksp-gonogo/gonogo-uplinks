@@ -9,8 +9,8 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
         {
             var w = new AeroWithdrawal();
             w.Published();
-            Assert.False(w.Take(inScene: true));
-            Assert.True(w.Take(inScene: false));
+            Assert.False(w.Take(inEditor: true));
+            Assert.True(w.Take(inEditor: false));
         }
 
         [Fact]
@@ -18,14 +18,14 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
         {
             var w = new AeroWithdrawal();
             w.Published();
-            Assert.True(w.Take(inScene: false));
-            Assert.False(w.Take(inScene: false));
+            Assert.True(w.Take(inEditor: false));
+            Assert.False(w.Take(inEditor: false));
         }
 
         [Fact]
         public void Nothing_published_owes_nothing()
         {
-            Assert.False(new AeroWithdrawal().Take(inScene: false));
+            Assert.False(new AeroWithdrawal().Take(inEditor: false));
         }
 
         [Fact]
@@ -33,9 +33,9 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
         {
             var w = new AeroWithdrawal();
             w.Published();
-            w.Take(inScene: false);
+            w.Take(inEditor: false);
             w.Published();
-            Assert.True(w.Take(inScene: false));
+            Assert.True(w.Take(inEditor: false));
         }
     }
 }

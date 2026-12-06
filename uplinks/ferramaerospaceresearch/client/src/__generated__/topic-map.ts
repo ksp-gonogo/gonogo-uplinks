@@ -21,19 +21,16 @@
 
 import type {
   AeroEditorTables,
-  AeroFlightTables,
   AeroState,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
   "aero.editorTables": AeroEditorTables;
-  "aero.flightTables": AeroFlightTables;
   "aero.state": AeroState;
 }
 
 export const GENERATED_TOPIC_IDS = [
   "aero.editorTables",
-  "aero.flightTables",
   "aero.state",
 ] as const;
 

@@ -158,7 +158,7 @@ namespace GonogoFerramAerospaceResearchUplink
             _builtKey = null;
             _calmSince = -1;
             State = "idle";
-            return _withdrawal.Take(inScene: false)
+            return _withdrawal.Take(inEditor: false)
                 ? new AeroTablesCaptured { Ut = ut, Payload = null }
                 : null;
         }
@@ -795,5 +795,16 @@ namespace GonogoFerramAerospaceResearchUplink
                 // The failure above is the one worth reporting.
             }
         }
+    }
+
+    /// <summary>What a tick of the table build hands the courier thread.</summary>
+    internal sealed class AeroTablesCaptured
+    {
+        public double Ut;
+
+        /// <summary>The payload, or null for the withdrawal when the editor was left.</summary>
+        public Dictionary<string, object?>? Payload;
+
+        public double BuildSeconds;
     }
 }

@@ -1,11 +1,6 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
-import {
-  craftKeyOf,
-  farInputFrom,
-  farInputFromTopics,
-  farInputWithin,
-} from "./input.js";
+import { craftKeyOf, farInputFrom } from "./input.js";
 
 const m = (x: number) => value("m", x);
 const parts = (
@@ -75,42 +70,5 @@ describe("the FAR model's input", () => {
     expect(input?.value.parachutes?.[0].minPressure).toBeCloseTo(0.04, 3);
     expect(input?.value.parachutes?.[0].semiDeployedArea).toBeNull();
     expect(input?.value.tables[0].holdOutError).toBe(0.02);
-  });
-
-  it("takes the flying vessel's tables against its parts when no craft is open in the editor", () => {
-    const input = farInputFromTopics({
-      "aero.flightTables": tables("a@0,0,0"),
-      "vessel.parts": parts([["a", 0, 0, 0]]),
-      "editor.parts": null,
-    });
-    expect(input?.value.craftKey).toBe("a@0,0,0");
-    expect(input?.value.flying).toBe(true);
-  });
-
-  it("holds the flying vessel's data back while its tables are for another arrangement", () => {
-    expect(
-      farInputFromTopics({
-        "aero.flightTables": tables("a@0,0,0;b@0,-1000,0"),
-        "vessel.parts": parts([["a", 0, 0, 0]]),
-      }),
-    ).toBeNull();
-  });
-
-  it("never flies the craft open in the editor on the flying vessel's tables", () => {
-    expect(
-      farInputFromTopics({
-        "editor.parts": parts([["a", 0, 0, 0]]),
-        "aero.flightTables": tables("a@0,0,0"),
-        "vessel.parts": parts([["a", 0, 0, 0]]),
-      }),
-    ).toBeNull();
-  });
-
-  it("takes the flying vessel's tables for a craft that has dropped some of their parts, and not for a part they lack", () => {
-    const flight = tables("a@0,0,0;b@0,-1000,0");
-    expect(farInputWithin(flight, parts([["a", 0, 0, 0]]))).not.toBeNull();
-    expect(farInputWithin(flight, parts([["c", 0, 0, 0]]))).toBeNull();
-    expect(farInputWithin(flight, parts([["a", 1, 0, 0]]))).toBeNull();
-    expect(farInputWithin(flight, parts([]))).toBeNull();
   });
 });

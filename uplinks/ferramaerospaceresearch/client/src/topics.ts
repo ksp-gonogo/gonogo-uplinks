@@ -19,11 +19,7 @@ import {
   registerTopicUnits,
   registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
-import type {
-  AeroEditorTables,
-  AeroFlightTables,
-  AeroState,
-} from "./__generated__/contract.js";
+import type { AeroEditorTables, AeroState } from "./__generated__/contract.js";
 import {
   GENERATED_ENUM_MEMBERS,
   GENERATED_TOPIC_ENUMS,
@@ -64,16 +60,12 @@ export const AERO_STATE_TOPIC = "aero.state";
 /** FAR's sampled aerodynamics for the craft open in the editor, per arrangement of parts. */
 export const AERO_EDITOR_TABLES_TOPIC = "aero.editorTables";
 
-/** FAR's sampled aerodynamics for the flying vessel, as it is arranged now. */
-export const AERO_FLIGHT_TABLES_TOPIC = "aero.flightTables";
-
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "aero.available": boolean;
     "aero.tables.available": boolean;
     "aero.state": AeroState;
     "aero.editorTables": AeroEditorTables;
-    "aero.flightTables": AeroFlightTables;
   }
 }
 
@@ -81,7 +73,6 @@ registerUplinkTopic(AERO_AVAILABLE_TOPIC);
 registerUplinkTopic(AERO_TABLES_AVAILABLE_TOPIC);
 registerUplinkTopic(AERO_STATE_TOPIC);
 registerUplinkTopic(AERO_EDITOR_TABLES_TOPIC);
-registerUplinkTopic(AERO_FLIGHT_TABLES_TOPIC);
 
 // Driven by looping the generated maps rather than naming each entry, so a
 // Topic added to this Uplink's contract later needs no new call site. Both
