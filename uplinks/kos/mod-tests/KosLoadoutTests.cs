@@ -58,6 +58,7 @@ namespace GonogoKosUplink.Tests
         {
             Assert.Null(KosLoadout.BootRefusal("boot/launch.ks"));
             Assert.Null(KosLoadout.BootRefusal("launch.ks"));
+            Assert.Null(KosLoadout.BootRefusal("boot/launch.ksm"));
             Assert.Null(KosLoadout.BootRefusal(null));
             Assert.False(KosLoadout.BootRefusal("../boot/x.ks")!.Success);
         }

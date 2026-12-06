@@ -136,12 +136,12 @@ namespace Gonogo.KosUplink
                 {
                     paths.Insert(0, boot);
                 }
-                var files = new List<string>();
+                var files = new List<KeyValuePair<string, FileContent>>();
                 foreach (var path in paths)
                 {
                     if (archive.Open(VolumePath.FromString("/" + path)) is VolumeFile file)
                     {
-                        files.Add(KosSimHost.Quote(path) + ":" + KosSimHost.Quote(file.ReadAll().String));
+                        files.Add(new KeyValuePair<string, FileContent>(path, file.ReadAll()));
                     }
                 }
                 var tag = part.Modules.GetModule<KOSNameTag>()?.nameTag ?? "";
@@ -149,7 +149,7 @@ namespace Gonogo.KosUplink
                     .Append("\"tag\":").Append(KosSimHost.Quote(tag))
                     .Append(",\"boot\":").Append(boot == null ? "null" : KosSimHost.Quote(boot))
                     .Append(",\"capacity\":").Append(processor.diskSpace.ToString(CultureInfo.InvariantCulture))
-                    .Append(",\"files\":{").Append(string.Join(",", files)).Append("}}")
+                    .Append(',').Append(KosSimFiles.Members(files)).Append('}')
                     .ToString());
             }
             return "{\"op\":\"open\",\"archive\":" + KosSimHost.Quote(SafeHouse.ArchiveFolder) + ",\"cpus\":[" + string.Join(",", cpus) + "]}";

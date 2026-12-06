@@ -85,6 +85,22 @@ namespace GonogoKosUplink.Tests
         }
 
         [Theory]
+        [InlineData("boot.ksm")]
+        [InlineData("lib/BOOT.KSM")]
+        [InlineData("lib/launch.ks")]
+        public void AFileCopiedAtLaunch_MayBeCompiled(string path)
+        {
+            Assert.Null(KosFileRules.LaunchFileRefusal(path));
+        }
+
+        [Fact]
+        public void AFileCopiedAtLaunch_IsOtherwiseHeldToThePathRules()
+        {
+            Assert.Equal(KosErrorCodes.BadPath, KosFileRules.LaunchFileRefusal("../escape.ksm")!.ErrorCode);
+            Assert.Equal(KosErrorCodes.FileType, KosFileRules.LaunchFileRefusal("boot.exe")!.ErrorCode);
+        }
+
+        [Theory]
         [InlineData("0:")]
         [InlineData("1:")]
         public void TheArchiveAndTheCpuDrive_AreTheVolumes(string volume)

@@ -125,7 +125,7 @@ namespace Gonogo.KosUplink
         public static string NameTagOf(string? tag) => (tag ?? "").Trim();
 
         /// <summary>The refusal for a boot file path, or null when it may be set. Null itself is allowed, and means none.</summary>
-        public static CommandResult? BootRefusal(string? path) => path == null ? null : KosFileRules.PathRefusal(path);
+        public static CommandResult? BootRefusal(string? path) => path == null ? null : KosFileRules.LaunchFileRefusal(path);
 
         /// <summary>The <c>kos.loadout</c> wire shape of one CPU, field for field with <see cref="KosLoadoutCpu"/>.</summary>
         public static Dictionary<string, object?> Wire(string partId, string part, string? tag, string? bootFile, long capacity, string? files, bool inFlight) =>

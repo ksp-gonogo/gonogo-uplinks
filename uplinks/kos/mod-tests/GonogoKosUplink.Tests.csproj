@@ -173,6 +173,7 @@
     <Compile Include="..\mod\KosGonogoAddon.cs" />
     <Compile Include="..\mod\KosFileOps.cs" />
     <Compile Include="..\mod\KosArchiveService.cs" />
+    <Compile Include="..\mod\KosSimFiles.cs" />
     <Compile Include="..\mod\KosTraceReader.cs" />
     <Compile Include="..\mod\KosScriptReader.cs" />
     <Compile Include="..\mod\KosLoggerWatch.cs" />

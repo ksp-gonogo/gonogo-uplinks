@@ -355,6 +355,9 @@ namespace Gonogo.KosUplink.Sim
             Files = o.TryGetValue("files", out var f) && f is Dictionary<string, object?> files
                 ? files.ToDictionary(kv => kv.Key, kv => kv.Value as string ?? "")
                 : new Dictionary<string, string>(),
+            Compiled = o.TryGetValue("compiled", out var c) && c is Dictionary<string, object?> compiled
+                ? compiled.ToDictionary(kv => kv.Key, kv => Convert.FromBase64String((string)kv.Value!))
+                : new Dictionary<string, byte[]>(),
         };
 
         static CraftState State(Dictionary<string, object?> o) => State(new SimPacking.Fields(o));

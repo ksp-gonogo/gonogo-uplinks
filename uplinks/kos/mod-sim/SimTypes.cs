@@ -269,5 +269,7 @@ namespace Gonogo.KosUplink.Sim
         public int Capacity = 10_000;
         /// <summary>The files copied onto the drive at launch, by path, with their text.</summary>
         public Dictionary<string, string> Files = new();
+        /// <summary>The compiled and other binary files copied onto the drive at launch, by path, with their bytes.</summary>
+        public Dictionary<string, byte[]> Compiled = new();
     }
 }

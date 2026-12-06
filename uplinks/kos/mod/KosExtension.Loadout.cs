@@ -35,7 +35,7 @@ namespace Gonogo.KosUplink
             host.AddCommandHandler<KosLoadoutFileArgs, CommandResult>(KosChannels.LoadoutFileCommand, a =>
                 a == null
                     ? CommandResult.Fail(CommandErrorCode.NotFound)
-                    : KosFileRules.PathRefusal(a.Path) ?? RunOnMainThread(() => OnLoadoutPart(a.PartId, file: a.Path, on: a.On, boot: null)));
+                    : KosFileRules.LaunchFileRefusal(a.Path) ?? RunOnMainThread(() => OnLoadoutPart(a.PartId, file: a.Path, on: a.On, boot: null)));
             host.AddCommandHandler<KosLoadoutBootArgs, CommandResult>(KosChannels.LoadoutBootCommand, a =>
                 a == null
                     ? CommandResult.Fail(CommandErrorCode.NotFound)

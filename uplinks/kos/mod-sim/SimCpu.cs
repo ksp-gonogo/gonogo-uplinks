@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -105,11 +106,13 @@ namespace Gonogo.KosUplink.Sim
             }
             volumes.Add(local);
             volumes.SwitchTo(local);
-            foreach (var file in setup.Files)
+            var launched = setup.Files.Select(f => (Path: f.Key, Content: new FileContent(f.Value)))
+                .Concat(setup.Compiled.Select(f => (Path: f.Key, Content: new FileContent(f.Value))));
+            foreach (var file in launched)
             {
-                if (local.SaveFile(VolumePath.FromString(file.Key), new FileContent(file.Value), verifyFreeSpace: true) == null)
+                if (local.SaveFile(VolumePath.FromString(file.Path), file.Content, verifyFreeSpace: true) == null)
                 {
-                    Fail($"{file.Key} does not fit on the {setup.Capacity}-byte drive of {Tag}");
+                    Fail($"{file.Path} does not fit on the {setup.Capacity}-byte drive of {Tag}");
                 }
             }
             shared.VolumeMgr = volumes;

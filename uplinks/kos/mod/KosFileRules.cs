@@ -47,7 +47,19 @@ namespace Gonogo.KosUplink
         /// may use it. Checked before kOS sees the path, so nothing kOS would
         /// resolve outside the volume, or to a file of another kind, gets that far.
         /// </summary>
-        public static CommandResult? PathRefusal(string? path)
+        public static CommandResult? PathRefusal(string? path) =>
+            LaunchFileRefusal(path)
+            ?? (Extension(path!) == "ksm"
+                ? CommandResult.Fail(KosErrorCodes.NotText, "a compiled .ksm file is binary and cannot be read or written as text")
+                : null);
+
+        /// <summary>
+        /// The refusal for <paramref name="path"/> as a file a CPU takes onto its
+        /// drive at launch, or null when it may be copied: <see cref="PathRefusal"/>,
+        /// except that a compiled <c>.ksm</c> is taken, since the copy carries its
+        /// bytes and never reads them as text.
+        /// </summary>
+        public static CommandResult? LaunchFileRefusal(string? path)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -88,16 +100,9 @@ namespace Gonogo.KosUplink
                     }
                 }
             }
-            var extension = Extension(path);
-            if (!Extensions.Contains(extension))
-            {
-                return CommandResult.Fail(KosErrorCodes.FileType, "the file must end in .ks, .ksm, .txt or .json");
-            }
-            if (extension == "ksm")
-            {
-                return CommandResult.Fail(KosErrorCodes.NotText, "a compiled .ksm file is binary and cannot be read or written as text");
-            }
-            return null;
+            return Extensions.Contains(Extension(path))
+                ? null
+                : CommandResult.Fail(KosErrorCodes.FileType, "the file must end in .ks, .ksm, .txt or .json");
         }
 
         /// <summary>
