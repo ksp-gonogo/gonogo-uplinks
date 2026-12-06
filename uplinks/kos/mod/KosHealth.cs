@@ -15,9 +15,9 @@ namespace Gonogo.KosUplink
     /// (<c>KosConfig.activeCpu</c> in the app), not something this mod-side
     /// Uplink can observe; the mod has no notion of which CPU the operator
     /// has picked in the browser. The mod-honest signal this reports instead
-    /// is processor-list emptiness, <c>kos.processors</c>' own captured CPU
-    /// count (<see cref="KosExtension.HandleProcessors"/>): whether the
-    /// active vessel carries any kOS CPU at all. That is a strictly weaker
+    /// is processor-list emptiness, the CPU count of the last main-thread look
+    /// (<see cref="KosExtension.RefreshCoreVessels"/>): whether kOS lists any
+    /// CPU at all. That is a strictly weaker
     /// claim than "a CPU is selected" (a vessel can have CPUs and still have
     /// none selected client-side), but it is the honest ceiling of what a
     /// mod-side <see cref="ISitrepUplink.Health"/> can report.</para>
@@ -33,8 +33,8 @@ namespace Gonogo.KosUplink
         /// moved, see <see cref="KosVersionGuard"/>). Wins over everything
         /// else.
         /// </param>
-        /// <param name="sampledOnce">Whether the main-thread processor capture has run at least once.</param>
-        /// <param name="cpuCount">CPUs seen on the active vessel at the last sample.</param>
+        /// <param name="sampledOnce">Whether the main thread has looked at the CPUs at least once.</param>
+        /// <param name="cpuCount">CPUs kOS listed at the last look.</param>
         public static UplinkHealth Evaluate(string? unavailableReason, bool sampledOnce, int cpuCount)
         {
             if (unavailableReason != null)

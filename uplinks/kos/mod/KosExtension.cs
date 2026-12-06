@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Sitrep.Contract;
 
@@ -56,14 +57,14 @@ namespace Gonogo.KosUplink
 #pragma warning disable CS0649 // field is never assigned to in this compilation unit
         private IChannelPublisher? _processorsPublisher;
 
-        // Health state (see ISitrepUplink.Health / KosHealth), mirroring
-        // KerbcastUplink's volatile-field pattern exactly: _unavailableReason
-        // is written once, in RegisterKspBindings (KosExtension.Ksp.cs), when
-        // the kOS version guard fails; _sampledOnce/_lastProcessorCount are
-        // written on the Courier thread by HandleProcessors below, every
-        // kos.processors sample. Health() itself is polled on EVERY
-        // system.uplinks sample and must stay cheap/non-blocking, hence
-        // volatile reads of cached state rather than touching kOS directly.
+        /*
+         * Health state (see ISitrepUplink.Health / KosHealth). _unavailableReason
+         * is written once, in RegisterKspBindings (KosExtension.Ksp.cs), when the
+         * kOS version guard fails; _sampledOnce/_lastProcessorCount are written
+         * on the main thread by RefreshCoreVessels. Health() is polled on every
+         * system.uplinks sample and must stay cheap and non-blocking, hence
+         * volatile reads of cached state rather than touching kOS directly.
+         */
         private volatile string? _unavailableReason;
         private volatile bool _sampledOnce;
         private int _lastProcessorCount = -1;
@@ -113,13 +114,19 @@ namespace Gonogo.KosUplink
         internal Func<IEnumerable<KeyValuePair<string, string?>>>? ObserveCoreVessels { get; set; }
 
         /// <summary>
-        /// Swaps in the routing map for one pass over the CPUs. Called from the
-        /// main-thread update on every frame, so a <c>kos.run</c> finds its CPU's
-        /// craft whether or not any client holds a <c>kos.processors</c>
-        /// subscription, which is what gates the sampled capture.
+        /// Takes in one pass over the CPUs: the routing map and the count
+        /// <see cref="Health"/> reports. Called from the main-thread update on
+        /// every frame, so both hold whether or not any client holds a
+        /// <c>kos.processors</c> subscription, which is what gates the sampled
+        /// capture.
         /// </summary>
-        internal void RefreshCoreVessels(IEnumerable<KeyValuePair<string, string?>> observed) =>
-            Volatile.Write(ref _coreVessels, KosCoreVesselMap.Next(Volatile.Read(ref _coreVessels), observed));
+        internal void RefreshCoreVessels(IEnumerable<KeyValuePair<string, string?>> observed)
+        {
+            var pass = observed.ToList();
+            Volatile.Write(ref _coreVessels, KosCoreVesselMap.Next(Volatile.Read(ref _coreVessels), pass));
+            Volatile.Write(ref _lastProcessorCount, pass.Count);
+            _sampledOnce = true;
+        }
 
         /// <summary>Ends armed runs whose CPU has returned to its prompt without printing a block. Driven from the main-thread update.</summary>
         internal void PollRuns()
@@ -591,12 +598,6 @@ namespace Gonogo.KosUplink
                     flattened.Add(KosProcessorInfoBuilder.Build(p.CoreId, p.Tag, p.HasBooted, p.BootFilePath, p.ProcessorMode, p.PartName, p.NoRoomAtLaunch, p.MissingAtLaunch, p.FailedAtLaunch));
                 }
                 _processorsPublisher?.Publish(flattened, capture.Ut);
-
-                // Health bookkeeping (see ISitrepUplink.Health / KosHealth):
-                // cache the CPU count this sample saw, same seam as the
-                // publish above, so Health() never re-reads kOS itself.
-                Volatile.Write(ref _lastProcessorCount, capture.List.Count);
-                _sampledOnce = true;
             }
         }
 
@@ -634,8 +635,8 @@ namespace Gonogo.KosUplink
         /// <summary>
         /// The mandatory healthcheck (see <see cref="ISitrepUplink.Health"/>):
         /// polled on the Courier thread every <c>system.uplinks</c> sample, so
-        /// it only ever reads cached volatile state written above by the
-        /// main-thread-fed processor capture. Never touches kOS/Unity
+        /// it only ever reads cached volatile state written by
+        /// <see cref="RefreshCoreVessels"/>. Never touches kOS/Unity
         /// directly. The state machine itself is <see cref="KosHealth"/>,
         /// see that type's doc comment for the divergence from the original
         /// "no active CPU selected" design framing (a client-side concept
