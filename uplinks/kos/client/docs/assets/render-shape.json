@@ -3,7 +3,7 @@
   "engine": "chromium",
   "assets": {
     "boot-then-run--default.gif": {
-      "hash": "4e7e418d2cfbc5aa",
+      "hash": "bb8455b0f777b635",
       "elements": 65,
       "text": "e6e5f418"
     },
@@ -13,17 +13,17 @@
       "text": "5d292ab5"
     },
     "lander-cpu-attached--default.png": {
-      "hash": "072d424360aed66f",
+      "hash": "4838e8ab8860b8f6",
       "elements": 74,
       "text": "1cdd821c"
     },
     "lander-cpu-attached-stopped-arriving--default.png": {
-      "hash": "c8b432b883c4bb8c",
+      "hash": "54f215fcfe15fa9c",
       "elements": 76,
       "text": "5871b332"
     },
     "script-editor-with-flight--default.png": {
-      "hash": "71b63fed5d3e401e",
+      "hash": "3ab02f77c7c61751",
       "elements": 245,
       "text": "4620dc83"
     },
