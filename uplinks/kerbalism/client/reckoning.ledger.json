@@ -8,13 +8,6 @@
       "note": "The crew reckoner carries the rule accumulators forward on a fitted slope"
     },
     {
-      "detector": "R3",
-      "file": "src/shadowHorizon.ts",
-      "symbol": "nextLightChange",
-      "kind": "reckoning",
-      "note": "The next change of light found by moving the vessel and the bodies forward"
-    },
-    {
       "detector": "R4",
       "file": "src/resourceReckoning.ts",
       "symbol": "firstCrossing",
