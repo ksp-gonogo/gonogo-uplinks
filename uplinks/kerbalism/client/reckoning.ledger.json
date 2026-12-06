@@ -6,13 +6,6 @@
       "symbol": "<module>",
       "kind": "reckoning",
       "note": "The crew reckoner carries the rule accumulators forward on a fitted slope"
-    },
-    {
-      "detector": "R5",
-      "file": "src/levelTrend.ts",
-      "symbol": "LevelHistory",
-      "kind": "reckoning",
-      "note": "An observed trend that overrides the model's rate"
     }
   ]
 }
