@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "detector": "R3",
+      "file": "src/DescentEnvelope/index.ts",
+      "symbol": "aeroDescentLayers",
+      "kind": "what-if",
+      "note": "The descent envelope solves a descent nobody has flown from the aero model"
+    }
+  ]
+}

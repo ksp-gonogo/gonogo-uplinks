@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "detector": "R4",
+      "file": "src/KscComplexes/lcCost.ts",
+      "symbol": "quoteNewComplexBuild",
+      "kind": "what-if",
+      "note": "A build time quoted from a cost and a build rate"
+    }
+  ]
+}
