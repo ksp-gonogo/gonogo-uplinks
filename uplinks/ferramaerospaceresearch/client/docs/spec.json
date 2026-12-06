@@ -53,6 +53,37 @@
       }
     },
     {
+      "id": "aero.flightTables",
+      "payload": "AeroFlightTables",
+      "array": false,
+      "fields": [
+        {
+          "name": "adiabaticIndex",
+          "unit": "1"
+        },
+        {
+          "name": "craftKey",
+          "unit": "text"
+        },
+        {
+          "name": "farVersion",
+          "unit": "text"
+        },
+        {
+          "name": "parachutes",
+          "shape": "AeroParachuteSpec[]"
+        },
+        {
+          "name": "tables",
+          "shape": "AeroConfigTable[]"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "delayed"
+      }
+    },
+    {
       "id": "aero.state",
       "payload": "AeroState",
       "array": false,

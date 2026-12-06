@@ -34,6 +34,7 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
                 typeof(AeroState).Assembly,
                 nameof(AeroState),
                 nameof(AeroEditorTables),
+                nameof(AeroFlightTables),
                 nameof(AeroConfigTable),
                 nameof(AeroParachuteSpec));
     }

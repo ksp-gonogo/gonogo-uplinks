@@ -1,5 +1,5 @@
-import { registerAeroModel, type TopicPayload } from "@ksp-gonogo/sitrep-sdk";
-import { FAR_AERO_ID, farInputFrom } from "./input.js";
+import { registerAeroModel } from "@ksp-gonogo/sitrep-sdk";
+import { FAR_AERO_ID, farInputFromTopics } from "./input.js";
 
 /*
  * Gated on its own availability topic, not the Uplink's: a FAR whose editor
@@ -11,10 +11,11 @@ registerAeroModel({
   id: FAR_AERO_ID,
   requires: "aero.tables",
   module: { export: "far" },
-  deps: ["aero.editorTables", "editor.parts"],
-  data: (topics) =>
-    farInputFrom(
-      topics["aero.editorTables"] as TopicPayload<"aero.editorTables"> | undefined,
-      topics["editor.parts"] as TopicPayload<"editor.parts"> | undefined,
-    ),
+  deps: [
+    "aero.editorTables",
+    "editor.parts",
+    "aero.flightTables",
+    "vessel.parts",
+  ],
+  data: farInputFromTopics,
 });

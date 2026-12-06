@@ -17,7 +17,7 @@ import {
 /* Registers this Uplink's Topics and their units with the SDK, so the section can read them whichever entry point loaded it. */
 import "../topics.js";
 import { far } from "../aero/farModel.js";
-import { farInputFrom } from "../aero/input.js";
+import { farInputFrom, farInputWithin } from "../aero/input.js";
 import { type FarTable, tablesOf } from "../aero/tableData.js";
 import { lastValue } from "../lastValue.js";
 import { againstAngle, againstMach, type Curve } from "./curves.js";
@@ -208,16 +208,18 @@ export function forcesAgainstAngle(
 /**
  * The Aerodynamics section of the Planning pane for a craft FAR flies: the model
  * and its limits, and the craft's lift, drag and pitching moment against angle of
- * attack and against Mach number, from the table FAR's own editor gave for the
- * stage the Timeline cursor is in, with the cursor's own place marked on each.
+ * attack and against Mach number, from the table FAR gave, in the editor or in
+ * flight, for the stage the Timeline cursor is in, with the cursor's own place marked on each.
  * The forces are in kN and the moment in kN·m about the table's reference point,
  * in the air the craft is in at the cursor. Useful for reading why a predicted
  * flight pitches or slows as it does. Shown in the Planning pane beside the Flight
  * Plan section, only while FAR is running.
  */
 export function PlanningAerodynamics() {
-  const tables = lastValue(useTelemetry("aero.editorTables"));
-  const parts = lastValue(useTelemetry("editor.parts"));
+  const editorTables = lastValue(useTelemetry("aero.editorTables"));
+  const editorParts = lastValue(useTelemetry("editor.parts"));
+  const flightTables = lastValue(useTelemetry("aero.flightTables"));
+  const vesselParts = lastValue(useTelemetry("vessel.parts"));
   const structure = lastValue(useTelemetry("vessel.structure"));
   const flight = lastValue(useTelemetry("vessel.flight"));
   const attitude = lastValue(useTelemetry("vessel.attitude"));
@@ -227,10 +229,16 @@ export function PlanningAerodynamics() {
   if (canBuild.state === "observed" && canBuild.value === false)
     return <EmptyState>No aero model for this craft</EmptyState>;
 
-  const input = farInputFrom(
-    tables as TopicPayload<"aero.editorTables"> | undefined,
-    parts as TopicPayload<"editor.parts"> | undefined,
-  );
+  const parts = editorParts ?? vesselParts;
+  const input = editorParts
+    ? farInputFrom(
+        editorTables as TopicPayload<"aero.editorTables"> | undefined,
+        editorParts as TopicPayload<"editor.parts">,
+      )
+    : farInputWithin(
+        flightTables as TopicPayload<"aero.flightTables"> | undefined,
+        vesselParts as TopicPayload<"vessel.parts"> | undefined,
+      );
   if (!input) return <EmptyState>Waiting for aero data</EmptyState>;
   const table = tableAt(tablesOf(input.value), structure?.partCount?.magnitude);
   if (!table) return <EmptyState>No table for this configuration</EmptyState>;

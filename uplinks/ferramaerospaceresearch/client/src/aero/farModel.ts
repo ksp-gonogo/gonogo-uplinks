@@ -290,7 +290,7 @@ function chutesOf(data: FarTablesWire): Map<string, FarChuteWire> {
   return new Map((data.parachutes ?? []).map((c) => [c.partId, c]));
 }
 
-/** FAR's aerodynamics, flown from the tables the mod sampled from FAR in the editor. */
+/** FAR's aerodynamics, flown from the tables the mod sampled from FAR in the editor or in flight. */
 export const far: AeroModel = {
   id: "far",
   configure(parts, data) {
@@ -338,6 +338,11 @@ export const far: AeroModel = {
         label: "Parachutes open at once, not over the time FAR ramps them",
       },
     ];
+    if (wire.flying)
+      gaps.push({
+        id: "far-flight-stages",
+        label: "Parts a planned stage drops still add to FAR's forces",
+      });
     if (table)
       gaps.push({
         id: "far-table-error",

@@ -10,3 +10,6 @@ landing view, stall and alpha badges on the landing-status panel, and an Aerodyn
 section in the Planning pane with the craft's lift, drag and pitching moment against
 angle of attack and Mach number, read from FAR's own table for the stage the Timeline
 cursor is in.
+Planning flies a FAR craft both in the editor and in flight: the editor's tables cover
+each stage of the craft, and the flight tables cover the vessel as it is arranged now,
+rebuilt when that changes. The flight tables need FAR 0.17.0.0 or later.

@@ -80,6 +80,11 @@
       "craftKey": "text",
       "farVersion": "text"
     },
+    "AeroFlightTables": {
+      "adiabaticIndex": "1",
+      "craftKey": "text",
+      "farVersion": "text"
+    },
     "AeroParachuteSpec": {
       "deployAltitude": "m",
       "deployedArea": "m²",
@@ -111,6 +116,11 @@
       "craftKey": "text",
       "farVersion": "text"
     },
+    "aero.flightTables": {
+      "adiabaticIndex": "1",
+      "craftKey": "text",
+      "farVersion": "text"
+    },
     "aero.state": {
       "aeroModelValid": "flag",
       "angleOfAttack": "°",
@@ -133,10 +143,18 @@
     "AeroEditorTables": {
       "parachutes": "AeroParachuteSpec[]",
       "tables": "AeroConfigTable[]"
+    },
+    "AeroFlightTables": {
+      "parachutes": "AeroParachuteSpec[]",
+      "tables": "AeroConfigTable[]"
     }
   },
   "topicShapes": {
     "aero.editorTables": {
+      "parachutes": "AeroParachuteSpec[]",
+      "tables": "AeroConfigTable[]"
+    },
+    "aero.flightTables": {
       "parachutes": "AeroParachuteSpec[]",
       "tables": "AeroConfigTable[]"
     }

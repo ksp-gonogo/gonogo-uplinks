@@ -1,7 +1,7 @@
 /**
  * The sampled aerodynamics of one configuration of the craft, as the mod
- * publishes them on `aero.editorTables`, with the three packed blocks decoded
- * to numbers.
+ * publishes them on `aero.editorTables` and `aero.flightTables`, with the three
+ * packed blocks decoded to numbers.
  */
 export interface FarTableWire {
   partIds: readonly string[];
@@ -40,12 +40,14 @@ export interface FarChuteWire {
 }
 
 export interface FarTablesWire {
-  /** The craft the tables are for, in the form {@link craftKeyOf} builds from the editor's parts. */
+  /** The craft the tables are for, in the form {@link craftKeyOf} builds from its parts. */
   craftKey: string;
   farVersion: string;
   adiabaticIndex: number;
   tables: readonly FarTableWire[];
   parachutes?: readonly FarChuteWire[];
+  /** True for a flying vessel's tables, which are for the craft as it is arranged now and no later stage of it. */
+  flying?: boolean;
 }
 
 /** Each entry is six numbers: force over dynamic pressure in m², then moment over dynamic pressure in m³. */

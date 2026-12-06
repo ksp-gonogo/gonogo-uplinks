@@ -120,6 +120,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     craftKey: "text",
     farVersion: "text",
   },
+  "AeroFlightTables": {
+    adiabaticIndex: "1",
+    craftKey: "text",
+    farVersion: "text",
+  },
   "AeroParachuteSpec": {
     deployAltitude: "m",
     deployedArea: "m²",
@@ -152,6 +157,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "aero.editorTables": {
+    adiabaticIndex: "1",
+    craftKey: "text",
+    farVersion: "text",
+  },
+  "aero.flightTables": {
     adiabaticIndex: "1",
     craftKey: "text",
     farVersion: "text",
@@ -208,11 +218,19 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     parachutes: "AeroParachuteSpec[]",
     tables: "AeroConfigTable[]",
   },
+  "AeroFlightTables": {
+    parachutes: "AeroParachuteSpec[]",
+    tables: "AeroConfigTable[]",
+  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
   "aero.editorTables": {
+    parachutes: "AeroParachuteSpec[]",
+    tables: "AeroConfigTable[]",
+  },
+  "aero.flightTables": {
     parachutes: "AeroParachuteSpec[]",
     tables: "AeroConfigTable[]",
   },
