@@ -56,7 +56,7 @@ Then, in every Uplink: `npm install` in `client/`, `uplink-tools codegen`,
 generated TypeScript and the manifests are judged against the pin, so a pin that
 moved without them is red in every Uplink at once.
 
-`scripts/check-vendor-pins.mjs` holds the pieces to each other offline, and
+`tooling/check-vendor-pins.mjs` holds the pieces to each other offline, and
 refuses any version that is not a published release or candidate.
 `node tooling/published-pins.mjs` asks the registries that each vendored file is
 byte for byte the published one: the tarball's sha512 against npm's
@@ -86,7 +86,7 @@ an Uplink here with that Uplink's own installed copy; inside `client/` the
 `npm run` scripts and `npx uplink-tools` do the same.
 
 ```bash
-node scripts/uplink-matrix.mjs                       # what CI will do, per Uplink
+node tooling/uplink-matrix.mjs                       # what CI will do, per Uplink
 cd uplinks/scansat/client && npm ci                  # client dependencies
 npm run typecheck && npm test                        # client half
 npx uplink-tools codegen                             # regenerate committed types (--check: fail on drift)
@@ -169,7 +169,7 @@ node tooling/uplink-tools.mjs <a sibling> new <id> --dir "$PWD/uplinks"
 
 It goes to `uplinks/<id>/` pinned like its siblings: the same three tarballs and
 `$(GonogoContractVersion)`. There is no example Uplink to copy. The scaffold is
-the example, and `scripts/scaffold-proof.sh` makes a fresh one on every CI run
+the example, and `tooling/scaffold-proof.sh` makes a fresh one on every CI run
 and takes it through to a release, so it cannot rot.
 
 ## Rig-only dev tools: `mod-devtools/`
@@ -195,7 +195,7 @@ same command on the same commit reported `0 do not fit` on macOS.
 does agree with it exactly:
 
 ```bash
-# $STAGE is a scratch COPY of tooling/, scripts/, package.json, the one uplinks/<id>/
+# $STAGE is a scratch COPY of tooling/, package.json, the one uplinks/<id>/
 # and the vendored .tgz pins, with node_modules EXCLUDED. npm install inside on the
 # first pass. Match the RESOLVED playwright, not the ^ range in the manifest.
 podman run --rm -v "$STAGE:/w:Z" -w /w mcr.microsoft.com/playwright:v1.62.1-noble \
@@ -203,7 +203,7 @@ podman run --rm -v "$STAGE:/w:Z" -w /w mcr.microsoft.com/playwright:v1.62.1-nobl
 ```
 
 Stage a copy rather than mounting the live worktree: an `npm install` inside Linux
-overwrites the macOS binaries your own runs depend on. `scripts/uplink-matrix.mjs`
+overwrites the macOS binaries your own runs depend on. `tooling/uplink-matrix.mjs`
 must be staged, because the gate discovers legs through it.
 
 `uplink-docs --check` compares the pictures and their render-SHAPE hashes only in

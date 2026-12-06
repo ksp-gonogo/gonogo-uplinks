@@ -27,7 +27,7 @@ vendor/gamedata/
 # every Uplink at bytes its lockfile does not describe and nothing anywhere
 # complains. With the hash in the name a refresh ADDS a file and can never
 # overwrite one, so an Uplink moves only when its own package.json says so.
-# `scripts/check-vendor-pins.mjs` holds that.
+# `tooling/check-vendor-pins.mjs` holds that.
 
 # The client's lockfile IS committed, deliberately. gonogo's Uplink clients have
 # none of their own and lean on the workspace lockfile, so an extracted client

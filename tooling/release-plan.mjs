@@ -146,7 +146,7 @@ function main(argv) {
     console.error("usage: release-plan.mjs plan|from ...");
     process.exit(2);
   }
-  const ran = spawnSync("node", [join(ROOT, "scripts", "uplink-matrix.mjs")], {
+  const ran = spawnSync("node", [join(ROOT, "tooling", "uplink-matrix.mjs")], {
     encoding: "utf8",
   });
   if (ran.status !== 0) {

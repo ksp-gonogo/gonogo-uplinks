@@ -41,7 +41,7 @@
  * Unreferenced tarballs are REPORTED, never failed: an Uplink mid-upgrade
  * legitimately leaves the old one behind for the others.
  *
- * Usage: node scripts/check-vendor-pins.mjs
+ * Usage: node tooling/check-vendor-pins.mjs
  */
 
 import { execFileSync } from "node:child_process";
@@ -53,7 +53,7 @@ import {
   NUGET_PACKAGE,
   readVendoredSet,
   vendoredSetProblems,
-} from "../tooling/published-pins.mjs";
+} from "./published-pins.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const VENDOR = join(ROOT, "vendor");

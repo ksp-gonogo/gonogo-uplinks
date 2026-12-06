@@ -253,7 +253,7 @@ export function missingClientlessPageReasons(uplinkDir) {
  * clean pass.
  */
 const matrix = JSON.parse(
-  execFileSync("node", [join(ROOT, "scripts/uplink-matrix.mjs")], {
+  execFileSync("node", [join(ROOT, "tooling/uplink-matrix.mjs")], {
     encoding: "utf8",
   }),
 );

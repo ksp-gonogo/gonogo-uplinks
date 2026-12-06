@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => readFileSync(join(ROOT, ".github", "workflows", f), "utf8");
 const matrix = (...args) =>
-  spawnSync("node", [join(ROOT, "scripts", "uplink-matrix.mjs"), ...args], { encoding: "utf8" });
+  spawnSync("node", [join(ROOT, "tooling", "uplink-matrix.mjs"), ...args], { encoding: "utf8" });
 
 test("--only narrows the matrix to the named Uplinks, by id or name", () => {
   const all = matrix("--ids").stdout.trim().split("\n");
@@ -49,7 +49,7 @@ test("each Uplink's legs run on their own, the repo-wide checks once, and the sc
   const workflow = read("ci.yml");
   assert.match(workflow, /--only "\$UPLINKS"/);
   assert.match(workflow, /\n  scaffold:\n/);
-  assert.match(workflow, /scripts\/scaffold-proof\.sh/);
+  assert.match(workflow, /tooling\/scaffold-proof\.sh/);
   assert.doesNotMatch(workflow, /matrix\.name == /, "no leg is picked by name");
   assert.doesNotMatch(read("_uplink-tasks.yml"), /scaffold/i, "the scaffold proof is in no Uplink's leg");
 });

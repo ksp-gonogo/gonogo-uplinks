@@ -138,9 +138,8 @@ test("a bump leaves the root README table as it was, so bump pull requests canno
   const root = mkdtempSync(join(tmpdir(), "uplink-deps-readme-"));
   try {
     mkdirSync(join(root, "tooling"));
-    mkdirSync(join(root, "scripts"));
     cpSync(join(repo, "tooling", "generate-root-readme.mjs"), join(root, "tooling", "generate-root-readme.mjs"));
-    cpSync(join(repo, "scripts", "uplink-matrix.mjs"), join(root, "scripts", "uplink-matrix.mjs"));
+    cpSync(join(repo, "tooling", "uplink-matrix.mjs"), join(root, "tooling", "uplink-matrix.mjs"));
     mkdirSync(join(root, "uplinks", "demo", "client"), { recursive: true });
     writeFileSync(join(root, "uplinks", "demo", "client", "package.json"), "{}\n");
     const declare = (builtAgainst) =>

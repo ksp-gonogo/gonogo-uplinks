@@ -52,7 +52,7 @@ function vendored(stem) {
   if (found.length !== 1) {
     console.error(
       `✖ expected exactly one vendor/${stem}-*.tgz, found ${found.length}. ` +
-        "scripts/check-vendor-pins.mjs says what is wrong with the vendored set.",
+        "tooling/check-vendor-pins.mjs says what is wrong with the vendored set.",
     );
     process.exit(1);
   }

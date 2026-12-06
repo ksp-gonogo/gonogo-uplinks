@@ -30,7 +30,7 @@ const END = "<!-- uplinks:end -->";
 const check = process.argv.includes("--check");
 
 const legs = JSON.parse(
-  execFileSync("node", [join(ROOT, "scripts/uplink-matrix.mjs")], {
+  execFileSync("node", [join(ROOT, "tooling/uplink-matrix.mjs")], {
     encoding: "utf8",
   }),
 );

@@ -50,7 +50,7 @@ jobs:
           ONLY: ${{ inputs.uplink }}
         run: |
           set -euo pipefail
-          node scripts/uplink-matrix.mjs --github > "$RUNNER_TEMP/matrix.txt"
+          node tooling/uplink-matrix.mjs --github > "$RUNNER_TEMP/matrix.txt"
           node -e '
             const fs = require("fs");
             const line = fs.readFileSync(process.env.RUNNER_TEMP + "/matrix.txt", "utf8").split("\n").find((l) => l.startsWith("matrix="));

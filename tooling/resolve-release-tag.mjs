@@ -43,7 +43,7 @@ if (!match) {
 }
 const [, id, version] = match;
 
-const matrix = spawnSync("node", [join(ROOT, "scripts", "uplink-matrix.mjs")], {
+const matrix = spawnSync("node", [join(ROOT, "tooling", "uplink-matrix.mjs")], {
   encoding: "utf8",
 });
 if (matrix.status !== 0) {

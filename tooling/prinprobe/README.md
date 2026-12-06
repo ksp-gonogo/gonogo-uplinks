@@ -11,9 +11,9 @@ A development instrument for checking the Principia Uplink's private copy agains
 ## Build
 
 ```
-dotnet build tools/prinprobe/probe/GonogoPrinProbe.csproj -p:KspManaged=<KSP>/KSP_Data/Managed
-dotnet test tools/prinprobe/probe-tests/GonogoPrinProbe.Tests.csproj
-node --test tools/prinprobe/compare.test.mjs
+dotnet build tooling/prinprobe/probe/GonogoPrinProbe.csproj -p:KspManaged=<KSP>/KSP_Data/Managed
+dotnet test tooling/prinprobe/probe-tests/GonogoPrinProbe.Tests.csproj
+node --test tooling/prinprobe/compare.test.mjs
 ```
 
 ## Use in the game
@@ -29,5 +29,5 @@ Create these files in `GameData/GonogoPrinProbe/PluginData/`. Each is read once,
 While `prinprobe-seed.json` exists, every accurate ask to the Principia Uplink starts from it, and each solved path is written beside it as `prinprobe-path-<ut>.jsonl`. Delete the file to return to normal asks.
 
 ```
-node tools/prinprobe/compare.mjs --flown flown-<ut>.jsonl --path prinprobe-path-<ut>.jsonl [--plan plan-<ut>.jsonl]
+node tooling/prinprobe/compare.mjs --flown flown-<ut>.jsonl --path prinprobe-path-<ut>.jsonl [--plan plan-<ut>.jsonl]
 ```

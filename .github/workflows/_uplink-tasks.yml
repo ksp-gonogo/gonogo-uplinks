@@ -1,6 +1,6 @@
 # THE reusable per-Uplink task set. One invocation runs the whole lifecycle for
 # ONE uplinks/<name>, and `ci.yml` / `release.yml` invoke it in a matrix whose
-# entries come from `scripts/uplink-matrix.mjs`.
+# entries come from `tooling/uplink-matrix.mjs`.
 #
 # Every capability fact arrives as an input computed from disk by that script.
 # Nothing here names an Uplink and nothing here infers a capability from a

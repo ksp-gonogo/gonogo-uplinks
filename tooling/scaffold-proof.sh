@@ -4,7 +4,7 @@
 # closing message names, through to a release. A scaffold nobody proves rots
 # silently, because the seed and the toolchain it feeds change on different days.
 #
-#   scripts/scaffold-proof.sh <sibling>
+#   tooling/scaffold-proof.sh <sibling>
 #
 # <sibling> is an Uplink whose client has its dependencies installed, so its
 # `uplink-tools` is the one run, and whose pins the scaffold inherits: the three
@@ -14,7 +14,7 @@
 # fresh on every run, and it is deleted when the run ends.
 set -euo pipefail
 
-sibling="${1:?usage: scripts/scaffold-proof.sh <sibling>}"
+sibling="${1:?usage: tooling/scaffold-proof.sh <sibling>}"
 id="scaffoldproof"
 ns="GonogoScaffoldproofUplink"
 root="$(cd "$(dirname "$0")/.." && pwd)"

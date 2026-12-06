@@ -2,7 +2,7 @@
 /**
  * The Uplink CI matrix, DISCOVERED from `uplinks/*` rather than hand-listed.
  *
- * Ported from `gonogo`'s `scripts/uplink-matrix.mjs`, which carries the reason
+ * Ported from `gonogo`'s `tooling/uplink-matrix.mjs`, which carries the reason
  * this shape matters: a hand-maintained list has no gate on its own
  * completeness, and that repo was bitten by it five times. Adding an Uplink here
  * is adding a directory, and no CI file changes.
@@ -33,11 +33,11 @@
  * is the thing this repo exists to not have.
  *
  * Usage:
- *   node scripts/uplink-matrix.mjs             pretty JSON, for a human
- *   node scripts/uplink-matrix.mjs --github    `matrix=<json>` for $GITHUB_OUTPUT
- *   node scripts/uplink-matrix.mjs --ids       one id per line
- *   node scripts/uplink-matrix.mjs --only a,b  only the Uplinks with these ids or names
- *   node scripts/uplink-matrix.mjs --scaffold-sibling
+ *   node tooling/uplink-matrix.mjs             pretty JSON, for a human
+ *   node tooling/uplink-matrix.mjs --github    `matrix=<json>` for $GITHUB_OUTPUT
+ *   node tooling/uplink-matrix.mjs --ids       one id per line
+ *   node tooling/uplink-matrix.mjs --only a,b  only the Uplinks with these ids or names
+ *   node tooling/uplink-matrix.mjs --scaffold-sibling
  *                                              the name of an Uplink the scaffold proof can lean on
  */
 

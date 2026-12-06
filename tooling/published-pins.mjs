@@ -7,7 +7,7 @@
  *   node tooling/published-pins.mjs [--root <checkout>]
  *
  * Two halves. `vendoredSetProblems` is offline and runs inside
- * `scripts/check-vendor-pins.mjs`: exactly one tarball of each package, every
+ * `tooling/check-vendor-pins.mjs`: exactly one tarball of each package, every
  * one of the four at the version `GonogoContractVersion` names, that version a
  * published release or release candidate, and the nupkg's nuspec naming the
  * gonogo commit in `vendor/gonogo-ref`. `publishedSetProblems` asks the

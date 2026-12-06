@@ -64,7 +64,7 @@ jobs:
         with: { node-version: "24" }
       - uses: ./.github/actions/setup-dotnet-direct
       - id: matrix
-        run: node scripts/uplink-matrix.mjs --github >> "$GITHUB_OUTPUT"
+        run: node tooling/uplink-matrix.mjs --github >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
