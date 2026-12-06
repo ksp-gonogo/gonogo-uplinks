@@ -70,7 +70,7 @@ public class KosLoadoutFileArgs
     [SitrepUnit(Units.Id)]
     public string PartId { get; set; } = "";
 
-    /// <summary>The Archive path, under the path rules of <c>kos.files.read</c>, except that a compiled .ksm file is taken.</summary>
+    /// <summary>The Archive path, such as <c>lib/launch.ks</c>, under the path rules of <c>kos.files.read</c>.</summary>
     [SitrepUnit(Units.Text)]
     public string Path { get; set; } = "";
 

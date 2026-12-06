@@ -2,8 +2,18 @@
   "version": 1,
   "engine": "chromium",
   "assets": {
+    "archive-with-guidance-editing--default.png": {
+      "hash": "96b44b13961a6417",
+      "elements": 57,
+      "text": "b489e433"
+    },
+    "archive-with-guidance-editing--min.png": {
+      "hash": "8ff3587d8f476454",
+      "elements": 54,
+      "text": "2ca298f4"
+    },
     "boot-then-run--default.gif": {
-      "hash": "4e7e418d2cfbc5aa",
+      "hash": "bb8455b0f777b635",
       "elements": 65,
       "text": "e6e5f418"
     },
@@ -13,19 +23,14 @@
       "text": "5d292ab5"
     },
     "lander-cpu-attached--default.png": {
-      "hash": "072d424360aed66f",
+      "hash": "4838e8ab8860b8f6",
       "elements": 74,
       "text": "1cdd821c"
     },
     "lander-cpu-attached-stopped-arriving--default.png": {
-      "hash": "c8b432b883c4bb8c",
+      "hash": "54f215fcfe15fa9c",
       "elements": 76,
       "text": "5871b332"
-    },
-    "script-editor-with-flight--default.png": {
-      "hash": "71b63fed5d3e401e",
-      "elements": 245,
-      "text": "4620dc83"
     },
     "two-cpus-idle--default.png": {
       "hash": "983b7cd9db2b4f25",

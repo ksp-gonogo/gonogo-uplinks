@@ -59,9 +59,9 @@ The live terminal of a kOS CPU.
 
 ### Script Editor
 
-Edit kOS scripts in the Archive together: everyone can edit each file at the same time. Scripts can be simulated in Planning mode.
+Edit kOS scripts in the Archive together: every screen types into the same file, each cursor named.
 
-<a href="client/docs/assets/script-editor-with-flight--default.png"><img src="client/docs/assets/script-editor-with-flight--default.png" width="400" alt="circularise.ks open in the Script Editor, with a second screen, Flight, editing the same file at its own cursor"></a>
+<a href="client/docs/assets/archive-with-guidance-editing--default.png"><img src="client/docs/assets/archive-with-guidance-editing--default.png" width="400" alt="The Archive's files, with the name of each screen that has one open: Guidance is editing lib/staging.ks"></a>
 
 <details>
 <summary>Widget details</summary>
