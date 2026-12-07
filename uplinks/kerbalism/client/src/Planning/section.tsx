@@ -183,7 +183,11 @@ export function supplyRows(
       });
       continue;
     }
-    const push = (row: SupplyRow) =>
+    const push = (whole: SupplyRow) => {
+      const row =
+        series.planEndUt === undefined
+          ? whole
+          : withinPlan(whole, series.planEndUt - first.ut);
       rows.push(
         lost === undefined
           ? row
@@ -193,6 +197,7 @@ export function supplyRows(
               series.planEndUt !== undefined && lost > series.planEndUt,
             ),
       );
+    };
     if (resource === CHARGE) {
       /*
        * Charge has no mark of Kerbalism's own: the stock power model marks it,
@@ -253,6 +258,18 @@ export function supplyRows(
     });
   }
   return rows;
+}
+
+/**
+ * A row read over the plan alone, which ends `end` seconds after the flight
+ * starts, so it agrees with what is left at the end of the plan: a resource
+ * that can only run out after the end lasts the plan.
+ */
+function withinPlan(row: SupplyRow, end: number): SupplyRow {
+  const { runsOutAt, runsOutLatestAt, orLater, ...rest } = row;
+  return runsOutAt !== undefined && runsOutAt > end
+    ? { ...rest, projected: false }
+    : row;
 }
 
 /**

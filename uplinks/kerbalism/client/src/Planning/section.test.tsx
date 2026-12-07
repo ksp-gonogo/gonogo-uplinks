@@ -258,7 +258,7 @@ describe("the Supplies section of the Planning pane", () => {
   it("gives what is left at the end of the plan, read between the samples either side of it, where the series runs on past the plan", () => {
     expect(supplyRows({ ...series, planEndUt: 1150 }, SUPPLIES)).toEqual([
       { resource: "ElectricCharge", end: 40, capacity: 100, projected: false },
-      { resource: "Food", end: 7, capacity: 10, runsOutAt: 500, projected: true },
+      { resource: "Food", end: 7, capacity: 10, projected: false },
     ]);
     const parted = {
       samples: [
@@ -269,6 +269,63 @@ describe("the Supplies section of the Planning pane", () => {
       planEndUt: 50,
     };
     expect(supplyRows(parted, SUPPLIES)[0]).toMatchObject({ end: 80, endBetween: [60, 80] });
+  });
+
+  describe("reads both columns over the plan, where the series runs on past it", () => {
+    /* A transfer flown in sun the whole way, then an orbit with shadow after the plan ends, as the Mun transfer is. */
+    const transfer = (marks: unknown[]) =>
+      ({
+        samples: [
+          { ut: 0, amounts: { ElectricCharge: { current: 140, max: 150 } } },
+          { ut: 80_000, amounts: { ElectricCharge: { current: 150, max: 150 } } },
+          { ut: 90_000, amounts: { ElectricCharge: { current: 0, max: 150 } } },
+          { ut: 95_000, amounts: { ElectricCharge: { current: 150, max: 150 } } },
+        ],
+        marks,
+        planEndUt: 80_000,
+      }) as unknown as typeof series;
+
+    it("gives Enough for charge that holds to the end of the plan and runs out only after it", async () => {
+      const after = transfer([
+        { ut: 90_000, label: "Out of power", condition: "out-of-power" },
+        { ut: 92_000, label: "Power restored", passing: true },
+      ]);
+      expect(supplyRows(after, SUPPLIES)[0]).toEqual({
+        resource: "ElectricCharge",
+        end: 150,
+        capacity: 150,
+        projected: false,
+      });
+      await mount();
+      act(() => setPlanningResources(after));
+      const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
+      expect(row.textContent).toBe("ElectricCharge150 of 150 ECEnough");
+    });
+
+    it("gives Enough where charge empties only after the plan and the stock power model marks nothing", () => {
+      expect(supplyRows(transfer([]), SUPPLIES)[0]).not.toHaveProperty("runsOutAt");
+    });
+
+    it("gives the moment and nothing left where charge runs out inside the plan", async () => {
+      const inside = { ...transfer([{ ut: 90_000, label: "Out of power", condition: "out-of-power" }]), planEndUt: 90_000 };
+      expect(supplyRows(inside, SUPPLIES)[0]).toMatchObject({ end: 0, runsOutAt: 90_000 });
+      await mount();
+      act(() => setPlanningResources(inside));
+      const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
+      expect(row.textContent).toBe("ElectricCharge0 of 150 EC4d\u00a01h");
+    });
+
+    it("gives Enough for a supply whose run-out mark comes after the plan", () => {
+      const food = {
+        samples: [
+          { ut: 0, amounts: { Food: { current: 10, max: 10 } } },
+          { ut: 100, amounts: { Food: { current: 5, max: 10 } } },
+        ],
+        marks: [{ ut: 200, label: "Food has run dry", condition: "out.Food", projected: true }],
+        planEndUt: 100,
+      } as unknown as typeof series;
+      expect(supplyRows(food, SUPPLIES)).toEqual([{ resource: "Food", end: 5, capacity: 10, projected: false }]);
+    });
   });
 
   it("gives the figure left at the end of the plan where the resource only stops being known after the plan", async () => {
