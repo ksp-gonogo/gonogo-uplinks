@@ -11,6 +11,7 @@ import {
   streamClockOptions,
 } from "../test/widgetDomSnapshot.js";
 import live from "./__fixtures__/ec-shortage-limits-water.json" with { type: "json" };
+import "../resourceReckoning.js";
 import "./index.js";
 
 /**

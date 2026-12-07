@@ -2089,7 +2089,8 @@
       "kerbalism:ship-systems"
     ],
     "forwardModels": [
-      "kerbalism.crew"
+      "kerbalism.crew",
+      "vessel.resources"
     ],
     "publishedTopics": [],
     "inputRuleExemptions": []

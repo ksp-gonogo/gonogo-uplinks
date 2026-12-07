@@ -5,7 +5,6 @@ import {
   combineReadings,
   registerComponent,
   useProcessor,
-  useResourceCrossings,
   useTelemetry,
   useUtNow,
   VesselType,
@@ -53,9 +52,7 @@ import {
   buildLedger,
   type Ledger,
   type ResourceRow,
-  rowCrossingsOf,
   type WearRow,
-  withCrossings,
 } from "../ecosystem.js";
 import {
   type LevelFigures,
@@ -420,25 +417,10 @@ function ShipSystemsComponent(
    * carried separately, on the summary's own provenance field.
    */
   const shipReading = useProcessor(SHIP_SYSTEMS);
-  const derived =
+  const ship =
     shipReading?.state === "observed" || shipReading?.state === "held"
       ? shipReading.value
       : undefined;
-  /*
-   * When each resource first empties or fills comes off the prediction run, not
-   * the processor: a processor reads Topics, and the run is not one.
-   */
-  const crossings = useResourceCrossings();
-  const ship = useMemo(
-    () =>
-      derived === undefined
-        ? undefined
-        : {
-            ...derived,
-            summary: withCrossings(derived.summary, rowCrossingsOf(crossings)),
-          },
-    [derived, crossings],
-  );
   // Read outside the Processor (unlike the four `kerbalism.profile`/
   // `lifesupport`/resources/crew deps `SHIP_SYSTEMS` already shares with the
   // panel badge): nothing else in this widget's own render derives from

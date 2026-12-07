@@ -6,6 +6,41 @@
       "symbol": "<module>",
       "kind": "reckoning",
       "note": "The crew reckoner carries the rule accumulators forward on a fitted slope"
+    },
+    {
+      "detector": "R3",
+      "file": "src/shadowHorizon.ts",
+      "symbol": "nextLightChange",
+      "kind": "reckoning",
+      "note": "The next change of light found by moving the vessel and the bodies forward"
+    },
+    {
+      "detector": "R1",
+      "file": "src/resourceReckoning.ts",
+      "symbol": "<module>",
+      "kind": "reckoning",
+      "note": "The vessel.resources reckoner integrates the supply rates forward"
+    },
+    {
+      "detector": "R4",
+      "file": "src/resourceReckoning.ts",
+      "symbol": "firstCrossing",
+      "kind": "reckoning",
+      "note": "The first time a resource reaches empty or full, from its rate"
+    },
+    {
+      "detector": "R5",
+      "file": "src/resourceReckoning.ts",
+      "symbol": "movingLevels",
+      "kind": "reckoning",
+      "note": "Which levels are moving, judged from their rates"
+    },
+    {
+      "detector": "R5",
+      "file": "src/levelTrend.ts",
+      "symbol": "LevelHistory",
+      "kind": "reckoning",
+      "note": "An observed trend that overrides the model's rate"
     }
   ]
 }
