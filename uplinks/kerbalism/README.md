@@ -211,7 +211,6 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | processor | `kerbalism:crew-survival` |
 | processor | `kerbalism:crew-rule-readings` |
 | forward model | `kerbalism.crew` |
-| forward model | `vessel.resources` |
 
 </details>
 

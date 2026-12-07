@@ -11,7 +11,7 @@ import { NULL_DISPLAY, resourceColor } from "@ksp-gonogo/ui-kit";
 import { expectNoA11yViolations } from "@ksp-gonogo/ui-kit/testing";
 import { afterEach, describe, expect, it } from "vitest";
 // Importing the real module runs its module-load registerComponent(...).
-import { flushProviderFrame } from "../test/widgetDomSnapshot.js";
+import { installRunOf } from "../test/liveRunFixture.js";
 import { fmtAmt, ShipSystemsComponent } from "./index.js";
 
 const CARRIED = [
@@ -192,9 +192,31 @@ function emitAll(fixture: ReturnType<typeof newFixture>) {
   });
 }
 
+const uninstall: Array<() => void> = [];
+
+/** The prediction run the widget reads its times to empty and full from. */
+function predict(spec: Parameters<typeof installRunOf>[0]) {
+  uninstall.push(installRunOf(spec));
+}
+
+/** Electric Charge and Water emptying along a run that starts at the stream's pinned UT. */
+function predictShortages() {
+  predict({
+    startUt: 10,
+    at: [0, 600],
+    resources: {
+      ElectricCharge: { current: [20, 0], max: 400 },
+      Water: { current: [50, 0], max: 500 },
+    },
+    empties: { ElectricCharge: 400, Water: 6000 },
+  });
+}
+
 afterEach(() => {
   for (const unmount of renderedTrees) unmount();
   renderedTrees.length = 0;
+  for (const undo of uninstall) undo();
+  uninstall.length = 0;
 });
 
 describe("ShipSystemsComponent", () => {
@@ -221,6 +243,7 @@ describe("ShipSystemsComponent", () => {
   });
 
   it("names the blocked resource as the subject and the blocker by its display name", async () => {
+    predictShortages();
     const fixture = newFixture();
     renderWidget(fixture);
     emitAll(fixture);
@@ -246,6 +269,7 @@ describe("ShipSystemsComponent", () => {
   });
 
   it("words a floor crossing as modelled, and a level with none as no time at all", async () => {
+    predictShortages();
     const fixture = newFixture();
     renderWidget(fixture);
     emitAll(fixture);
@@ -262,6 +286,30 @@ describe("ShipSystemsComponent", () => {
     // Oxygen has no rate, so the model has no crossing: no time, not zero.
     const oxygenCaption = await screen.findByText(/380 \/ 400/);
     expect(oxygenCaption.textContent).toBe("380 / 400");
+  });
+
+  it("moves the time to empty when a shadow lies ahead of the craft", async () => {
+    const caption = async (emptiesAt: number) => {
+      predict({
+        startUt: 10,
+        at: [0, 6000],
+        resources: { ElectricCharge: { current: [20, 0], max: 400 } },
+        empties: { ElectricCharge: emptiesAt },
+      });
+      const fixture = newFixture();
+      const { unmount } = renderWidget(fixture);
+      emitAll(fixture);
+      const found = (await screen.findAllByText(/20 \/ 400/))[0].textContent;
+      unmount();
+      for (const undo of uninstall.splice(0)) undo();
+      return found;
+    };
+    // The same craft and levels: sunlight all the way empties it later than a
+    // shadow that begins ahead of it.
+    const inSun = await caption(1200);
+    const shadowAhead = await caption(400);
+    expect(inSun).toMatch(/empty in 20min/);
+    expect(shadowAhead).toMatch(/empty in 6min/);
   });
 
   it("says stable for a level Kerbalism reports as not moving", async () => {
@@ -282,6 +330,12 @@ describe("ShipSystemsComponent", () => {
   });
 
   it("says full for a ceiling crossing", async () => {
+    predict({
+      startUt: 10,
+      at: [0, 600],
+      resources: { Oxygen: { current: [380, 400], max: 400 } },
+      fulls: { Oxygen: 40 },
+    });
     const fixture = newFixture();
     renderWidget(fixture);
     act(() => {
@@ -296,131 +350,6 @@ describe("ShipSystemsComponent", () => {
 
     const oxygenCaption = await screen.findByText(/380 \/ 400/);
     expect(oxygenCaption.textContent).toMatch(/full in .*, modelled/);
-  });
-
-  describe("a countdown that disagrees with the level's own movement", () => {
-    const LEVELS = [52.2, 51.4, 50.6, 49.8, 49.0, 48.2, 47.4];
-
-    async function observe(levels: readonly number[], electricChargeRate: number) {
-      const fixture = setupStreamFixture({ pinnedUt: 10 + levels.length * 20 });
-      primeSubscriptions(fixture);
-      renderWidget(fixture);
-      act(() => {
-        fixture.emit("kerbalism.profile", PROFILE);
-        fixture.emit("vessel.crew", CREW);
-      });
-      for (const [i, current] of levels.entries()) {
-        act(() => {
-          fixture.emit(
-            "kerbalism.lifesupport",
-            {
-              ...LIFE_SUPPORT,
-              asOfKerbalismUt: 10 + i * 20,
-              rates: { ElectricCharge: electricChargeRate },
-            },
-            { validAt: 10 + i * 20 },
-          );
-          fixture.emit(
-            "vessel.resources",
-            {
-              ...RESOURCES,
-              resources: {
-                ...RESOURCES.resources,
-                ElectricCharge: { current, max: 55, active: true },
-              },
-            },
-            { validAt: 10 + i * 20 },
-          );
-        });
-        await flushProviderFrame();
-      }
-      const captions = await screen.findAllByText(/^\d.* \/ 55/);
-      return captions[captions.length - 1];
-    }
-
-    it("says empty for a falling level when Kerbalism's rate is positive", async () => {
-      const caption = await observe(LEVELS, 0.05);
-      expect(caption.textContent).toMatch(/empty in \d+min/);
-      expect(caption.textContent).not.toMatch(/full in/);
-    });
-
-    it("says full for a rising level when Kerbalism's rate is negative", async () => {
-      const caption = await observe([40, 40.8, 41.6, 42.4, 43.2, 44], -0.05);
-      expect(caption.textContent).toMatch(/full in/);
-      expect(caption.textContent).not.toMatch(/empty in/);
-    });
-
-    /** Ten seconds of the recorded sequence: a level falling 0.1 a second while the measured rate swings between -0.085 and +0.0005. */
-    async function glitchSequence(seconds: number, startUt = 10) {
-      const fixture = setupStreamFixture({ pinnedUt: startUt + seconds });
-      primeSubscriptions(fixture);
-      renderWidget(fixture);
-      act(() => {
-        fixture.emit("kerbalism.profile", PROFILE);
-        fixture.emit("vessel.crew", CREW);
-      });
-      const seen: string[] = [];
-      for (let i = 0; i < seconds; i++) {
-        const rate = i % 3 === 1 ? 0.0005 : -0.085;
-        act(() => {
-          fixture.emit(
-            "kerbalism.lifesupport",
-            {
-              ...LIFE_SUPPORT,
-              asOfKerbalismUt: startUt + i,
-              rates: { ElectricCharge: rate },
-            },
-            { validAt: startUt + i },
-          );
-          fixture.emit(
-            "vessel.resources",
-            {
-              ...RESOURCES,
-              resources: {
-                ...RESOURCES.resources,
-                ElectricCharge: {
-                  current: 138.9 - 0.1 * i,
-                  max: 140,
-                  active: true,
-                },
-              },
-            },
-            { validAt: startUt + i },
-          );
-        });
-        await flushProviderFrame();
-        const captions = screen.queryAllByText(/^\d.* \/ 140/);
-        if (captions.length > 0) {
-          seen.push(captions[captions.length - 1].textContent ?? "");
-        }
-      }
-      return seen;
-    }
-
-    it("never says full for a falling level whose rate swings to a near-zero reading, with a minute of history", async () => {
-      const seen = await glitchSequence(90);
-      expect(seen.length).toBeGreaterThan(60);
-      expect(seen.slice(35).filter((t) => !/empty in/.test(t))).toEqual([]);
-    });
-
-    it("never says full for that sequence while too little has been observed to fit a trend", async () => {
-      const seen = await glitchSequence(12);
-      expect(seen.length).toBeGreaterThan(8);
-      expect(seen.slice(1).filter((t) => !/empty in/.test(t))).toEqual([]);
-    });
-
-    it("says neither for a steady level", async () => {
-      const caption = await observe([50, 50, 50, 50, 50, 50], 0.05);
-      expect(caption.textContent).not.toMatch(/full in|empty in/);
-    });
-
-    it("says neither for a level jittering around a constant", async () => {
-      const caption = await observe(
-        [50.03, 49.97, 50.05, 49.95, 50.02, 49.98],
-        -0.05,
-      );
-      expect(caption.textContent).not.toMatch(/full in|empty in/);
-    });
   });
 
   it("expands a resource row to reveal its rate ledger", async () => {

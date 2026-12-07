@@ -1,6 +1,7 @@
 import {
   KSP_RESOURCE_FLOW_MODE_NAMES,
   KspResourceFlowMode,
+  type ResourceCrossing,
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf, magnitudeOr } from "@ksp-gonogo/ui-kit";
 import type {
@@ -8,7 +9,6 @@ import type {
   KerbalismProcessDef,
   KerbalismProfile,
 } from "./__generated__/contract.js";
-import type { ResourceBoundary } from "./resourceReckoning.js";
 
 /**
  * Derivation over the Kerbalism wire payloads: the resource graph, the
@@ -649,7 +649,10 @@ export interface WearRow {
   crossing: RowCrossing | null;
 }
 
-/** One row's boundary crossing, off `resourceBoundaryCrossings`, as plain numbers. */
+/** Which end of `[0, capacity]` a moving level is heading for. */
+export type ResourceBoundary = "floor" | "ceiling";
+
+/** One row's boundary crossing, off the prediction run's first empty or full of the resource, as plain numbers. */
 export interface RowCrossing {
   boundary: ResourceBoundary;
   /** The UT the model has the level at that boundary. */
@@ -695,6 +698,65 @@ export interface Summary {
   other: ResourceRow[];
   /** Pseudo-resource wear gauges. See {@link WearRow}. */
   wear: WearRow[];
+}
+
+const ROLE_ORDER = { root: 0, downstream: 1 } as const;
+
+const floorUtOf = (r: { crossing: RowCrossing | null }): number =>
+  r.crossing?.boundary === "floor" ? r.crossing.atUt : Number.POSITIVE_INFINITY;
+
+/**
+ * Root causes first, then the rows they hold up, then the rest; within a role
+ * the soonest floor crossing first, and a level with no crossing, or heading
+ * for its ceiling, last.
+ */
+function rowOrder(a: ResourceRow, b: ResourceRow): number {
+  const ra = a.role ? ROLE_ORDER[a.role] : 2;
+  const rb = b.role ? ROLE_ORDER[b.role] : 2;
+  if (ra !== rb) return ra - rb;
+  const ta = floorUtOf(a);
+  const tb = floorUtOf(b);
+  if (ta !== tb) return ta - tb;
+  return a.name.localeCompare(b.name);
+}
+
+/** The prediction run's crossings as each resource's row crossing, keyed by resource name. A resource that crosses twice keeps its first. */
+export function rowCrossingsOf(
+  crossings: readonly ResourceCrossing[],
+): Record<string, RowCrossing> {
+  const out: Record<string, RowCrossing> = {};
+  for (const c of crossings) {
+    out[c.resource] ??= {
+      boundary: c.boundary === "empty" ? "floor" : "ceiling",
+      atUt: c.atUt.magnitude,
+    };
+  }
+  return out;
+}
+
+/**
+ * The summary with each row's crossing set from `crossings`, keyed by resource
+ * name, and the rows ordered again by the soonest floor crossing. A row the
+ * crossings do not name keeps no time. Used by Ship Systems, which reads the
+ * crossings off the prediction run beside the summary its processor derives.
+ */
+export function withCrossings(
+  summary: Summary,
+  crossings: Readonly<Record<string, RowCrossing>>,
+): Summary {
+  const timed = (r: ResourceRow): ResourceRow => ({
+    ...r,
+    crossing: crossings[r.name] ?? null,
+  });
+  const wear = summary.wear
+    .map((w) => ({ ...w, crossing: crossings[w.name] ?? null }))
+    .sort((a, b) => floorUtOf(a) - floorUtOf(b));
+  return {
+    causes: summary.causes.map(timed).sort(rowOrder),
+    supplies: summary.supplies.map(timed).sort(rowOrder),
+    other: summary.other.map(timed).sort(rowOrder),
+    wear,
+  };
 }
 
 /**
@@ -765,27 +827,11 @@ export function summarise({
     };
   };
 
-  const floorUt = (r: ResourceRow): number =>
-    r.crossing?.boundary === "floor" ? r.crossing.atUt : Number.POSITIVE_INFINITY;
-
-  const ROLE_ORDER = { root: 0, downstream: 1 } as const;
-  const order = (a: ResourceRow, b: ResourceRow): number => {
-    const ra = a.role ? ROLE_ORDER[a.role] : 2;
-    const rb = b.role ? ROLE_ORDER[b.role] : 2;
-    if (ra !== rb) return ra - rb;
-    // Within a role, the soonest modelled floor crossing first; a level with
-    // no crossing, or heading for its ceiling, sorts last.
-    const ta = floorUt(a);
-    const tb = floorUt(b);
-    if (ta !== tb) return ta - tb;
-    return a.name.localeCompare(b.name);
-  };
-
   const rows = [...facts.values()].map(row);
   return {
-    causes: rows.filter((r) => r.role === "root").sort(order),
-    supplies: rows.filter((r) => r.isSupply).sort(order),
-    other: rows.filter((r) => !r.isSupply).sort(order),
+    causes: rows.filter((r) => r.role === "root").sort(rowOrder),
+    supplies: rows.filter((r) => r.isSupply).sort(rowOrder),
+    other: rows.filter((r) => !r.isSupply).sort(rowOrder),
     wear: wearRows({ profile, lifeSupport, stored, capacity, crew, crossings }),
   };
 }

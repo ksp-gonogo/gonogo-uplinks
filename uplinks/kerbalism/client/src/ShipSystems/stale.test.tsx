@@ -14,9 +14,9 @@ import {
 import live from "./__fixtures__/ec-shortage-limits-water.json" with { type: "json" };
 import lightTime from "./__fixtures__/ec-shortage-limits-water-light-time.json" with { type: "json" };
 import held from "./__fixtures__/ec-shortage-limits-water-stopped-arriving.json" with { type: "json" };
-// Side-effect imports: the widget self-registers on module load, and so does the resource model it draws beside the observation.
-import "../resourceReckoning.js";
+// Side-effect import: the widget self-registers on module load.
 import "./index.js";
+import { installRunOf } from "../test/liveRunFixture.js";
 
 /**
  * Ship Systems when the link drops out of a life-support scene: the same
@@ -28,11 +28,27 @@ import "./index.js";
  */
 
 const unmounts: Array<() => void> = [];
+const uninstall: Array<() => void> = [];
 afterEach(() => {
+  for (const remove of uninstall.splice(0)) remove();
   for (const unmount of unmounts.splice(0)) unmount();
 });
 
-async function scene(fixture: Record<string, unknown>): Promise<HTMLElement> {
+const SHORTAGES: Parameters<typeof installRunOf>[0] = {
+  startUt: 1_000_000,
+  at: [0, 6_000],
+  resources: {
+    ElectricCharge: { current: [20, 0], max: 400 },
+    Water: { current: [50, 0], max: 500 },
+  },
+  empties: { ElectricCharge: 400, Water: 6_000 },
+};
+
+async function scene(
+  fixture: Record<string, unknown>,
+  run: Parameters<typeof installRunOf>[0] = SHORTAGES,
+): Promise<HTMLElement> {
+  uninstall.push(installRunOf(run));
   const block = resolveStreamBlock(fixture);
   if (!block) throw new Error("fixture carries no _stream block");
   const stream = setupStreamFixture({
@@ -145,7 +161,13 @@ describe("Ship Systems says a held ledger is held", () => {
  */
 describe("Ship Systems across a light time", () => {
   it("draws the model's level beside the observed one and the crossing from the view time", async () => {
-    const container = await scene(lightTime);
+    /* The levels were observed at UT 1000000, a light time before the craft's present. */
+    const container = await scene(lightTime, {
+      startUt: 1_000_000,
+      at: [0, 400],
+      resources: { ElectricCharge: { current: [20, 0], max: 400 } },
+      empties: { ElectricCharge: 400 },
+    });
     const ec = screen.getByTestId("resource-card-ElectricCharge");
     expect(visibleText(ec)).toMatch(
       /20\s*17\s*\/ 400 · empty in 5min 40s, modelled/,
