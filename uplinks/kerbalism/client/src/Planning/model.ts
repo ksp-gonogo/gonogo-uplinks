@@ -317,7 +317,10 @@ function buildAt(
   const gates: PredictionGate[] = [];
   const stores: NonNullable<PredictionModel["stores"]>[number][] = [];
 
-  const environment = environmentOf(profile.environment);
+  const environment = environmentOf(
+    profile.environment,
+    plan.scene === "flight" ? plan.thermal : null,
+  );
   const crew = finite(plan.crewCount) ?? 0;
   /* In flight each kerbal aboard has their own figures. In the editor nobody is assigned yet, so the crew is an average of kerbals with no variance. */
   const roster =
@@ -1956,14 +1959,56 @@ function buildAt(
   return model;
 }
 
+/*
+ * The pinned sitrep-sdk does not declare the craft's shape or the air's
+ * density on the environment yet, so both are typed with them added.
+ */
+type CraftShape = {
+  solarCrossSection: number;
+  bodyCrossSection: number;
+  surfaceArea: number;
+  emissivity: number;
+};
+type BodyThermal = PredictionBodyThermal & { airDensity?: readonly number[] };
+type Environment = PredictionEnvironment & {
+  bodies: Readonly<Record<string, BodyThermal>>;
+  craft?: CraftShape;
+};
+
+/**
+ * The craft's shape as Kerbalism measured it in flight, or `undefined` unless
+ * every figure was read. Kerbalism works a loaded craft's temperature from the
+ * area it shows the body now, never the orbit's average, and the forecast is
+ * of the active craft, which is loaded.
+ */
+function craftShape(
+  thermal: TopicPayload<"kerbalism.editorPlan">["thermal"],
+): CraftShape | undefined {
+  if (!thermal) return undefined;
+  const solarCrossSection = finite(thermal.solarCrossSection);
+  const bodyCrossSection = finite(thermal.bodyCrossSection);
+  const surfaceArea = finite(thermal.surfaceArea);
+  const emissivity = finite(thermal.emissivity);
+  if (
+    solarCrossSection === undefined ||
+    bodyCrossSection === undefined ||
+    surfaceArea === undefined ||
+    emissivity === undefined
+  )
+    return undefined;
+  return { solarCrossSection, bodyCrossSection, surfaceArea, emissivity };
+}
+
 /**
  * The surroundings figures of the profile as the prediction takes them, or
  * `undefined` unless every figure the temperature is worked from was read:
- * a missing one would otherwise be a flux of zero.
+ * a missing one would otherwise be a flux of zero. With the craft's measured
+ * `thermal` shape, read in flight, the temperature is the craft's own.
  */
 function environmentOf(
   env: TopicPayload<"kerbalism.profile">["environment"],
-): PredictionEnvironment | undefined {
+  thermal: TopicPayload<"kerbalism.editorPlan">["thermal"],
+): Environment | undefined {
   if (!env) return undefined;
   const survivalTemperature = finite(env.survivalTemperature);
   const starFlux = finite(env.starFlux);
@@ -1979,7 +2024,7 @@ function environmentOf(
     !env.homeBody
   )
     return undefined;
-  const bodies: Record<string, PredictionBodyThermal> = {};
+  const bodies: Record<string, BodyThermal> = {};
   for (const [name, b] of Object.entries(env.bodies ?? {})) {
     const albedo = finite(b.albedo);
     const atmosphereDepth = finite(b.atmosphereDepth);
@@ -1998,6 +2043,12 @@ function environmentOf(
       heights.length > 1 &&
       heights.length === temps.length &&
       [...heights, ...temps].every((v) => v !== undefined);
+    const densities = (b.airDensities ?? []).map(finite);
+    /* The density is used only alongside the curve and only when every row of it was read. */
+    const dense =
+      curve &&
+      densities.length === heights.length &&
+      densities.every((v) => v !== undefined);
     bodies[name] = {
       albedo,
       atmosphereDepth,
@@ -2009,8 +2060,10 @@ function environmentOf(
             airTemperature: temps as number[],
           }
         : {}),
+      ...(dense ? { airDensity: densities as number[] } : {}),
     };
   }
+  const craft = craftShape(thermal);
   return {
     survivalTemperature,
     homeBody: env.homeBody,
@@ -2019,5 +2072,6 @@ function environmentOf(
     backgroundFlux,
     stefanBoltzmann,
     bodies,
+    ...(craft ? { craft } : {}),
   };
 }

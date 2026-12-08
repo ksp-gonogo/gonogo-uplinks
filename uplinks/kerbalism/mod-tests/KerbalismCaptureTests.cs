@@ -259,6 +259,7 @@ public class KerbalismCaptureTests
                 {
                     Albedo = 0.4, AtmosphereDepth = 70000, BodyFlux = 30, SurfaceTemperature = 288,
                     AirAltitudes = { 0, 35000, 70000 }, AirTemperatures = { 288.15, 220, 190 },
+                    AirDensities = { 1.225, 0.01, 0 },
                 },
                 ["Mun"] = new BodyThermalRaw { Albedo = 0.1, AtmosphereDepth = 0 },
             },
@@ -275,6 +276,7 @@ public class KerbalismCaptureTests
         // The air's temperature curve rides as parallel rows, the game's own figures.
         var kerbin = (Dictionary<string, object?>)bodies["Kerbin"]!;
         Assert.Equal(new object[] { 288.15, 220.0, 190.0 }, (List<object>)kerbin["airTemperatures"]!);
+        Assert.Equal(new object[] { 1.225, 0.01, 0.0 }, (List<object>)kerbin["airDensities"]!);
         Assert.Empty((List<object>)((Dictionary<string, object?>)bodies["Mun"]!)["airAltitudes"]!);
         Assert.Null(KerbalismCapture.BuildProfile(StockishProfile())["environment"]);
     }

@@ -58,6 +58,7 @@
   "types": {
     "KerbalismBodyThermal": {
       "airAltitudes": "m",
+      "airDensities": "kg/m³",
       "airTemperatures": "K",
       "albedo": "ratio",
       "atmosphereDepth": "m",

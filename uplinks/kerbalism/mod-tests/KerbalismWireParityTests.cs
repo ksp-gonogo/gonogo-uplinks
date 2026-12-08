@@ -128,6 +128,7 @@ public class KerbalismWireParityTests
                 {
                     Albedo = 0.4, AtmosphereDepth = 70000, BodyFlux = 30, SurfaceTemperature = 288,
                     AirAltitudes = { 0, 35000, 70000 }, AirTemperatures = { 288.15, 220, 190 },
+                    AirDensities = { 1.225, 0.01, 0 },
                 },
             },
         };

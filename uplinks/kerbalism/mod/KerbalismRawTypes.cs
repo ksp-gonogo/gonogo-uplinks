@@ -368,9 +368,10 @@ namespace Gonogo.KerbalismUplink
     {
         public double? Albedo, AtmosphereDepth, BodyFlux, SurfaceTemperature, FlyingAltitudeThreshold, SpaceAltitudeThreshold;
         public bool? Ocean;
-        /// <summary>The body's air temperature curve sampled from the ground to the top of its air, as <c>GetTemperature</c> gives it.</summary>
+        /// <summary>The body's air temperature and density curves sampled from the ground to the top of its air, as <c>GetTemperature</c> and <c>GetDensity</c> give them.</summary>
         public List<double> AirAltitudes = new();
         public List<double> AirTemperatures = new();
+        public List<double> AirDensities = new();
     }
 
     // ── Solar vantage / storms (star-agnostic) ───────────────────────────────

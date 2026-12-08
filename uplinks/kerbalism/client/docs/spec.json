@@ -538,6 +538,10 @@
           "unit": "m"
         },
         {
+          "name": "airDensities",
+          "unit": "kg/m³"
+        },
+        {
           "name": "airTemperatures",
           "unit": "K"
         },

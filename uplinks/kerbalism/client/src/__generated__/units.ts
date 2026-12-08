@@ -98,6 +98,7 @@ export type UnitsByField = Readonly<Record<string, SitrepUnit>>;
 export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KerbalismBodyThermal": {
     airAltitudes: "m",
+    airDensities: "kg/m³",
     airTemperatures: "K",
     albedo: "ratio",
     atmosphereDepth: "m",

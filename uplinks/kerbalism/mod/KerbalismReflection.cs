@@ -1392,13 +1392,15 @@ namespace Gonogo.KerbalismUplink
                     }
                     if (body.atmosphere && body.atmosphereDepth > 0.0)
                     {
-                        /* The curve the game's own temperature reads, a hundred rows from the ground to the top of the air. */
+                        /* The curves the game's own temperature and density read, a hundred rows from the ground to the top of the air. */
                         const int rows = 100;
                         for (var i = 0; i <= rows; i++)
                         {
                             var height = body.atmosphereDepth * i / rows;
                             thermal.AirAltitudes.Add(height);
-                            thermal.AirTemperatures.Add(body.GetTemperature(height));
+                            var temperature = body.GetTemperature(height);
+                            thermal.AirTemperatures.Add(temperature);
+                            thermal.AirDensities.Add(body.GetDensity(body.GetPressure(height), temperature));
                         }
                     }
                     env.Bodies[body.bodyName] = thermal;

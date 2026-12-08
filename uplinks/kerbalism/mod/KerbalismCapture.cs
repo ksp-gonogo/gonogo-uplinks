@@ -302,6 +302,7 @@ namespace Gonogo.KerbalismUplink
                     ["spaceAltitudeThreshold"] = kv.Value.SpaceAltitudeThreshold,
                     ["airAltitudes"] = new List<object>(kv.Value.AirAltitudes.ConvertAll(v => (object)v)),
                     ["airTemperatures"] = new List<object>(kv.Value.AirTemperatures.ConvertAll(v => (object)v)),
+                    ["airDensities"] = new List<object>(kv.Value.AirDensities.ConvertAll(v => (object)v)),
                 };
             return new Dictionary<string, object?>
             {

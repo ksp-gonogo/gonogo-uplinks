@@ -101,7 +101,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 
 | Payload | Fields |
 | --- | --- |
-| `KerbalismBodyThermal` | `airAltitudes` m, `airTemperatures` K, `albedo` ratio, `atmosphereDepth` m, `bodyFlux` W/m², `flyingAltitudeThreshold` m, `ocean` flag, `spaceAltitudeThreshold` m, `surfaceTemperature` K |
+| `KerbalismBodyThermal` | `airAltitudes` m, `airDensities` kg/m³, `airTemperatures` K, `albedo` ratio, `atmosphereDepth` m, `bodyFlux` W/m², `flyingAltitudeThreshold` m, `ocean` flag, `spaceAltitudeThreshold` m, `surfaceTemperature` K |
 | `KerbalismCrewRule` | `degenPerSec` units/s, `drawFactor` 1, `factorsNotRead` text, `fatalThreshold` units, `gainFactor` 1, `name` text, `problem` units |
 | `KerbalismDevice` | `id` text, `name` text, `partName` text, `status` text |
 | `KerbalismEditorAction` | `label` text, `sets` text |

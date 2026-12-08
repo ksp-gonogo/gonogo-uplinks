@@ -1232,6 +1232,9 @@ public class KerbalismBodyThermal
     /// <summary>The air temperature at each of <see cref="AirAltitudes"/>, K, as the game's own <c>CelestialBody.GetTemperature</c> gives it: the body's temperature curve, with no time of day or latitude in it.</summary>
     [SitrepUnit(Units.Kelvin)]
     public List<double>? AirTemperatures { get; set; }
+    /// <summary>The air's density at each of <see cref="AirAltitudes"/>, kg/m³, as the game's own <c>CelestialBody.GetDensity</c> gives it from <c>GetPressure</c> and <c>GetTemperature</c> at that height. Empty for a body with no air; the first entry of the home body's is the sea-level density the game measures sunlight through air against.</summary>
+    [SitrepUnit(Units.KilogramsPerCubicMetre)]
+    public List<double>? AirDensities { get; set; }
 }
 
 /// <summary>

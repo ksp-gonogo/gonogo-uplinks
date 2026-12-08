@@ -1605,6 +1605,88 @@ describe("Kerbalism's model of a craft in the editor", () => {
       expect(build(environment, { Food: [1, 1] })?.gaps).toEqual([]);
     });
 
+    describe("of a craft Kerbalism has measured in flight", () => {
+      const thermal = {
+        solarCrossSection: value("m²", 1.274),
+        bodyCrossSection: value("m²", 1.1),
+        bodyCrossSectionOrbitAverage: value("m²", 0.9),
+        surfaceArea: value("m²", 6.5),
+        emissivity: value("ratio", 0.4),
+      };
+      const dense = {
+        ...environment,
+        bodies: {
+          ...environment.bodies,
+          Kerbin: { ...environment.bodies.Kerbin, airDensities: [1.225, 0] },
+        },
+      };
+      const fly = (
+        env: unknown,
+        scene: string,
+        measured: unknown,
+        held: Record<string, [number, number]> = { Atmosphere: [4000, 4000] },
+      ) =>
+        buildSuppliesModel({
+          "kerbalism.profile": {
+            rules: [climate],
+            processes: [],
+            environment: env,
+          } as never,
+          "vessel.parts": { parts: [part("pod", ["ModuleCommand"], held)] } as never,
+          "editor.parts": { parts: [part("pod", ["ModuleCommand"], held)] } as never,
+          "kerbalism.editorPlan": {
+            ...plan(2, []),
+            scene,
+            thermal: measured,
+          } as never,
+        });
+      const environmentOf = (model: ReturnType<typeof fly>) =>
+        model?.environment as
+          | (NonNullable<typeof model>["environment"] & {
+              craft?: unknown;
+              bodies: Record<string, { airDensity?: readonly number[] }>;
+            })
+          | undefined;
+
+      it("gives the prediction the craft's shape, with the area it shows the body now rather than the orbit's average", () => {
+        expect(environmentOf(fly(dense, "flight", thermal))?.craft).toEqual({
+          solarCrossSection: 1.274,
+          bodyCrossSection: 1.1,
+          surfaceArea: 6.5,
+          emissivity: 0.4,
+        });
+      });
+
+      it("gives each body's air density alongside its temperature curve", () => {
+        const env = environmentOf(fly(dense, "flight", thermal));
+        expect(env?.bodies.Kerbin.airDensity).toEqual([1.225, 0]);
+        expect(env?.bodies.Mun.airDensity).toBeUndefined();
+      });
+
+      it("leaves the air density out where a row of it was not read", () => {
+        const holed = {
+          ...dense,
+          bodies: {
+            ...dense.bodies,
+            Kerbin: { ...dense.bodies.Kerbin, airDensities: [1.225] },
+          },
+        };
+        expect(
+          environmentOf(fly(holed, "flight", thermal))?.bodies.Kerbin.airDensity,
+        ).toBeUndefined();
+      });
+
+      it("keeps the planner's surroundings in the editor and before the craft is measured", () => {
+        expect(environmentOf(fly(dense, "editor", thermal))?.craft).toBeUndefined();
+        expect(environmentOf(fly(dense, "flight", null))?.craft).toBeUndefined();
+        expect(
+          environmentOf(
+            fly(dense, "flight", { ...thermal, surfaceArea: null }),
+          )?.craft,
+        ).toBeUndefined();
+      });
+    });
+
     describe("lost charge", () => {
       const lethalClimate = {
         ...climate,

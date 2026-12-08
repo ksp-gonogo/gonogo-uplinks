@@ -1358,6 +1358,14 @@ export interface KerbalismBodyThermal
 	* temperature curve, with no time of day or latitude in it.
 	*/
 	airTemperatures?: Value<"K">[] | null;
+	/**
+	* The air's density at each of `KerbalismBodyThermal.airAltitudes`, kg/m³, as
+	* the game's own `CelestialBody.GetDensity` gives it from `GetPressure` and
+	* `GetTemperature` at that height. Empty for a body with no air; the first
+	* entry of the home body's is the sea-level density the game measures sunlight
+	* through air against.
+	*/
+	airDensities?: Value<"kg/m³">[] | null;
 }
 /**
 * One active Greenhouse part's growing state, field-for-field against
