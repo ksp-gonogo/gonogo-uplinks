@@ -101,10 +101,10 @@ export function resourceFacts(
 
 /** One signed term in a resource's net rate. */
 export interface LedgerTerm {
-  /** Process name from the profile, or rule name for a crew rule. */
+  /** Process name from the profile, rule name for a crew rule, or the part's title for a part producing the resource. */
   name: string;
-  kind: "process" | "rule";
-  /** Host part's flightID for a process; undefined for a crew rule. */
+  kind: "process" | "rule" | "part";
+  /** Host part's flightID for a process or a producing part; undefined for a crew rule. */
   flightId?: number;
   /** Signed units/s. Negative consumes, positive produces. */
   ratePerSecond: number;
@@ -150,6 +150,20 @@ export interface LedgerInput {
   lifeSupport: KerbalismLifeSupport | undefined;
   /** Head count aboard; crew rules scale by it. */
   crew: number;
+  /**
+   * Parts the game reports producing the resource at a rate that no profile
+   * process accounts for, such as a solar panel. Kerbalism's own net includes
+   * them, so the ledger does too. A part already named by a process is skipped.
+   */
+  producers?: readonly LedgerProducer[];
+}
+
+/** One part producing a resource, at the rate the game reports for it. */
+export interface LedgerProducer {
+  flightId: number;
+  title: string;
+  /** Units/s, positive. */
+  ratePerSecond: number;
 }
 
 /**
@@ -163,6 +177,7 @@ export function buildLedger({
   profile,
   lifeSupport,
   crew,
+  producers,
 }: LedgerInput): Ledger {
   const byModifier = processesByModifier(profile);
   const terms: LedgerTerm[] = [];
@@ -224,6 +239,20 @@ export function buildLedger({
       kind: "rule",
       ratePerSecond: signed * crew * ruleEnvModifier,
       scale: crew,
+    });
+  }
+
+  const processParts = new Set(terms.map((t) => t.flightId));
+  for (const producer of producers ?? []) {
+    if (producer.ratePerSecond <= 0 || processParts.has(producer.flightId)) {
+      continue;
+    }
+    terms.push({
+      name: producer.title,
+      kind: "part",
+      flightId: producer.flightId,
+      ratePerSecond: producer.ratePerSecond,
+      scale: 1,
     });
   }
 

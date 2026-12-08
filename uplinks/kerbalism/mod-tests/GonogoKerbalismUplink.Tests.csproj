@@ -90,6 +90,7 @@
     <Compile Include="..\mod\KerbalismSituations.cs" />
     <!-- A RealAntennas antenna's draw, read over any object carrying its members. -->
     <Compile Include="..\mod\KerbalismRealAntennaDraw.cs" />
+    <Compile Include="..\mod\KerbalismSolarPanelOutput.cs" />
     <!-- moveToLab's destination-picking decision, pulled out of the live
          KerbalismFileActuator so it is unit-testable without a vessel; see
          that type's own doc comment. -->
