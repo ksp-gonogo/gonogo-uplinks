@@ -13,6 +13,7 @@ const CARRIED = [
   "kerbalism.lifesupport",
   "vessel.resources",
   "vessel.crew",
+  "vessel.parts",
 ];
 
 const PROFILE = {
@@ -64,7 +65,17 @@ afterEach(() => {
   trees.length = 0;
 });
 
-function mount(resource: string) {
+function panelPart(id: string, title: string, flow: number) {
+  return {
+    id,
+    name: "solarPanels5",
+    title,
+    resources: { ElectricCharge: { flow, nominalFlow: 0.35 } },
+    moduleStates: [],
+  };
+}
+
+function mount(resource: string, parts: unknown[] = []) {
   const fixture = setupStreamFixture({ pinnedUt: 10 });
   for (const topic of CARRIED) fixture.subscribe(topic);
   const { container, unmount } = render(
@@ -80,6 +91,7 @@ function mount(resource: string) {
     fixture.emit("kerbalism.lifesupport", LIFE_SUPPORT);
     fixture.emit("vessel.resources", RESOURCES);
     fixture.emit("vessel.crew", CREW);
+    fixture.emit("vessel.parts", { parts });
   });
   return container;
 }
@@ -89,6 +101,17 @@ describe("PowerFeed", () => {
     mount("ElectricCharge");
     await screen.findByText("Water Recycler");
     expect(screen.getByText("Reported")).toBeTruthy();
+  });
+
+  it("lists a lit solar panel and counts it in the derived net", async () => {
+    mount("ElectricCharge", [
+      panelPart("7", "OX-STAT Photovoltaic Panels", 0.07),
+      panelPart("8", "Shaded Panel", 0),
+    ]);
+    await screen.findByText("OX-STAT Photovoltaic Panels");
+    expect(screen.queryByText("Shaded Panel")).toBeNull();
+    // Water Recycler -0.01 plus the panel's +0.07
+    expect(screen.getByText("+0.06/s")).toBeTruthy();
   });
 
   it("draws nothing while Power Systems shows another resource", () => {

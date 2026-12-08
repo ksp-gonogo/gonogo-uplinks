@@ -1,7 +1,11 @@
-import { registerAugment, useProcessor } from "@ksp-gonogo/sitrep-sdk";
-import { Stack, Text, useWidgetScope } from "@ksp-gonogo/ui-kit";
+import {
+  registerAugment,
+  useProcessor,
+  useTelemetry,
+} from "@ksp-gonogo/sitrep-sdk";
+import { magnitudeOf, Stack, Text, useWidgetScope } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
-import { buildLedger } from "../ecosystem.js";
+import { buildLedger, type LedgerProducer } from "../ecosystem.js";
 import { LedgerBody, LedgerReadingContext } from "../ShipSystems/index.js";
 import { SHIP_SYSTEMS } from "../processor.js";
 import { KERBALISM } from "../uplink.js";
@@ -22,6 +26,26 @@ function PowerFeed() {
     shipReading?.state === "observed" || shipReading?.state === "held"
       ? shipReading.value
       : undefined;
+  const partsReading = useTelemetry("vessel.parts");
+  const parts =
+    partsReading.state === "observed" || partsReading.state === "held"
+      ? partsReading.value.parts
+      : undefined;
+  const producers = useMemo<LedgerProducer[]>(() => {
+    const out: LedgerProducer[] = [];
+    for (const part of parts ?? []) {
+      const rate = magnitudeOf(part.resources[ELECTRIC_CHARGE]?.flow) ?? 0;
+      const flightId = Number(part.id);
+      if (rate > 0 && Number.isFinite(flightId)) {
+        out.push({
+          flightId,
+          title: part.title ?? part.name,
+          ratePerSecond: rate,
+        });
+      }
+    }
+    return out;
+  }, [parts]);
   const ledger = useMemo(
     () =>
       ship
@@ -30,9 +54,10 @@ function PowerFeed() {
             profile: ship.profile,
             lifeSupport: ship.lifeSupport,
             crew: ship.crew,
+            producers,
           })
         : undefined,
-    [ship],
+    [ship, producers],
   );
   if (scope?.resource !== ELECTRIC_CHARGE || !ledger) return null;
   if (ledger.terms.length === 0 && ledger.reportedNet === undefined) {
