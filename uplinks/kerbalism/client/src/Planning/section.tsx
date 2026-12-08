@@ -158,7 +158,17 @@ export function supplyRows(
         ? last.amounts[resource]
         : (heldAt(series, resource, series.planEndUt) ??
           last.amounts[resource]);
-    if (!end || (end.current === held.current && held.current > 0)) continue;
+    if (!end) continue;
+    /* A store can run dry and refill to where it started, so one that finishes unchanged is left out only if it never ran dry. */
+    const outBy = series.planEndUt ?? last.ut;
+    const ranDry = series.marks.some(
+      (m) =>
+        m.ut <= outBy &&
+        !m.consequence &&
+        m.condition ===
+          (resource === CHARGE ? STOCK_POWER_OUT : `out.${resource}`),
+    );
+    if (end.current === held.current && held.current > 0 && !ranDry) continue;
     const lost = series.marks
       .filter((m) => m.condition === `unknown.${resource}`)
       .reduce<number | undefined>(
@@ -298,6 +308,10 @@ function knownUntil(row: SupplyRow, at: number, endKnown: boolean): SupplyRow {
     ...(runsOutLatestAt !== undefined ? { runsOutLatestAt } : {}),
   };
 }
+
+/** What goes before a supply's moment under Viability. The crew lost row is a moment alone. */
+const from = (row: SupplyRow) =>
+  row.resource === CREW_LOST ? "" : "Unstable\u00a0from ";
 
 /** A duration as Supplies writes it, its parts kept on one line so "4h 35min" never breaks in a narrow column. */
 const span = (seconds: number) =>
@@ -441,7 +455,7 @@ function suppliesOf(
 /**
  * The Supplies section of planning mode's pane: each supply Kerbalism tracks
  * for the craft in the editor, with what is left at the end of the plan and
- * the time it runs out, and a last row for the moment the crew is
+ * whether it is stable through it or the time it first runs dry, and a last row for the moment the crew is
  * lost when a supply that kills runs out.
  */
 export function SuppliesSection() {
@@ -494,7 +508,7 @@ export function SuppliesSection() {
             },
             {
               key: "runsOut",
-              header: "Runs out",
+              header: "Viability",
               align: "end",
               render: (r) =>
                 r.unknown && r.runsOutAt === undefined ? (
@@ -504,12 +518,15 @@ export function SuppliesSection() {
                 ) : r.emptyFromStart ? (
                   NULL_DISPLAY
                 ) : r.runsOutAt === undefined ? (
-                  "Enough"
+                  "Stable"
                 ) : r.runsOutLatestAt === undefined ||
                   sameSecond(r.runsOutLatestAt, r.runsOutAt) ? (
-                  `${span(r.runsOutAt)}${r.orLater ? " or later" : ""}${r.projected ? ", projected" : ""}`
+                  `${from(r)}${span(r.runsOutAt)}${r.orLater ? " or later" : ""}${r.projected ? ", projected" : ""}`
                 ) : (
-                  <Band min={value("s", r.runsOutAt)} max={value("s", r.runsOutLatestAt)} />
+                  <>
+                    {from(r)}
+                    <Band min={value("s", r.runsOutAt)} max={value("s", r.runsOutLatestAt)} />
+                  </>
                 ),
             },
           ]}

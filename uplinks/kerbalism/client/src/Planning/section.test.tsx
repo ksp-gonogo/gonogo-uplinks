@@ -80,7 +80,7 @@ describe("the Supplies section of the Planning pane", () => {
     }) as unknown as typeof series;
   const NITROGEN = new Set(["Nitrogen"]);
 
-  it("writes a dash under Runs out for a supply that is empty from the start, which never runs out", async () => {
+  it("writes a dash under Viability for a supply that is empty from the start, which never runs out", async () => {
     const never = nitrogen([0, 0, 0]);
     expect(supplyRows(never, NITROGEN)).toEqual([
       { resource: "Nitrogen", end: 0, capacity: 993.9, emptyFromStart: true, projected: false },
@@ -285,7 +285,7 @@ describe("the Supplies section of the Planning pane", () => {
         planEndUt: 80_000,
       }) as unknown as typeof series;
 
-    it("gives Enough for charge that holds to the end of the plan and runs out only after it", async () => {
+    it("gives Stable for charge that holds to the end of the plan and runs out only after it", async () => {
       const after = transfer([
         { ut: 90_000, label: "Out of power", condition: "out-of-power" },
         { ut: 92_000, label: "Power restored", passing: true },
@@ -299,10 +299,10 @@ describe("the Supplies section of the Planning pane", () => {
       await mount();
       act(() => setPlanningResources(after));
       const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
-      expect(row.textContent).toBe("ElectricCharge150 of 150 ECEnough");
+      expect(row.textContent).toBe("ElectricCharge150 of 150 ECStable");
     });
 
-    it("gives Enough where charge empties only after the plan and the stock power model marks nothing", () => {
+    it("gives Stable where charge empties only after the plan and the stock power model marks nothing", () => {
       expect(supplyRows(transfer([]), SUPPLIES)[0]).not.toHaveProperty("runsOutAt");
     });
 
@@ -312,10 +312,10 @@ describe("the Supplies section of the Planning pane", () => {
       await mount();
       act(() => setPlanningResources(inside));
       const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
-      expect(row.textContent).toBe("ElectricCharge0 of 150 EC4d\u00a01h");
+      expect(row.textContent).toBe("ElectricCharge0 of 150 ECUnstable\u00a0from 4d\u00a01h");
     });
 
-    it("gives Enough for a supply whose run-out mark comes after the plan", () => {
+    it("gives Stable for a supply whose run-out mark comes after the plan", () => {
       const food = {
         samples: [
           { ut: 0, amounts: { Food: { current: 10, max: 10 } } },
@@ -326,6 +326,26 @@ describe("the Supplies section of the Planning pane", () => {
       } as unknown as typeof series;
       expect(supplyRows(food, SUPPLIES)).toEqual([{ resource: "Food", end: 5, capacity: 10, projected: false }]);
     });
+  });
+
+  /* Charge that empties and refills can finish where it started, which must not read as a resource nothing happened to. */
+  it.each([466.5, 900])("reads Unstable from the first time charge runs dry, however much is back (%s left)", async (left) => {
+    const dips = {
+      samples: [
+        { ut: 0, amounts: { ElectricCharge: { current: 900, max: 950 } } },
+        { ut: 9_600, amounts: { ElectricCharge: { current: 0, max: 950 } } },
+        { ut: 20_000, amounts: { ElectricCharge: { current: left, max: 950 } } },
+      ],
+      marks: [
+        { ut: 9_600, label: "Out of power", condition: "out-of-power" },
+        { ut: 12_000, label: "Power restored", passing: true },
+      ],
+      planEndUt: 20_000,
+    } as unknown as typeof series;
+    await mount();
+    act(() => setPlanningResources(dips));
+    const row = screen.getByRole("rowheader", { name: "ElectricCharge" }).closest("tr") as HTMLElement;
+    expect(row.textContent).toBe(`ElectricCharge${left} of 950 ECUnstable\u00a0from 2h\u00a040min`);
   });
 
   it("gives the figure left at the end of the plan where the resource only stops being known after the plan", async () => {
@@ -517,7 +537,7 @@ describe("the Supplies section of the Planning pane", () => {
     const { container } = await mount();
     expect(screen.getByText("No supplies predicted")).toBeTruthy();
     act(() => setPlanningResources({ ...series }));
-    expect(screen.getByRole("columnheader", { name: "Runs out" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Viability" })).toBeTruthy();
     expect(screen.getByRole("rowheader", { name: "Food" })).toBeTruthy();
     expect(screen.getByText("6 of 10 units")).toBeTruthy();
     expect(screen.getByText(/projected/)).toBeTruthy();
