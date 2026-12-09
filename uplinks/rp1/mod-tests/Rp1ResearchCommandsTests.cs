@@ -55,6 +55,7 @@ namespace GonogoRp1Uplink.Tests
         private static void Reset()
         {
             SpaceCenterManagement.Instance = null;
+            SCMSaveSettings.Reset();
             PresetManager.Reset();
             ResearchAndDevelopment.Reset();
             GameVariables.Reset();
@@ -536,9 +537,9 @@ namespace GonogoRp1Uplink.Tests
         public void Refuses_a_save_RP1_does_not_queue_research_in(bool enabled, bool techTimes, bool buildTimes)
         {
             Career();
-            PresetManager.Instance!.ActivePreset.GeneralSettings.Enabled = enabled;
-            PresetManager.Instance.ActivePreset.GeneralSettings.TechUnlockTimes = techTimes;
-            PresetManager.Instance.ActivePreset.GeneralSettings.BuildTimes = buildTimes;
+            SCMSaveSettings.Instance!.Enabled = enabled;
+            SCMSaveSettings.Instance.TechUnlockTimes = techTimes;
+            SCMSaveSettings.Instance.BuildTimes = buildTimes;
 
             var result = Research();
 
@@ -549,21 +550,74 @@ namespace GonogoRp1Uplink.Tests
         }
 
         /// <summary>
-        /// An unreadable preset refuses, the same direction
+        /// An unreadable settings object refuses, the same direction
         /// <see cref="Rp1CareerProjectGate"/> takes: this is the branch that
         /// decides whether RP-1 models research at all.
         /// </summary>
         [Fact]
-        public void Refuses_when_the_preset_cannot_be_read()
+        public void Refuses_when_the_save_settings_cannot_be_read()
         {
             Career();
-            PresetManager.Instance = null;
+            SCMSaveSettings.Instance = null;
 
             var result = Research();
 
             Assert.False(result.Success);
             Assert.Equal(CommandErrorCode.Unreadable, result.ErrorCode);
             Assert.Empty(ResearchAndDevelopment.Instance!.Charges);
+        }
+
+        /// <summary>The handler as it resolves on an RP-1 older than 4.9, which ships no SCMSaveSettings.</summary>
+        private static Rp1ResearchCommands BeforeRp1v49() => new Rp1ResearchCommands(null, typeof(PresetManager));
+
+        [Fact]
+        public void Queues_research_on_an_RP1_older_than_4_9_from_the_active_preset()
+        {
+            Career();
+            SCMSaveSettings.Instance = null;
+
+            var commands = BeforeRp1v49();
+
+            Assert.True(commands.IsAvailable);
+            Assert.True(commands.Research(new Rp1TechResearchArgs { TechId = TechId }).Success);
+            Assert.Single(SpaceCenterManagement.Instance!.TechList);
+        }
+
+        [Theory]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        public void Refuses_on_an_RP1_older_than_4_9_when_its_preset_does_not_queue_research(
+            bool enabled, bool techTimes, bool buildTimes)
+        {
+            Career();
+            PresetManager.Instance!.ActivePreset.GeneralSettings.Enabled = enabled;
+            PresetManager.Instance.ActivePreset.GeneralSettings.TechUnlockTimes = techTimes;
+            PresetManager.Instance.ActivePreset.GeneralSettings.BuildTimes = buildTimes;
+
+            var result = BeforeRp1v49().Research(new Rp1TechResearchArgs { TechId = TechId });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.ModeUnavailable, result.ErrorCode);
+            Assert.Empty(SpaceCenterManagement.Instance!.TechList);
+        }
+
+        [Fact]
+        public void Refuses_on_an_RP1_older_than_4_9_when_the_preset_cannot_be_read()
+        {
+            Career();
+            PresetManager.Instance = null;
+
+            var result = BeforeRp1v49().Research(new Rp1TechResearchArgs { TechId = TechId });
+
+            Assert.False(result.Success);
+            Assert.Equal(CommandErrorCode.Unreadable, result.ErrorCode);
+        }
+
+        [Fact]
+        public void Is_not_declared_when_RP1_ships_neither_holder_of_the_research_switches()
+        {
+            Assert.False(new Rp1ResearchCommands(null, null).IsAvailable);
         }
 
         [Fact]

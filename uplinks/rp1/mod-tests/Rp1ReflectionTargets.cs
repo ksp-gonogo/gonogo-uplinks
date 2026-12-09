@@ -46,7 +46,14 @@ namespace GonogoRp1Uplink.Tests
     }
 
     /// <summary>A type the Uplink resolves by full name, and whose absence means "RP-1 is not here".</summary>
-    public sealed record Rp1TypeTarget(string Assembly, string Type, string CallSite);
+    /// <param name="Since">As on <see cref="Rp1MemberTarget"/>.</param>
+    /// <param name="Until">As on <see cref="Rp1MemberTarget"/>.</param>
+    public sealed record Rp1TypeTarget(
+        string Assembly,
+        string Type,
+        string CallSite,
+        Version? Since = null,
+        Version? Until = null);
 
     /// <summary>A field or property the Uplink reads, or writes, by name.</summary>
     /// <param name="Since">
@@ -55,6 +62,12 @@ namespace GonogoRp1Uplink.Tests
     /// <c>RP-1.version</c> is older is not held to it; an install with no
     /// readable version is.
     /// </param>
+    /// <param name="Until">
+    /// The RP-1 release that removed the member, for one production reads only
+    /// on an older release. An install at or past it is not held to it, and
+    /// neither is an install with no readable version, which is taken to be the
+    /// newest shape.
+    /// </param>
     public sealed record Rp1MemberTarget(
         string Assembly,
         string Type,
@@ -62,7 +75,8 @@ namespace GonogoRp1Uplink.Tests
         Rp1Reader Reader,
         bool Static,
         string CallSite,
-        Version? Since = null);
+        Version? Since = null,
+        Version? Until = null);
 
     /// <summary>A method the Uplink invokes, matched by name and arity the way production matches it.</summary>
     /// <param name="Public">
@@ -151,6 +165,9 @@ namespace GonogoRp1Uplink.Tests
     {
         public const string Rp0 = "RP0";
         public const string RoUtils = "ROUtils";
+
+        /// <summary>The release that moved the research switches onto <c>SCMSaveSettings</c>.</summary>
+        private static readonly Version Rp1v49 = new(4, 9, 0, 0);
 
         public static IReadOnlyList<Rp1TypeTarget> Types { get; } = new[]
         {
@@ -255,7 +272,8 @@ namespace GonogoRp1Uplink.Tests
             // Whether RP-1 queues research in this save at all. Its own prefix on
             // RDTech.UnlockTech consults it before anything else, and a save it
             // says no in has no research queue to add to.
-            new Rp1TypeTarget(Rp0, "RP0.PresetManager", "Rp1ResearchCommands"),
+            new Rp1TypeTarget(Rp0, "RP0.SCMSaveSettings", "Rp1ResearchCommands", Since: Rp1v49),
+            new Rp1TypeTarget(Rp0, "RP0.PresetManager", "Rp1ResearchCommands", Until: Rp1v49),
             new Rp1TypeTarget(Rp0, "RP0.Database", "Rp1ResearchCommands"),
             new Rp1TypeTarget(Rp0, "RP0.Database", "Rp1PersonnelCommands"),
             new Rp1TypeTarget(Rp0, "RP0.KCTUtilities", "Rp1ResearchCommands"),
@@ -1684,12 +1702,23 @@ namespace GonogoRp1Uplink.Tests
             // Harmony prefix asks before anything else. All three have to hold or
             // the prefix lets the stock instant unlock through, and a project
             // queued in that save is one nothing will work through.
-            Add("RP0.PresetManager", "Instance", Rp1Reader.Presence, Research, @static: true);
-            Add("RP0.PresetManager", "ActivePreset", Rp1Reader.Presence, Research);
-            Add("RP0.KCT_Preset", "GeneralSettings", Rp1Reader.Presence, Research);
-            Add("RP0.KCT_Preset_General", "Enabled", Rp1Reader.Bool, Research);
-            Add("RP0.KCT_Preset_General", "TechUnlockTimes", Rp1Reader.Bool, Research);
-            Add("RP0.KCT_Preset_General", "BuildTimes", Rp1Reader.Bool, Research);
+            // RP-1 4.9 moved them from the active preset onto SCMSaveSettings,
+            // and production reads whichever of the two the install ships.
+            void Since49(string type, string member, Rp1Reader reader, bool @static = false) =>
+                members.Add(new Rp1MemberTarget(Rp0, type, member, reader, @static, Research, Since: Rp1v49));
+            void Until49(string type, string member, Rp1Reader reader, bool @static = false) =>
+                members.Add(new Rp1MemberTarget(Rp0, type, member, reader, @static, Research, Until: Rp1v49));
+
+            Since49("RP0.SCMSaveSettings", "Instance", Rp1Reader.Presence, @static: true);
+            Since49("RP0.SCMSaveSettings", "Enabled", Rp1Reader.Bool);
+            Since49("RP0.SCMSaveSettings", "TechUnlockTimes", Rp1Reader.Bool);
+            Since49("RP0.SCMSaveSettings", "BuildTimes", Rp1Reader.Bool);
+            Until49("RP0.PresetManager", "Instance", Rp1Reader.Presence, @static: true);
+            Until49("RP0.PresetManager", "ActivePreset", Rp1Reader.Presence);
+            Until49("RP0.KCT_Preset", "GeneralSettings", Rp1Reader.Presence);
+            Until49("RP0.KCT_Preset_General", "Enabled", Rp1Reader.Bool);
+            Until49("RP0.KCT_Preset_General", "TechUnlockTimes", Rp1Reader.Bool);
+            Until49("RP0.KCT_Preset_General", "BuildTimes", Rp1Reader.Bool);
 
             // The era table, and the two ints out of it that decide a node's
             // research RATE. A wrong pair here is the quietest failure this

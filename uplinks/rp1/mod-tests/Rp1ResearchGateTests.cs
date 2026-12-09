@@ -30,6 +30,7 @@ namespace GonogoRp1Uplink.Tests
         private static void Reset()
         {
             SpaceCenterManagement.Instance = null;
+            SCMSaveSettings.Reset();
             PresetManager.Reset();
             ResearchAndDevelopment.Reset();
             GameVariables.Reset();

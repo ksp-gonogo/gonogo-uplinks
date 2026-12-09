@@ -152,12 +152,32 @@ namespace GonogoRp1Uplink.Tests
 
         public Rp1InstalledCompatibilityTests(Rp1InstallFixture install) => _install = install;
 
+        /// <summary>
+        /// Whether this install is held to a target bounded by RP-1 release. An
+        /// install with no readable version is held to every <c>Since</c> and to
+        /// no <c>Until</c>, which is to say it is checked as the newest shape.
+        /// </summary>
+        private bool HeldTo(Version? since, Version? until)
+        {
+            var version = _install.Rp1Version;
+            if (since != null && version != null && version < since)
+            {
+                return false;
+            }
+            return until == null || (version != null && version < until);
+        }
+
         [Fact]
         public void Every_RP1_type_the_uplink_resolves_by_name_is_present_in_the_installed_assemblies()
         {
             var failures = new List<string>();
             foreach (var target in Rp1ReflectionTargets.Types)
             {
+                if (!HeldTo(target.Since, target.Until))
+                {
+                    continue;
+                }
+
                 var assembly = AssemblyFor(target.Assembly);
                 if (assembly == null)
                 {
@@ -182,7 +202,7 @@ namespace GonogoRp1Uplink.Tests
             var failures = new List<string>();
             foreach (var target in Rp1ReflectionTargets.Members)
             {
-                if (target.Since != null && _install.Rp1Version != null && _install.Rp1Version < target.Since)
+                if (!HeldTo(target.Since, target.Until))
                 {
                     continue;
                 }
@@ -362,7 +382,7 @@ namespace GonogoRp1Uplink.Tests
             Console.Error.WriteLine(
                 "RP-1 compatibility verified against " + _install.Rp0.Path + " ("
                 + _install.Rp0.Identity + ", sha256:" + _install.Rp0.Digest + ", RP-1.version "
-                + (_install.Rp1Version?.ToString() ?? "unreadable, so every Since target was held") + ")"
+                + (_install.Rp1Version?.ToString() ?? "unreadable, so it was held to every Since target and no Until target") + ")"
                 + (_install.RoUtils == null
                     ? "; ROUtils.dll ABSENT, so its five targets were not checked"
                     : " and " + _install.RoUtils.Path + " (sha256:" + _install.RoUtils.Digest + ")"));

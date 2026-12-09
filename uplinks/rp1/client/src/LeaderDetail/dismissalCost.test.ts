@@ -41,6 +41,14 @@ describe("dismissalSamples", () => {
     );
   });
 
+  it("charges nothing below zero reputation, as RP-1 counts it as zero", () => {
+    const samples = dismissalSamples(WINDOW, 0, -250);
+    expect(samples.map((s) => s.years)).toEqual([1, 2, 5]);
+    for (const sample of samples) {
+      expect(sample.reputation).toBe(0);
+    }
+  });
+
   it("offers no date that falls on or after the free instant", () => {
     const nearlyFree = { ...WINDOW, freeToRemoveFromUt: 1.5 * YEAR };
     expect(dismissalSamples(nearlyFree, 0, 1_000).map((s) => s.years)).toEqual([

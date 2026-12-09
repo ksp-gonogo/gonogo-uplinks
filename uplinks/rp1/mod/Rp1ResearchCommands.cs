@@ -118,10 +118,12 @@
 //                                    the same two reads Rp1ScReflection opens
 //                                    with, vouched for there
 //   SpaceCenterManagement.TechList   the queue Rp1ScReflection already walks
+//   SCMSaveSettings.Instance         a static auto-property, RP-1 4.9 and on
 //   PresetManager.Instance / .ActivePreset / KCT_Preset.GeneralSettings
-//                                    plain fields and one auto-property
-//   KCT_Preset_General.Enabled / .TechUnlockTimes / .BuildTimes
-//                                    plain public bools
+//                                    plain fields and one auto-property, the
+//                                    same switches before 4.9
+//   .Enabled / .TechUnlockTimes / .BuildTimes
+//                                    plain public bools on either holder
 //   Database.TechNodePeriods         public static readonly, a
 //                                    Dictionary<string, TechPeriod> underneath,
 //                                    walked as a bare IEnumerable so no cast to
@@ -180,6 +182,7 @@ namespace GonogoRp1Uplink
         private const string ScmTypeName = "RP0.SpaceCenterManagement";
         private const string ProjectTypeName = "RP0.ResearchProject";
         private const string DatabaseTypeName = "RP0.Database";
+        private const string SaveSettingsTypeName = "RP0.SCMSaveSettings";
         private const string PresetsTypeName = "RP0.PresetManager";
         private const string UtilitiesTypeName = "RP0.KCTUtilities";
         private const string CurrencyQueryTypeName = "RP0.CurrencyModifierQueryRP0";
@@ -205,6 +208,7 @@ namespace GonogoRp1Uplink
         private readonly Type? _scm;
         private readonly Type? _project;
         private readonly Type? _database;
+        private readonly Type? _saveSettings;
         private readonly Type? _presets;
         private readonly Type? _utilities;
         private readonly Type? _currencyQuery;
@@ -218,11 +222,21 @@ namespace GonogoRp1Uplink
         private readonly Type? _kspTransactionReasons;
 
         public Rp1ResearchCommands()
+            : this(Rp1Types.Find(SaveSettingsTypeName), Rp1Types.Find(PresetsTypeName))
+        {
+        }
+
+        /// <summary>
+        /// Seam for the headless tests, which carry both holders of the research
+        /// switches as stand-ins and hand in the one a given RP-1 release ships.
+        /// </summary>
+        internal Rp1ResearchCommands(Type? saveSettings, Type? presets)
         {
             _scm = Rp1Types.Find(ScmTypeName);
             _project = Rp1Types.Find(ProjectTypeName);
             _database = Rp1Types.Find(DatabaseTypeName);
-            _presets = Rp1Types.Find(PresetsTypeName);
+            _saveSettings = saveSettings;
+            _presets = presets;
             _utilities = Rp1Types.Find(UtilitiesTypeName);
             _currencyQuery = Rp1Types.Find(CurrencyQueryTypeName);
             _transactionReasons = Rp1Types.Find(TransactionReasonsTypeName);
@@ -255,7 +269,8 @@ namespace GonogoRp1Uplink
         /// refuse.</para>
         /// </summary>
         public bool IsAvailable =>
-            _scm != null && _project != null && _database != null && _presets != null
+            _scm != null && _project != null && _database != null
+            && (_saveSettings != null || _presets != null)
             && _utilities != null && _currencyQuery != null && _transactionReasons != null
             && _currency != null && _rnd != null && _assets != null && _configNode != null
             && _gameVariables != null && _facilities != null && _kspTransactionReasons != null;
@@ -683,6 +698,11 @@ namespace GonogoRp1Uplink
         /// Whether RP-1 turns a tech unlock into a queued project in this save,
         /// as its own Harmony prefix decides it.
         ///
+        /// <para>RP-1 4.9 holds the three switches on
+        /// <c>SCMSaveSettings.Instance</c>; earlier releases hold them on the
+        /// active preset's <c>GeneralSettings</c>. Whichever type the installed
+        /// RP-1 ships is the one read.</para>
+        ///
         /// <para><c>Prefix_UnlockTech</c> returns true, i.e. lets the stock
         /// instant unlock run, unless <c>Enabled</c>, <c>TechUnlockTimes</c> and
         /// <c>BuildTimes</c> all hold. A save where they do not has no research
@@ -693,9 +713,11 @@ namespace GonogoRp1Uplink
         /// </summary>
         private bool? QueuesResearch()
         {
-            var settings = Rp1Types.Member(
-                Rp1Types.Member(Rp1Types.StaticValue(_presets!, "Instance"), "ActivePreset"),
-                "GeneralSettings");
+            var settings = _saveSettings != null
+                ? Rp1Types.StaticValue(_saveSettings, "Instance")
+                : Rp1Types.Member(
+                    Rp1Types.Member(Rp1Types.StaticValue(_presets!, "Instance"), "ActivePreset"),
+                    "GeneralSettings");
             if (settings == null)
             {
                 return null;

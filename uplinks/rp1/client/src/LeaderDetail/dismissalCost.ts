@@ -44,7 +44,8 @@ export interface DismissalSample {
 /**
  * The cost at a few dates ahead, at today's reputation, for the dates that fall
  * before dismissal is free. Reputation moves, so each figure is the share RP-1
- * would take of what the career holds now.
+ * would take of what the career holds now. A career below zero reputation is
+ * charged nothing, as RP-1 counts negative reputation as zero.
  */
 export function dismissalSamples(
   window: DismissalWindow,
@@ -52,11 +53,12 @@ export function dismissalSamples(
   reputation: number,
 ): readonly DismissalSample[] {
   const remaining = window.freeToRemoveFromUt - nowUt;
+  const charged = Math.max(reputation, 0);
   return SAMPLE_YEARS.filter((years) => years * YEAR_SECONDS < remaining).map(
     (years) => ({
       years,
       reputation:
-        reputation * dismissalShare(window, nowUt + years * YEAR_SECONDS),
+        charged * dismissalShare(window, nowUt + years * YEAR_SECONDS),
     }),
   );
 }

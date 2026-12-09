@@ -34,7 +34,26 @@ namespace RP0
     }
 
     /// <summary>
-    /// RP-1's general settings, whose three flags decide whether
+    /// RP-1 4.9's per-save settings, which took over the three flags
+    /// <see cref="KCT_Preset_General"/> held before it.
+    /// </summary>
+    public class SCMSaveSettings
+    {
+        public bool Enabled = true;
+        public bool BuildTimes = true;
+        public bool TechUnlockTimes = true;
+        public bool KSCUpgradeTimes = true;
+
+        public static SCMSaveSettings? Instance { get; set; }
+
+        public static void Reset()
+        {
+            Instance = new SCMSaveSettings();
+        }
+    }
+
+    /// <summary>
+    /// RP-1's general settings before 4.9, whose three flags decide whether
     /// <c>Prefix_UnlockTech</c> queues a project at all or lets the stock instant
     /// unlock through.
     /// </summary>
