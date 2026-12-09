@@ -26,15 +26,17 @@ namespace Gonogo.ScansatUplink
         /// <summary>
         /// A per-read snapshot of the body's SCANdata coverage grid (already
         /// copied off the live array on the main thread), or null when SCANsat
-        /// has no data for this body yet (never scanned), in which case no
-        /// coverage/mask is published.
+        /// has no data for this body yet (never scanned) or the grid is the one
+        /// the Courier already saw, in which case no mask is published.
         /// </summary>
         public short[,]? Coverage;
 
         /// <summary>
         /// Per client SCANtype bit -> coverage percentage [0,100]
-        /// (<c>SCANUtil.GetCoverage</c>), captured on the main thread. Null iff
-        /// <see cref="Coverage"/> is null.
+        /// (<c>SCANUtil.GetCoverage</c>), captured on the main thread on every
+        /// capture. Null when SCANsat holds no live data for the body (no
+        /// controller, or the body never scanned), and then no percentage is
+        /// published.
         ///
         /// <para>A per-type value is itself nullable, for the type whose
         /// percentage SCANsat refused to answer. "0% scanned" is the figure an

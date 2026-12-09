@@ -437,10 +437,10 @@ namespace Gonogo.ScansatUplink
                 }
 
                 var bodies = FlightGlobals.Bodies.Where(b => b != null).ToDictionary(b => b.name);
-                // A body whose grid the Courier has already seen, with nothing built for it this tick, has nothing to hand over.
+                // A body with no live SCANsat data, whose saved grid the Courier has already seen and with nothing built for it this tick, has nothing to hand over.
                 var captures = ScanChannels.WatchedBodies(bodies.Keys, _host.IsAnyTopicSubscribed)
                     .Select(name => CaptureBody(snapshot.Ut, name, bodies[name]))
-                    .Where(capture => capture.IncludeHeightBiome || capture.Coverage != null)
+                    .Where(capture => capture.IncludeHeightBiome || capture.Coverage != null || capture.CoveragePercents != null)
                     .ToList();
 
                 _captureFailLogged = false; // a good capture clears the failure streak
@@ -516,24 +516,27 @@ namespace Gonogo.ScansatUplink
                 }
             }
 
+            /*
+             * The percentages are read on every capture, grid changed or not: they are SCANsat's cached sums and
+             * are refreshed on SCANsat's own schedule, so the Courier compares them against what it last published.
+             * With no SCANsat controller (the editor) the coverage is the save's own, and SCANsat's percentage
+             * read answers 0.0 for a body it holds no data for, so none is asked.
+             */
+            var hasLiveData = SCANUtil.getData(body) != null;
+            if (hasLiveData)
+            {
+                var percents = new Dictionary<short, double?>();
+                foreach (var typeBit in ScanChannels.ClientScanTypes)
+                {
+                    percents[typeBit] = GetCoveragePercent(typeBit, body);
+                }
+                capture.CoveragePercents = percents;
+            }
+
             if (TryGetBodyCoverage(body, bodyName, out var coverage))
             {
                 capture.Coverage = coverage;
-                capture.FromSave = SCANUtil.getData(body) == null;
-                var percents = new Dictionary<short, double?>();
-                /*
-                 * With no SCANsat controller (the editor) the coverage is the save's own, and SCANsat's percentage
-                 * read answers 0.0 for a body it holds no data for, so none is asked: the scalar goes out as not
-                 * known and the plane, which is read, goes out as it is.
-                 */
-                if (SCANUtil.getData(body) != null)
-                {
-                    foreach (var typeBit in ScanChannels.ClientScanTypes)
-                    {
-                        percents[typeBit] = GetCoveragePercent(typeBit, body);
-                    }
-                }
-                capture.CoveragePercents = percents;
+                capture.FromSave = !hasLiveData;
                 capture.Anomalies = BuildAnomalies(body);
             }
 

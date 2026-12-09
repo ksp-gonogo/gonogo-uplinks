@@ -42,6 +42,7 @@ namespace Gonogo.ScansatUplink
         // Courier thread only.
         private readonly Dictionary<string, byte[]> _lastPackedByBodyType = new Dictionary<string, byte[]>();
         private readonly Dictionary<string, ulong> _lastHashByBody = new Dictionary<string, ulong>();
+        private readonly Dictionary<string, double?> _lastPercentByBodyType = new Dictionary<string, double?>();
         private readonly Dictionary<string, ScanPublication> _lastPublishedByTopic = new Dictionary<string, ScanPublication>();
         private readonly Dictionary<string, double> _lastReseedAtByTopic = new Dictionary<string, double>();
 
@@ -93,7 +94,7 @@ namespace Gonogo.ScansatUplink
         public List<ScanPublication> Compute(ScanCapture capture)
         {
             ApplyResetOnCourier();
-            var publications = ScanPublications.Compute(capture, _lastHashByBody, _lastPackedByBodyType);
+            var publications = ScanPublications.Compute(capture, _lastHashByBody, _lastPackedByBodyType, _lastPercentByBodyType);
             if (_lastHashByBody.TryGetValue(capture.BodyName, out var seen))
             {
                 lock (_seenGate)
@@ -171,6 +172,7 @@ namespace Gonogo.ScansatUplink
             }
             _lastPackedByBodyType.Clear();
             _lastHashByBody.Clear();
+            _lastPercentByBodyType.Clear();
             _lastPublishedByTopic.Clear();
             _lastReseedAtByTopic.Clear();
         }

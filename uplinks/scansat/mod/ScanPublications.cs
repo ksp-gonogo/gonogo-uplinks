@@ -54,7 +54,10 @@ namespace Gonogo.ScansatUplink
         /// <paramref name="lastHashByBody"/> and
         /// <paramref name="lastPackedByBodyType"/> are the Courier-owned
         /// keyframe-on-change state and are mutated in place as new keyframes
-        /// are emitted, identical semantics to the fields they replace.
+        /// are emitted. <paramref name="lastPercentByBodyType"/> is the last
+        /// coverage percentage published per (body, type): a percentage is
+        /// republished whenever it differs from that, whether or not the grid
+        /// moved.
         /// Height/biome are emitted once per body visit (when
         /// <see cref="ScanCapture.IncludeHeightBiome"/> is set, which the
         /// main-thread capture already gates).
@@ -62,7 +65,8 @@ namespace Gonogo.ScansatUplink
         public static List<ScanPublication> Compute(
             ScanCapture cap,
             Dictionary<string, ulong> lastHashByBody,
-            Dictionary<string, byte[]> lastPackedByBodyType)
+            Dictionary<string, byte[]> lastPackedByBodyType,
+            Dictionary<string, double?> lastPercentByBodyType)
         {
             var publications = new List<ScanPublication>();
 
@@ -90,9 +94,35 @@ namespace Gonogo.ScansatUplink
                 publications.Add(new ScanPublication(ScanChannelKind.SavedBiome, ScanChannels.BodySubTopic(cap.BodyName), biomePayload, cap.Ut));
             }
 
-            if (cap.Coverage == null || cap.CoveragePercents == null)
+            /*
+             * SCANsat refreshes its percentage cache on its own schedule, later than the grid changes and not at all
+             * on a reset of one type, so a percentage gated on the grid would sit stale beside a moved mask until
+             * the grid next changed. Each one is compared against what was last published instead.
+             */
+            if (cap.CoveragePercents != null && !cap.FromSave)
             {
-                return publications; // no SCANdata for this body yet, no coverage/mask.
+                foreach (var typeBit in ScanChannels.ClientScanTypes)
+                {
+                    // Null, not 0.0, for a type whose percentage the capture did not
+                    // get: either SCANsat refused the read or the capture carried no
+                    // entry for the type at all. 0% is the most consequential figure
+                    // this Uplink states, it means "this body is untouched", and an
+                    // operator who reads it plans a survey that may already be done.
+                    double? percent = cap.CoveragePercents.TryGetValue(typeBit, out var p) ? p : null;
+                    var key = cap.BodyName + "|" + typeBit;
+                    if (lastPercentByBodyType.TryGetValue(key, out var lastPercent) && Nullable.Equals(lastPercent, percent))
+                    {
+                        continue;
+                    }
+                    lastPercentByBodyType[key] = percent;
+                    publications.Add(new ScanPublication(
+                        ScanChannelKind.Coverage, ScanChannels.BodyTypeSubTopic(cap.BodyName, typeBit), percent, cap.Ut));
+                }
+            }
+
+            if (cap.Coverage == null)
+            {
+                return publications; // no SCANdata for this body yet, or a grid the main thread already saw: no mask.
             }
 
             if (cap.FromSave)
@@ -152,22 +182,9 @@ namespace Gonogo.ScansatUplink
                 }
                 lastPackedByBodyType[key] = packed;
 
-                var subTopic = ScanChannels.BodyTypeSubTopic(cap.BodyName, typeBit);
-                // Null, not 0.0, for a type whose percentage the capture did not
-                // get: either SCANsat refused the read or the capture carried no
-                // entry for the type at all. 0% is the most consequential figure
-                // this Uplink states, it means "this body is untouched", and an
-                // operator who reads it plans a survey that may already be done.
-                // The mask keyframe below still publishes: the plane changed, so
-                // the bits ARE readable, it is only the scalar that is missing.
-                double? percent = cap.CoveragePercents.TryGetValue(typeBit, out var p) ? p : null;
-
-                // coverage.<body>.<type> is the SCALAR percentage; mask is the
-                // full packed keyframe: matching the pre-split wire shape.
-                publications.Add(new ScanPublication(ScanChannelKind.Coverage, subTopic, percent, cap.Ut));
                 publications.Add(new ScanPublication(
                     ScanChannelKind.Mask,
-                    subTopic,
+                    ScanChannels.BodyTypeSubTopic(cap.BodyName, typeBit),
                     ScanGrids.BuildMaskPayload(cap.Coverage.GetLength(0), cap.Coverage.GetLength(1), typeBit, packed),
                     cap.Ut));
             }

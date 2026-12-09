@@ -60,9 +60,10 @@ namespace GonogoScansatUplink.Tests
 
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             var publications = ScanPublications.Compute(
-                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType);
+                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             // Height + biome once, on the body sub-topic.
             Assert.Single(publications, p => p.Kind == ScanChannelKind.Height && p.SubTopic == "Kerbin");
@@ -105,8 +106,9 @@ namespace GonogoScansatUplink.Tests
             capture.CoveragePercents = new Dictionary<short, double?>();
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
-            var first = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var first = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             Assert.Equal(6, first.Count(p => p.Kind == ScanChannelKind.SavedMask));
             Assert.DoesNotContain(first, p => p.Kind == ScanChannelKind.Mask || p.Kind == ScanChannelKind.Coverage);
@@ -114,10 +116,10 @@ namespace GonogoScansatUplink.Tests
             Assert.Equal("scansat.saved.Kerbin.1", ScanPublishState.FullTopicFor(ScanChannelKind.SavedMask, "Kerbin.1"));
 
             capture.Coverage![0, 0] = 1 | 8;
-            var changed = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var changed = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
             Assert.Equal(6, changed.Count(p => p.Kind == ScanChannelKind.SavedMask));
 
-            var same = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var same = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
             Assert.Empty(same);
         }
 
@@ -129,16 +131,75 @@ namespace GonogoScansatUplink.Tests
 
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             // First visit primes the gates.
             ScanPublications.Compute(
-                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType);
+                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             // Revisit: same coverage, height/biome already captured, nothing new.
             var second = ScanPublications.Compute(
-                BuildCapture(coverage, includeHeightBiome: false), lastHashByBody, lastPackedByBodyType);
+                BuildCapture(coverage, includeHeightBiome: false), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             Assert.Empty(second);
+        }
+
+        /// <summary>
+        /// The capture after the first, with the grid unchanged: either the grid
+        /// again, which the Courier's own hash gate stops, or no grid at all,
+        /// which is how the main thread hands over a grid it has already seen.
+        /// </summary>
+        private static ScanCapture RevisitCapture(short[,] coverage, bool gridHandedOver)
+        {
+            var capture = BuildCapture(coverage, includeHeightBiome: false);
+            if (!gridHandedOver)
+            {
+                capture.Coverage = null;
+            }
+            return capture;
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void APercentageThatMovesWhileTheGridStandsStillIsRepublished(bool gridHandedOver)
+        {
+            var coverage = new short[NativeCoverageWidth, NativeCoverageHeight];
+            coverage[0, 0] = 1;
+            var lastHashByBody = new Dictionary<string, ulong>();
+            var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
+            ScanPublications.Compute(
+                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
+
+            // SCANsat refreshed its cached percentage for the lo-res altimetry type a tick after the grid moved.
+            var revisit = RevisitCapture(coverage, gridHandedOver);
+            revisit.CoveragePercents![1] = 14.0;
+            var publications = ScanPublications.Compute(revisit, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
+
+            var pub = Assert.Single(publications);
+            Assert.Equal(ScanChannelKind.Coverage, pub.Kind);
+            Assert.Equal("Kerbin.1", pub.SubTopic);
+            Assert.Equal(14.0, pub.Payload);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void NeitherThePercentageNorTheGridMovingPublishesNothing(bool gridHandedOver)
+        {
+            var coverage = new short[NativeCoverageWidth, NativeCoverageHeight];
+            coverage[0, 0] = 1;
+            var lastHashByBody = new Dictionary<string, ulong>();
+            var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
+            ScanPublications.Compute(
+                BuildCapture(coverage, includeHeightBiome: true), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
+
+            var publications = ScanPublications.Compute(
+                RevisitCapture(coverage, gridHandedOver), lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
+
+            Assert.Empty(publications);
         }
 
         [Fact]
@@ -146,12 +207,13 @@ namespace GonogoScansatUplink.Tests
         {
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             var capture = BuildCapture(coverage: new short[NativeCoverageWidth, NativeCoverageHeight], includeHeightBiome: true);
             capture.Coverage = null;         // body never scanned yet
             capture.CoveragePercents = null;
 
-            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             // The grids, each on its flight topic and on the one Planning reads, and nothing else.
             Assert.Equal(4, publications.Count);
@@ -170,6 +232,7 @@ namespace GonogoScansatUplink.Tests
 
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             var capture = BuildCapture(coverage, includeHeightBiome: false);
             capture.Anomalies = ScanAnomalies.Build(new List<ScanAnomalies.AnomalyInput>
@@ -177,7 +240,7 @@ namespace GonogoScansatUplink.Tests
                 new ScanAnomalies.AnomalyInput("KSC Monolith", 285.3, -0.05, known: true, detail: true),
             });
 
-            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             var anomalyPub = Assert.Single(publications, p => p.Kind == ScanChannelKind.Anomalies);
             Assert.Equal("Kerbin", anomalyPub.SubTopic);
@@ -193,11 +256,12 @@ namespace GonogoScansatUplink.Tests
 
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             var capture = BuildCapture(coverage, includeHeightBiome: false);
             capture.Anomalies = null;
 
-            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType);
+            var publications = ScanPublications.Compute(capture, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             Assert.DoesNotContain(publications, p => p.Kind == ScanChannelKind.Anomalies);
         }
@@ -210,6 +274,7 @@ namespace GonogoScansatUplink.Tests
 
             var lastHashByBody = new Dictionary<string, ulong>();
             var lastPackedByBodyType = new Dictionary<string, byte[]>();
+            var lastPercentByBodyType = new Dictionary<string, double?>();
 
             var anomalies = ScanAnomalies.Build(new List<ScanAnomalies.AnomalyInput>
             {
@@ -218,13 +283,13 @@ namespace GonogoScansatUplink.Tests
 
             var first = BuildCapture(coverage, includeHeightBiome: true);
             first.Anomalies = anomalies;
-            ScanPublications.Compute(first, lastHashByBody, lastPackedByBodyType);
+            ScanPublications.Compute(first, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             // Revisit: same coverage grid → bodyChanged is false, so nothing
             // republishes, anomalies included, even though Anomalies is set.
             var second = BuildCapture(coverage, includeHeightBiome: false);
             second.Anomalies = anomalies;
-            var publications = ScanPublications.Compute(second, lastHashByBody, lastPackedByBodyType);
+            var publications = ScanPublications.Compute(second, lastHashByBody, lastPackedByBodyType, lastPercentByBodyType);
 
             Assert.Empty(publications);
         }
@@ -248,7 +313,7 @@ namespace GonogoScansatUplink.Tests
                 IncludeHeightBiome = false,
             };
 
-            var publications = ScanPublications.Compute(capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>());
+            var publications = ScanPublications.Compute(capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>(), new Dictionary<string, double?>());
 
             var maskPub = Assert.Single(publications, p => p.Kind == ScanChannelKind.Mask && p.SubTopic == "Kerbin.1");
             var payload = Assert.IsType<Dictionary<string, object?>>(maskPub.Payload);
@@ -269,7 +334,7 @@ namespace GonogoScansatUplink.Tests
             capture.CoveragePercents![1] = null;
 
             var publications = ScanPublications.Compute(
-                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>());
+                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>(), new Dictionary<string, double?>());
 
             var pub = Assert.Single(publications, p => p.Kind == ScanChannelKind.Coverage && p.SubTopic == "Kerbin.1");
             Assert.Null(pub.Payload);
@@ -287,7 +352,7 @@ namespace GonogoScansatUplink.Tests
             capture.CoveragePercents!.Remove(1);
 
             var publications = ScanPublications.Compute(
-                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>());
+                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>(), new Dictionary<string, double?>());
 
             var pub = Assert.Single(publications, p => p.Kind == ScanChannelKind.Coverage && p.SubTopic == "Kerbin.1");
             Assert.Null(pub.Payload);
@@ -304,7 +369,7 @@ namespace GonogoScansatUplink.Tests
             capture.HeightGrid = null;
 
             var publications = ScanPublications.Compute(
-                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>());
+                capture, new Dictionary<string, ulong>(), new Dictionary<string, byte[]>(), new Dictionary<string, double?>());
 
             Assert.DoesNotContain(publications, p => p.Kind == ScanChannelKind.Height);
             // Biome still publishes: a byte-per-cell index grid CAN spell an
