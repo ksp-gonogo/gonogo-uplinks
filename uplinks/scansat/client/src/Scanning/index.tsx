@@ -13,6 +13,8 @@ import {
   Cluster,
   EmptyState,
   Grid,
+  LockScope,
+  type LockSummary,
   Meter,
   magnitudeOf,
   NULL_DISPLAY,
@@ -227,7 +229,14 @@ function ScanningComponent({
             {bodyName ? (
               <Stack gap="caption">
                 {DISPLAY_SCAN_TYPES.map((type) => (
-                  <CoverageRow key={type} bodyName={bodyName} scanType={type} />
+                  <LockScope
+                    key={type}
+                    fallback={(lock) => (
+                      <LockedCoverageRow scanType={type} lock={lock} />
+                    )}
+                  >
+                    <CoverageRow bodyName={bodyName} scanType={type} />
+                  </LockScope>
                 ))}
               </Stack>
             ) : (
@@ -372,6 +381,21 @@ function ScanningComponent({
         ]}
       />
     </WidgetScopeProvider>
+  );
+}
+
+/** A scan type the save has not unlocked: its label, then the sentence every lock notice reads. */
+function LockedCoverageRow({
+  scanType,
+  lock,
+}: Readonly<{ scanType: SCANType; lock: LockSummary }>) {
+  return (
+    <Grid cols="120px 1fr" gap="related-comfortable">
+      <Text size="xs">{SCAN_TYPE_LABELS[scanType]}</Text>
+      <Text size="xs" level="muted">
+        {lock.hint === undefined ? lock.reason : `${lock.reason}. ${lock.hint}`}
+      </Text>
+    </Grid>
   );
 }
 

@@ -1,4 +1,9 @@
-import { clearRegistry, registerStockBodies, value } from "@ksp-gonogo/sitrep-sdk";
+import {
+  clearRegistry,
+  Quality,
+  registerStockBodies,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
   createTestTelemetryClient,
@@ -169,6 +174,48 @@ describe("ScanningComponent", () => {
     expect(visibleText()).toContain("56.7%");
     expect(visibleText()).toContain("78.9%");
     expect(visibleText()).toContain("91.0%");
+  });
+
+  it("locks only the coverage row whose scan type is not researched, and keeps the others drawing", async () => {
+    renderScanning(<ScanningComponent config={{}} id="scanning" />);
+    const meta = { quality: Quality.Loaded, source: "scansat" };
+    act(() => {
+      transport.emit("scansat.available", true, meta);
+      transport.emit("trackingStation.bodies", SYSTEM_BODIES, meta);
+      transport.emit("vessel.identity", VESSEL_IDENTITY_AT_KERBIN, meta);
+    });
+    await screen.findByText(/Coverage: Kerbin/);
+    await waitFor(() =>
+      expect(transport.isSubscribed("scansat.coverage.Kerbin.1")).toBe(true),
+    );
+    act(() => {
+      transport.emit(
+        "system.uplink.gates",
+        {
+          gates: [],
+          channels: [
+            {
+              topic: "scansat.coverage.Kerbin.2",
+              verdict: {
+                outcome: 1,
+                errorCode: "notUnlocked",
+                detail: "",
+                missing: [
+                  { kind: 0, id: "advElectrics", name: "Advanced Electrics" },
+                ],
+              },
+            },
+          ],
+        },
+        meta,
+      );
+      transport.emit("scansat.coverage.Kerbin.1", 34.5, meta);
+    });
+    await waitFor(() =>
+      expect(visibleText()).toContain("Missing tech: Advanced Electrics"),
+    );
+    await waitFor(() => expect(visibleText()).toContain("34.5%"));
+    expect(visibleText()).toContain("Altimetry (Lo)");
   });
 
   it("draws no coverage bar and no 0% for a scan type whose coverage was not read", async () => {
