@@ -158,6 +158,61 @@ public class KerbalismCaptureTests
     }
 
     [Fact]
+    public void BuildSnapshot_reads_brokers_for_electric_charge_and_omits_an_unread_list()
+    {
+        var asked = new List<string>();
+        var s = KerbalismCapture.BuildSnapshot(
+            _ => null, _ => null, _ => null, _ => null,
+            new[] { "ElectricCharge", "Oxygen" }, _ => null,
+            brokers: res =>
+            {
+                asked.Add(res);
+                return new List<BrokerRateRaw>
+                {
+                    new() { Id = "scrubber", Category = "Converter", Title = "Scrubber", Rate = -0.104 },
+                    new() { Id = "Others", Category = "Unknown", Title = "Others", Rate = -0.027 },
+                };
+            });
+
+        Assert.Equal(new[] { "ElectricCharge" }, asked);
+        Assert.Equal(2, s.BrokerRates!["ElectricCharge"].Count);
+
+        var unread = KerbalismCapture.BuildSnapshot(
+            _ => null, _ => null, _ => null, _ => null,
+            new[] { "ElectricCharge" }, _ => null,
+            brokers: _ => null);
+        Assert.Empty(unread.BrokerRates!);
+    }
+
+    [Fact]
+    public void BuildLifeSupport_carries_each_broker_rate_signed_per_resource()
+    {
+        var snapshot = new KerbalismSnapshot
+        {
+            BrokerRates = new Dictionary<string, List<BrokerRateRaw>>
+            {
+                ["ElectricCharge"] = new()
+                {
+                    new() { Id = "scrubber", Category = "Converter", Title = "Scrubber", Rate = -0.104 },
+                    new() { Id = "SolarPanel", Category = "SolarPanel", Title = "Solar panel", Rate = 0.5 },
+                },
+            },
+        };
+
+        var ls = KerbalismCapture.BuildLifeSupport(snapshot, new List<ProcessRaw>());
+
+        var brokers = (Dictionary<string, object?>)ls["brokerRates"]!;
+        var ec = (List<object>)brokers["ElectricCharge"]!;
+        var scrubber = (Dictionary<string, object?>)ec[0];
+        Assert.Equal("scrubber", scrubber["id"]);
+        Assert.Equal("Converter", scrubber["category"]);
+        Assert.Equal("Scrubber", scrubber["title"]);
+        Assert.Equal(-0.104, (double)scrubber["ratePerSecond"]!, 12);
+        Assert.Equal(0.5, (double)((Dictionary<string, object?>)ec[1])["ratePerSecond"]!, 12);
+        Assert.False(brokers.ContainsKey("Oxygen"));
+    }
+
+    [Fact]
     public void BuildLifeSupport_emits_an_empty_map_rather_than_null_when_no_rates()
     {
         var ls = KerbalismCapture.BuildLifeSupport(new KerbalismSnapshot(), new List<ProcessRaw>());

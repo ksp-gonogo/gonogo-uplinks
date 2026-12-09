@@ -200,6 +200,7 @@ public class KerbalismWireParityTests
             [T("KerbalismLifeSupport")] = lifeSupport,
             [T("KerbalismHabitat")] = lifeSupport["habitat"],
             [T("KerbalismProcessEntry")] = Entry(lifeSupport["processes"], 0),
+            [T("KerbalismBrokerRate")] = Entry(Dict(lifeSupport["brokerRates"])["ElectricCharge"], 0),
 
             [T("KerbalismCrewEntry")] = crewEntry,
             [T("KerbalismCrewRule")] = Entry(Dict(crewEntry)["rules"], 0),
@@ -421,6 +422,13 @@ public class KerbalismWireParityTests
         Pressure = 1.0, Poisoning = 0.1, Shielding = 0.5, LivingSpace = 0.9,
         Comfort = 0.8, Volume = 12.0, Surface = 30.0,
         Rates = new Dictionary<string, double> { ["Food"] = -0.001 },
+        BrokerRates = new Dictionary<string, List<BrokerRateRaw>>
+        {
+            ["ElectricCharge"] = new()
+            {
+                new BrokerRateRaw { Id = "scrubber", Category = "Converter", Title = "Scrubber", Rate = -0.104 },
+            },
+        },
     };
 
     private static ProfileRaw Profile() => new ProfileRaw

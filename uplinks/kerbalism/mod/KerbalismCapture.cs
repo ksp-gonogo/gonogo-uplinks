@@ -38,7 +38,8 @@ namespace Gonogo.KerbalismUplink
             Func<string, double?> capacity,
             IEnumerable<string> rateResources,
             Func<string, double?> rate,
-            Func<bool?>? evaSafe = null)
+            Func<bool?>? evaSafe = null,
+            Func<string, List<BrokerRateRaw>?>? brokers = null)
         {
             var rates = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var name in rateResources)
@@ -46,6 +47,14 @@ namespace Gonogo.KerbalismUplink
                 var reading = rate(name);
                 if (reading.HasValue) rates[name] = reading.Value;
             }
+
+            var brokerRates = new Dictionary<string, List<BrokerRateRaw>>(StringComparer.Ordinal);
+            if (brokers != null)
+                foreach (var name in BrokerResources)
+                {
+                    var list = brokers(name);
+                    if (list != null) brokerRates[name] = list;
+                }
 
             return new KerbalismSnapshot
             {
@@ -61,6 +70,7 @@ namespace Gonogo.KerbalismUplink
                 ShieldingAmount = amount("Shielding"),
                 ShieldingCapacity = capacity("Shielding"),
                 Rates = rates,
+                BrokerRates = brokerRates,
                 Pressure = api("Pressure"),
                 Poisoning = api("Poisoning"),
                 Shielding = api("Shielding"),
@@ -71,6 +81,13 @@ namespace Gonogo.KerbalismUplink
                 EvaSafe = evaSafe?.Invoke(),
             };
         }
+
+        /// <summary>
+        /// The resources whose per-broker breakdown is read. Electric charge
+        /// alone: it is the resource whose rows Power Systems lists, and each
+        /// further name is one more list built per sample.
+        /// </summary>
+        public static readonly IReadOnlyList<string> BrokerResources = new[] { "ElectricCharge" };
 
         /// <summary>
         /// The amount held of each resource a rule consumes, which is what the
@@ -525,6 +542,22 @@ namespace Gonogo.KerbalismUplink
             if (ruleEnvModifiers != null)
                 foreach (var kv in ruleEnvModifiers) ruleModifierMap[kv.Key] = kv.Value;
 
+            var brokerMap = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (s.BrokerRates != null)
+                foreach (var kv in s.BrokerRates)
+                {
+                    var entries = new List<object>(kv.Value.Count);
+                    foreach (var b in kv.Value)
+                        entries.Add(new Dictionary<string, object?>
+                        {
+                            ["id"] = b.Id,
+                            ["category"] = b.Category,
+                            ["title"] = b.Title,
+                            ["ratePerSecond"] = b.Rate,
+                        });
+                    brokerMap[kv.Key] = entries;
+                }
+
             return new Dictionary<string, object?>
             {
                 ["rates"] = rateMap,
@@ -542,6 +575,7 @@ namespace Gonogo.KerbalismUplink
                 },
                 ["processes"] = procs,
                 ["ruleEnvModifiers"] = ruleModifierMap,
+                ["brokerRates"] = brokerMap,
                 ["asOfKerbalismUt"] = asOfUt,
             };
         }
@@ -911,5 +945,13 @@ namespace Gonogo.KerbalismUplink
         /// rule.</para>
         /// </summary>
         public Dictionary<string, double> Rates;
+
+        /// <summary>
+        /// Kerbalism's per-broker rates, keyed by resource name, for the names in
+        /// <see cref="KerbalismCapture.BrokerResources"/>. A resource whose list
+        /// could not be read is omitted, so the client falls back to its own
+        /// arithmetic for it. Null on a snapshot built without a broker reader.
+        /// </summary>
+        public Dictionary<string, List<BrokerRateRaw>>? BrokerRates;
     }
 }

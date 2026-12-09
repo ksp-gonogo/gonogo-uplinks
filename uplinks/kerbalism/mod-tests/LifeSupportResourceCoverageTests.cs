@@ -166,10 +166,11 @@ public class LifeSupportResourceCoverageTests
         // resource. A fifth fixed consumable cannot be added without failing here.
         // ruleEnvModifiers is keyed by RULE name, not a resource.
         // asOfUt is a timestamp for the whole reading, which names nothing.
+        // brokerRates is keyed by resource name like rates, never a fixed property.
         var payload = KerbalismCapture.BuildLifeSupport(new KerbalismSnapshot(), new List<ProcessRaw>());
 
         Assert.Equal(
-            new[] { "habitat", "processes", "ruleEnvModifiers", "rates", "asOfKerbalismUt" }
+            new[] { "habitat", "processes", "ruleEnvModifiers", "rates", "brokerRates", "asOfKerbalismUt" }
                 .OrderBy(k => k, System.StringComparer.Ordinal),
             payload.Keys.OrderBy(k => k, System.StringComparer.Ordinal).ToArray());
     }

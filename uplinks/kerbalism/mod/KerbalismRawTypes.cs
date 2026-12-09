@@ -185,6 +185,15 @@ namespace Gonogo.KerbalismUplink
         public int? ScanType;
     }
 
+    /// <summary>One entry of Kerbalism's <c>ResourceBrokers</c> list: the broker's info triple and the rate it moved.</summary>
+    public sealed class BrokerRateRaw
+    {
+        public string Id = "";
+        public string Category = "";
+        public string Title = "";
+        public double Rate;
+    }
+
     public sealed class ProcessRaw
     {
         public string Resource = "";

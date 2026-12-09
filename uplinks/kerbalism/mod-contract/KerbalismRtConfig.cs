@@ -121,6 +121,7 @@ public static class KerbalismRtConfig
             typeof(KerbalismResource),
             typeof(KerbalismHabitat),
             typeof(KerbalismProcessEntry),
+            typeof(KerbalismBrokerRate),
             typeof(KerbalismGreenhouseEntry),
             // kerbalism.crew + its nested per-rule survival shape
             typeof(KerbalismCrewEntry),

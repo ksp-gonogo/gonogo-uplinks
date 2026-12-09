@@ -5,6 +5,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf, magnitudeOr } from "@ksp-gonogo/ui-kit";
 import type {
+  KerbalismBrokerRate,
   KerbalismLifeSupport,
   KerbalismProcessDef,
   KerbalismProfile,
@@ -101,14 +102,22 @@ export function resourceFacts(
 
 /** One signed term in a resource's net rate. */
 export interface LedgerTerm {
-  /** Process name from the profile, rule name for a crew rule, or the part's title for a part producing the resource. */
+  /**
+   * Process name from the profile, rule name for a crew rule, the part's title
+   * for a part, or Kerbalism's own title for any other kind of consumer or
+   * producer it accounts for (solar panels, lights, comms, "Others").
+   */
   name: string;
-  kind: "process" | "rule" | "part";
-  /** Host part's flightID for a process or a producing part; undefined for a crew rule. */
+  kind: "process" | "rule" | "part" | "system";
+  /**
+   * The part's flightID for a part, and for a process when the ledger was
+   * built from the profile. Undefined for a crew rule, a system, and a process
+   * measured by Kerbalism, which groups every part running it into one rate.
+   */
   flightId?: number;
   /** Signed units/s. Negative consumes, positive produces. */
   ratePerSecond: number;
-  /** Process capacity, or crew count for a rule. What the rate was scaled by. */
+  /** Process capacity, or crew count for a rule, or 1. What the rate was scaled by. */
   scale: number;
 }
 
@@ -123,12 +132,12 @@ export interface Ledger {
    */
   reportedNet: number | undefined;
   /**
-   * reportedNet - derivedNet. The modifier product (pressure, lamps, radiation)
-   * scales each process at runtime and is not on the wire, so the terms are
-   * nominal, not actual. This residual is exactly how wrong they are, and a
-   * widget should surface it rather than hide it: a large residual means the
-   * breakdown is not to be trusted, which is a real thing to tell an operator.
-   * Undefined when there is no reported net to compare against.
+   * reportedNet - derivedNet: how far the terms fall short of the rate
+   * Kerbalism reports. Near zero when the terms are Kerbalism's own measured
+   * rates; larger when they are worked out from the profile, which cannot see
+   * how far Kerbalism throttled a process short of its inputs or output room.
+   * A large residual means the breakdown is not to be trusted. Undefined when
+   * there is no reported net to compare against.
    */
   residual: number | undefined;
 }
@@ -151,20 +160,27 @@ export interface LedgerInput {
   /** Head count aboard; crew rules scale by it. */
   crew: number;
   /**
-   * Parts the game reports producing the resource at a rate that no profile
-   * process accounts for, such as a solar panel. Kerbalism's own net includes
-   * them, so the ledger does too. A part already named by a process is skipped.
+   * Parts the game reports producing or drawing the resource through a stock
+   * module, such as a solar panel or a reaction wheel. Kerbalism's own net
+   * includes them, so the ledger does too. A part already named by a process
+   * is skipped.
    */
-  producers?: readonly LedgerProducer[];
+  parts?: readonly LedgerPart[];
 }
 
-/** One part producing a resource, at the rate the game reports for it. */
-export interface LedgerProducer {
+/** One part producing or drawing a resource, at the rate the game reports for it. */
+export interface LedgerPart {
   flightId: number;
   title: string;
-  /** Units/s, positive. */
+  /** Signed units/s. Negative draws, positive produces. */
   ratePerSecond: number;
 }
+
+/** Kerbalism's broker for every change a stock module made outside its own simulation. */
+const OTHERS_BROKER = "Others";
+
+/** The suffix Kerbalism puts on an interval rule's averaged broker id. */
+const AVERAGED_RULE_SUFFIX = "Avg";
 
 /**
  * Decompose one resource's net rate into the named, located terms it is a sum
@@ -177,8 +193,140 @@ export function buildLedger({
   profile,
   lifeSupport,
   crew,
-  producers,
+  parts,
 }: LedgerInput): Ledger {
+  const brokers = lifeSupport?.brokerRates?.[resource];
+  const terms = brokers
+    ? brokerTerms(brokers, profile, lifeSupport, crew, parts)
+    : profileTerms(resource, profile, lifeSupport, crew, parts);
+
+  terms.sort((a, b) => Math.abs(b.ratePerSecond) - Math.abs(a.ratePerSecond));
+  const derivedNet = terms.reduce((sum, t) => sum + t.ratePerSecond, 0);
+  const reported = lifeSupport?.rates?.[resource];
+  const reportedNet = magnitudeOf(reported) ?? undefined;
+  return {
+    resource,
+    terms,
+    derivedNet,
+    reportedNet,
+    residual: reportedNet === undefined ? undefined : reportedNet - derivedNet,
+  };
+}
+
+/**
+ * The terms from Kerbalism's own per-broker rates, which already carry every
+ * throttle Kerbalism applied, so they add up to the rate it reports.
+ *
+ * The "Others" broker is the net change stock modules made, so the parts the
+ * game reports a rate for are listed out of it and only what is left is shown
+ * as "Others". A part producing the resource is not listed while Kerbalism
+ * runs a solar panel broker: Kerbalism then produces the panels' output itself
+ * and the stock figure for the same panel is not a second source.
+ */
+function brokerTerms(
+  brokers: readonly KerbalismBrokerRate[],
+  profile: KerbalismProfile | undefined,
+  lifeSupport: KerbalismLifeSupport | undefined,
+  crew: number,
+  parts: readonly LedgerPart[] | undefined,
+): LedgerTerm[] {
+  const processNames = new Set(
+    (profile?.processes ?? []).map((p) => p.name).filter(Boolean),
+  );
+  const ruleNames = new Set(
+    (profile?.rules ?? []).map((r) => r.name).filter(Boolean),
+  );
+  const terms: LedgerTerm[] = [];
+  let others: { name: string; rate: number } | undefined;
+  let kerbalismSolar = false;
+
+  for (const broker of brokers) {
+    const rate = magnitudeOf(broker.ratePerSecond);
+    if (rate === null || rate === 0) continue;
+    const id = broker.id ?? "";
+    const title = broker.title || id || "unknown";
+    if (broker.category === "SolarPanel" && rate > 0) kerbalismSolar = true;
+    if (id === OTHERS_BROKER) {
+      others = { name: title, rate: (others?.rate ?? 0) + rate };
+      continue;
+    }
+    if (broker.category === "Converter" && processNames.has(id)) {
+      terms.push({
+        name: id,
+        kind: "process",
+        ratePerSecond: rate,
+        scale: runningCapacity(id, profile, lifeSupport),
+      });
+      continue;
+    }
+    const ruleName = id.endsWith(AVERAGED_RULE_SUFFIX)
+      ? id.slice(0, -AVERAGED_RULE_SUFFIX.length)
+      : id;
+    if (broker.category === "Kerbal" && ruleNames.has(ruleName)) {
+      terms.push({ name: ruleName, kind: "rule", ratePerSecond: rate, scale: crew });
+      continue;
+    }
+    terms.push({ name: title, kind: "system", ratePerSecond: rate, scale: 1 });
+  }
+
+  let unlisted = others?.rate ?? 0;
+  for (const part of parts ?? []) {
+    if (part.ratePerSecond === 0) continue;
+    if (part.ratePerSecond > 0 && kerbalismSolar) continue;
+    terms.push({
+      name: part.title,
+      kind: "part",
+      flightId: part.flightId,
+      ratePerSecond: part.ratePerSecond,
+      scale: 1,
+    });
+    unlisted -= part.ratePerSecond;
+  }
+  if (Math.abs(unlisted) >= UNLISTED_FLOOR) {
+    terms.push({
+      name: others?.name ?? OTHERS_BROKER,
+      kind: "system",
+      ratePerSecond: unlisted,
+      scale: 1,
+    });
+  }
+  return terms;
+}
+
+/**
+ * Below this many units/s, what is left of "Others" after the listed parts is
+ * rounding between two readings taken a step apart, not a consumer.
+ */
+const UNLISTED_FLOOR = 1e-4;
+
+/** Total capacity of the running controllers whose process is `name`. */
+function runningCapacity(
+  name: string,
+  profile: KerbalismProfile | undefined,
+  lifeSupport: KerbalismLifeSupport | undefined,
+): number {
+  const byModifier = processesByModifier(profile);
+  let total = 0;
+  for (const entry of lifeSupport?.processes ?? []) {
+    if (entry.broken === true || entry.running !== true) continue;
+    const def = entry.resource ? byModifier.get(entry.resource) : undefined;
+    if (def?.name === name) total += magnitudeOr(entry.capacity, 0);
+  }
+  return total;
+}
+
+/**
+ * The terms worked out from the profile: each running process's nominal rate
+ * times its capacity and live modifier product, each crew rule times head
+ * count. Used where Kerbalism sent no broker rates for the resource.
+ */
+function profileTerms(
+  resource: string,
+  profile: KerbalismProfile | undefined,
+  lifeSupport: KerbalismLifeSupport | undefined,
+  crew: number,
+  parts: readonly LedgerPart[] | undefined,
+): LedgerTerm[] {
   const byModifier = processesByModifier(profile);
   const terms: LedgerTerm[] = [];
 
@@ -243,30 +391,17 @@ export function buildLedger({
   }
 
   const processParts = new Set(terms.map((t) => t.flightId));
-  for (const producer of producers ?? []) {
-    if (producer.ratePerSecond <= 0 || processParts.has(producer.flightId)) {
-      continue;
-    }
+  for (const part of parts ?? []) {
+    if (part.ratePerSecond === 0 || processParts.has(part.flightId)) continue;
     terms.push({
-      name: producer.title,
+      name: part.title,
       kind: "part",
-      flightId: producer.flightId,
-      ratePerSecond: producer.ratePerSecond,
+      flightId: part.flightId,
+      ratePerSecond: part.ratePerSecond,
       scale: 1,
     });
   }
-
-  terms.sort((a, b) => Math.abs(b.ratePerSecond) - Math.abs(a.ratePerSecond));
-  const derivedNet = terms.reduce((sum, t) => sum + t.ratePerSecond, 0);
-  const reported = lifeSupport?.rates?.[resource];
-  const reportedNet = magnitudeOf(reported) ?? undefined;
-  return {
-    resource,
-    terms,
-    derivedNet,
-    reportedNet,
-    residual: reportedNet === undefined ? undefined : reportedNet - derivedNet,
-  };
+  return terms;
 }
 
 // ── The graph ───────────────────────────────────────────────────────────────

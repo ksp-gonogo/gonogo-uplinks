@@ -439,6 +439,30 @@ export interface KerbalismHabitat
 	*/
 	evaSafe?: boolean | null;
 }
+/**
+* One consumer or producer of a resource as Kerbalism accounts for it: a
+* process, a crew rule, a kind of part, or `"Others"` for the stock modules
+* Kerbalism does not run itself.
+*/
+export interface KerbalismBrokerRate
+{
+	/**
+	* Kerbalism's broker id. A process uses its profile name
+	* (`KerbalismProcessDef.name`), a crew rule its rule name, an averaged
+	* interval rule its rule name followed by `"Avg"`.
+	*/
+	id?: string | null;
+	/**
+	* Kerbalism's broker category: `Converter` for a process, `Kerbal` for a crew
+	* rule, `SolarPanel`, `VesselSystem`, `Comms`, `Science` and so on, `Unknown`
+	* for `"Others"`.
+	*/
+	category?: string | null;
+	/** The broker's title as Kerbalism displays it, localised. */
+	title?: string | null;
+	/** Signed units/s: positive produces, negative consumes. */
+	ratePerSecond?: Value<"units/s"> | null;
+}
 /** One ProcessController process (scrubber / recycler / fuel cell). */
 export interface KerbalismProcessEntry
 {
@@ -1483,6 +1507,23 @@ export interface KerbalismLifeSupport
 	* treat that as k = 1.0, same as a null `KerbalismProcessEntry.envModifier`.
 	*/
 	ruleEnvModifiers?: { [key: string]: Value<"1"> } | null;
+	/**
+	* Kerbalism's own breakdown of a resource's rate by consumer and producer,
+	* keyed by KSP resource name, from `KERBALISM.API.ResourceBrokers`. Each entry
+	* is the rate one broker actually moved over Kerbalism's last step, after
+	* Kerbalism throttled every process by the inputs it had and the room its
+	* outputs had, so the entries of one resource add up to the rate in
+	* `KerbalismLifeSupport.rates`. A broker groups by kind, not by part: every
+	* scrubber aboard is one entry.
+	*
+	* Changes made by stock modules outside Kerbalism (reaction wheels, stock
+	* generators) arrive as one entry with the id `"Others"`.
+	*
+	* A resource is absent when its breakdown was not read; only `ElectricCharge`
+	* is read today. A present empty list means Kerbalism reported no consumer or
+	* producer for it.
+	*/
+	brokerRates?: { [key: string]: KerbalismBrokerRate[] } | null;
 	/**
 	* Active Greenhouse parts on the vessel, if any (most vessels carry none, an
 	* empty/absent list is the normal case, not an error). Not yet populated by

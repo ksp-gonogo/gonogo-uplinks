@@ -1453,6 +1453,27 @@
   ],
   "otherPayloads": [
     {
+      "name": "KerbalismBrokerRate",
+      "fields": [
+        {
+          "name": "category",
+          "unit": "text"
+        },
+        {
+          "name": "id",
+          "unit": "text"
+        },
+        {
+          "name": "ratePerSecond",
+          "unit": "units/s"
+        },
+        {
+          "name": "title",
+          "unit": "text"
+        }
+      ]
+    },
+    {
       "name": "KerbalismIsruConverterExtension",
       "fields": [
         {

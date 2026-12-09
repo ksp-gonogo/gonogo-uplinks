@@ -114,6 +114,21 @@ describe("PowerFeed", () => {
     expect(screen.getByText("+0.06/s")).toBeTruthy();
   });
 
+  it("lists a part drawing electric charge and counts it in the derived net", async () => {
+    mount("ElectricCharge", [
+      {
+        id: "9",
+        name: "mk1-3pod",
+        title: "Mk1-3 Command Pod",
+        resources: { ElectricCharge: { flow: -0.03 } },
+        moduleStates: [],
+      },
+    ]);
+    await screen.findByText("Mk1-3 Command Pod");
+    // Water Recycler -0.01 plus the pod's reaction wheel -0.03
+    expect(screen.getByText("-0.04/s")).toBeTruthy();
+  });
+
   it("draws nothing while Power Systems shows another resource", () => {
     const container = mount("SolidFuel");
     expect(container.textContent).toBe("");

@@ -687,3 +687,126 @@ describe("wearRows", () => {
     });
   });
 });
+
+/**
+ * Kerbal X under Kerbalism, three crew, from the c69 frames. The profile
+ * figures are what Power Systems drew before Kerbalism's own rates reached the
+ * wire (scrubber -0.13, pressure control -0.04, climatization -0.10 in the
+ * 22:16:07 frame). Kerbalism had throttled two of them: the scrubber to what
+ * the crew breathed out (Oxygen slope, 83% of nominal) and pressure control to
+ * almost nothing with the cabin full. The measured stored-charge slope is the
+ * reported rate.
+ */
+describe("buildLedger from Kerbalism's broker rates", () => {
+  const EC = "ElectricCharge";
+  const ecRate = (n: number) => value("units/s", n);
+  const profile: KerbalismProfile = {
+    name: "Default",
+    resources: {},
+    rules: [
+      {
+        name: "climatization",
+        input: EC,
+        ratePerSecond: ecRate(0.1 / 3),
+      },
+    ],
+    processes: [
+      { name: "scrubber", modifiers: ["_Scrubber"], inputs: { [EC]: ecRate(0.13) } },
+      {
+        name: "pressure control",
+        modifiers: ["_PressureControl"],
+        inputs: { [EC]: ecRate(0.04) },
+      },
+    ],
+  };
+  const processes = [
+    { resource: "_Scrubber", title: "Scrubber", capacity: value("units", 1), running: true, broken: false, flightId: 11 },
+    { resource: "_PressureControl", title: "Pressure Control", capacity: value("units", 1), running: true, broken: false, flightId: 11 },
+  ] as KerbalismLifeSupport["processes"];
+  const broker = (id: string, category: string, title: string, rate: number) => ({
+    id,
+    category,
+    title,
+    ratePerSecond: ecRate(rate),
+  });
+
+  const frame = (reported: number, brokers?: ReturnType<typeof broker>[]) =>
+    ({
+      rates: { [EC]: ecRate(reported) },
+      processes,
+      ...(brokers ? { brokerRates: { [EC]: brokers } } : {}),
+    }) as KerbalismLifeSupport;
+
+  it("overstates the draw when worked out from the profile, which cannot see the throttle", () => {
+    const ledger = buildLedger({ resource: EC, profile, lifeSupport: frame(-0.198), crew: 3 });
+    expect(ledger.derivedNet).toBeCloseTo(-0.27, 6);
+    expect(Math.abs(ledger.residual ?? 0)).toBeGreaterThan(0.05);
+  });
+
+  it("adds up to the reported net from the throttled rates (22:16:07)", () => {
+    const ledger = buildLedger({
+      resource: EC,
+      profile,
+      lifeSupport: frame(-0.198, [
+        broker("scrubber", "Converter", "Scrubber", -0.104),
+        broker("pressure control", "Converter", "Pressure Control", -0.00002),
+        broker("climatization", "Kerbal", "Climatization", -0.09398),
+      ]),
+      crew: 3,
+    });
+    expect(Math.abs(ledger.derivedNet - -0.198)).toBeLessThan(0.005);
+    expect(ledger.terms.map((t) => [t.name, t.kind])).toEqual([
+      ["scrubber", "process"],
+      ["climatization", "rule"],
+      ["pressure control", "process"],
+    ]);
+    expect(ledger.terms[0].ratePerSecond).toBeCloseTo(-0.104, 6);
+    expect(ledger.terms[0].scale).toBe(1);
+    expect(ledger.terms[1].scale).toBe(3);
+  });
+
+  it("lists the pod's reaction wheel out of Kerbalism's stock remainder (22:13:28)", () => {
+    const ledger = buildLedger({
+      resource: EC,
+      profile,
+      lifeSupport: frame(-0.109, [
+        broker("scrubber", "Converter", "Scrubber", -0.104),
+        broker("Others", "Unknown", "Others", -0.005),
+      ]),
+      crew: 3,
+      parts: [{ flightId: 11, title: "Mk1-3 Command Pod", ratePerSecond: -0.003 }],
+    });
+    expect(Math.abs(ledger.derivedNet - -0.109)).toBeLessThan(0.005);
+    const pod = ledger.terms.find((t) => t.kind === "part");
+    expect(pod).toMatchObject({ name: "Mk1-3 Command Pod", flightId: 11 });
+    expect(pod?.ratePerSecond).toBeCloseTo(-0.003, 6);
+    const others = ledger.terms.find((t) => t.name === "Others");
+    expect(others?.ratePerSecond).toBeCloseTo(-0.002, 6);
+  });
+
+  it("does not list a panel's stock output again while Kerbalism produces it", () => {
+    const ledger = buildLedger({
+      resource: EC,
+      profile,
+      lifeSupport: frame(0.2, [
+        broker("scrubber", "Converter", "Scrubber", -0.104),
+        broker("SolarPanel", "SolarPanel", "Solar panel", 0.304),
+      ]),
+      crew: 3,
+      parts: [{ flightId: 7, title: "OX-STAT Photovoltaic Panels", ratePerSecond: 0.304 }],
+    });
+    expect(ledger.terms.some((t) => t.kind === "part")).toBe(false);
+    expect(ledger.terms.some((t) => t.name === "Others")).toBe(false);
+    expect(ledger.derivedNet).toBeCloseTo(0.2, 6);
+  });
+
+  it("keeps the profile arithmetic for a resource with no broker list", () => {
+    const lifeSupport = {
+      ...frame(-0.198),
+      brokerRates: { Oxygen: [broker("scrubber", "Converter", "Scrubber", -0.1)] },
+    } as KerbalismLifeSupport;
+    const ledger = buildLedger({ resource: EC, profile, lifeSupport, crew: 3 });
+    expect(ledger.derivedNet).toBeCloseTo(-0.27, 6);
+    expect(ledger.terms[0]).toMatchObject({ name: "scrubber", flightId: 11 });
+  });
+});

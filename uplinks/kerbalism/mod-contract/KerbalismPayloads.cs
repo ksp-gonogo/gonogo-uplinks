@@ -300,6 +300,39 @@ public class KerbalismHabitat
     public bool? EvaSafe { get; set; }
 }
 
+/// <summary>
+/// One consumer or producer of a resource as Kerbalism accounts for it: a
+/// process, a crew rule, a kind of part, or <c>"Others"</c> for the stock
+/// modules Kerbalism does not run itself.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbalismBrokerRate
+{
+    /// <summary>
+    /// Kerbalism's broker id. A process uses its profile name
+    /// (<see cref="KerbalismProcessDef.Name"/>), a crew rule its rule name, an
+    /// averaged interval rule its rule name followed by <c>"Avg"</c>.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Id { get; set; }
+    /// <summary>
+    /// Kerbalism's broker category: <c>Converter</c> for a process,
+    /// <c>Kerbal</c> for a crew rule, <c>SolarPanel</c>, <c>VesselSystem</c>,
+    /// <c>Comms</c>, <c>Science</c> and so on, <c>Unknown</c> for <c>"Others"</c>.
+    /// </summary>
+    [SitrepUnit(Units.Text)]
+    public string? Category { get; set; }
+    /// <summary>The broker's title as Kerbalism displays it, localised.</summary>
+    [SitrepUnit(Units.Text)]
+    public string? Title { get; set; }
+    /// <summary>Signed units/s: positive produces, negative consumes.</summary>
+    [SitrepUnit(Units.ResourceUnitsPerSecond)]
+    public double? RatePerSecond { get; set; }
+}
+
 /// <summary>One ProcessController process (scrubber / recycler / fuel cell).</summary>
 [SitrepContract]
 #if SITREP_CODEGEN
@@ -1362,6 +1395,23 @@ public class KerbalismLifeSupport
     /// </summary>
     [SitrepUnit(Units.Dimensionless)]
     public Dictionary<string, double>? RuleEnvModifiers { get; set; }
+    /// <summary>
+    /// Kerbalism's own breakdown of a resource's rate by consumer and producer,
+    /// keyed by KSP resource name, from <c>KERBALISM.API.ResourceBrokers</c>.
+    /// Each entry is the rate one broker actually moved over Kerbalism's last
+    /// step, after Kerbalism throttled every process by the inputs it had and
+    /// the room its outputs had, so the entries of one resource add up to the
+    /// rate in <see cref="Rates"/>. A broker groups by kind, not by part: every
+    /// scrubber aboard is one entry.
+    ///
+    /// <para>Changes made by stock modules outside Kerbalism (reaction wheels,
+    /// stock generators) arrive as one entry with the id <c>"Others"</c>.</para>
+    ///
+    /// <para>A resource is absent when its breakdown was not read; only
+    /// <c>ElectricCharge</c> is read today. A present empty list means Kerbalism
+    /// reported no consumer or producer for it.</para>
+    /// </summary>
+    public Dictionary<string, List<KerbalismBrokerRate>>? BrokerRates { get; set; }
     /// <summary>
     /// Active Greenhouse parts on the vessel, if any (most vessels carry none,
     /// an empty/absent list is the normal case, not an error). Not yet populated

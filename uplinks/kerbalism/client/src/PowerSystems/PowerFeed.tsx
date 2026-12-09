@@ -5,7 +5,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { magnitudeOf, Stack, Text, useWidgetScope } from "@ksp-gonogo/ui-kit";
 import { useMemo } from "react";
-import { buildLedger, type LedgerProducer } from "../ecosystem.js";
+import { buildLedger, type LedgerPart } from "../ecosystem.js";
 import { LedgerBody, LedgerReadingContext } from "../ShipSystems/index.js";
 import { SHIP_SYSTEMS } from "../processor.js";
 import { KERBALISM } from "../uplink.js";
@@ -13,9 +13,9 @@ import { KERBALISM } from "../uplink.js";
 const ELECTRIC_CHARGE = "ElectricCharge";
 
 /**
- * Kerbalism's own electric-charge ledger under Power Systems: the processes
- * and crew rules drawing it, the net rate Kerbalism reports, and what is
- * left over. Drawn only while Power Systems is showing electric charge, and
+ * Kerbalism's own electric-charge ledger under Power Systems: the processes,
+ * crew rules and parts producing or drawing it, the net rate Kerbalism
+ * reports, and what is left over. Drawn only while Power Systems is showing electric charge, and
  * only once Kerbalism has reported either a rate or a process for the craft.
  * Used by the Power Systems widget.
  */
@@ -31,12 +31,12 @@ function PowerFeed() {
     partsReading.state === "observed" || partsReading.state === "held"
       ? partsReading.value.parts
       : undefined;
-  const producers = useMemo<LedgerProducer[]>(() => {
-    const out: LedgerProducer[] = [];
+  const ledgerParts = useMemo<LedgerPart[]>(() => {
+    const out: LedgerPart[] = [];
     for (const part of parts ?? []) {
       const rate = magnitudeOf(part.resources[ELECTRIC_CHARGE]?.flow) ?? 0;
       const flightId = Number(part.id);
-      if (rate > 0 && Number.isFinite(flightId)) {
+      if (rate !== 0 && Number.isFinite(flightId)) {
         out.push({
           flightId,
           title: part.title ?? part.name,
@@ -54,10 +54,10 @@ function PowerFeed() {
             profile: ship.profile,
             lifeSupport: ship.lifeSupport,
             crew: ship.crew,
-            producers,
+            parts: ledgerParts,
           })
         : undefined,
-    [ship, producers],
+    [ship, ledgerParts],
   );
   if (scope?.resource !== ELECTRIC_CHARGE || !ledger) return null;
   if (ledger.terms.length === 0 && ledger.reportedNet === undefined) {

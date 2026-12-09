@@ -307,6 +307,32 @@ namespace Gonogo.KerbalismUplink
         public double? ApiResource(string method, Vessel v, string resource) =>
             AsDouble(InvokeVesselString(method, v, resource));
 
+        /// <summary>
+        /// Kerbalism's per-broker rates for one resource, from
+        /// <c>API.ResourceBrokers(Vessel, string)</c>, which returns each broker as
+        /// <c>KeyValuePair&lt;string[], double&gt;</c> with the info triple
+        /// (category, id, title). Null when the method is missing or throws, so
+        /// an unread breakdown is never carried as an empty one.
+        /// </summary>
+        public List<BrokerRateRaw>? ResourceBrokers(Vessel v, string resource)
+        {
+            if (InvokeVesselString("ResourceBrokers", v, resource) is not IEnumerable<KeyValuePair<string[], double>> list)
+                return null;
+            var result = new List<BrokerRateRaw>();
+            foreach (var kv in list)
+            {
+                var info = kv.Key;
+                result.Add(new BrokerRateRaw
+                {
+                    Category = info != null && info.Length > 0 ? info[0] ?? "" : "",
+                    Id = info != null && info.Length > 1 ? info[1] ?? "" : "",
+                    Title = info != null && info.Length > 2 ? info[2] ?? "" : "",
+                    Rate = kv.Value,
+                });
+            }
+            return result;
+        }
+
         private object? InvokeVessel(string method, Vessel v)
         {
             if (v == null || !H._apiVessel.TryGetValue(method, out var m)) return null;

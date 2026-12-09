@@ -658,7 +658,8 @@ namespace Gonogo.KerbalismUplink
                 Cap,
                 KerbalismCapture.ResourceNames(profile),
                 Rate,
-                () => _k.EvaSafe(v));
+                () => _k.EvaSafe(v),
+                res => _k.ResourceBrokers(v, res));
 
             var modifierCtx = _k.BeginModifierContext(v);
             List<ProcessRaw>? processes = null;

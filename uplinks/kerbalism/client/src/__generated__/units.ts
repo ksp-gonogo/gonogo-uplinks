@@ -108,6 +108,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     spaceAltitudeThreshold: "m",
     surfaceTemperature: "K",
   },
+  "KerbalismBrokerRate": {
+    category: "text",
+    id: "text",
+    ratePerSecond: "units/s",
+    title: "text",
+  },
   "KerbalismCrewEntry": {
     deathClockUt: "ut",
     experienceLevel: "count",
