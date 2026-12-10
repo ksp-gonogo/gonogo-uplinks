@@ -70,6 +70,18 @@ namespace Gonogo.RealAntennasUplink
             /// <summary>When the loan ended, or NaN while it lasts.</summary>
             public double SettledUt = double.NaN;
 
+            /// <summary>When the craft the dish was turned to was lost or docked into another, or NaN while it is still there.</summary>
+            public double PeerLeftUt = double.NaN;
+
+            /// <summary>
+            /// The aims RealAntennas itself moves the dish to when that craft goes:
+            /// its default when the craft is destroyed, recovered or terminated, and
+            /// the craft it docked into. A restore treats them as the borrowed aim.
+            /// </summary>
+            public List<RealAntennasTargetStepArgs> GameAims = new List<RealAntennasTargetStepArgs>();
+
+            public bool PeerLeft => !double.IsNaN(PeerLeftUt);
+
             public bool IsOpen => Outcome == RaBorrowOutcome.Open;
         }
 
@@ -204,6 +216,39 @@ namespace Gonogo.RealAntennasUplink
             _borrows[borrow.Id] = borrow;
             return borrow;
         }
+
+        /// <summary>
+        /// Records that a craft left: destroyed, recovered, terminated, or docked
+        /// into another. Every open loan turned to it, or to a craft RealAntennas
+        /// already moved the dish on to, is marked to be put back, and
+        /// <paramref name="gameAim"/> is what RealAntennas may have moved the dish
+        /// to in the same moment. Returns how many loans it marked.
+        /// </summary>
+        public int PeerLeft(string vesselGuid, RealAntennasTargetStepArgs gameAim, double ut)
+        {
+            var marked = 0;
+            foreach (var borrow in Open)
+            {
+                if (!TurnedTo(borrow, vesselGuid))
+                {
+                    continue;
+                }
+                if (!borrow.PeerLeft)
+                {
+                    borrow.PeerLeftUt = ut;
+                }
+                if (!borrow.GameAims.Any(aim => RaBorrowedAim.SameAim(aim, gameAim)))
+                {
+                    borrow.GameAims.Add(gameAim);
+                }
+                marked++;
+            }
+            return marked;
+        }
+
+        private static bool TurnedTo(Borrow borrow, string vesselGuid) =>
+            string.Equals(RaDishIds.VesselGuid(borrow.PeerId), vesselGuid, StringComparison.OrdinalIgnoreCase)
+            || borrow.GameAims.Any(aim => aim.Mode == RaTargetPlan.ModeVessel && string.Equals(aim.VesselId, vesselGuid, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Ends a loan. False when it was already over or never existed.</summary>
         public bool Settle(string recordId, RaBorrowOutcome outcome, double ut)

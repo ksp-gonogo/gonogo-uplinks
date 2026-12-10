@@ -4,8 +4,8 @@ namespace Gonogo.RealAntennasUplink
 {
     /// <summary>
     /// ConfigNode round trip for <see cref="RaRetargetRegister"/>: the save-wide default and every craft's own choice,
-    /// every open loan with what the dish must go back to, and each craft's last
-    /// finished loan. Loaded into the process's existing register, as the chains
+    /// every open loan with what the dish must go back to and whether its target
+    /// craft has left, and each craft's last finished loan. Loaded into the process's existing register, as the chains
     /// are, so a command handler registered once keeps writing to the register
     /// the current save is in.
     ///
@@ -20,6 +20,7 @@ namespace Gonogo.RealAntennasUplink
         private const string ChoiceNodeName = "CHOICE";
         private const string DefaultValueName = "allowByDefault";
         private const string PreviousNodeName = "PREVIOUS";
+        private const string GameAimNodeName = "GAME_AIM";
 
         public static void Save(RaRetargetRegister register, ConfigNode node)
         {
@@ -49,7 +50,15 @@ namespace Gonogo.RealAntennasUplink
                 {
                     loan.AddValue("settledUt", borrow.SettledUt.ToString("R", CultureInfo.InvariantCulture));
                 }
+                if (borrow.PeerLeft)
+                {
+                    loan.AddValue("peerLeftUt", borrow.PeerLeftUt.ToString("R", CultureInfo.InvariantCulture));
+                }
                 RaChainPersistence.WriteStep(loan.AddNode(PreviousNodeName), borrow.Previous);
+                foreach (var aim in borrow.GameAims)
+                {
+                    RaChainPersistence.WriteStep(loan.AddNode(GameAimNodeName), aim);
+                }
             }
         }
 
@@ -87,6 +96,20 @@ namespace Gonogo.RealAntennasUplink
                 {
                     settled = settledUt;
                 }
+                var peerLeft = double.NaN;
+                if (double.TryParse(loan.GetValue("peerLeftUt"), NumberStyles.Float, CultureInfo.InvariantCulture, out var peerLeftUt))
+                {
+                    peerLeft = peerLeftUt;
+                }
+                var gameAims = new System.Collections.Generic.List<RealAntennasTargetStepArgs>();
+                foreach (var aimNode in loan.GetNodes(GameAimNodeName))
+                {
+                    var aim = RaChainPersistence.ReadStep(aimNode);
+                    if (aim != null)
+                    {
+                        gameAims.Add(aim);
+                    }
+                }
                 register.Restore(new RaRetargetRegister.Borrow
                 {
                     Id = id!,
@@ -99,6 +122,8 @@ namespace Gonogo.RealAntennasUplink
                     TurnedUt = turnedUt,
                     Outcome = (RaBorrowOutcome)outcome,
                     SettledUt = settled,
+                    PeerLeftUt = peerLeft,
+                    GameAims = gameAims,
                 });
             }
         }

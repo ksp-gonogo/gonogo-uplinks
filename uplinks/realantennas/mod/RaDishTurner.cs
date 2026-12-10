@@ -25,7 +25,9 @@ namespace Gonogo.RealAntennasUplink
     /// peer.</para>
     ///
     /// <para><b>Restore writes only to a dish still aimed where the turn put it.</b>
-    /// If the operator aimed it meanwhile, their aim stands and nothing is written.
+    /// That includes the aim RealAntennas gives a dish whose target craft is
+    /// destroyed or docks (see <see cref="RaBorrowedAim"/>). If the operator aimed
+    /// it meanwhile, their aim stands and nothing is written.
     /// It goes through its own ungated path, because the operator-facing one
     /// re-runs tech gates and a target lookup either of which can refuse, and a
     /// restore that can be refused can strand the dish.</para>
@@ -101,7 +103,7 @@ namespace Gonogo.RealAntennasUplink
             }
             var now = _targeting.DescribeStep(site.Value.Antenna);
             var borrowed = AimAt(loan.PeerId);
-            if (now == null || borrowed == null || !SameAim(now, borrowed))
+            if (!RaBorrowedAim.StillBorrowed(now, borrowed, loan.GameAims))
             {
                 _register.Settle(loan.Id, RaBorrowOutcome.Taken, ut);
                 return true;
@@ -116,15 +118,20 @@ namespace Gonogo.RealAntennasUplink
         }
 
         /// <summary>
-        /// Main thread, every tick: puts back any dish borrowed longer than a turn
-        /// lasts. A loan survives a quit, a rewind or a network event that was lost,
-        /// and this is what stops any of them leaving a dish on a borrowed aim.
+        /// Main thread, every tick: puts back any dish whose target craft has left,
+        /// and any dish borrowed longer than a turn lasts. A loan survives a quit, a
+        /// rewind or a network event that was lost, and this is what stops any of
+        /// them leaving a dish on a borrowed aim.
+        ///
+        /// <para>A dish whose target left is put back on the first tick after, while
+        /// the aim RealAntennas gave it in that moment is still the one on it. Later,
+        /// that same aim may be one the operator chose.</para>
         /// </summary>
         internal void Evaluate(double ut)
         {
             foreach (var loan in new List<RaRetargetRegister.Borrow>(_register.Open))
             {
-                if (ut - loan.TurnedUt > OrphanSeconds || ut < loan.TurnedUt)
+                if (loan.PeerLeft || ut - loan.TurnedUt > OrphanSeconds || ut < loan.TurnedUt)
                 {
                     try
                     {
@@ -136,6 +143,65 @@ namespace Gonogo.RealAntennasUplink
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Subscribes to the game events on which RealAntennas re-aims a dish whose
+        /// target craft has gone, so a loan turned to that craft knows the aim
+        /// RealAntennas may give it and is put back on the next tick.
+        /// </summary>
+        internal void Watch()
+        {
+            GameEvents.onVesselWillDestroy.Add(OnVesselWillDestroy);
+            GameEvents.onVesselRecovered.Add(OnVesselRecovered);
+            GameEvents.onVesselTerminated.Add(OnVesselTerminated);
+            GameEvents.onPartCouple.Add(OnPartCouple);
+        }
+
+        private void OnVesselWillDestroy(Vessel vessel)
+        {
+            if (vessel != null)
+            {
+                PeerGone(vessel.id);
+            }
+        }
+
+        private void OnVesselRecovered(ProtoVessel proto, bool quick)
+        {
+            if (proto != null)
+            {
+                PeerGone(proto.vesselID);
+            }
+        }
+
+        private void OnVesselTerminated(ProtoVessel proto)
+        {
+            if (proto != null)
+            {
+                PeerGone(proto.vesselID);
+            }
+        }
+
+        /* A craft that docks is destroyed without dying, so docking is told by this event alone: the "from" craft merges into the "to" one. */
+        private void OnPartCouple(GameEvents.FromToAction<Part, Part> action)
+        {
+            var from = action.from == null ? null : action.from.vessel;
+            var into = action.to == null ? null : action.to.vessel;
+            if (from == null || into == null || from == into)
+            {
+                return;
+            }
+            _register.PeerLeft(from.id.ToString(), RaBorrowedAim.Craft(into.id.ToString()), Planetarium.GetUniversalTime());
+        }
+
+        private void PeerGone(Guid vessel)
+        {
+            var home = Planetarium.fetch == null ? null : Planetarium.fetch.Home;
+            if (home == null)
+            {
+                return;
+            }
+            _register.PeerLeft(vessel.ToString(), RaBorrowedAim.GameDefault(home.name, home.Radius), Planetarium.GetUniversalTime());
         }
 
         /// <summary>A chain that was held while its dish was lent gets its full settle time before it walks on.</summary>
@@ -258,23 +324,5 @@ namespace Gonogo.RealAntennasUplink
         }
 
         private static double Normalised(double longitude) => longitude < -180.0 ? longitude + 360.0 : longitude > 180.0 ? longitude - 360.0 : longitude;
-
-        /// <summary>Whether two aims are the same place, to the precision a target is saved at.</summary>
-        internal static bool SameAim(RealAntennasTargetStepArgs a, RealAntennasTargetStepArgs b)
-        {
-            if (!string.Equals(a.Mode, b.Mode, StringComparison.Ordinal))
-            {
-                return false;
-            }
-            if (a.Mode == RaTargetPlan.ModeVessel)
-            {
-                return string.Equals(a.VesselId, b.VesselId, StringComparison.OrdinalIgnoreCase);
-            }
-            return Close(a.Latitude, b.Latitude) && Close(a.Longitude, b.Longitude) && Close(a.Altitude, b.Altitude)
-                && string.Equals(a.BodyName, b.BodyName, StringComparison.Ordinal);
-        }
-
-        private static bool Close(double? a, double? b) =>
-            a != null && b != null && Math.Abs(a.Value - b.Value) <= 1e-3 * Math.Max(1.0, Math.Abs(b.Value));
     }
 }

@@ -66,6 +66,7 @@
     <Compile Include="..\mod\RaStationBodies.cs" />
     <Compile Include="..\mod\RaRetargetModel.cs" />
     <Compile Include="..\mod\RaRetargetRegister.cs" />
+    <Compile Include="..\mod\RaBorrowedAim.cs" />
     <Compile Include="..\mod\RaReflection.cs" />
     <!-- RaDegrade is RA's answer to the comms seam's quality question. It is
          handed the reading the backend already took rather than taking one, so

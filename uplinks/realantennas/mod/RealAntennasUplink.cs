@@ -242,6 +242,7 @@ namespace Gonogo.RealAntennasUplink
             // comment describes, and here it would be total: an operator would
             // believe they had a fallback and the craft would sit dark.
             _turner = new RaDishTurner(_ra, _targeting, _retargets, RaChainScenario.Chains);
+            _turner.Watch();
             _chainWalk = new RaChains(_ra, _targeting, RaChainScenario.Chains, _retargets);
             host.AddSampledSource(CaptureChainsOnMain, HandleChainsOnCourier);
             host.AddSampledSource(CaptureRetargetingOnMain, HandleRetargetingOnCourier, RetargetingTopic);
