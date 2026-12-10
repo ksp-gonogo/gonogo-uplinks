@@ -95,6 +95,7 @@ namespace GonogoRp1Uplink.Tests
     /// for a method an RP-1 release reshaped and production still matches in
     /// both shapes. Either one present is a pass.
     /// </param>
+    /// <param name="Since">As on <see cref="Rp1MemberTarget"/>.</param>
     public sealed record Rp1MethodTarget(
         string Assembly,
         string Type,
@@ -103,7 +104,8 @@ namespace GonogoRp1Uplink.Tests
         bool Static,
         string CallSite,
         bool Public = true,
-        int? FallbackArity = null);
+        int? FallbackArity = null,
+        Version? Since = null);
 
     /// <summary>
     /// A constructor the Uplink invokes, matched by arity the way production
@@ -129,7 +131,8 @@ namespace GonogoRp1Uplink.Tests
         string? FirstParameterType = null);
 
     /// <summary>An enum member the Uplink names to Enum.Parse, so a rename is an immediate throw.</summary>
-    public sealed record Rp1EnumMemberTarget(string Assembly, string Type, string Member, string CallSite);
+    /// <param name="Since">As on <see cref="Rp1MemberTarget"/>.</param>
+    public sealed record Rp1EnumMemberTarget(string Assembly, string Type, string Member, string CallSite, Version? Since = null);
 
     /// <summary>
     /// Every RP-1 member the Uplink reaches by string, enumerated from the
@@ -224,6 +227,11 @@ namespace GonogoRp1Uplink.Tests
             // config resolve, which is what routes the purchase through RP-1's
             // unlock credit rather than RealFuels' raw price.
             new Rp1TypeTarget(Rp0, "RP0.Harmony.RFECMPatcher", "Rp1PartConfigs"),
+            // Asked for its Kerbalism experiment entry costs, which RP-1 4.9 added
+            // to the integrate button's config check.
+            new Rp1TypeTarget(Rp0, "RP0.VesselBuildValidator", "Rp1PartConfigs", Since: Rp1v49),
+            // The backup save RP-1 4.9 writes before its own Program accept.
+            new Rp1TypeTarget(Rp0, "RP0.BackupSaves", "Rp1StrategyWrites", Since: Rp1v49),
             new Rp1TypeTarget(Rp0, "RP0.ReconRolloutProject", "Rp1VehicleCommands"),
             new Rp1TypeTarget(Rp0, "RP0.LaunchComplex", "Rp1VehicleCommands"),
             new Rp1TypeTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "Rp1Pricing"),
@@ -352,6 +360,7 @@ namespace GonogoRp1Uplink.Tests
             // the member is pinned rather than the absence of it inferred.
             new Rp1EnumMemberTarget(Rp0, "RP0.ReconRolloutProject+RolloutReconType", "Reconditioning", "Rp1ComplexLifecycleCommands"),
             new Rp1EnumMemberTarget(Rp0, "RP0.TransactionReasonsRP0", "VesselPurchase", "Rp1Pricing"),
+            new Rp1EnumMemberTarget(Rp0, "RP0.BackupSaves+Kind", "Program", "Rp1StrategyWrites", Since: Rp1v49),
             new Rp1EnumMemberTarget(Rp0, "RP0.CurrencyRP0", "Funds", "Rp1Pricing"),
             // The two reasons a head is quoted under. Not a matched pair in RP-1's
             // numbering: HiringResearchers is bit 3 and HiringEngineers is bit 30,
@@ -583,6 +592,10 @@ namespace GonogoRp1Uplink.Tests
              * type, so arity here only proves a member of that name exists.
              */
             new Rp1MethodTarget(Rp0, "RP0.ECMHelper", "FindUnlockCost", 1, true, "Rp1PartUnlockCommands"),
+            // Private: the part-config check invokes RP-1's own entry-cost errors
+            // for a Kerbalism Configure module rather than reproducing them.
+            new Rp1MethodTarget(Rp0, "RP0.VesselBuildValidator", "GetConfigureEntryCostErrors", 1, true, "Rp1PartConfigs", Public: false, Since: Rp1v49),
+            new Rp1MethodTarget(Rp0, "RP0.BackupSaves", "Create", 2, true, "Rp1StrategyWrites", Since: Rp1v49),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "GetPartsWithPurchasability", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "UnlockExperimentalParts", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "RunQuery", 4, true, "Rp1Pricing"),
@@ -965,6 +978,10 @@ namespace GonogoRp1Uplink.Tests
             ["typesAvailable"] = "RealFuels' ModuleFuelTanks.typesAvailable, which its OnAwake copies from the prefab only in the editor and in flight and the part-config check puts back",
             ["density"] = "ProceduralParts' and ProceduralFairings' stringer density, given the editor's default by the part-config check where the craft left it unset",
             ["minDensity"] = "the same two modules' minimum density, the default the editor gives an unset one",
+            ["data"] = "Kerbalism's Configure.data, the setups archive its OnStart parses and the part-config check parses where OnStart has not run",
+            ["cfg"] = "Kerbalism's Configure.cfg, the persisted selection archive, parsed the same way",
+            ["setups"] = "Kerbalism's Configure.setups, the list its OnStart fills and RP-1's entry-cost check reads",
+            ["selected"] = "Kerbalism's Configure.selected, the selected setup names its OnStart fills and RP-1's entry-cost check reads",
         };
 
         /// <summary>
@@ -1710,6 +1727,15 @@ namespace GonogoRp1Uplink.Tests
                 members.Add(new Rp1MemberTarget(Rp0, type, member, reader, @static, Research, Until: Rp1v49));
 
             Since49("RP0.SCMSaveSettings", "Instance", Rp1Reader.Presence, @static: true);
+
+            // RP-1's own entry-cost errors, each read and its purchase invoked as
+            // RP-1's integrate button does.
+            const string Configs = "Rp1PartConfigs";
+            const string ConfigError = "RP0.VesselBuildValidator+PartConfigValidationError";
+            members.Add(new Rp1MemberTarget(Rp0, ConfigError, "Error", Rp1Reader.Text, false, Configs, Since: Rp1v49));
+            members.Add(new Rp1MemberTarget(Rp0, ConfigError, "CanBeResolved", Rp1Reader.Bool, false, Configs, Since: Rp1v49));
+            members.Add(new Rp1MemberTarget(Rp0, ConfigError, "CostToResolve", Rp1Reader.Numeric, false, Configs, Since: Rp1v49));
+            members.Add(new Rp1MemberTarget(Rp0, ConfigError, "Resolve", Rp1Reader.Presence, false, Configs, Since: Rp1v49));
             Since49("RP0.SCMSaveSettings", "Enabled", Rp1Reader.Bool);
             Since49("RP0.SCMSaveSettings", "TechUnlockTimes", Rp1Reader.Bool);
             Since49("RP0.SCMSaveSettings", "BuildTimes", Rp1Reader.Bool);

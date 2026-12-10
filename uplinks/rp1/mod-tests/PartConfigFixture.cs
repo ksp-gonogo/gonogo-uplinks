@@ -179,3 +179,145 @@ namespace RP0.Harmony
         internal static string? techNode;
     }
 }
+
+namespace KERBALISM
+{
+    /// <summary>
+    /// Kerbalism's archive reader, reduced to the two loads Configure.OnStart
+    /// makes. The wire format is this fixture's own: the code under test only
+    /// ever hands a string to the constructor and reads it back through Load.
+    /// </summary>
+    public sealed class ReadArchive
+    {
+        private readonly Queue<string> _items;
+
+        public ReadArchive(string data)
+        {
+            _items = new Queue<string>(data.Length == 0 ? new string[0] : data.Split('|'));
+        }
+
+        /// <summary>The archive a fixture writes, read back by <see cref="ReadArchive"/>.</summary>
+        public static string Write(params string[] items) => string.Join("|", items);
+
+        public void Load(out int integer) => integer = int.Parse(_items.Dequeue(), System.Globalization.CultureInfo.InvariantCulture);
+
+        public void Load(out string text) => text = _items.Dequeue();
+    }
+
+    /// <summary>One Kerbalism setup, reduced to what the entry-cost check reads.</summary>
+    public sealed class ConfigureSetup
+    {
+#pragma warning disable IDE1006
+        public string name;
+
+        public string title;
+#pragma warning restore IDE1006
+
+        public ConfigureSetup(ReadArchive archive)
+        {
+            archive.Load(out name);
+            archive.Load(out title);
+        }
+    }
+
+    /// <summary>
+    /// Kerbalism's Configure module, reduced to its persisted fields and the two
+    /// lists OnStart parses out of them. A module loaded off screen has run
+    /// Awake and Load only, so <c>setups</c> is null until something parses it.
+    /// </summary>
+    public sealed class Configure
+    {
+#pragma warning disable IDE1006
+        public string data = string.Empty;
+
+        public string? cfg;
+
+        public List<string>? selected;
+#pragma warning restore IDE1006
+
+#pragma warning disable IDE0044, CS0649
+        private List<ConfigureSetup>? setups;
+#pragma warning restore IDE0044, CS0649
+
+        public List<ConfigureSetup>? Setups() => setups;
+
+        /// <summary>A module as a craft file loads it: the prefab's setups in <c>data</c>, the selection in <c>cfg</c>.</summary>
+        public static Configure Loaded(string[] setups, params string[] selected)
+        {
+            var data = new List<string> { (setups.Length / 2).ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            data.AddRange(setups);
+            var cfg = new List<string> { selected.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            cfg.AddRange(selected);
+            return new Configure { data = ReadArchive.Write(data.ToArray()), cfg = ReadArchive.Write(cfg.ToArray()) };
+        }
+    }
+}
+
+namespace RP0
+{
+    /// <summary>
+    /// RP-1 4.9's validator, reduced to the one private static the walk invokes.
+    /// It answers from <see cref="EntryCosts"/>, keyed by setup name, for each
+    /// selected setup, and like RP-1's own it sees nothing on a module whose
+    /// setups or selection are unset.
+    /// </summary>
+    public class VesselBuildValidator
+    {
+        /// <summary>The unpaid entry cost of each setup's experiments, by setup name.</summary>
+        public static readonly Dictionary<string, double> EntryCosts = new Dictionary<string, double>();
+
+        /// <summary>The setups whose entry cost RP-1's purchase was asked to pay, in order.</summary>
+        public static readonly List<string> Purchased = new List<string>();
+
+        /// <summary>Whether RP-1's purchase reports success.</summary>
+        public static bool PurchaseSucceeds = true;
+
+        public static void Reset()
+        {
+            EntryCosts.Clear();
+            Purchased.Clear();
+            PurchaseSucceeds = true;
+        }
+
+        private class PartConfigValidationError
+        {
+            public string? Error { get; set; }
+
+            public bool CanBeResolved { get; set; }
+
+            public float CostToResolve { get; set; }
+
+            public Func<bool>? Resolve { get; set; }
+        }
+
+        private static IEnumerable<PartConfigValidationError> GetConfigureEntryCostErrors(KERBALISM.Configure configure)
+        {
+            var setups = configure.Setups();
+            if (setups == null || configure.selected == null)
+            {
+                yield break;
+            }
+            foreach (var setup in setups)
+            {
+                if (!configure.selected.Contains(setup.name)
+                    || !EntryCosts.TryGetValue(setup.name, out var cost)
+                    || cost <= 0.0)
+                {
+                    continue;
+                }
+                var name = setup.name;
+                yield return new PartConfigValidationError
+                {
+                    Error = "pay entry cost for " + setup.title,
+                    CanBeResolved = true,
+                    CostToResolve = (float)cost,
+                    Resolve = () =>
+                    {
+                        Purchased.Add(name);
+                        return PurchaseSucceeds;
+                    },
+                };
+            }
+        }
+    }
+}

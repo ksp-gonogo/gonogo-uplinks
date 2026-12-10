@@ -1554,7 +1554,8 @@ namespace GonogoRp1Uplink
 
         /// <summary>
         /// What one more pad at this complex would cost, asked of RP-1's own cost
-        /// model rather than recomputed here.
+        /// model rather than recomputed here, at the specification a pending
+        /// renovation will leave it with when one is queued.
         ///
         /// <para>Null for a hangar, which has no pad, and null whenever RP-1 will
         /// not price one. A control reading this must refuse to quote on null: a
@@ -1566,7 +1567,7 @@ namespace GonogoRp1Uplink
             {
                 return null;
             }
-            var spec = Member(lc, "Stats");
+            var spec = Rp1LcCostModel.NewPadSpec(lc);
             return spec == null
                 ? null
                 : Rp1LcCostModel.PadCostFor(spec, Rp1LcCostModel.AdditionalPadCostMult(_database));

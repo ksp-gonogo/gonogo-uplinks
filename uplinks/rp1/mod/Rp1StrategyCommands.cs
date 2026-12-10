@@ -216,6 +216,7 @@ namespace GonogoRp1Uplink
                 return gate;
             }
 
+            Rp1StrategyWrites.BackupBeforeProgramAccept(strategy);
             var result = Commit(strategy, handler, true, inAdmin == true, null);
             if (!result.Success) PutSpeedBack();
             return result;

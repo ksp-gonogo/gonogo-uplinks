@@ -357,6 +357,32 @@ namespace GonogoRp1Uplink
         }
 
         /// <summary>
+        /// The specification a new pad at this complex is levelled and priced
+        /// from, as RP-1's New Pad window reads it: the pending renovation's
+        /// <c>lcData</c> while a modification of this complex is queued at its
+        /// centre, otherwise the complex's own <c>Stats</c>. Null when neither can
+        /// be read.
+        /// </summary>
+        public static object? NewPadSpec(object complex)
+        {
+            var id = Rp1Types.ReadGuidString(complex, "ID");
+            foreach (var project in Rp1Types.Enumerate(Rp1Types.Member(Rp1Types.Member(complex, "KSC"), "LCConstructions")))
+            {
+                if (Rp1Types.ReadBool(project, "isModify") == true
+                    && id != null
+                    && string.Equals(Rp1Types.ReadGuidString(project, "lcID"), id, StringComparison.OrdinalIgnoreCase))
+                {
+                    var pending = Rp1Types.Member(project, "lcData");
+                    if (pending != null)
+                    {
+                        return pending;
+                    }
+                }
+            }
+            return Rp1Types.Member(complex, "Stats");
+        }
+
+        /// <summary>
         /// What one extra pad costs at a complex already built to this
         /// specification.
         ///
