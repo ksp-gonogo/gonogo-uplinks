@@ -40,9 +40,13 @@ namespace Gonogo.ScansatUplink
     /// </summary>
     public static class VersionGuard
     {
-        /// <summary>Pinned known-good range per §3: SCANsat 20.x-21.x.</summary>
+        /// <summary>
+        /// The SCANsat majors whose members, SCANtype values and saved coverage
+        /// format this Uplink has been checked against: 20.x to 22.x. A new major
+        /// is accepted only after the same check.
+        /// </summary>
         public const int MinKnownGoodMajor = 20;
-        public const int MaxKnownGoodMajor = 21;
+        public const int MaxKnownGoodMajor = 22;
 
         private static readonly (string EnumValueName, short Expected)[] ExpectedScanTypeValues =
         {
@@ -58,11 +62,10 @@ namespace Gonogo.ScansatUplink
             }
 
             Version? asmVersion = scanSatAssembly.GetName().Version;
-            if (asmVersion != null &&
-                (asmVersion.Major < MinKnownGoodMajor || asmVersion.Major > MaxKnownGoodMajor))
+            VersionGuardResult range = ProbeVersion(asmVersion);
+            if (!range.IsAvailable)
             {
-                return VersionGuardResult.Fail(
-                    $"SCANsat {asmVersion} outside known-good range {MinKnownGoodMajor}.x-{MaxKnownGoodMajor}.x");
+                return range;
             }
 
             Type[] allTypes;
@@ -76,6 +79,24 @@ namespace Gonogo.ScansatUplink
             }
 
             return ProbeTypes(allTypes, asmVersion);
+        }
+
+        /// <summary>
+        /// The version half of <see cref="Probe(Assembly?)"/>: refuses a SCANsat
+        /// whose assembly major lies outside the range whose members and saved
+        /// format have been checked. A null version passes, leaving the member
+        /// probe to decide.
+        /// </summary>
+        public static VersionGuardResult ProbeVersion(Version? asmVersion)
+        {
+            if (asmVersion != null &&
+                (asmVersion.Major < MinKnownGoodMajor || asmVersion.Major > MaxKnownGoodMajor))
+            {
+                return VersionGuardResult.Fail(
+                    $"SCANsat {asmVersion} outside known-good range {MinKnownGoodMajor}.x-{MaxKnownGoodMajor}.x");
+            }
+
+            return VersionGuardResult.Ok;
         }
 
         /// <summary>

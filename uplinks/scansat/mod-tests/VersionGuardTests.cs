@@ -1,3 +1,4 @@
+using System;
 using Gonogo.ScansatUplink;
 using Xunit;
 using Good = GonogoScansatUplink.Tests.Fakes.Good;
@@ -13,6 +14,33 @@ namespace GonogoScansatUplink.Tests
 
             Assert.False(result.IsAvailable);
             Assert.Contains("not loaded", result.Reason);
+        }
+
+        [Theory]
+        [InlineData(21, 1)]
+        [InlineData(22, 1)]
+        public void ProbeVersion_KnownGoodMajor_IsAccepted(int major, int minor)
+        {
+            var result = VersionGuard.ProbeVersion(new Version(major, minor, 0, 0));
+
+            Assert.True(result.IsAvailable, result.Reason);
+        }
+
+        [Fact]
+        public void ProbeVersion_UnknownFutureMajor_IsRefused()
+        {
+            var result = VersionGuard.ProbeVersion(new Version(VersionGuard.MaxKnownGoodMajor + 1, 0, 0, 0));
+
+            Assert.False(result.IsAvailable);
+            Assert.Contains("outside known-good range", result.Reason);
+        }
+
+        [Fact]
+        public void ProbeVersion_OlderThanKnownGood_IsRefused()
+        {
+            var result = VersionGuard.ProbeVersion(new Version(VersionGuard.MinKnownGoodMajor - 1, 0, 0, 0));
+
+            Assert.False(result.IsAvailable);
         }
 
         [Fact]
