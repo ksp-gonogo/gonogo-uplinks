@@ -319,12 +319,29 @@ describe("ScanningComponent", () => {
     expect(screen.getByText("(undetected)")).toBeInTheDocument();
   });
 
-  it("renders the biome readout from vessel.surface once the vessel is on a body", async () => {
-    renderScanning(<ScanningComponent config={{}} id="scanning" />);
+  it("captions the live view with the biome under the vessel, beside the body name", async () => {
+    const { container } = renderScanning(
+      <ScanningComponent config={{}} id="scanning" />,
+    );
     act(() => {
       transport.emit("scansat.available", true);
       transport.emit("trackingStation.bodies", SYSTEM_BODIES);
       transport.emit("vessel.identity", VESSEL_IDENTITY_AT_KERBIN);
+      transport.emit("vessel.surface", { biome: "Highlands" });
+    });
+    await waitFor(() =>
+      expect(visibleText(container)).toContain("Kerbin · Highlands"),
+    );
+    const headings = [...container.querySelectorAll("h4")].map(
+      (h) => h.textContent,
+    );
+    expect(headings[0]).toBe("Live view");
+  });
+
+  it("keeps the biome readout when no body is known to draw the live view for", async () => {
+    renderScanning(<ScanningComponent config={{}} id="scanning" />);
+    act(() => {
+      transport.emit("scansat.available", true);
       transport.emit("vessel.surface", { biome: "Highlands" });
     });
     await waitFor(() =>

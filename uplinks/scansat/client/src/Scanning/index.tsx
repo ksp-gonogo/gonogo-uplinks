@@ -211,39 +211,25 @@ function ScanningComponent({
       <Panel
         panelTitle="Scanning"
         sections={[
-          biome ? (
-            <Section key="biome">
-              <Card>
-                <Text size="sm">Biome: {biome}</Text>
-              </Card>
-            </Section>
-          ) : null,
-
-          body ? (
+          body || biome ? (
             <Section key="live" title="Live view">
-              <MinimapForActiveVessel body={body} />
+              {body ? (
+                <MinimapForActiveVessel
+                  body={body}
+                  biome={biome ?? undefined}
+                />
+              ) : (
+                <Text size="sm">Biome: {biome}</Text>
+              )}
             </Section>
           ) : null,
 
-          <Section key="coverage" title={`Coverage: ${bodyName ?? "?"}`}>
-            {bodyName ? (
-              <Stack gap="caption">
-                {DISPLAY_SCAN_TYPES.map((type) => (
-                  <LockScope
-                    key={type}
-                    fallback={(lock) => (
-                      <LockedCoverageRow scanType={type} lock={lock} />
-                    )}
-                  >
-                    <CoverageRow bodyName={bodyName} scanType={type} />
-                  </LockScope>
-                ))}
-              </Stack>
-            ) : (
-              <EmptyState>No active body.</EmptyState>
-            )}
-          </Section>,
-
+          /*
+           * Scanning vessels comes second so that, once the panel lays its
+           * sections out in columns, it sits beside the map: a row is as tall as
+           * its tallest cell, and a short section in the map's row leaves an empty
+           * block under it.
+           */
           <Section key="vessels" title="Scanning vessels">
             {scanningVessels && scanningVessels.length > 0 ? (
               <Stack gap="related-comfortable">
@@ -333,6 +319,25 @@ function ScanningComponent({
               </Stack>
             ) : (
               <EmptyState>No vessels tracked by SCANsat yet.</EmptyState>
+            )}
+          </Section>,
+
+          <Section key="coverage" title={`Coverage: ${bodyName ?? "?"}`}>
+            {bodyName ? (
+              <Stack gap="caption">
+                {DISPLAY_SCAN_TYPES.map((type) => (
+                  <LockScope
+                    key={type}
+                    fallback={(lock) => (
+                      <LockedCoverageRow scanType={type} lock={lock} />
+                    )}
+                  >
+                    <CoverageRow bodyName={bodyName} scanType={type} />
+                  </LockScope>
+                ))}
+              </Stack>
+            ) : (
+              <EmptyState>No active body.</EmptyState>
             )}
           </Section>,
 

@@ -48,6 +48,8 @@ export interface MinimapProps {
   vesselLat: number | undefined;
   /** Active vessel sub-point longitude in degrees, undefined when unknown. */
   vesselLon: number | undefined;
+  /** KSP's biome name under the vessel, shown beside the body name. Omitted when unknown. */
+  biome?: string;
 }
 
 /** Upper bound on the square minimap edge; shrinks to fit narrow panels. */
@@ -62,6 +64,7 @@ export function Minimap({
   body,
   vesselLat,
   vesselLon,
+  biome,
 }: Readonly<MinimapProps>) {
   // The minimap paints from the same masks GroundTrack does, and can be on a dashboard with no GroundTrack to fill them.
   useScanCoverageSync(body);
@@ -212,7 +215,10 @@ export function Minimap({
         aria-label={`Live scan view centred on ${body.name}`}
       />
       <MinimapLabel>
-        <strong>{body.name}</strong>
+        <span>
+          <strong>{body.name}</strong>
+          {biome ? ` · ${biome}` : null}
+        </span>
         {vesselLat !== undefined && vesselLon !== undefined ? (
           <span>
             <Unit value={value("°", vesselLat)} />,{" "}
@@ -234,7 +240,8 @@ export function Minimap({
  */
 export function MinimapForActiveVessel({
   body,
-}: Readonly<{ body: BodyDefinition }>) {
+  biome,
+}: Readonly<{ body: BodyDefinition; biome?: string }>) {
   /*
    * The OBSERVATION, not the model. `vessel.flight` is a reckonable topic, but
    * what it declares reckonable is altitude and orbital speed, not the ground
@@ -249,6 +256,7 @@ export function MinimapForActiveVessel({
       body={body}
       vesselLat={flight?.latitude?.magnitude}
       vesselLon={flight?.longitude?.magnitude}
+      biome={biome}
     />
   );
 }
@@ -438,7 +446,9 @@ const MinimapCanvas = styled.canvas`
 
 const MinimapLabel = styled.div`
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  column-gap: var(--gap-related);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
