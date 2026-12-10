@@ -8,7 +8,7 @@
       "text": "94517194"
     },
     "binary--default.png": {
-      "hash": "d8fb551873154880",
+      "hash": "90583806c4b894f9",
       "elements": 113,
       "text": "52c0d842"
     },
@@ -18,17 +18,17 @@
       "text": "ae9b77c0"
     },
     "dose-band-from-a-fitted-rate--default.png": {
-      "hash": "071bfb3dd31de8cc",
+      "hash": "f1b38057a1e69a67",
       "elements": 77,
       "text": "7b142087"
     },
     "dose-band-reaching-critical--default.png": {
-      "hash": "11b05e9d18e5abd4",
+      "hash": "6b3050efa8b6c73d",
       "elements": 72,
       "text": "88fa8724"
     },
     "dose-band-the-model-declines--default.png": {
-      "hash": "ec9a840b75fa13c1",
+      "hash": "27cacf00cda69f14",
       "elements": 64,
       "text": "250fb3d6"
     },
@@ -38,32 +38,32 @@
       "text": "375a5be1"
     },
     "ec-falling-while-rate-positive--default.gif": {
-      "hash": "f51f2d4e3518cdc7",
+      "hash": "8a8f0e3c2937becd",
       "elements": 145,
       "text": "59334cad"
     },
     "ec-shortage-limits-water--default.png": {
-      "hash": "120a365388e6bf2d",
+      "hash": "c11dbeecbdd82a87",
       "elements": 221,
       "text": "0dd2dade"
     },
     "ec-shortage-limits-water--min.png": {
-      "hash": "651654ec5c979858",
+      "hash": "675575ceac2d53e8",
       "elements": 222,
       "text": "9aaece33"
     },
     "ec-shortage-limits-water-light-time--default.png": {
-      "hash": "120a365388e6bf2d",
+      "hash": "c11dbeecbdd82a87",
       "elements": 221,
       "text": "0dd2dade"
     },
     "ec-shortage-limits-water-stopped-arriving--default.png": {
-      "hash": "cd9bfada52d19f75",
+      "hash": "20e29a14e713113f",
       "elements": 184,
       "text": "78d66e46"
     },
     "ec-shortage-limits-water-stopped-arriving--min.png": {
-      "hash": "bf6f9f155bdcf8e2",
+      "hash": "c9e9576992e45aeb",
       "elements": 184,
       "text": "78d66e46"
     },
@@ -73,12 +73,12 @@
       "text": "aac626ce"
     },
     "eva-suit--default.png": {
-      "hash": "23a8f6d3e61a35de",
+      "hash": "3e766f9f5923c3bf",
       "elements": 207,
       "text": "70f48746"
     },
     "eva-suit--min.png": {
-      "hash": "d495a9d3c9b664b8",
+      "hash": "f9fa158d2fbd443b",
       "elements": 207,
       "text": "70f48746"
     },
@@ -93,32 +93,32 @@
       "text": "ac041e7b"
     },
     "greenhouse-halted-in-the-dark--default.png": {
-      "hash": "302374825767ff0d",
+      "hash": "80e8c7621f803c67",
       "elements": 128,
       "text": "5baa2cd0"
     },
     "inner-belt--default.png": {
-      "hash": "99bf3ff37884e8b0",
+      "hash": "2052949c3835ca54",
       "elements": 83,
       "text": "2e0d06fc"
     },
     "inner-belt-link-lost--default.png": {
-      "hash": "f83a765f61644753",
+      "hash": "ec029cd3ca8f1072",
       "elements": 82,
       "text": "fa1a4dcf"
     },
     "interplanetary--default.png": {
-      "hash": "ce2dc6b5798c7640",
+      "hash": "02a672933ce66012",
       "elements": 101,
       "text": "5db7f31e"
     },
     "kit-cost-beside-the-repair--default.png": {
-      "hash": "f2be8d157ba95ab5",
+      "hash": "81da5957bb879259",
       "elements": 77,
       "text": "33d0a6e3"
     },
     "kit-cost-beside-the-repair-stopped-arriving--default.png": {
-      "hash": "b2481a817b8114b3",
+      "hash": "06d4817930d6589c",
       "elements": 76,
       "text": "9f8e260c"
     },
@@ -128,57 +128,57 @@
       "text": "55062b4e"
     },
     "nominal--default.png": {
-      "hash": "03e1356bd68c534a",
+      "hash": "ed3cb287cb0a36ff",
       "elements": 82,
       "text": "62b67fb2"
     },
     "nominal--min.png": {
-      "hash": "ab05cdf7a12b521e",
+      "hash": "0617e045780946b5",
       "elements": 71,
       "text": "ab909171"
     },
     "radiation-dose-critical--default.png": {
-      "hash": "7fa7633146c517d3",
+      "hash": "44212cbdaac6e6e8",
       "elements": 143,
       "text": "632bed9c"
     },
     "radiation-dose-critical-stopped-arriving--default.png": {
-      "hash": "f50a627832d514ff",
+      "hash": "abacf120e3d668d7",
       "elements": 154,
       "text": "464768d6"
     },
     "radiation-rising--default.png": {
-      "hash": "f8e980e66f7e0c1e",
+      "hash": "1f2fb0b0d3bb1067",
       "elements": 92,
       "text": "f0e1918e"
     },
     "radiation-rising-light-time--default.png": {
-      "hash": "9726919865022b91",
+      "hash": "c32bf8794b3ec6dd",
       "elements": 100,
       "text": "1b4e5925"
     },
     "radiation-rising-stopped-arriving--default.png": {
-      "hash": "5a8f92288d5b2c5b",
+      "hash": "4bf72ff9890ccc9f",
       "elements": 98,
       "text": "c15a61ee"
     },
     "radiation-rising-stopped-arriving-later--default.png": {
-      "hash": "c6a46477895c7172",
+      "hash": "ed043369a2d079d1",
       "elements": 106,
       "text": "06c4806b"
     },
     "storm-inbound--default.png": {
-      "hash": "2e037b37779646f0",
+      "hash": "06817a1ed4b65dee",
       "elements": 101,
       "text": "e04b2f39"
     },
     "storm-inbound-stopped-arriving--default.png": {
-      "hash": "3e8fdde9a5702d62",
+      "hash": "0be26ecfbbf56d74",
       "elements": 101,
       "text": "910556c2"
     },
     "storm-peak--default.png": {
-      "hash": "b4b0d26e90126eba",
+      "hash": "8e440ab6e221058e",
       "elements": 102,
       "text": "78bd6f8c"
     },

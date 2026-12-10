@@ -3,58 +3,58 @@
   "engine": "chromium",
   "assets": {
     "camera-feed-fixed--default.png": {
-      "hash": "a80d6d8ae0608a39",
-      "elements": 49,
+      "hash": "9e3eb1b80a6c043d",
+      "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--min.png": {
-      "hash": "e3df429d179c7c78",
-      "elements": 49,
+      "hash": "dfb4e818f745d55f",
+      "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--mobile-9x8.png": {
-      "hash": "a80d6d8ae0608a39",
-      "elements": 49,
+      "hash": "9e3eb1b80a6c043d",
+      "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-other-craft--default.png": {
-      "hash": "75ff9455168dcde6",
-      "elements": 76,
+      "hash": "0f5fecaf0151b620",
+      "elements": 78,
       "text": "497abb31"
     },
     "camera-feed-other-craft-no-link--default.png": {
-      "hash": "a645ef9523b216b4",
-      "elements": 60,
+      "hash": "cd342f6b44dfeabf",
+      "elements": 62,
       "text": "6157281a"
     },
     "camera-feed-other-craft-unplaced--default.png": {
-      "hash": "e56f7820fd96119c",
-      "elements": 60,
+      "hash": "84eddc42d6a84b92",
+      "elements": 62,
       "text": "6157281a"
     },
     "camera-feed-steerable--default.png": {
-      "hash": "1cce05b4d1f2f975",
-      "elements": 76,
+      "hash": "b5f42ddfb042b628",
+      "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--min.png": {
-      "hash": "2cb3a3fd56dfe608",
-      "elements": 76,
+      "hash": "7844668ff45ecb08",
+      "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--mobile-9x8.png": {
-      "hash": "1cce05b4d1f2f975",
-      "elements": 76,
+      "hash": "b5f42ddfb042b628",
+      "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable-locked--default.png": {
-      "hash": "c57418671c67823b",
-      "elements": 49,
+      "hash": "358dfd5555cc2f01",
+      "elements": 51,
       "text": "77007f60"
     },
     "camera-feed-stick-hold--default.gif": {
-      "hash": "2d5ddd8e675dee81",
-      "elements": 76,
+      "hash": "c6e21ec9527c42a1",
+      "elements": 78,
       "text": "8f39be29"
     },
     "docking-camera-behind-reticle--default.png": {
