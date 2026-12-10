@@ -50,6 +50,7 @@ namespace GonogoRp1Uplink.Tests
             KCTUtilities.Reset();
             CurrencyModifierQueryRP0.Reset();
             RP0.Harmony.RFECMPatcher.techNode = null;
+            VesselBuildValidator.Reset();
         }
 
         /// <summary>A part titled as RP-1's popup would title it, carrying the given modules.</summary>
@@ -398,6 +399,96 @@ namespace GonogoRp1Uplink.Tests
             Assert.Contains("LR89: its configuration check failed", result.Detail!);
             Assert.Empty(lc.BuildList);
             Assert.True(_catalogue.AllReleased);
+        }
+
+        /// <summary>
+        /// RP-1 4.9 holds a craft whose Kerbalism experiment setups carry an
+        /// unpaid entry cost, offering to pay it, and this refuses it naming the
+        /// cost. The module is as a craft loads off screen, its setups not yet
+        /// parsed, so this also proves the walk parses them first: RP-1's check
+        /// sees nothing on a module whose OnStart has not run.
+        /// </summary>
+        [Fact]
+        public void Refuses_a_craft_whose_experiment_setup_has_an_unpaid_entry_cost()
+        {
+            var lc = Centre();
+            _catalogue.Add("Atlas");
+            VesselBuildValidator.EntryCosts["Magnetometer"] = 4_000.0;
+            PartWith("Science Bay", KERBALISM.Configure.Loaded(
+                new[] { "Magnetometer", "Magnetometer Boom", "GeigerCounter", "Geiger Counter" },
+                "Magnetometer"));
+
+            var result = Start("Atlas", lc);
+
+            Assert.False(result.Success);
+            Assert.Equal(Rp1ErrorCodes.NotReady, result.ErrorCode);
+            Assert.Contains(
+                "Science Bay: pay entry cost for Magnetometer Boom (unlockable, base cost 4,000 funds)",
+                result.Detail!);
+            Assert.Empty(VesselBuildValidator.Purchased);
+            Assert.Equal(1_000_000.0, Funding.Instance!.Funds);
+            Assert.Empty(lc.BuildList);
+            Assert.True(_catalogue.AllReleased);
+        }
+
+        /// <summary>
+        /// The control for the refusal above: the same module with its costed
+        /// setup not selected starts, so the refusal is about the selection and
+        /// not about the module being there.
+        /// </summary>
+        [Fact]
+        public void Starts_a_craft_whose_costed_experiment_setup_is_not_selected()
+        {
+            var lc = Centre();
+            _catalogue.Add("Atlas");
+            VesselBuildValidator.EntryCosts["Magnetometer"] = 4_000.0;
+            PartWith("Science Bay", KERBALISM.Configure.Loaded(
+                new[] { "Magnetometer", "Magnetometer Boom", "GeigerCounter", "Geiger Counter" },
+                "GeigerCounter"));
+
+            var result = Start("Atlas", lc);
+
+            Assert.True(result.Success, result.Detail);
+            Assert.Single(lc.BuildList);
+        }
+
+        /// <summary>
+        /// An entry cost of at most 1.1 funds is paid without asking, by RP-1's
+        /// own purchase, as its integrate button does.
+        /// </summary>
+        [Fact]
+        public void Pays_an_experiment_entry_cost_rp1_pays_without_asking_and_starts()
+        {
+            var lc = Centre();
+            _catalogue.Add("Atlas");
+            VesselBuildValidator.EntryCosts["Magnetometer"] = 1.0;
+            PartWith("Science Bay", KERBALISM.Configure.Loaded(
+                new[] { "Magnetometer", "Magnetometer Boom" },
+                "Magnetometer"));
+
+            var result = Start("Atlas", lc);
+
+            Assert.True(result.Success, result.Detail);
+            Assert.Equal(new[] { "Magnetometer" }, VesselBuildValidator.Purchased);
+            Assert.Single(lc.BuildList);
+        }
+
+        [Fact]
+        public void Refuses_when_rp1s_purchase_of_a_free_entry_cost_fails()
+        {
+            var lc = Centre();
+            _catalogue.Add("Atlas");
+            VesselBuildValidator.EntryCosts["Magnetometer"] = 1.0;
+            VesselBuildValidator.PurchaseSucceeds = false;
+            PartWith("Science Bay", KERBALISM.Configure.Loaded(
+                new[] { "Magnetometer", "Magnetometer Boom" },
+                "Magnetometer"));
+
+            var result = Start("Atlas", lc);
+
+            Assert.False(result.Success);
+            Assert.Contains("pay entry cost for Magnetometer Boom", result.Detail!);
+            Assert.Empty(lc.BuildList);
         }
 
         /// <summary>

@@ -3,7 +3,10 @@
 // header carries the provenance rules this file follows.
 //
 // WHAT THIS IS A COPY OF. VesselBuildValidator.GetConfigErrorsDict, the step
-// RP-1's integrate button runs as ProcessPartConfigs. KSP has no notion of a part
+// RP-1's integrate button runs as ProcessPartConfigs, which asks two things of
+// every module. The first is copied; the second is RP-1's own code, invoked.
+//
+// THE MODULE'S OWN CHECK, COPIED. KSP has no notion of a part
 // configuration being invalid; the convention is the part MODULE's, a public
 //
 //     bool Validate(out string error, out bool canBeResolved,
@@ -12,6 +15,14 @@
 // which RealFuels' engine configs and a handful of other mods implement, and
 // which RP-1 finds by exact signature on every module of every part. A module
 // with no such method has nothing to say and is skipped.
+//
+// KERBALISM'S EXPERIMENT ENTRY COSTS, INVOKED. From RP-1 4.9 a Kerbalism
+// Configure module also answers for every selected setup whose experiments carry
+// an unpaid entry cost, through the private static
+// VesselBuildValidator.GetConfigureEntryCostErrors(Configure). Its errors carry
+// their own purchase as a Func<bool>, so the same free-resolve rule below runs
+// RP-1's own purchase. An RP-1 without that method asks nothing of the kind,
+// and nor does this.
 //
 // THE ONE THING RP-1 DOES WITHOUT ASKING. An error that can be resolved for at
 // most 1.1 funds is resolved on the spot, by the module's own
@@ -30,9 +41,10 @@
 //
 // THE EDITOR'S START-UP, PUT BACK FIRST. RP-1's button is pressed in the editor,
 // on parts whose modules have run their editor start-up. A craft loaded off
-// screen at the Space Center has run Awake and Load and nothing else, and three
-// modules' checks read state only that start-up sets, so each would refuse a
-// craft the button integrates:
+// screen at the Space Center has run Awake and Load and nothing else, and four
+// modules' checks read state only that start-up sets. Three would refuse a craft
+// the button integrates, and the fourth would let through one it holds for
+// payment:
 //
 //   RealFuels ModuleFuelTanks        OnAwake copies typesAvailable from the part
 //                                    prefab's module in the editor and in flight
@@ -43,6 +55,11 @@
 //                                    part's minimum
 //   ProceduralFairings
 //   ProceduralFairingSide            the same, for a density of exactly -1
+//   Kerbalism Configure              OnStart parses its setups out of `data`
+//                                    and its selection out of `cfg`. Without
+//                                    them it has no selected setup, so neither
+//                                    its own check nor RP-1's entry costs see
+//                                    anything
 //
 // Each is restored the way that module's own code would, before its check is
 // asked. A restore that cannot be made changes nothing, so the module's own
@@ -58,12 +75,17 @@
 //                                    FetchModuleFromPrefab copies from
 //   ModuleFuelTanks.typesAvailable   on the loaded module and its prefab twin
 //   ProceduralPart / ProceduralFairingSide .density / .minDensity
+//   Configure.data / .cfg / .setups / .selected
 //
 // WHAT IS INVOKED OR WRITTEN, each a thing RP-1 or the module's own editor
 // start-up does:
 //
 //   <module>.Validate(out, out, out, out)
 //   <module>.ResolveValidationError()
+//   VesselBuildValidator.GetConfigureEntryCostErrors(Configure), and the
+//                                    Resolve each of its errors carries
+//   Kerbalism's ReadArchive and ConfigureSetup(ReadArchive), as OnStart
+//                                    uses them
 //   RFECMPatcher.techNode            internal static, set before the resolve and
 //                                    cleared after it, as RP-1's PurchaseConfig
 //                                    does
@@ -72,6 +94,8 @@
 //   ProceduralPart / ProceduralFairingSide .density
 //                                    the editor's default, only where the craft
 //                                    left it unset
+//   Configure.setups / .selected     what OnStart parses, only where it has not
+//                                    run
 //
 // PROVENANCE. Read out of an ilspycmd disassembly of the INSTALLED RP-1 RP0.dll,
 // and of the installed RealFuels, ProceduralParts and ProceduralFairings for the
@@ -97,6 +121,16 @@ namespace GonogoRp1Uplink
         private const string ProceduralPartTypeName = "ProceduralParts.ProceduralPart";
 
         private const string FairingSideTypeName = "Keramzit.ProceduralFairingSide";
+
+        private const string ConfigureTypeName = "KERBALISM.Configure";
+
+        private const string ReadArchiveTypeName = "KERBALISM.ReadArchive";
+
+        private const string ConfigureSetupTypeName = "KERBALISM.ConfigureSetup";
+
+        private const string ValidatorTypeName = "RP0.VesselBuildValidator";
+
+        private const string EntryCostErrorsMethod = "GetConfigureEntryCostErrors";
 
         /// <summary>
         /// The cost at or below which RP-1 resolves an error without asking,
@@ -132,17 +166,23 @@ namespace GonogoRp1Uplink
                     var module = modules[index];
                     RestoreEditorStartUp(module, () => PrefabTwin(part, module, index, ref prefabModules));
                     var complaint = Complaint(module);
-                    if (complaint == null)
+                    if (complaint != null
+                        && !(complaint.CanBeResolved
+                            && complaint.CostToResolve <= FreeResolveCeiling
+                            && Resolve(module, complaint.TechToResolve)))
                     {
-                        continue;
+                        errors.Add(PartTitle(part) + ": " + complaint.Describe());
                     }
-                    if (complaint.CanBeResolved
-                        && complaint.CostToResolve <= FreeResolveCeiling
-                        && Resolve(module, complaint.TechToResolve))
+                    foreach (var entryCost in EntryCostComplaints(module))
                     {
-                        continue;
+                        if (entryCost.CanBeResolved
+                            && entryCost.CostToResolve <= FreeResolveCeiling
+                            && entryCost.Purchase())
+                        {
+                            continue;
+                        }
+                        errors.Add(PartTitle(part) + ": " + entryCost.Describe());
                     }
-                    errors.Add(PartTitle(part) + ": " + complaint.Describe());
                 }
             }
             return errors.Count == 0 ? null : errors.ToArray();
@@ -172,6 +212,10 @@ namespace GonogoRp1Uplink
                         Rp1Types.WriteDouble(module, "density", Math.Max(minimum.Value, 0));
                     }
                 }
+                else if (IsA(module, ConfigureTypeName))
+                {
+                    RestoreConfigureSelection(module);
+                }
                 else if (IsA(module, FairingSideTypeName))
                 {
                     // ProceduralFairingSide.OnStart: density == -1 becomes minDensity.
@@ -187,6 +231,110 @@ namespace GonogoRp1Uplink
             {
                 // Nothing restored means the module's own verdict stands.
             }
+        }
+
+        /// <summary>
+        /// Kerbalism Configure's OnStart parse, for a module it has not run on:
+        /// the setups out of <c>data</c> and the selected names out of
+        /// <c>cfg</c>, each through Kerbalism's own archive reader. A module that
+        /// already holds its setups is left alone, and nothing is written unless
+        /// both lists were read whole.
+        /// </summary>
+        private static void RestoreConfigureSelection(object module)
+        {
+            if (Rp1Types.Member(module, "setups") != null)
+            {
+                return;
+            }
+            var archiveType = Rp1Types.Find(ReadArchiveTypeName);
+            var setupType = Rp1Types.Find(ConfigureSetupTypeName);
+            if (archiveType == null || setupType == null)
+            {
+                return;
+            }
+
+            var setups = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(setupType))!;
+            var archive = Activator.CreateInstance(archiveType, Rp1Types.ReadString(module, "data") ?? string.Empty);
+            var count = ArchiveInt(archive);
+            for (var i = 0; i < count; i++)
+            {
+                setups.Add(Activator.CreateInstance(setupType, archive));
+            }
+
+            var selected = new List<string>();
+            var cfg = Rp1Types.ReadString(module, "cfg");
+            if (!string.IsNullOrEmpty(cfg))
+            {
+                archive = Activator.CreateInstance(archiveType, cfg);
+                count = ArchiveInt(archive);
+                for (var i = 0; i < count; i++)
+                {
+                    selected.Add(ArchiveString(archive));
+                }
+            }
+
+            if (Rp1Types.WriteMember(module, "setups", setups))
+            {
+                Rp1Types.WriteMember(module, "selected", selected);
+            }
+        }
+
+        /// <summary>ReadArchive.Load(out int), which OnStart reads every count with.</summary>
+        private static int ArchiveInt(object? archive)
+        {
+            var arguments = new object?[] { 0 };
+            ArchiveLoad(archive, typeof(int)).Invoke(archive, arguments);
+            return (int)arguments[0]!;
+        }
+
+        /// <summary>ReadArchive.Load(out string), which OnStart reads every selected name with.</summary>
+        private static string ArchiveString(object? archive)
+        {
+            var arguments = new object?[] { null };
+            ArchiveLoad(archive, typeof(string)).Invoke(archive, arguments);
+            return (string)arguments[0]!;
+        }
+
+        private static MethodInfo ArchiveLoad(object? archive, Type value) =>
+            archive!.GetType().GetMethod("Load", BindingFlags.Instance | BindingFlags.Public, null, new[] { value.MakeByRefType() }, null)
+            ?? throw new MissingMethodException(ReadArchiveTypeName, "Load");
+
+        /// <summary>
+        /// RP-1's own entry-cost errors for a Kerbalism Configure module, or none
+        /// for any other module or an RP-1 that does not ask. A call that throws
+        /// is one complaint, as a throwing <c>Validate</c> is, because an
+        /// unanswered cost is not a paid one.
+        /// </summary>
+        private static List<EntryCostComplaint> EntryCostComplaints(object module)
+        {
+            var found = new List<EntryCostComplaint>();
+            if (!IsA(module, ConfigureTypeName))
+            {
+                return found;
+            }
+            var validator = Rp1Types.Find(ValidatorTypeName);
+            var method = validator == null ? null : Rp1Types.NonPublicStaticMethod(validator, EntryCostErrorsMethod, 1);
+            if (method == null)
+            {
+                return found;
+            }
+            try
+            {
+                foreach (var error in Rp1Types.Enumerate(method.Invoke(null, new[] { module })))
+                {
+                    found.Add(new EntryCostComplaint(
+                        Rp1Types.ReadString(error, "Error"),
+                        Rp1Types.ReadBool(error, "CanBeResolved") == true,
+                        Rp1Types.ReadDouble(error, "CostToResolve") ?? 0.0,
+                        Rp1Types.Member(error, "Resolve") as Func<bool>));
+                }
+            }
+            catch (Exception ex)
+            {
+                found.Add(new EntryCostComplaint(
+                    "its experiment entry costs could not be read (" + Rp1Types.ExceptionReason(ex) + ")", false, 0.0, null));
+            }
+            return found;
         }
 
         /// <summary>
@@ -318,6 +466,47 @@ namespace GonogoRp1Uplink
         {
             var title = Rp1Types.ReadString(Rp1Types.Member(part, "partInfo"), "title");
             return string.IsNullOrEmpty(title) ? "a part" : title!;
+        }
+
+        private sealed class EntryCostComplaint
+        {
+            private readonly Func<bool>? _resolve;
+
+            public EntryCostComplaint(string? error, bool canBeResolved, double costToResolve, Func<bool>? resolve)
+            {
+                Error = error;
+                CanBeResolved = canBeResolved;
+                CostToResolve = costToResolve;
+                _resolve = resolve;
+            }
+
+            public string? Error { get; }
+
+            public bool CanBeResolved { get; }
+
+            public double CostToResolve { get; }
+
+            /// <summary>RP-1's own purchase for this error. False when it has none, refused or threw.</summary>
+            public bool Purchase()
+            {
+                try
+                {
+                    return _resolve != null && _resolve();
+                }
+                catch (Exception)
+                {
+                    return false;
+                }
+            }
+
+            /// <summary>RP-1's own words, with the base cost when it can be bought.</summary>
+            public string Describe()
+            {
+                var said = string.IsNullOrEmpty(Error) ? "has an unpaid experiment entry cost" : Error!;
+                return CanBeResolved
+                    ? said + " (unlockable, base cost " + CostToResolve.ToString("N0", CultureInfo.InvariantCulture) + " funds)"
+                    : said;
+            }
         }
 
         private sealed class ConfigComplaint

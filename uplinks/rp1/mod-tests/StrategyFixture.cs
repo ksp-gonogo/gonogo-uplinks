@@ -292,3 +292,22 @@ namespace RP0.Programs
         }
     }
 }
+
+namespace RP0
+{
+    /// <summary>
+    /// RP-1 4.9's backup-save writer, recording each call in the strategy call
+    /// log so a test can see where in the activation it was written.
+    /// </summary>
+    public static class BackupSaves
+    {
+        public enum Kind
+        {
+            Launch,
+            Program,
+        }
+
+        public static void Create(Kind kind, string subject) =>
+            Programs.StrategyCallLog.Calls.Add("Backup " + kind + " " + subject);
+    }
+}

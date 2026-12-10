@@ -809,7 +809,7 @@ namespace GonogoRp1Uplink
                 }
             }
 
-            var spec = Rp1Types.Member(complex, "Stats");
+            var spec = Rp1LcCostModel.NewPadSpec(complex);
             if (spec == null)
             {
                 return Refuse(CommandResult.Fail(

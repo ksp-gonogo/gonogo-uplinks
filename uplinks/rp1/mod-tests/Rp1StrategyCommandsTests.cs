@@ -108,7 +108,36 @@ namespace GonogoRp1Uplink.Tests
             var result = Accept(program.Config.Name);
 
             Assert.True(result.Success);
-            Assert.Equal(new[] { "ActivateProgram", "PerformActivate" }, StrategyCallLog.Calls);
+            Assert.Equal(new[] { "Backup Program earlyOrbital", "ActivateProgram", "PerformActivate" }, StrategyCallLog.Calls);
+        }
+
+        /// <summary>
+        /// RP-1's own accept writes a backup save named for the Program once the
+        /// Program can be activated and before it is, so an accept made here
+        /// leaves the same save to go back to.
+        /// </summary>
+        [Fact]
+        public void Writes_rp1s_program_backup_save_before_accepting()
+        {
+            var program = ProgramFor();
+
+            var result = Accept(program.Config.Name);
+
+            Assert.True(result.Success);
+            Assert.Equal("Backup Program earlyOrbital", StrategyCallLog.Calls[0]);
+        }
+
+        /// <summary>A Program RP-1 would not activate gets no backup, as in RP-1's own screen.</summary>
+        [Fact]
+        public void Writes_no_backup_save_for_an_accept_it_refuses()
+        {
+            var program = ProgramFor();
+            program.RefuseWith = "Program slots are full.";
+
+            var result = Accept(program.Config.Name);
+
+            Assert.False(result.Success);
+            Assert.Empty(StrategyCallLog.Calls);
         }
 
         /// <summary>
@@ -144,7 +173,7 @@ namespace GonogoRp1Uplink.Tests
             var result = Accept(program.Config.Name);
 
             Assert.True(result.Success);
-            Assert.Equal(new[] { "PerformActivate" }, StrategyCallLog.Calls);
+            Assert.Equal(new[] { "Backup Program earlyOrbital", "PerformActivate" }, StrategyCallLog.Calls);
             Assert.DoesNotContain("ActivateProgram", StrategyCallLog.Calls);
         }
 
@@ -177,7 +206,7 @@ namespace GonogoRp1Uplink.Tests
 
             Assert.True(result.Success, result.Detail);
             Assert.Equal(Program.Speed.Normal, strategy.Program!.ProgramSpeed);
-            Assert.Equal(new[] { "ActivateProgram", "PerformActivate" }, StrategyCallLog.Calls);
+            Assert.Equal(new[] { "Backup Program earlyOrbital", "ActivateProgram", "PerformActivate" }, StrategyCallLog.Calls);
         }
 
         /// <summary>
@@ -213,7 +242,7 @@ namespace GonogoRp1Uplink.Tests
 
             Assert.True(result.Success, result.Detail);
             Assert.Equal(Program.Speed.Slow, strategy.Program!.ProgramSpeed);
-            Assert.Equal(new[] { "PerformActivate" }, StrategyCallLog.Calls);
+            Assert.Equal(new[] { "Backup Program earlyOrbital", "PerformActivate" }, StrategyCallLog.Calls);
         }
 
         [Theory]

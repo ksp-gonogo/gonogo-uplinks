@@ -209,6 +209,30 @@ namespace GonogoRp1Uplink.Tests
         }
 
         /// <summary>
+        /// The IL body size in bytes of each method of this name the type itself
+        /// declares, in declaration order. A body's size moves when its logic
+        /// does and not when another member is added, because every token in it
+        /// is four bytes whatever it points at.
+        /// </summary>
+        public IReadOnlyList<int> MethodBodySizes(string typeFullName, string methodName)
+        {
+            var sizes = new List<int>();
+            if (!_types.TryGetValue(typeFullName, out var handle))
+            {
+                return sizes;
+            }
+            foreach (var methodHandle in _md.GetTypeDefinition(handle).GetMethods())
+            {
+                var method = _md.GetMethodDefinition(methodHandle);
+                if (_md.GetString(method.Name).Equals(methodName, StringComparison.Ordinal) && method.RelativeVirtualAddress != 0)
+                {
+                    sizes.Add(_pe.GetMethodBody(method.RelativeVirtualAddress).Size);
+                }
+            }
+            return sizes;
+        }
+
+        /// <summary>
         /// The names of a type's own fields carrying the named attribute, in
         /// declaration order.
         /// </summary>

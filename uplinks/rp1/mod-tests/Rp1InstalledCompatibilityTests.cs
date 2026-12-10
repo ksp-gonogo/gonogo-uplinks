@@ -288,6 +288,10 @@ namespace GonogoRp1Uplink.Tests
             var failures = new List<string>();
             foreach (var target in Rp1ReflectionTargets.Methods)
             {
+                if (!HeldTo(target.Since, null))
+                {
+                    continue;
+                }
                 var assembly = AssemblyFor(target.Assembly);
                 if (assembly == null)
                 {
@@ -333,12 +337,51 @@ namespace GonogoRp1Uplink.Tests
             AssertNone(failures, "methods");
         }
 
+        /// <summary>
+        /// The RP-1 methods <c>Rp1PartConfigs</c> reproduces rather than invokes,
+        /// each with the IL body size of the release it was last read against.
+        /// A size that moved means RP-1 changed the code the copy follows, so the
+        /// copy has to be read against the new body before the figure here is
+        /// moved to match.
+        /// </summary>
+        [Fact]
+        public void The_rp1_code_the_part_config_check_copies_is_the_code_it_was_copied_from()
+        {
+            if (!HeldTo(new Version(4, 9, 0, 0), null))
+            {
+                return;
+            }
+            var copied = new (string Method, int Size)[]
+            {
+                ("GetConfigErrorsDict", 312),
+                ("GetConfigErrors", 61),
+                ("GetValidateMethodError", 352),
+                ("PurchaseConfig", 105),
+            };
+            var failures = new List<string>();
+            foreach (var (method, size) in copied)
+            {
+                var sizes = _install.Rp0.MethodBodySizes("RP0.VesselBuildValidator", method);
+                if (sizes.Count != 1 || sizes[0] != size)
+                {
+                    failures.Add(
+                        "RP0.VesselBuildValidator." + method + " is " + (sizes.Count == 0 ? "absent" : string.Join(", ", sizes) + " bytes of IL")
+                        + " where Rp1PartConfigs was copied from " + size + ". Read the new body, bring the copy into line, then update this size");
+                }
+            }
+            AssertNone(failures, "copied methods");
+        }
+
         [Fact]
         public void Every_enum_member_the_uplink_names_to_Enum_Parse_is_present()
         {
             var failures = new List<string>();
             foreach (var target in Rp1ReflectionTargets.EnumMembers)
             {
+                if (!HeldTo(target.Since, null))
+                {
+                    continue;
+                }
                 var assembly = AssemblyFor(target.Assembly);
                 if (assembly == null)
                 {

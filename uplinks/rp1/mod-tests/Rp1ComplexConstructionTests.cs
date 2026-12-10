@@ -685,6 +685,70 @@ namespace GonogoRp1Uplink.Tests
             Assert.Same(project, Assert.Single(SCMEvents.OnPadConstructionQueued!.Fired).Value);
         }
 
+        /// <summary>
+        /// While a renovation of the complex is queued, RP-1's New Pad window
+        /// levels and prices the pad from the renovation's specification, so the
+        /// pad is built for the complex it will serve once the work is done.
+        /// </summary>
+        [Fact]
+        public void Prices_and_levels_a_pad_from_a_queued_renovation_of_its_complex()
+        {
+            var ksc = Centre();
+            var lc = ComplexAt(ksc, massMax: 100f, pads: 1);
+            lc.StatsValue.PadFracLevelValue = 2f;
+            Assert.True(Modify(lc, mass: 150).Success);
+            var renovation = Assert.Single(ksc.LCConstructions).lcData;
+            renovation.PadFracLevelValue = 4f;
+
+            var result = NewPad(lc);
+
+            Assert.True(result.Success, result.Detail);
+            renovation.GetCostStats(out var renovatedPad, out _, out _);
+            lc.StatsValue.GetCostStats(out var currentPad, out _, out _);
+            Assert.NotEqual(renovatedPad, currentPad);
+            var multiplier = Database.SettingsSC.AdditionalPadCostMult;
+            var project = Assert.Single(lc.PadConstructions);
+            Assert.Equal(renovatedPad * multiplier, project.cost, 6);
+            Assert.Equal(renovatedPad * multiplier, (double)result.Payload!["cost"]!, 6);
+            Assert.Equal(4f, lc.LaunchPads[1].fractionalLevel);
+        }
+
+        /// <summary>
+        /// A renovation of a different complex at the same centre is not this
+        /// complex's, so the pad is priced from the complex as it stands.
+        /// </summary>
+        [Fact]
+        public void Prices_a_pad_from_its_own_complex_when_another_complex_is_being_renovated()
+        {
+            var ksc = Centre();
+            var lc = ComplexAt(ksc, massMax: 100f, pads: 1);
+            var other = ComplexAt(ksc, "LC-2", massMax: 100f, pads: 1);
+            Assert.True(Modify(other, mass: 150).Success);
+
+            var result = NewPad(lc);
+
+            Assert.True(result.Success, result.Detail);
+            lc.StatsValue.GetCostStats(out var currentPad, out _, out _);
+            Assert.Equal(currentPad * Database.SettingsSC.AdditionalPadCostMult, Assert.Single(lc.PadConstructions).cost, 6);
+        }
+
+        /// <summary>
+        /// The figure published beside the control is the one the press charges,
+        /// so it too follows a queued renovation.
+        /// </summary>
+        [Fact]
+        public void Publishes_the_new_pad_price_at_a_queued_renovations_specification()
+        {
+            var ksc = Centre();
+            var lc = ComplexAt(ksc, massMax: 100f, pads: 1);
+            Assert.True(Modify(lc, mass: 150).Success);
+            Assert.Single(ksc.LCConstructions).lcData.GetCostStats(out var renovatedPad, out _, out _);
+
+            var published = new Rp1ScReflection().Read(1.0).Complexes.Single(c => c.Name == "LC-1").NewPadCost;
+
+            Assert.Equal(renovatedPad * Database.SettingsSC.AdditionalPadCostMult, published!.Value, 6);
+        }
+
         [Fact]
         public void A_pad_still_counts_as_not_operational_so_the_dismantle_rule_holds()
         {

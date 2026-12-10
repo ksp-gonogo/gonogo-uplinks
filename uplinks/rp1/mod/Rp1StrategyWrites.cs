@@ -87,6 +87,37 @@ namespace GonogoRp1Uplink
         /// </summary>
         public const string ProgramTypeName = "RP0.Programs.Program";
 
+        /// <summary>RP-1's backup-save writer. Absent before RP-1 4.9, which wrote none.</summary>
+        public const string BackupSavesTypeName = "RP0.BackupSaves";
+
+        /// <summary>
+        /// <c>BackupSaves.Create(Kind.Program, strategy.Title)</c>, the backup
+        /// save RP-1's own Program accept writes once the Program can be
+        /// activated and before it is. RP-1 decides whether one is written
+        /// (career only, and only while its settings keep any) and catches its
+        /// own failures, so this neither refuses nor reports: a backup that is not
+        /// written leaves the accept as it was. Does nothing on an RP-1 without
+        /// the method.
+        /// </summary>
+        public static void BackupBeforeProgramAccept(object strategy)
+        {
+            var backups = Rp1Types.Find(BackupSavesTypeName);
+            var kind = backups?.GetNestedType("Kind", BindingFlags.Public);
+            var create = backups == null ? null : Rp1Types.StaticMethod(backups, "Create", 2);
+            if (kind == null || !kind.IsEnum || create == null || !Enum.IsDefined(kind, "Program"))
+            {
+                return;
+            }
+            try
+            {
+                create.Invoke(null, new object?[] { Enum.Parse(kind, "Program"), Rp1Types.ReadString(strategy, "Title") });
+            }
+            catch (Exception)
+            {
+                // RP-1 catches its own save failures; anything reaching here is the call itself, and the accept goes on as RP-1's would
+            }
+        }
+
         /// <summary>
         /// <c>StrategyRP0.PerformActivate(bool useCurrency)</c>.
         ///
