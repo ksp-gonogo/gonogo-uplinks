@@ -127,6 +127,7 @@ public class Part
 {
 #pragma warning disable IDE1006
     public uint craftID;
+    public int CrewCapacity;
     public List<Part> symmetryCounterparts = new List<Part>();
     public PartInfo? partInfo;
 #pragma warning restore IDE1006

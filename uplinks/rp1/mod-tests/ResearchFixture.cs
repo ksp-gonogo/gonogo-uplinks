@@ -257,6 +257,9 @@ public class AvailablePart
     /// <summary>The tech node this part waits for, as KSP's own member names it.</summary>
     public string TechRequired = "";
 
+    /// <summary>The part itself, read for how many kerbals it seats.</summary>
+    public Part? partPrefab;
+
     public AvailablePart(string name)
     {
         this.name = name;
