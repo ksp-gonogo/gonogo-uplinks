@@ -200,4 +200,17 @@
   <Target Name="WarnKosHarnessSkipped" BeforeTargets="Build" Condition="'$(KosSafeAvailable)' != 'true'">
     <Warning Text="kOS.Safe.dll / kOS.dll not found under KspGameData=$(KspGameData), the headless kOS terminal harness (GonogoKosUplink.Tests/Headless) is SKIPPED. Pass /p:KspGameData=&lt;GameData containing kOS/Plugins&gt; to compile and run it." />
   </Target>
+
+  <!-- The folders InstalledRelease opens a mod release from. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledGameData</_Parameter1>
+      <_Parameter2>$(KspGameData)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledManaged</_Parameter1>
+      <_Parameter2>$(KspManaged)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

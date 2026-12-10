@@ -9,11 +9,14 @@ import {
   applyCheck,
   branchOf,
   existingFor,
+  interfaceReview,
   issueBody,
   issueTitle,
   keyIn,
   keyOf,
   mentionsOutsideFences,
+  newestNamedTag,
+  PROTO_WATCH,
   prBody,
   prTitle,
   reasonOf,
@@ -222,3 +225,75 @@ test("a bump of an Uplink with no client rewrites its own README, and leaves a c
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the newest named release is the last on the list, as its tag, escapes decoded", () => {
+  const source = `public static readonly string[] ComparedPluginVersions =
+        {
+            "2026101016-Lichnerowicz-0-g759238feafbefab3c5382215ed19322048cf8467",
+            /* "1999-Commented-0-gabc" */
+            "2026120901-Lindel\\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7",
+        };`;
+  assert.equal(newestNamedTag(source, "ComparedPluginVersions"), "2026120901-Lindelöf");
+  assert.throws(() => newestNamedTag(source, "WriteAnalysedPluginVersions"), /not declared/);
+});
+
+const principiaUplink = () => {
+  const dir = mkdtempSync(join(tmpdir(), "review-"));
+  mkdirSync(join(dir, "mod"));
+  writeFileSync(
+    join(dir, "mod", "PrincipiaSession.cs"),
+    'ComparedPluginVersions = { "2026120901-Lindel\\u00f6f-0-gefa6ded9", };',
+  );
+  return dir;
+};
+
+test("a Principia release whose journal.proto differs is reviewed as an interface change", async () => {
+  const asked = [];
+  const review = await interfaceReview({
+    watch: PROTO_WATCH.principia,
+    uplinkDir: principiaUplink(),
+    version: "2027010101-Newton",
+    fetchJson: async (url) => {
+      asked.push(url);
+      return {
+        total_commits: 12,
+        files: [
+          { filename: "serialization/journal.proto", status: "modified" },
+          { filename: "ksp_plugin/plugin.cpp", status: "modified" },
+          { filename: "physics/ephemeris.hpp", status: "modified" },
+        ],
+      };
+    },
+  });
+  assert.equal(asked[0], "https://api.github.com/repos/mockingbirdnest/Principia/compare/2026120901-Lindel%C3%B6f...2027010101-Newton");
+  assert.equal(review.changed, true);
+  assert.match(review.lines.join("\n"), /Interface changed: `serialization\/journal\.proto`/);
+  assert.match(review.lines.join("\n"), /- `ksp_plugin\/plugin\.cpp` \(modified\)/);
+  assert.doesNotMatch(review.lines.join("\n"), /ephemeris/);
+});
+
+test("a Principia release touching no interface file is reviewed as unchanged, its plugin changes still listed", async () => {
+  const review = await interfaceReview({
+    watch: PROTO_WATCH.principia,
+    uplinkDir: principiaUplink(),
+    version: "2027010101-Newton",
+    fetchJson: async () => ({ files: [{ filename: "ksp_plugin/plugin.cpp", status: "modified" }] }),
+  });
+  assert.equal(review.changed, false);
+  assert.match(review.lines.join("\n"), /Interface unchanged/);
+  assert.match(review.lines.join("\n"), /plugin\.cpp/);
+});
+
+test("the interface review reaches both the issue and the pull request", () => {
+  const review = ["Interface unchanged: no interface file differs between the two tags."];
+  const red = issueBody({ result: result("red", { review }), dependency: "Principia", version: "x", key, branch: "b" });
+  const green = prBody({ result: result("green", { review }), dependency: "Principia", version: "x", key });
+  for (const body of [red, green]) assert.match(body, /### Interface review\n\nInterface unchanged/);
+});
+
+test("a CKAN testing release says so in its title and body", () => {
+  assert.match(issueTitle("SCANsat", "SCANsat", "22.1", true), /\(CKAN testing\)$/);
+  const body = prBody({ result: result("green", { testing: true }), dependency: "SCANsat", version: "22.1", key });
+  assert.match(body, /SCANsat 22\.1 is a testing release on CKAN/);
+});
+

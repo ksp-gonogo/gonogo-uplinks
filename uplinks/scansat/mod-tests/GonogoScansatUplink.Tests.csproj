@@ -52,4 +52,17 @@
          comment). The [Fact]s stay here, naming this Uplink's own types. -->
     <PackageReference Include="KspGonogo.Sitrep.Contract" Version="[$(GonogoContractVersion)]" />
   </ItemGroup>
+
+  <!-- The folders InstalledRelease opens a mod release from. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledGameData</_Parameter1>
+      <_Parameter2>$(KspGameData)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledManaged</_Parameter1>
+      <_Parameter2>$(KspManaged)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

@@ -49,4 +49,17 @@
     <Compile Include="..\mod\Provenance.g.cs" />
     <Compile Include="..\mod\ClientSource.g.cs" />
   </ItemGroup>
+
+  <!-- The folders InstalledRelease opens a mod release from. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledGameData</_Parameter1>
+      <_Parameter2>$(KspGameData)</_Parameter2>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>InstalledManaged</_Parameter1>
+      <_Parameter2>$(KspManaged)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

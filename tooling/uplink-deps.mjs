@@ -2,7 +2,7 @@
 /**
  * One Uplink's dependency watch, run by `uplink-deps.yml`:
  *
- *   uplink-deps.mjs <uplink-dir-name> --gamedata <dir> --work <dir> [--managed <dir>]
+ *   uplink-deps.mjs <uplink-dir-name> --gamedata <dir> --work <dir> [--managed <dir>] [--ckan-testing]
  *
  * `uplink-tools deps` reads what is behind; this decides what to do about it,
  * which is repository policy and not something an Uplink author's tool should
@@ -10,6 +10,12 @@
  * and no second one for a version that already has one. It exits 0 when nothing
  * is behind, 2 when a channel could not be read (an outage is a red leg, never
  * a quiet one), and 1 when it could not carry a bump through.
+ *
+ * With `--ckan-testing` it reads CKAN's testing releases instead of its stable
+ * ones. A testing release is never a pin to merge: one the Uplink fails against
+ * gets an issue as usual, and one it passes gets a draft pull request, so the
+ * release is seen the day it ships and the same version reaching stable later
+ * finds it already open.
  *
  * Environment: GH_TOKEN for `gh`, KSP_MANAGED_TOKEN to push the reference set,
  * and the Actions variables GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID.
@@ -36,6 +42,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const WATCH_LABEL = "uplink-deps";
 export const IN_GAME_LABEL = "needs-in-game-test";
+export const TESTING_LABEL = "ckan-testing";
 
 /**
  * Mods whose interface is readable from a public file at the release tag, for
@@ -48,8 +55,68 @@ export const PROTO_WATCH = {
     path: "serialization/journal.proto",
     vetted: "journal.proto",
     sources: "mod",
+    review: {
+      names: "mod/PrincipiaSession.cs",
+      list: "ComparedPluginVersions",
+      dir: "ksp_plugin/",
+      interface: [/^serialization\/journal\.proto$/, /^ksp_plugin\/interface/],
+    },
   },
 };
+
+/**
+ * The tag of the newest release named in a C# string array, from the source
+ * text. The list is oldest first, and each name is the tag followed by git
+ * describe's `-<count>-g<sha>`.
+ */
+export function newestNamedTag(source, list) {
+  const block = new RegExp(`${list}\\s*=\\s*\\{([\\s\\S]*?)\\}`).exec(source);
+  if (!block) throw new Error(`${list} is not declared where the review looks for it`);
+  const body = block[1].replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const names = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) =>
+    m[1].replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))),
+  );
+  if (names.length === 0) throw new Error(`${list} names no release`);
+  return names[names.length - 1].replace(/-\d+-g[0-9a-f]+$/, "").normalize("NFC");
+}
+
+/**
+ * What changed between the newest release the Uplink reads and a new one, for
+ * a person deciding whether to add the new one by name: whether any interface
+ * file moved, and every file changed under the reviewed directory. Nothing is
+ * added to any list here.
+ */
+export async function interfaceReview({ watch, uplinkDir, version, fetchJson = fetchGithubJson }) {
+  const review = watch.review;
+  const vetted = newestNamedTag(readFileSync(join(uplinkDir, review.names), "utf8"), review.list);
+  const head = version.normalize("NFC");
+  const compare = await fetchJson(
+    `https://api.github.com/repos/${watch.repo}/compare/${encodeURIComponent(vetted)}...${encodeURIComponent(head)}`,
+  );
+  const files = (compare.files ?? []).map((f) => ({ name: f.filename, status: f.status }));
+  const interfaceMoved = files.filter((f) => review.interface.some((pattern) => pattern.test(f.name)));
+  const reviewed = files.filter((f) => f.name.startsWith(review.dir));
+  const lines = [
+    `Compared with ${vetted}, the newest release the Uplink reads by name: ${compare.total_commits ?? "?"} commits, ${files.length} files.`,
+    interfaceMoved.length === 0
+      ? "Interface unchanged: no interface file differs between the two tags."
+      : `Interface changed: ${interfaceMoved.map((f) => `\`${f.name}\``).join(", ")}.`,
+    "",
+    `Changes under \`${review.dir}\`:`,
+    ...(reviewed.length === 0 ? ["none"] : reviewed.map((f) => `- \`${f.name}\` (${f.status})`)),
+  ];
+  if (files.length >= 300) {
+    lines.push("", "GitHub lists at most 300 files for a comparison, so this list may be cut short.");
+  }
+  return { vetted, changed: interfaceMoved.length > 0, lines };
+}
+
+async function fetchGithubJson(url) {
+  const headers = process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {};
+  const response = await fetch(url, { headers });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.json();
+}
 
 const MARKER = /<!-- uplink-deps: ([^/\s]+)\/(.+?):(\S+) -->/;
 
@@ -133,6 +200,14 @@ const changedList = (changed) =>
 export const prTitle = (uplink, dependency, version) =>
   `chore(${uplink}): build against ${dependency} ${version}`;
 
+const reviewSection = (result) =>
+  result.review ? ["### Interface review", "", ...result.review, ""] : [];
+
+const testingNote = (result, dependency, version) =>
+  result.testing
+    ? [`${dependency} ${version} is a testing release on CKAN. Hold this until it reaches stable.`, ""]
+    : [];
+
 /** The pull request body for a green or unverified bump. */
 export function prBody({ result, dependency, version, key, managed }) {
   const lines = [
@@ -159,7 +234,7 @@ export function prBody({ result, dependency, version, key, managed }) {
     lines.push(`Reference for ${name}: ${note}`);
   }
   if (managed) lines.push(`Reference set: ${managed}`);
-  lines.push("");
+  lines.push("", ...reviewSection(result), ...testingNote(result, dependency, version));
   if (result.verdict === "unverified") {
     lines.push(
       `Nothing in CI ran against ${dependency} ${version}; the Uplink reaches it by reflection.`,
@@ -170,8 +245,8 @@ export function prBody({ result, dependency, version, key, managed }) {
   return lines.join("\n");
 }
 
-export const issueTitle = (uplinkName, dependency, version) =>
-  `${uplinkName} Uplink: fails its checks against ${dependency} ${version}`;
+export const issueTitle = (uplinkName, dependency, version, testing = false) =>
+  `${uplinkName} Uplink: fails its checks against ${dependency} ${version}${testing ? " (CKAN testing)" : ""}`;
 
 /** The issue body for a red bump: what broke in the Uplink, and nothing addressed to anyone else. */
 export function issueBody({ result, dependency, version, key, branch, runUrl }) {
@@ -180,6 +255,8 @@ export function issueBody({ result, dependency, version, key, branch, runUrl }) 
     `The ${result.uplink} Uplink fails ${failing.length === 1 ? "a check" : "its checks"} when it is built against ${dependency} ${version}.`,
     "",
     ...failing.flatMap((c) => [`### ${c.name}`, "", fence(c.excerpt ?? "no output"), ""]),
+    ...reviewSection(result),
+    ...testingNote(result, dependency, version),
     `Files the bump changed: ${changedList(result.changed)}`,
     `Branch: \`${branch}\``,
   ];
@@ -396,13 +473,15 @@ export async function main(argv) {
   const gamedata = flag(argv, "--gamedata");
   const work = resolve(flag(argv, "--work") ?? join(ROOT, ".deps-work"));
   const managed = flag(argv, "--managed");
+  const testing = argv.includes("--ckan-testing");
+  const channel = testing ? ["--ckan-testing"] : [];
   if (!name) {
     console.error("usage: uplink-deps.mjs <uplink-dir-name> --gamedata <dir> --work <dir> [--managed <dir>]");
     return 1;
   }
   const tools = ["tooling/uplink-tools.mjs", name];
 
-  const read = sh("node", [...tools, "deps", "--json"], { allowFail: true });
+  const read = sh("node", [...tools, "deps", "--json", ...channel], { allowFail: true });
   if (read.status === 0) {
     console.log(`${name}: nothing is behind`);
     return 0;
@@ -416,10 +495,9 @@ export async function main(argv) {
   const uplinkName =
     JSON.parse(readFileSync(join(ROOT, "uplinks", name, "uplink.json"), "utf8")).name ?? name;
 
-  for (const label of [WATCH_LABEL, IN_GAME_LABEL]) {
-    sh("gh", ["label", "create", label, "--force", "--color", label === WATCH_LABEL ? "0e8a16" : "d93f0b"], {
-      allowFail: true,
-    });
+  const colours = { [WATCH_LABEL]: "0e8a16", [IN_GAME_LABEL]: "d93f0b", [TESTING_LABEL]: "fbca04" };
+  for (const [label, colour] of Object.entries(colours)) {
+    sh("gh", ["label", "create", label, "--force", "--color", colour], { allowFail: true });
   }
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -461,6 +539,7 @@ export async function main(argv) {
         referenceOut,
         "--skip",
         "check",
+        ...channel,
       ];
       if (gamedata) args.push("--gamedata", resolve(gamedata));
       const bumped = sh("node", args, { allowFail: true });
@@ -472,6 +551,7 @@ export async function main(argv) {
         continue;
       }
       const result = JSON.parse(readFileSync(resultFile, "utf8"));
+      if (testing) result.testing = true;
       let proto;
       try {
         applyCheck(result, rebakeAndCheck(name));
@@ -481,6 +561,14 @@ export async function main(argv) {
           const verdict = await interfaceCheck({ name, watch, report, dep });
           applyCheck(result, verdict.check);
           proto = verdict.proto;
+          if (watch.review) {
+            const review = await interfaceReview({
+              watch,
+              uplinkDir: join(ROOT, "uplinks", name),
+              version: dep.newest,
+            });
+            result.review = review.lines;
+          }
         }
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
@@ -510,7 +598,7 @@ export async function main(argv) {
           continue;
         }
       }
-      if (proto && result.verdict !== "red") {
+      if (proto && result.verdict !== "red" && !testing) {
         writeFileSync(join(ROOT, "uplinks", name, PROTO_WATCH[name].vetted), proto);
       }
       sh("git", ["add", "-A", `uplinks/${name}`]);
@@ -526,7 +614,7 @@ export async function main(argv) {
         );
         created = sh("gh", [
           "issue", "create",
-          "--title", issueTitle(uplinkName, dep.name, dep.newest),
+          "--title", issueTitle(uplinkName, dep.name, dep.newest, testing),
           "--body-file", bodyFile,
           "--label", WATCH_LABEL,
         ]).out.trim();
@@ -535,13 +623,18 @@ export async function main(argv) {
           bodyFile,
           prBody({ result, dependency: dep.name, version: dep.newest, key, managed: managedNote }),
         );
-        const labels = [WATCH_LABEL, ...(result.verdict === "unverified" ? [IN_GAME_LABEL] : [])];
+        const labels = [
+          WATCH_LABEL,
+          ...(result.verdict === "unverified" ? [IN_GAME_LABEL] : []),
+          ...(testing ? [TESTING_LABEL] : []),
+        ];
         created = sh("gh", [
           "pr", "create",
           "--base", "staging",
           "--head", branch,
           "--title", subject,
           "--body-file", bodyFile,
+          ...(testing ? ["--draft"] : []),
           ...labels.flatMap((label) => ["--label", label]),
         ]).out.trim();
       }
@@ -552,7 +645,7 @@ export async function main(argv) {
       });
 
       const number = created.split("/").pop();
-      const old = supersededBy([...prs, ...issues], report.uplink, dep.name, dep.newest);
+      const old = testing ? [] : supersededBy([...prs, ...issues], report.uplink, dep.name, dep.newest);
       for (const item of old) {
         const kind = prs.some((p) => p.number === item.number) ? "pr" : "issue";
         sh("gh", [kind, "close", String(item.number), "--comment", `Superseded by #${number}`], {

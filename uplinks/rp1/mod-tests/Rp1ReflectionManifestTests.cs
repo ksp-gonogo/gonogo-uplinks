@@ -272,11 +272,14 @@ namespace GonogoRp1Uplink.Tests
 #else
             const bool guardCompiled = false;
 #endif
-            var required = Environment.GetEnvironmentVariable("GONOGO_RP1_COMPAT_REQUIRED") is "1" or "true";
+            /* GONOGO_COMPAT_REQUIRED is the switch uplink-tools deps bump sets once it has laid
+             * the release it moves to over the GameData this suite builds against. */
+            var required = Environment.GetEnvironmentVariable("GONOGO_RP1_COMPAT_REQUIRED") is "1" or "true"
+                || Environment.GetEnvironmentVariable("GONOGO_COMPAT_REQUIRED") is "1" or "true";
 
             Assert.True(
                 guardCompiled || !required,
-                "RP-1 COMPATIBILITY NOT VERIFIED: GONOGO_RP1_COMPAT_REQUIRED is set, so this run was supposed to"
+                "RP-1 COMPATIBILITY NOT VERIFIED: a release check is required, so this run was supposed to"
                 + " check the installed RP-1 against the reflection manifest, and the guard was not compiled"
                 + " because the build could not find RP0.dll. Pass /p:Rp1Plugins=<dir containing RP0.dll>, or set"
                 + " GONOGO_RP1_PLUGINS or KSP_GAMEDATA.");

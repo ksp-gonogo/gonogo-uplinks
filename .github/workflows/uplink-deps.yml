@@ -1,16 +1,24 @@
 name: uplink-deps
 
-# Reads every Uplink's pinned mod against each channel it publishes on, daily.
-# Nothing behind: the leg stops. Something behind: `uplink-tools deps bump` runs
-# on a throwaway branch of `staging` and, by its verdict:
-#   green       a pull request to staging
+# Reads every Uplink's pinned mod against each channel it publishes on, daily,
+# and separately against CKAN's testing releases. Nothing behind: the leg stops.
+# Something behind: `uplink-tools deps bump` runs on a throwaway branch of
+# `staging`, with the new release laid over the GameData its tests read, and by
+# its verdict:
+#   green       a pull request to staging (a draft for a testing release)
 #   unverified  the same, labelled needs-in-game-test
-#   red         an issue in this repository about what broke in the Uplink
+#   red         an issue in this repository about what broke in the Uplink,
+#               including a release the Uplink's own version guard refuses
 # A dependency version that already has an open pull request or issue gets no
 # second one; `tooling/uplink-deps.mjs` carries that and the rest of the policy.
+# A run that fails opens one issue, or comments on it, and the next run of every
+# Uplink that passes closes it (`tooling/uplink-deps-alert.mjs`).
 #
-# `schedule` runs the copy of this file on the default branch, so the nightly
-# starts once it is there.
+# A scheduled run uses the copy of this file on `main` and only dispatches this
+# workflow on staging, so the steps that run are always staging's, beside the
+# tooling they call.
+#
+#   gh workflow run uplink-deps.yml --ref staging [-f uplink=<dir name>]
 #
 # UPLINK_DEPS_TOKEN is a token that may push branches and open pull requests
 # here. A push or pull request made with the job's own token starts no CI run,
@@ -36,7 +44,19 @@ permissions:
   issues: write
 
 jobs:
+  trampoline:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch this workflow on staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run uplink-deps.yml --repo "$GITHUB_REPOSITORY" --ref staging
+
   discover:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -58,7 +78,8 @@ jobs:
             const only = process.env.ONLY;
             const include = only ? matrix.include.filter((u) => u.name === only) : matrix.include;
             if (include.length === 0) { console.error("no Uplink matches " + only); process.exit(1); }
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify({ include: include.map((u) => ({ name: u.name, client: u.client })) }) + "\n");
+            const legs = include.flatMap((u) => ["stable", "testing"].map((channel) => ({ name: u.name, client: u.client, channel })));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify({ include: legs }) + "\n");
           '
 
   watch:
@@ -67,6 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover.outputs.matrix) }}
+    name: watch (${{ matrix.name }}, ${{ matrix.channel }})
     env:
       GH_TOKEN: ${{ secrets.UPLINK_DEPS_TOKEN || github.token }}
       # `uplink-tools deps` authenticates its GitHub API reads (release lists,
@@ -85,12 +107,25 @@ jobs:
 
       # Read-only, and needs no reference set or install: it answers whether
       # anything is behind. Exit 0 stops the leg, 2 (a channel could not be
-      # read) fails it, so an outage is never a quiet green.
+      # read) fails it, so an outage is never a quiet green. The testing leg
+      # needs an uplink-tools that reads CKAN's testing releases, and says so
+      # on the run when the vendored one does not.
       - name: Is anything behind
         id: behind
+        env:
+          CHANNEL: ${{ matrix.channel }}
         run: |
+          channel=()
+          if [ "$CHANNEL" = testing ]; then
+            if ! node tooling/uplink-tools.mjs "${{ matrix.name }}" deps --help 2>&1 | grep -q -- --ckan-testing; then
+              echo "::warning title=${{ matrix.name }} CKAN testing not read::the vendored uplink-tools has no --ckan-testing"
+              echo "code=0" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            channel=(--ckan-testing)
+          fi
           set +e
-          node tooling/uplink-tools.mjs "${{ matrix.name }}" deps --json > "$RUNNER_TEMP/deps.json"
+          node tooling/uplink-tools.mjs "${{ matrix.name }}" deps --json "${channel[@]}" > "$RUNNER_TEMP/deps.json"
           code=$?
           set -e
           cat "$RUNNER_TEMP/deps.json" || true
@@ -147,11 +182,16 @@ jobs:
 
       - name: Bump and open a pull request or an issue
         if: steps.behind.outputs.code == '10'
+        env:
+          CHANNEL: ${{ matrix.channel }}
         run: |
+          channel=()
+          if [ "$CHANNEL" = testing ]; then channel=(--ckan-testing); fi
           node tooling/uplink-deps.mjs "${{ matrix.name }}" \
             --gamedata "$GITHUB_WORKSPACE/vendor/gamedata" \
             --managed "$GITHUB_WORKSPACE/.refs/ksp-managed" \
-            --work "$RUNNER_TEMP/uplink-deps"
+            --work "$RUNNER_TEMP/uplink-deps" \
+            "${channel[@]}"
 
       # One machine-readable line per dependency: up to date, bumped green
       # with its pull request, unverified, or red with the reason. It is in the
@@ -169,6 +209,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: uplink-deps-${{ matrix.name }}
+          name: uplink-deps-${{ matrix.name }}-${{ matrix.channel }}
           path: ${{ runner.temp }}/uplink-deps
           if-no-files-found: ignore
+
+  # One issue for as long as the nightly fails, so a red run is never only a
+  # red run. Only a run of every Uplink that passes closes it.
+  alert:
+    needs: [trampoline, discover, watch]
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.UPLINK_DEPS_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: staging }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - name: Open, update or close the alert issue
+        env:
+          OUTCOME: ${{ contains(needs.*.result, 'failure') && 'failed' || (github.event_name != 'schedule' && inputs.uplink == '' && !contains(needs.*.result, 'cancelled') && 'passed') || 'none' }}
+        run: |
+          node tooling/uplink-deps-alert.mjs --outcome "$OUTCOME" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
