@@ -30,7 +30,15 @@ namespace GonogoPrincipiaUplink.Tests
     public class PrincipiaVersionPinTests
     {
         private static string[] VettedNames =>
-            PrincipiaSupportedSet.All.Select(r => r.Name).ToArray();
+            PrincipiaSupportedSet.All.SelectMany(r => new[] { r.Name }.Concat(r.LaterBuilds)).ToArray();
+
+        [Fact]
+        public void EveryComparedReadBuildIsOneWhoseInterfaceWasDerived()
+        {
+            Assert.All(
+                PrincipiaSession.ComparedPluginVersions,
+                version => Assert.Contains(version, VettedNames));
+        }
 
         [Fact]
         public void TheSupportedSetIsNotEmpty()

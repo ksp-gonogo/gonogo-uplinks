@@ -11,7 +11,14 @@ const MODS = join(here, "../uplinks/principia/mod");
 
 test("the committed vetted copy is the pinned release's file", () => {
   const vetted = readFileSync(join(here, "../uplinks/principia/journal.proto"), "utf8");
-  assert.equal(vetted, tag("2026081218-Levi-Civita"));
+  assert.equal(vetted, tag("2026110907-Lie"));
+});
+
+test("Lie to Lindelöf moves nothing the Uplink calls", () => {
+  const vetted = tag("2026110907-Lie");
+  const next = tag("2026120901-Lindelöf");
+  const moves = diffInterface(vetted, next, usedBy(parseDeclarations(vetted).keys(), MODS));
+  assert.equal(describeMoves(moves, "2026110907-Lie", "2026120901-Lindelöf"), undefined);
 });
 
 test("a comment or a layout change is not a change of shape", () => {

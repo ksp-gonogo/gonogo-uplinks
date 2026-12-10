@@ -80,6 +80,8 @@ namespace GonogoPrincipiaUplink.Tests
             "2026081218-Levi-Civita-0-gc6615048e8fc76722b081bb3f1f4536afcf66870";
         private const string Lichnerowicz =
             "2026101016-Lichnerowicz-0-g759238feafbefab3c5382215ed19322048cf8467";
+        private const string Lindelof =
+            "2026120901-Lindel\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7";
 
         private static readonly IReadOnlyCollection<int> Bodies = new[] { 0, 1, 2 };
 
@@ -115,6 +117,7 @@ namespace GonogoPrincipiaUplink.Tests
         [Theory]
         [InlineData(LeviCivita, true)]
         [InlineData(Lie, true)]
+        [InlineData(Lindelof, true)]
         [InlineData(Lichnerowicz, false)]
         [InlineData("2026120100-Next-0-gdeadbeef", false)]
         public void WritesOpenOnlyOnAnAnalysedBuild(string version, bool available)
@@ -129,6 +132,7 @@ namespace GonogoPrincipiaUplink.Tests
         {
             Assert.Equal(LeviCivita, new PrincipiaWriteAuthority(LeviCivita, true, "").AnalysedVersion);
             Assert.Equal(Lie, new PrincipiaWriteAuthority(Lie, true, "").AnalysedVersion);
+            Assert.Equal(Lindelof, new PrincipiaWriteAuthority(Lindelof, true, "").AnalysedVersion);
         }
 
         [Fact]

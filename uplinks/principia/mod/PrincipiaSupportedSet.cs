@@ -6,11 +6,13 @@ namespace GonogoPrincipiaUplink
     /// <summary>One Principia release we have vetted, keyed by its descriptor hash.</summary>
     public readonly struct PrincipiaRelease
     {
-        public PrincipiaRelease(string descriptorSha256, string name, int interfaceExports)
+        public PrincipiaRelease(
+            string descriptorSha256, string name, int interfaceExports, params string[] laterBuilds)
         {
             DescriptorSha256 = descriptorSha256;
             Name = name;
             InterfaceExports = interfaceExports;
+            LaterBuilds = laterBuilds ?? new string[0];
         }
 
         /// <summary>
@@ -30,6 +32,13 @@ namespace GonogoPrincipiaUplink
         /// failure rather than a silent pass.
         /// </summary>
         public int InterfaceExports { get; }
+
+        /// <summary>
+        /// Later releases, by their own build stamp, that ship this same interface:
+        /// the same descriptor and the same exports. They are recognised as this
+        /// release.
+        /// </summary>
+        public IReadOnlyList<string> LaterBuilds { get; }
     }
 
     /// <summary>
@@ -69,7 +78,11 @@ namespace GonogoPrincipiaUplink
             new PrincipiaRelease(
                 "84008b57dc8f41eb78dc223b6c605b6e89b6930ceae3ec4fe3f11e42e535613b",
                 "2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea",
-                164),
+                164,
+                /* From the source rather than the binary: journal.proto, which the
+                 * descriptor is generated from, and every interface source are identical
+                 * at the two tags, and the protobuf it is compiled with did not move. */
+                "2026120901-Lindel\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7"),
         };
 
         public static IReadOnlyList<PrincipiaRelease> All => Known;
