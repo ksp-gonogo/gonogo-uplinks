@@ -662,6 +662,27 @@ describe("ProgramDetail", () => {
     });
   });
 
+  it("sends nothing on the first press of Accept, which only arms the control", async () => {
+    const user = userEvent.setup();
+    const { fixture } = mount();
+    await feed(fixture, [offer()]);
+
+    await user.click(
+      await screen.findByRole("button", { name: /accept x-plane research/i }),
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: "Confirm accepting X-Plane Research",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      fixture.transport.sentCommands.filter(
+        (c) => c.command === "rp1.program.accept",
+      ),
+    ).toEqual([]);
+  });
+
   it("accepts at the speed the operator picks, priced at that speed", async () => {
     const user = userEvent.setup();
     const { fixture } = mount();
