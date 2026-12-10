@@ -62,7 +62,7 @@ Start, roll out, roll back and scrap RP-1 vehicle builds.
 | Uplink id | `rp1` |
 | Wraps | RP-1 (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.12, extension API 7.0.0 |
+| Built against | contract 52.13, extension API 7.0.0 |
 
 </details>
 

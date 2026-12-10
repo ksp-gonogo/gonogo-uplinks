@@ -56,7 +56,7 @@ The libration points of a body pair, with your craft's offset.
 | Uplink id | `principia` |
 | Wraps | Principia (manual) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.12, extension API 7.0.0 |
+| Built against | contract 52.13, extension API 7.0.0 |
 
 </details>
 
