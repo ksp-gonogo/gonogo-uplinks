@@ -88,6 +88,11 @@ namespace GonogoPrincipiaUplink
         {
             "2026101016-Lichnerowicz-0-g759238feafbefab3c5382215ed19322048cf8467",
             "2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea",
+            /* Against Lie, by the source diff between the two tags: serialization/ and
+             * every ksp_plugin/interface* file are untouched, so journal.proto and the
+             * exports are identical; the ksp_plugin/ changes are an include and one more
+             * compiler version in an existing guarded abort, none on a call made here. */
+            "2026120901-Lindel\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7",
         };
 
         private readonly IPrincipiaPlugin _plugin;

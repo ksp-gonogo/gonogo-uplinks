@@ -71,6 +71,40 @@ namespace GonogoPrincipiaUplink.Tests
             Assert.False(session.Writes.Available);
         }
 
+        /// <summary>A build whose reads and writes were both compared binds with its
+        /// write surface open.</summary>
+        [Theory]
+        [InlineData("2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea")]
+        [InlineData("2026120901-Lindel\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7")]
+        public void AComparedBuildBindsWithWritesOpen(string version)
+        {
+            var plugin = new FakePrincipiaPlugin { Version = version };
+
+            var bound = PrincipiaSession.TryBind(
+                plugin, new FakePluginHandle(plugin), out var session, out var reason);
+
+            Assert.True(bound, reason);
+            Assert.Equal(version, session!.Version);
+            Assert.True(session.Writes.Available, session.Writes.UnavailableReason);
+        }
+
+        /// <summary>The release name alone does not open the gate: the commit it
+        /// describes has to be the one that was compared.</summary>
+        [Theory]
+        [InlineData("2026120901-Lindel\u00f6f-0-g0000000000000000000000000000000000000000")]
+        [InlineData("2027010720-Lindemann-0-g1111111111111111111111111111111111111111")]
+        public void AnUnlistedBuildIsRefused(string version)
+        {
+            var plugin = new FakePrincipiaPlugin { Version = version };
+
+            var bound = PrincipiaSession.TryBind(
+                plugin, new FakePluginHandle(plugin), out var session, out var reason);
+
+            Assert.False(bound);
+            Assert.Null(session);
+            Assert.Contains("not analysed", reason);
+        }
+
         [Fact]
         public void AnUnanalysedBuildPublishesNothingAndSaysWhatItFound()
         {

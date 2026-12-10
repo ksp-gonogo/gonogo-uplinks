@@ -40,6 +40,8 @@ namespace GonogoPrincipiaUplink
         {
             "2026081218-Levi-Civita-0-gc6615048e8fc76722b081bb3f1f4536afcf66870",
             "2026110907-Lie-0-g242a88d95867b9d39557ed1a40269f51d979cdea",
+            /* Compared against Lie, beside PrincipiaSession.ComparedPluginVersions. */
+            "2026120901-Lindel\u00f6f-0-gefa6ded93dd2453b3b08bccdef79af947648f0b7",
         };
 
         /// <summary>How long an arm lasts, in real seconds. Long enough to tune a

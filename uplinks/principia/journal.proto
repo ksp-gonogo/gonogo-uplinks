@@ -10,13 +10,15 @@ message NavigationFrameParameters {
   option (is_class) = true;
   // Must correspond to a rigid reference frame.
   required int32 extension = 1;  // 6000 to 6999, see ReferenceFrame.
-  required int32 centre_index = 2;
-  required int32 primary_index = 3 [(is_private) = true];
-  required int32 secondary_index = 4 [(is_private) = true];
+  required fixed64 centre_city = 2 [(is_integer) = true];
+  required fixed64 primary_city = 3 [(is_private) = true,
+                                     (is_integer) = true];
+  required fixed64 secondary_city = 4 [(is_private) = true,
+                                       (is_integer) = true];
 }
 
 message SphericalCoordinates {
-    option (is_public) = true;
+  option (is_public) = true;
   required double radius = 1;
   required double latitude_in_degrees = 2;
   required double longitude_in_degrees = 3;
@@ -53,6 +55,13 @@ message Intensity {
 
 // These messages should be in alphabetical order.
 
+  // NOTE: Keep this type in sync with `principia.serialization.Actuator`.
+enum Actuator {
+  ACTIVE_ENGINES = 1;
+  ACTIVE_RCS = 2;
+  INSTANT_IMPULSE = 3;
+}
+
 message AdaptiveStepParameters {
   // Corresponds to AdaptiveStepSizeIntegrator.Kind.
   required int64 integrator_kind = 4;
@@ -88,6 +97,7 @@ message BodyParameters {
 }
 
 message Burn {
+  required Actuator actuator = 8;  // Added in Lichnerowicz.
   required double thrust_in_kilonewtons = 1;
   required double specific_impulse_in_seconds_g0 = 2;
   required NavigationFrameParameters frame = 3;
@@ -179,9 +189,9 @@ message Origin {
 // mixing them up in the C#.
 message PlottingFrameParameters {
   required int32 extension = 1;  // 6000 to 6999, see ReferenceFrame.
-  required int32 centre_index = 2;
-  repeated int32 primary_index = 3;
-  repeated int32 secondary_index = 4;
+  required fixed64 centre_city = 2 [(is_integer) = true];
+  repeated fixed64 primary_city = 3 [(is_integer) = true];
+  repeated fixed64 secondary_city = 4 [(is_integer) = true];
 }
 
 message PlottingFramePayload {
@@ -224,24 +234,6 @@ message XY {
   required double y = 2;
 }
 
-// The messages used within OrbitAnalysis are defined first, so that the struct
-// definitions, being generated in the same order refer to already-defined
-// types.
-message PlottableElements {
-  required double time = 1;
-  required double semimajor_axis = 2;
-  required double eccentricity = 3;
-  required double inclination = 4;
-  required double longitude_of_ascending_node = 5;
-  required double argument_of_periapsis = 6;
-  required double periapsis_distance = 7;
-  required double apoapsis_distance = 8;
-  required double lidov_c1 = 14;
-  required double lidov_c2 = 15;
-  required double eccentricity_cos_argument_of_periapsis = 16;
-  required double eccentricity_sin_argument_of_periapsis = 17;
-}
-
 message OrbitalElements {
   required double sidereal_period = 1;
   required double nodal_period = 2;
@@ -263,10 +255,6 @@ message OrbitalElements {
   required fixed64 first_collision_time_address = 16 [(address_of) = "first_collision_time"];
   required fixed64 first_collision_risk_time_address = 17 [(address_of) = "first_collision_risk_time"];
   required fixed64 first_reentry_time_address = 18 [(address_of) = "first_reentry_time"];
-  // Added in Leibniz.
-  required fixed64 plottable_elements = 19 [(pointer_to) = "Iterator",
-                                            (disposable) = "DisposableIterator",
-                                            (is_produced) = true];
 }
 
 message OrbitRecurrence {
@@ -290,23 +278,82 @@ message SolarTimesOfNodes {
   required Interval mean_solar_times_of_descending_nodes = 2;
 }
 
+// Mirrors UnityEngine.TextAnchor, including the numeric values.
+enum TextAnchor {
+  UPPER_LEFT    = 0;
+  UPPER_CENTER  = 1;
+  UPPER_RIGHT   = 2;
+  MIDDLE_LEFT   = 3;
+  MIDDLE_CENTER = 4;
+  MIDDLE_RIGHT  = 5;
+  LOWER_LEFT    = 6;
+  LOWER_CENTER  = 7;
+  LOWER_RIGHT   = 8;
+}
+
+message GraphLabel {
+  required int64 x = 1;
+  required int64 y = 2;
+  required string text = 3;
+  required fixed32 colour = 4;
+  required TextAnchor anchor = 5;
+}
+
+message ElementGraphs {
+  required fixed64 eccentricity_vector_graph = 1 [(pointer_to) = "RGBA32 const"];
+  required fixed64 lidov_graph = 2 [(pointer_to) = "RGBA32 const"];
+  required fixed64 semimajor_axis_graph = 3 [(pointer_to) = "RGBA32 const"];
+  required fixed64 eccentricity_graph = 4 [(pointer_to) = "RGBA32 const"];
+  required fixed64 inclination_graph = 5 [(pointer_to) = "RGBA32 const"];
+  required fixed64 longitude_of_ascending_node_graph = 6 [(pointer_to) = "RGBA32 const"];
+  required fixed64 argument_of_periapsis_graph = 7 [(pointer_to) = "RGBA32 const"];
+  required fixed64 periapsis_distance_graph = 8 [(pointer_to) = "RGBA32 const"];
+  required fixed64 apoapsis_distance_graph = 9 [(pointer_to) = "RGBA32 const"];
+  required fixed64 lidov_graph_labels = 10 [(pointer_to) = "Iterator",
+                                            (disposable) = "DisposableIterator",
+                                            (is_produced) = true];
+}
+
 message OrbitAnalysis {
   required double progress_of_next_analysis = 1;
-  optional int32 primary_index = 2 [(is_produced) = true];
+  optional fixed64 primary_city = 2 [(is_produced) = true,
+                                     (is_integer) = true];
+  required double first_time = 13;
   required double mission_duration = 3;
   optional OrbitalElements elements = 4 [(is_produced) = true];
   optional OrbitRecurrence recurrence = 5 [(is_produced) = true];
   optional EquatorialCrossings ground_track_equatorial_crossings = 6 [(is_produced) = true];
   optional SolarTimesOfNodes solar_times_of_nodes = 11 [(is_produced) = true];
-  required fixed64 primary_index_address = 10 [(address_of) = "primary_index"];
+  optional ElementGraphs element_graphs = 14 [(is_produced) = true];
+  required fixed64 primary_city_address = 10 [(address_of) = "primary_city"];
   required fixed64 elements_address = 7 [(address_of) = "elements"];
   required fixed64 recurrence_address = 8 [(address_of) = "recurrence"];
   required fixed64 ground_track_equatorial_crossings_address = 9 [(address_of) = "ground_track_equatorial_crossings"];
   required fixed64 solar_times_of_nodes_address = 12 [(address_of) = "solar_times_of_nodes"];
+  required fixed64 element_graphs_address = 15 [(address_of) = "element_graphs"];
+}
+
+enum LidovGrid {
+  NONE = 0;
+  MAX_ECCENTRICITY_MIN_INCLINATION = 1;
+  MIN_ECCENTRICITY_MAX_INCLINATION = 2;
+}
+
+message OrbitAnalysisPlotOptions {
+  required int64 width = 1;
+  required int64 time_series_height = 2;
+  required fixed32 background_colour = 3;
+  required fixed32 axis_colour = 4;
+  required fixed32 eccentricity_vector_colour = 5;
+  required fixed32 inclination_colour = 6;
+  required fixed32 longitude_of_ascending_node_colour = 7;
+  required fixed32 distance_colour = 8;
+  required fixed32 lidov_parameter_colour = 9;
+  required LidovGrid lidov_grid = 10;
 }
 
 message Method {
-  extensions 5000 to 5999;  // Last used: 5221.
+  extensions 5000 to 5999;  // Last used: 5226.
 }
 
 message ActivatePlayer {
@@ -392,10 +439,27 @@ message CelestialFromParent {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
   }
   message Return {
     required QP result = 1;
+  }
+  optional In in = 1;
+  optional Return return = 3;
+}
+
+message CelestialGetAllNames {
+  extend Method {
+    optional CelestialGetAllNames extension = 5222;
+  }
+  message In {
+    required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
+                                 (is_subject) = true];
+  }
+  message Return {
+    required fixed64 result = 1 [(pointer_to) = "Iterator",
+                                 (disposable) = "DisposableIterator",
+                                 (is_produced) = true];
   }
   optional In in = 1;
   optional Return return = 3;
@@ -408,7 +472,7 @@ message CelestialInitialRotationInDegrees {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
   }
   message Return {
     required double result = 1;
@@ -424,7 +488,7 @@ message CelestialRotation {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 index = 2;
+    required fixed64 city = 2 [(is_integer) = true];
   }
   message Return {
     required WXYZ result = 1;
@@ -440,7 +504,7 @@ message CelestialRotationPeriod {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
   }
   message Return {
     required double result = 1;
@@ -471,12 +535,26 @@ message CelestialWorldDegreesOfFreedom {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 index = 2;
+    required fixed64 city = 2 [(is_integer) = true];
     required Origin origin = 5;
     required double time = 4;
   }
   message Return {
     required QP result = 1;
+  }
+  optional In in = 1;
+  optional Return return = 3;
+}
+
+message CityHash64 {
+  extend Method {
+    optional CityHash64 extension = 5226;
+  }
+  message In {
+    required string name = 1;
+  }
+  message Return {
+    required fixed64 city = 1 [(is_integer) = true];
   }
   optional In in = 1;
   optional Return return = 3;
@@ -540,7 +618,7 @@ message CollisionNewFlightPlanExecutor {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
     required XYZ sun_world_position = 3;
     required int32 max_points = 7;
     required string vessel_guid = 4;
@@ -562,7 +640,7 @@ message CollisionNewPredictionExecutor {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
     required XYZ sun_world_position = 3;
     required int32 max_points = 7;
     required string vessel_guid = 4;
@@ -871,6 +949,13 @@ message FlightPlanGetCoastAnalysis {
     optional int32 days_per_cycle = 4;
     required int32 ground_track_revolution = 5;
     required int32 index = 6;
+    // Omitting the `plot_options` means that no graphs are needed; they are not
+    // (re-)computed, and may be absent from the resulting `OrbitAnalysis`.
+    // Note that the resulting `OrbitAnalysis` may still have graphs even in the
+    // absence of `plot_options`, if they had previously been passed and no new
+    // analysis is available (this corresponds to the user opening and then
+    // closing the graphs while an analysis is ongoing).
+    optional OrbitAnalysisPlotOptions plot_options = 7;
   }
   message Return {
     required OrbitAnalysis result = 1 [(is_produced) = true];
@@ -1074,7 +1159,7 @@ message FlightPlanOptimizationDriverMake {
     required string vessel_guid = 2;
     required double distance = 3;
     optional double inclination_in_degrees = 4;
-    required int32 celestial_index = 5;
+    required fixed64 celestial_city = 5 [(is_integer) = true];
     required NavigationFrameParameters navigation_frame_parameters = 6;
   }
   optional In in = 1;
@@ -1138,7 +1223,7 @@ message FlightPlanRenderedApsides {
                                  (is_subject) = true];
     required string vessel_guid = 2;
     optional double t_max = 6;  // Added in von Koch.
-    required int32 celestial_index = 3;
+    required fixed64 celestial_city = 3 [(is_integer) = true];
     required XYZ sun_world_position = 4;
     required int32 max_points = 5;
   }
@@ -1175,6 +1260,28 @@ message FlightPlanRenderedClosestApproaches {
   optional Out out = 2;
 }
 
+message FlightPlanRenderedManoeuvreInitialDegreesOfFreedom {
+  extend Method {
+    optional
+        FlightPlanRenderedManoeuvreInitialDegreesOfFreedom extension = 5069;
+  }
+  message In {
+    required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
+                                 (is_subject) = true];
+    required string vessel_guid = 2;
+    required XYZ sun_world_position = 3;
+    required int32 index = 4;  // Must be odd.
+  }
+  message Return {
+    // The result has 0 or 1 points.
+    required fixed64 result = 1 [(pointer_to) = "Iterator",
+                                 (disposable) = "DisposableIterator",
+                                 (is_produced) = true];
+  }
+  optional In in = 1;
+  optional Return return = 3;
+}
+
 message FlightPlanRenderedNodes {
   extend Method {
     optional FlightPlanRenderedNodes extension = 5123;
@@ -1197,26 +1304,6 @@ message FlightPlanRenderedNodes {
   }
   optional In in = 1;
   optional Out out = 2;
-}
-
-message FlightPlanRenderedSegment {
-  extend Method {
-    optional FlightPlanRenderedSegment extension = 5069;
-  }
-  message In {
-    required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
-                                 (is_subject) = true];
-    required string vessel_guid = 2;
-    required XYZ sun_world_position = 3;
-    required int32 index = 4;
-  }
-  message Return {
-    required fixed64 result = 1 [(pointer_to) = "Iterator",
-                                 (disposable) = "DisposableIterator",
-                                 (is_produced) = true];
-  }
-  optional In in = 1;
-  optional Return return = 3;
 }
 
 message FlightPlanReplace {
@@ -1434,151 +1521,6 @@ message GetVersion {
   optional Out out = 2;
 }
 
-message GraphLidovFrozenLine {
-  extend Method {
-    optional GraphLidovFrozenLine extension = 5208;
-  }
-  message In {
-    required double c2 = 1;
-  }
-  message Return {
-    required double result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMaximalEccentricityLine {
-  extend Method {
-    optional GraphLidovMaximalEccentricityLine extension = 5206;
-  }
-  message In {
-    required double eccentricity = 1;
-    required double c2 = 2;
-  }
-  message Return {
-    required double result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMaximalEccentricityLineC2Range {
-  extend Method {
-    optional GraphLidovMaximalEccentricityLineC2Range extension = 5207;
-  }
-  message In {
-    required double eccentricity = 1;
-  }
-  message Return {
-    required Interval result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMaximalInclinationLine {
-  extend Method {
-    optional GraphLidovMaximalInclinationLine extension = 5209;
-  }
-  message In {
-    required double inclination_in_degrees = 1;
-    required double c2 = 2;
-  }
-  message Return {
-    required double result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMaximalInclinationLineC2Range {
-  extend Method {
-    optional GraphLidovMaximalInclinationLineC2Range extension = 5210;
-  }
-  message In {
-    required double inclination_in_degrees = 1;
-  }
-  message Return {
-    required Interval result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMinimalEccentricityLeftLine {
-  extend Method {
-    optional GraphLidovMinimalEccentricityLeftLine extension = 5211;
-  }
-  message In {
-    required double eccentricity = 1;
-    required double c2 = 2;
-  }
-  message Return {
-    required double result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMinimalEccentricityLeftLineC2Range {
-  extend Method {
-    optional GraphLidovMinimalEccentricityLeftLineC2Range extension = 5213;
-  }
-  message In {
-    required double eccentricity = 1;
-  }
-  message Return {
-    required Interval result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMinimalEccentricityRightLineC2AndC1Max {
-  extend Method {
-    optional GraphLidovMinimalEccentricityRightLineC2AndC1Max extension = 5214;
-  }
-  message In {
-    required double eccentricity = 1;
-  }
-  message Out {
-    required double c2 = 1;
-    required double c1_max = 2;
-  }
-  optional In in = 1;
-  optional Out out = 2;
-}
-
-message GraphLidovMinimalInclinationLine {
-  extend Method {
-    optional GraphLidovMinimalInclinationLine extension = 5204;
-  }
-  message In {
-    required double inclination_in_degrees = 1;
-    required double c2 = 2;
-  }
-  message Return {
-    required double result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message GraphLidovMinimalInclinationLineC2Range {
-  extend Method {
-    optional GraphLidovMinimalInclinationLineC2Range extension = 5205;
-  }
-  message In {
-    required double inclination_in_degrees = 1;
-  }
-  message Return {
-    required Interval result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
 message HasEncounteredApocalypse {
   extend Method {
     optional HasEncounteredApocalypse extension = 5102;
@@ -1671,8 +1613,8 @@ message InsertCelestialAbsoluteCartesian {
   }
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
-    required int32 celestial_index = 2;
-    optional int32 parent_index = 3;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
+    optional fixed64 parent_city = 3 [(is_integer) = true];
     required BodyParameters body_parameters = 16;
     required string x = 9;
     required string y = 10;
@@ -1690,8 +1632,8 @@ message InsertCelestialJacobiKeplerian {
   }
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
-    required int32 celestial_index = 2;
-    optional int32 parent_index = 3;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
+    optional fixed64 parent_city = 3 [(is_integer) = true];
     required BodyParameters body_parameters = 16;
     optional KeplerianElements keplerian_elements = 9;
   }
@@ -1706,7 +1648,7 @@ message InsertOrKeepVessel {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
     required string vessel_guid = 2;
     required string vessel_name = 5;
-    required int32 parent_index = 3;
+    required fixed64 parent_city = 3 [(is_integer) = true];
     required bool loaded = 4;
   }
   message Out {
@@ -1730,7 +1672,7 @@ message InsertOrKeepLoadedPart {
     required WXYZ principal_axes_rotation = 11;
     required bool is_solid_rocket_motor = 14;
     required string vessel_guid = 4;
-    required int32 main_body_index = 5;
+    required fixed64 main_body_city = 5 [(is_integer) = true];
     required QP main_body_world_degrees_of_freedom = 6;
     required QP part_world_degrees_of_freedom = 7;
     required WXYZ part_rotation = 12;
@@ -1783,6 +1725,22 @@ message IteratorDelete {
   }
   optional In in = 1;
   optional Out out = 2;
+}
+
+message IteratorGetCelestialName {
+  extend Method {
+    optional IteratorGetCelestialName extension = 5223;
+  }
+  message In {
+    required fixed64 iterator = 1 [(pointer_to) = "Iterator const",
+                                   (disposable) = "DisposableIterator",
+                                   (is_subject) = true];
+  }
+  message Return {
+    required string result = 1;
+  }
+  optional In in = 1;
+  optional Return return = 3;
 }
 
 message IteratorGetDiscreteTrajectoryQP {
@@ -1865,6 +1823,44 @@ message IteratorGetDistinguishedPointsTime {
   optional Return return = 3;
 }
 
+message IteratorGetDistinguishedPointsXYZ {
+  extend Method {
+    optional IteratorGetDistinguishedPointsXYZ extension = 5224;
+  }
+  message In {
+    required fixed64 iterator = 1 [(pointer_to) = "Iterator const",
+                                   (disposable) = "DisposableIterator",
+                                   (is_subject) = true];
+  }
+  message Return {
+    required XYZ result = 1;
+  }
+  optional In in = 1;
+  optional Return return = 3;
+}
+
+message IteratorGetGraphLabel {
+  extend Method {
+    optional IteratorGetGraphLabel extension = 5225;
+  }
+  message In {
+    required fixed64 iterator = 1 [(pointer_to) = "Iterator const",
+                                   (disposable) = "DisposableIterator",
+                                   (is_subject) = true];
+  }
+  message Return {
+    // A GraphLabel contains a non-owned string, but that means we need to
+    // return it with a custom marshaller, and the way to do that is to return
+    // it by pointer.  Since we do a conversion from
+    // principia::graphics::_graph::Label to the interchange type GraphLabel,
+    // this means it must be produced.
+    required GraphLabel result = 1 [(is_produced) = true];
+    required fixed64 address = 2 [(address_of) = "result"];
+  }
+  optional In in = 1;
+  optional Return return = 3;
+}
+
 message IteratorGetNode {
   extend Method {
     optional IteratorGetNode extension = 5197;
@@ -1926,22 +1922,6 @@ message IteratorGetVesselGuid {
   }
   message Return {
     required string result = 1;
-  }
-  optional In in = 1;
-  optional Return return = 3;
-}
-
-message IteratorGetPlottableElements {
-  extend Method {
-    optional IteratorGetPlottableElements extension = 5212;
-  }
-  message In {
-    required fixed64 iterator = 1 [(pointer_to) = "Iterator const",
-                                   (disposable) = "DisposableIterator",
-                                   (is_subject) = true];
-  }
-  message Return {
-    required PlottableElements result = 1;
   }
   optional In in = 1;
   optional Return return = 3;
@@ -2271,7 +2251,7 @@ message PlanetariumPlotCelestialFutureTrajectory {
                                       (disposable) = "DisposablePlanetarium",
                                       (is_subject) = true];
     required fixed64 plugin = 2 [(pointer_to) = "Plugin const"];
-    required int32 celestial_index = 3;
+    required fixed64 celestial_city = 3 [(is_integer) = true];
     required string vessel_guid = 4;
     required fixed64 vertices = 5 [(pointer_to) = "ScaledSpacePoint",
                                    (is_csharp_owned) = true];
@@ -2294,7 +2274,8 @@ message PlanetariumPlotCelestialPastTrajectory {
                                       (disposable) = "DisposablePlanetarium",
                                       (is_subject) = true];
     required fixed64 plugin = 2 [(pointer_to) = "Plugin const"];
-    required int32 celestial_index = 3;
+    required fixed64 celestial_city = 3 [(is_integer) = true];
+    optional string vessel_guid = 7;
     required double max_history_length = 4;
     required fixed64 vertices = 5 [(pointer_to) = "ScaledSpacePoint",
                                    (is_csharp_owned) = true];
@@ -2493,7 +2474,7 @@ message RenderedPredictionApsides {
                                  (is_subject) = true];
     required string vessel_guid = 2;
     optional double t_max = 6;  // Added in von Koch.
-    required int32 celestial_index = 3;
+    required fixed64 celestial_city = 3 [(is_integer) = true];
     required XYZ sun_world_position = 4;
     required int32 max_points = 5;
   }
@@ -2653,7 +2634,7 @@ message SetMainBody {
   }
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
-    required int32 index = 2;
+    required fixed64 city = 2 [(is_integer) = true];
   }
   optional In in = 1;
 }
@@ -2696,7 +2677,7 @@ message SetTargetVessel {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
     required string vessel_guid = 2;
-    required int32 reference_body_index = 3;
+    required fixed64 reference_body_city = 3 [(is_integer) = true];
   }
   optional In in = 1;
 }
@@ -2718,7 +2699,7 @@ message SetWorldRotationalReferenceFrame {
   }
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin", (is_subject) = true];
-    required int32 index = 2;
+    required fixed64 city = 2 [(is_integer) = true];
   }
   optional In in = 1;
 }
@@ -2731,7 +2712,7 @@ message UnmanageableVesselVelocity {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
     required QP degrees_of_freedom = 2;
-    required int32 celestial_index = 3;
+    required fixed64 celestial_city = 3 [(is_integer) = true];
   }
   message Return {
     required XYZ result = 1;
@@ -2747,8 +2728,8 @@ message UpdateCelestialHierarchy {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 celestial_index = 2;
-    required int32 parent_index = 3;
+    required fixed64 celestial_city = 2 [(is_integer) = true];
+    required fixed64 parent_city = 3 [(is_integer) = true];
   }
   optional In in = 1;
 }
@@ -2800,7 +2781,7 @@ message VesselFromParent {
   message In {
     required fixed64 plugin = 1 [(pointer_to) = "Plugin const",
                                  (is_subject) = true];
-    required int32 parent_index = 3;
+    required fixed64 parent_city = 3 [(is_integer) = true];
     required string vessel_guid = 2;
   }
   message Return {
@@ -2821,6 +2802,7 @@ message VesselGetAnalysis {
     optional int32 revolutions_per_cycle = 5;
     optional int32 days_per_cycle = 6;
     required int32 ground_track_revolution = 7;
+    optional OrbitAnalysisPlotOptions plot_options = 8;
   }
   message Return {
     required OrbitAnalysis result = 1 [(is_produced) = true];
