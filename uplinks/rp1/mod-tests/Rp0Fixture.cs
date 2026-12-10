@@ -349,7 +349,7 @@ namespace RP0
         }
     }
 
-    public class VesselProject
+    public partial class VesselProject
     {
         public enum ClampsState
         {

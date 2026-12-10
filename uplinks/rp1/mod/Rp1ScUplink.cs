@@ -303,6 +303,9 @@ namespace GonogoRp1Uplink
         /// <summary>Why the guard against saving inside a simulation could not register, or null when it did.</summary>
         private string? _saveGuardRegistrationError;
 
+        /// <summary>Why the launch handler could not register, or null when it did.</summary>
+        private string? _launchHandlerRegistrationError;
+
         /// <summary>This Uplink's settings block, or null on a host that never declared it.</summary>
         private IUplinkSettings? _settings;
 
@@ -1571,6 +1574,22 @@ namespace GonogoRp1Uplink
                 _saveGuardRegistrationError = ex.Message;
             }
 
+            // A launch of a vehicle RP-1 built goes through RP-1's own Launch, or the
+            // vehicle stays in the warehouse and on the pad after it has flown.
+            try
+            {
+                host.Kernel.RegisterProvider(new ProviderRegistration
+                {
+                    Capability = LaunchHandlerCapability.Id,
+                    Id = "rp1",
+                    Factory = _ => new Rp1LaunchHandler(),
+                });
+            }
+            catch (Exception ex)
+            {
+                _launchHandlerRegistrationError = ex.Message;
+            }
+
             try
             {
                 host.Kernel.RegisterProvider(Rp1HomeCommandProvider.Registration(
@@ -2570,6 +2589,11 @@ namespace GonogoRp1Uplink
                     "save guard",
                     _saveGuardRegistrationError != null
                         ? "registration failed: " + _saveGuardRegistrationError
+                        : "registered"),
+                new UplinkHealthFact(
+                    "launch handler",
+                    _launchHandlerRegistrationError != null
+                        ? "registration failed: " + _launchHandlerRegistrationError
                         : "registered"),
                 new UplinkHealthFact(
                     "signal delay",

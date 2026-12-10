@@ -528,6 +528,16 @@ namespace GonogoRp1Uplink
         /// built. A warehouse hit always wins: RP-1 lets the same design be
         /// queued again while a finished copy stands ready.</para>
         /// </summary>
+        /// <summary>
+        /// RP-1's <c>VesselProject</c> for the finished vehicle the launch names,
+        /// found the way the gate finds it, or null when none is in a warehouse.
+        /// </summary>
+        internal static object? FinishedProject(object scm, string shipName, string? facility)
+        {
+            var vehicle = FindVehicle(scm, shipName, facility);
+            return vehicle != null && vehicle.Finished ? vehicle.Project : null;
+        }
+
         private static Vehicle? FindVehicle(object scm, string shipName, string? facility)
         {
             Vehicle? unfinished = null;
@@ -638,6 +648,9 @@ namespace GonogoRp1Uplink
 
             /// <summary>In a warehouse rather than still on a build list.</summary>
             public bool Finished { get; }
+
+            /// <summary>RP-1's own <c>VesselProject</c> for the vehicle.</summary>
+            public object Project => _vp;
 
             public bool IsHangar { get; }
 
