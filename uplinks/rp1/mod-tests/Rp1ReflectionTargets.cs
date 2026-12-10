@@ -232,6 +232,9 @@ namespace GonogoRp1Uplink.Tests
             new Rp1TypeTarget(Rp0, "RP0.VesselBuildValidator", "Rp1PartConfigs", Since: Rp1v49),
             // The backup save RP-1 4.9 writes before its own Program accept.
             new Rp1TypeTarget(Rp0, "RP0.BackupSaves", "Rp1StrategyWrites", Since: Rp1v49),
+            // The crew a launch hands RP-1, seated by RP-1 once the flight loads.
+            new Rp1TypeTarget(Rp0, "RP0.CrewMemberAssignment", "Rp1LaunchHandler"),
+            new Rp1TypeTarget(Rp0, "RP0.PartCrewAssignment", "Rp1LaunchHandler"),
             new Rp1TypeTarget(Rp0, "RP0.ReconRolloutProject", "Rp1VehicleCommands"),
             new Rp1TypeTarget(Rp0, "RP0.LaunchComplex", "Rp1VehicleCommands"),
             new Rp1TypeTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "Rp1Pricing"),
@@ -449,6 +452,9 @@ namespace GonogoRp1Uplink.Tests
             new Rp1ConstructorTarget(Rp0, "RP0.LCData", 0, "Rp1ComplexConstructionCommands"),
             new Rp1ConstructorTarget(Rp0, "RP0.LCConstructionProject", 0, "Rp1ComplexConstructionCommands"),
             new Rp1ConstructorTarget(Rp0, "RP0.PadConstructionProject", 0, "Rp1ComplexConstructionCommands"),
+            // Two public two-argument constructors, the other keyed by a flight Part.
+            new Rp1ConstructorTarget(Rp0, "RP0.PartCrewAssignment", 2, "Rp1LaunchHandler", "System.UInt32"),
+            new Rp1ConstructorTarget(Rp0, "RP0.CrewMemberAssignment", 1, "Rp1LaunchHandler", "ProtoCrewMember"),
         };
 
         public static IReadOnlyList<Rp1MethodTarget> Methods { get; } = new[]
@@ -596,6 +602,10 @@ namespace GonogoRp1Uplink.Tests
             // for a Kerbalism Configure module rather than reproducing them.
             new Rp1MethodTarget(Rp0, "RP0.VesselBuildValidator", "GetConfigureEntryCostErrors", 1, true, "Rp1PartConfigs", Public: false, Since: Rp1v49),
             new Rp1MethodTarget(Rp0, "RP0.BackupSaves", "Create", 2, true, "Rp1StrategyWrites", Since: Rp1v49),
+            // RP-1's own launch of a built vehicle, the one its build list's Launch
+            // buttons call; from 4.9 it writes the launch backup itself.
+            new Rp1MethodTarget(Rp0, "RP0.VesselProject", "Launch", 1, false, "Rp1LaunchHandler"),
+            new Rp1MethodTarget(Rp0, "RP0.VesselProject", "GetPseudoParts", 0, false, "Rp1LaunchHandler"),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "GetPartsWithPurchasability", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "UnlockExperimentalParts", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "RunQuery", 4, true, "Rp1Pricing"),
@@ -975,6 +985,7 @@ namespace GonogoRp1Uplink.Tests
             ["ModuleROTank"] = "a third-party procedural-tank module, named to answer whether a refit could reshape this part at all",
             ["ProceduralPart"] = "the other procedural-part module, same question",
             ["partPrefab"] = "KSP's AvailablePart.partPrefab, the module twin the part-config check restores RealFuels' editor tank types from",
+            ["CrewCapacity"] = "KSP's Part.CrewCapacity, how many kerbals a part of a vehicle RP-1 built seats",
             ["typesAvailable"] = "RealFuels' ModuleFuelTanks.typesAvailable, which its OnAwake copies from the prefab only in the editor and in flight and the part-config check puts back",
             ["density"] = "ProceduralParts' and ProceduralFairings' stringer density, given the editor's default by the part-config check where the craft left it unset",
             ["minDensity"] = "the same two modules' minimum density, the default the editor gives an unset one",
@@ -1061,6 +1072,15 @@ namespace GonogoRp1Uplink.Tests
             Add("RP0.SpaceCenterManagement", "Instance", Rp1Reader.Presence, Sc + ", " + Gate + ", " + Projects + ", " + Build + ", " + Withhold + ", " + Facilities, @static: true);
             Add("RP0.SpaceCenterManagement", "enabledForSave", Rp1Reader.Bool, Sc + ", " + Gate + ", " + Projects + ", " + Build + ", " + Facilities);
             Add("RP0.SpaceCenterManagement", "IsSimulatedFlight", Rp1Reader.Bool, Sc);
+            const string Launch = "Rp1LaunchHandler";
+            Add("RP0.SpaceCenterManagement", "Instance", Rp1Reader.Presence, Launch, @static: true);
+            Add("RP0.SpaceCenterManagement", "enabledForSave", Rp1Reader.Bool, Launch);
+            // WRITTEN: RP-1 retires the vehicle that flew from its warehouse and its
+            // pad only when it is this one.
+            Add("RP0.SpaceCenterManagement", "LaunchedVessel", Rp1Reader.Presence, Launch);
+            Add("RP0.SpaceCenterManagement", "LaunchedCrew", Rp1Reader.Presence, Launch);
+            Add("RP0.PseudoPart", "Name", Rp1Reader.Text, Launch);
+            Add("RP0.PseudoPart", "Uid", Rp1Reader.Presence, Launch);
             Add("RP0.SpaceCenterManagement", "SimulationParams", Rp1Reader.Presence, Sc);
             Add("RP0.SimulationParams", "SimulateInOrbit", Rp1Reader.Bool, Sc);
             Add("RP0.SpaceCenterManagement", "Researchers", Rp1Reader.Numeric, Sc + ", " + Staffing);
