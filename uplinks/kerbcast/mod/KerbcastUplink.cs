@@ -123,7 +123,7 @@ namespace Gonogo.KerbcastUplink
 
             new KerbcastFollowGonogoSetting(
                 new KerbcastBindAddress(KerbcastSettingsPath(false), KerbcastSettingsPath(true)),
-                message => UnityEngine.Debug.LogWarning("[Gonogo.KerbcastUplink] " + message)).Declare(settings);
+                message => Log(UplinkLogLevel.Warn, "[Gonogo.KerbcastUplink] " + message)).Declare(settings);
         }
 
         /// <summary>Kerbcast's shipped settings, or the player's override beside them that its updates leave alone.</summary>
@@ -131,6 +131,13 @@ namespace Gonogo.KerbcastUplink
             playerOverride
                 ? Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "Kerbcast", "PluginData", "settings.cfg")
                 : Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "Kerbcast", "settings.cfg");
+
+        /**
+         * Writes a line to KSP.log through the host, which is safe from any thread. The host
+         * is held once Register has bound Kerbcast, so a line written before then, or by an
+         * Uplink that went inert, goes nowhere.
+         */
+        private void Log(UplinkLogLevel level, string message) => _host?.Log(level, "kerbcast", message);
 
         public IReadOnlyList<ModSetting> ListModSettings() => _modSettings.ListModSettings();
 
@@ -160,7 +167,7 @@ namespace Gonogo.KerbcastUplink
             }
             _kerbcast = binding.Api;
             _host = host;
-            _governor = NewGovernor(_craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge);
+            _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
 
             host.AddChannelSource(AvailableTopic, _ => true);
@@ -188,14 +195,14 @@ namespace Gonogo.KerbcastUplink
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IKerbcastGovernor NewGovernor(CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge) =>
+        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge) =>
             new KerbcastGovernor(
                 () => Kerbcast.Api.KerbcastApi.Instance,
                 Kerbcast.Api.KerbcastApi.Supports,
                 labels,
                 kernel,
                 places,
-                UnityEngine.Debug.Log,
+                log,
                 onFeedSites,
                 ReadLaunchSite,
                 ReadActiveCraft,
@@ -231,7 +238,7 @@ namespace Gonogo.KerbcastUplink
             catch (Exception ex)
             {
                 // Without the faster rate the feeds still follow, one sample a second.
-                UnityEngine.Debug.LogWarning("[Kerbcast] could not hold the follow sample rate: " + ex.Message);
+                Log(UplinkLogLevel.Warn, "[Kerbcast] could not hold the follow sample rate: " + ex.Message);
                 _followRate = NoRate;
             }
         }
