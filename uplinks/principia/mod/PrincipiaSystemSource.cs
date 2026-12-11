@@ -30,7 +30,7 @@ namespace GonogoPrincipiaUplink
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Gonogo] Could not read the solar system for Principia's private copy: " + e.Message);
+                PrincipiaUplink.Warn("Could not read the solar system for Principia's private copy: " + e.Message);
                 return null;
             }
         }

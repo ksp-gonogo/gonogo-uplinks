@@ -846,6 +846,13 @@ namespace GonogoPrincipiaUplink
         /// <summary>Writes through the host's log, which reaches KSP.log. Set when the host registers this Uplink.</summary>
         private static Action<UplinkLogLevel, string>? HostLog;
 
+        /// <summary>
+        /// Writes a warning to KSP.log through the host, which is safe from any
+        /// thread. A line written before the host registers this Uplink goes
+        /// nowhere.
+        /// </summary>
+        internal static void Warn(string message) => HostLog?.Invoke(UplinkLogLevel.Warn, message);
+
         /// <summary>The roster fact a client reads to learn that forecasts stopped this session.</summary>
         private const string ForecastsFact = "forecasts";
 

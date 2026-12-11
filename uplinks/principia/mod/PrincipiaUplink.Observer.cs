@@ -30,7 +30,7 @@ namespace GonogoPrincipiaUplink
 
         partial void AttachSystemRequest()
         {
-            PrincipiaWords.Log = exact => UnityEngine.Debug.LogWarning("[Gonogo] Principia refusal: " + exact);
+            PrincipiaWords.Log = exact => Warn("Principia refusal: " + exact);
             SystemRequest = PrincipiaSystemSource.Read;
             InverseRotDegrees = () => Planetarium.fetch == null ? (double?)null : Planetarium.InverseRotAngle;
             GameReading = PrincipiaSystemSource.ReadGame;

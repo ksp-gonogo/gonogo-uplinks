@@ -77,8 +77,8 @@ namespace GonogoPrincipiaUplink
                             // A throw here would take the whole registration down for
                             // a config file. Null is the honest answer and reaches a
                             // client as an install problem it can act on.
-                            Debug.LogWarning(
-                                "[Gonogo] Could not read the Principia gravity model, so no n-body "
+                            PrincipiaUplink.Warn(
+                                "Could not read the Principia gravity model, so no n-body "
                                 + "trajectory will be published: " + e.Message);
                             _model = null;
                         }

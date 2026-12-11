@@ -167,7 +167,7 @@ namespace GonogoPrincipiaUplink
                     if (reason.IndexOf("not analysed", StringComparison.Ordinal) >= 0)
                     {
                         _sessionRefused = true;
-                        Debug.LogWarning("[Gonogo] Principia settings unavailable: " + reason);
+                        PrincipiaUplink.Warn("Principia settings unavailable: " + reason);
                     }
                     return null;
                 }
@@ -222,7 +222,7 @@ namespace GonogoPrincipiaUplink
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[Gonogo] PrincipiaSettingsSource.TryAttach failed: " + ex.Message);
+                PrincipiaUplink.Warn("PrincipiaSettingsSource.TryAttach failed: " + ex.Message);
                 return false;
             }
         }
