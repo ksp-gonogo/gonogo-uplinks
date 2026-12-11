@@ -352,7 +352,7 @@ namespace RP0.Crew
     /// <c>Instance</c> is live only inside a save RP-1 manages, which is the state
     /// a null here stands for.
     /// </summary>
-    public class CrewHandler
+    public partial class CrewHandler
     {
         public static CrewHandler? Instance;
 

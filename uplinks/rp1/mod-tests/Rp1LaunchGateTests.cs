@@ -552,23 +552,24 @@ namespace GonogoRp1Uplink.Tests
         {
             var requirements = Rp1LaunchGate.Requirements().ToList();
 
-            Assert.Equal(3, requirements.Count);
+            Assert.Equal(4, requirements.Count);
             Assert.All(requirements, r => Assert.Equal(new[] { "shipName" }, r.Needs));
             Assert.All(requirements, r => Assert.Equal(Rp1LaunchGate.GateKind, r.Kind));
         }
 
         /// <summary>
-        /// Integration is asked first, then the envelope, then the rollout. RP-1
-        /// will not roll out a vehicle that fails its complex's limits, so a
-        /// rollout refusal on one that is simply too heavy would name the wrong
-        /// problem, and "it has not been rolled out" is a confusing thing to say
-        /// about a vehicle nobody built.
+        /// Integration is asked first, then the envelope, then the rollout, then
+        /// the crew's training. RP-1 will not roll out a vehicle that fails its
+        /// complex's limits, so a rollout refusal on one that is simply too heavy
+        /// would name the wrong problem, and "it has not been rolled out" is a
+        /// confusing thing to say about a vehicle nobody built. Training is last
+        /// because it is only advice.
         /// </summary>
         [Fact]
         public void TheRequirementsAreContributedInTheOrderTheyShouldBeAsked()
         {
             Assert.Equal(
-                new[] { Rp1LaunchGate.Integrated, Rp1LaunchGate.WithinComplexLimits, Rp1LaunchGate.RolledOut },
+                new[] { Rp1LaunchGate.Integrated, Rp1LaunchGate.WithinComplexLimits, Rp1LaunchGate.RolledOut, Rp1LaunchGate.CrewTrained },
                 Rp1LaunchGate.Requirements().Select(r => r.Quantity).ToArray());
         }
 

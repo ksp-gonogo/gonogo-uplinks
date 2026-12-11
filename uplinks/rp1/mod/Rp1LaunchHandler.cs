@@ -52,7 +52,7 @@ namespace GonogoRp1Uplink
     /// <para><see cref="Rp1LaunchGate"/> has already decided the vehicle is built,
     /// within its complex's limits and rolled out before this is asked.</para>
     /// </summary>
-    internal sealed class Rp1LaunchHandler : ILaunchHandler
+    internal sealed class Rp1LaunchHandler : ILaunchHandler, ILaunchCostQuote
     {
         private const string ScmTypeName = "RP0.SpaceCenterManagement";
         private const string CrewMemberAssignmentTypeName = "RP0.CrewMemberAssignment";
@@ -128,6 +128,30 @@ namespace GonogoRp1Uplink
                 return CommandResult.Fail(CommandErrorCode.ModeUnavailable, "RP-1 could not launch: " + Rp1Types.ExceptionReason(ex));
             }
             return CommandResult.Ok();
+        }
+
+        /// <summary>
+        /// Nothing, for a finished vehicle RP-1 holds in a launch complex's
+        /// warehouse: RP-1 charged for it while it was integrated and charges
+        /// nothing to launch it. Null for every other craft, so its file's cost
+        /// stands, and for a save RP-1 does not manage.
+        /// </summary>
+        public double? LaunchCost(string shipName, string facility)
+        {
+            var scmType = Rp1Types.Find(ScmTypeName);
+            var scm = scmType == null ? null : Rp1Types.StaticValue(scmType, "Instance");
+            if (scm == null || Rp1Types.ReadBool(scm, "enabledForSave") != true)
+            {
+                return null;
+            }
+            try
+            {
+                return Rp1LaunchGate.FinishedProject(scm, shipName, facility) == null ? (double?)null : 0.0;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>

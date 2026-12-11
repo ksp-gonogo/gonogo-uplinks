@@ -291,7 +291,7 @@ namespace GonogoRp1Uplink.Tests
             new Rp1TypeTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "Rp1ResearchCommands"),
             new Rp1TypeTarget(Rp0, "RP0.TransactionReasonsRP0", "Rp1ResearchCommands"),
             new Rp1TypeTarget(Rp0, "RP0.CurrencyRP0", "Rp1ResearchCommands"),
-            new Rp1TypeTarget(Rp0, "RP0.Crew.CrewHandler", "Rp1CrewReflection, Rp1TrainingCatalogueReflection, Rp1TrainingCommands"),
+            new Rp1TypeTarget(Rp0, "RP0.Crew.CrewHandler", "Rp1CrewReflection, Rp1TrainingCatalogueReflection, Rp1TrainingCommands, Rp1CrewTraining"),
             // Resolved by name because the enrolment CONSTRUCTS one, and because
             // that construction is what the whole command turns on: RP-1 persists
             // a course only once it has started, so there is nothing to enrol into
@@ -346,7 +346,7 @@ namespace GonogoRp1Uplink.Tests
             new Rp1TypeTarget(Rp0, "RP0.Programs.ProgramHandler", "Rp1BudgetBreakdownReflection"),
             new Rp1TypeTarget(Rp0, "RP0.Programs.Program", "Rp1BudgetBreakdownReflection"),
             new Rp1TypeTarget(Rp0, "RP0.Crew.CrewHandler", "Rp1BudgetBreakdownReflection"),
-            new Rp1TypeTarget(Rp0, "RP0.Crew.TrainingDatabase", "Rp1BudgetBreakdownReflection"),
+            new Rp1TypeTarget(Rp0, "RP0.Crew.TrainingDatabase", "Rp1BudgetBreakdownReflection, Rp1CrewTraining"),
             new Rp1TypeTarget(Rp0, "RP0.CurrencyUtils", "Rp1BudgetBreakdownReflection"),
             new Rp1TypeTarget(Rp0, "RP0.TransactionReasonsRP0", "Rp1BudgetBreakdownReflection"),
             new Rp1TypeTarget(Rp0, "RP0.Database", "Rp1BudgetBreakdownReflection"),
@@ -605,7 +605,11 @@ namespace GonogoRp1Uplink.Tests
             // RP-1's own launch of a built vehicle, the one its build list's Launch
             // buttons call; from 4.9 it writes the launch backup itself.
             new Rp1MethodTarget(Rp0, "RP0.VesselProject", "Launch", 1, false, "Rp1LaunchHandler"),
-            new Rp1MethodTarget(Rp0, "RP0.VesselProject", "GetPseudoParts", 0, false, "Rp1LaunchHandler"),
+            new Rp1MethodTarget(Rp0, "RP0.VesselProject", "GetPseudoParts", 0, false, "Rp1LaunchHandler, Rp1CrewTraining"),
+            // The crew window's own training checks, asked per crewed part and per
+            // seat, and the family a course is named for.
+            new Rp1MethodTarget(Rp0, "RP0.Crew.CrewHandler", "CheckCrewForPart", 4, true, "Rp1CrewTraining"),
+            new Rp1MethodTarget(Rp0, "RP0.Crew.TrainingDatabase", "SynonymReplace", 2, true, "Rp1CrewTraining"),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "GetPartsWithPurchasability", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.KCTUtilities", "UnlockExperimentalParts", 1, true, "Rp1PartUnlockCommands"),
             new Rp1MethodTarget(Rp0, "RP0.CurrencyModifierQueryRP0", "RunQuery", 4, true, "Rp1Pricing"),
@@ -1016,6 +1020,7 @@ namespace GonogoRp1Uplink.Tests
             ["integrated"] = "a gate-fact id on this Uplink's own contract",
             ["withinComplexLimits"] = "a gate-fact id on this Uplink's own contract",
             ["rolledOut"] = "a gate-fact id on this Uplink's own contract",
+            ["crewTrained"] = "a gate-fact id on this Uplink's own contract",
             ["funds"] = "a quantity label in a refusal payload",
             ["AstronautComplex"] = "the SpaceCenterFacility member the training gate and the per-course training fee are asked at, parsed by name rather than cast from its ordinal",
             ["Dead"] = "ProtoCrewMember.RosterStatus value UpdateUpkeep leaves out of the crew it pays",

@@ -44,6 +44,7 @@ namespace GonogoRp1Uplink.Tests
             "Rp1HirePriceQuery.cs",
             "Rp1LaunchGate.cs",
             "Rp1LaunchHandler.cs",
+            "Rp1CrewTraining.cs",
             "Rp1CareerProjectGate.cs",
             "Rp1ProgramDeactivateGate.cs",
             "Rp1LeaderActivateGate.cs",

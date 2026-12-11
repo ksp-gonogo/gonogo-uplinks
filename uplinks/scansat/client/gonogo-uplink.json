@@ -15,8 +15,8 @@
   "minAppVersion": "0.0.0",
   "apiVersion": "7.0.0",
   "contractMajor": 52,
-  "contractMinor": 13,
+  "contractMinor": 14,
   "bundleUrl": "scansat/scansat.client.js",
   "integrity": "",
-  "sdkVersion": "1.1.0-rc.59"
+  "sdkVersion": "1.1.0-rc.60"
 }

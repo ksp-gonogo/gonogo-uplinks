@@ -77,6 +77,10 @@
 //   LCLaunchPad.name/.isOperational   plain fields
 //   LCLaunchPad.IsDestroyed           reads its own DestructionNode
 //
+// THE CREW ARM IS THE EXCEPTION. It is advisory, and RP-1 keeps its training
+// rules behind methods, so it calls RP-1's own checks through Rp1CrewTraining,
+// whose header names each one. Everything below is about the other three arms.
+//
 // NOTHING IS INVOKED, and two getters are deliberately gone round:
 //
 //   VesselProject.GetShipSize() falls back to decompressing the ship node,
@@ -149,6 +153,9 @@ namespace GonogoRp1Uplink
 
         /// <summary>It is standing on a pad that can launch it.</summary>
         public const string RolledOut = "rolledOut";
+
+        /// <summary>Every kerbal it names has the training RP-1's crew window asks of their seat.</summary>
+        public const string CrewTrained = "crewTrained";
 
         private const string ScmTypeName = "RP0.SpaceCenterManagement";
 
@@ -258,6 +265,20 @@ namespace GonogoRp1Uplink
             yield return Requirement(Integrated);
             yield return Requirement(WithinComplexLimits);
             yield return Requirement(RolledOut);
+            /*
+             * Advisory: RP-1 does not refuse an untrained kerbal at launch, it
+             * only leaves them out of its own crew window. So this is advice
+             * about RP-1's rules that stays sendable at any delay, never a
+             * refusal the game would make.
+             *
+             * It needs only the ship name. The crew is read when the launch
+             * carries one and is otherwise nobody to check, since a requirement
+             * whose needs are missing makes the whole gate abstain, and a launch
+             * with no crew named is an ordinary launch.
+             */
+            var crewTrained = Requirement(CrewTrained);
+            crewTrained.Advisory = true;
+            yield return crewTrained;
         }
 
         private static CommandRequirement Requirement(string quantity) => new CommandRequirement
@@ -312,7 +333,7 @@ namespace GonogoRp1Uplink
         public GateVerdict Evaluate(CommandRequirement requirement, IGateArguments arguments)
         {
             var quantity = requirement?.Quantity ?? "";
-            if (quantity != Integrated && quantity != WithinComplexLimits && quantity != RolledOut)
+            if (quantity != Integrated && quantity != WithinComplexLimits && quantity != RolledOut && quantity != CrewTrained)
             {
                 return GateVerdict.Unknown($"RP-1 imposes no launch condition called \"{quantity}\"");
             }
@@ -363,10 +384,33 @@ namespace GonogoRp1Uplink
 
             switch (quantity)
             {
+                case CrewTrained: return Training(vehicle, arguments);
                 case Integrated: return Integration(vehicle, shipName);
                 case WithinComplexLimits: return WithinLimits(vehicle, shipName);
                 default: return Rollout(vehicle, shipName);
             }
+        }
+
+        /// <summary>
+        /// Whether each kerbal the launch names has the training RP-1 asks of
+        /// their seat, by <see cref="Rp1CrewTraining"/>. A vehicle that is not
+        /// finished passes here, since <see cref="Integrated"/> already says so.
+        /// </summary>
+        private static GateVerdict Training(Vehicle? vehicle, IGateArguments arguments)
+        {
+            if (vehicle == null || !vehicle.Finished)
+            {
+                return GateVerdict.Pass();
+            }
+            arguments.TryGet("crew", out var crew);
+            var untrained = Rp1CrewTraining.Untrained(vehicle.Project, Rp1CrewTraining.Names(crew), out var unreadable);
+            if (unreadable != null)
+            {
+                return GateVerdict.Unknown(unreadable);
+            }
+            return untrained == null
+                ? GateVerdict.Pass()
+                : GateVerdict.Fail(CommandErrorCode.NotClearToProceed, untrained);
         }
 
         /// <summary>

@@ -260,6 +260,9 @@ public class AvailablePart
     /// <summary>The part itself, read for how many kerbals it seats.</summary>
     public Part? partPrefab;
 
+    /// <summary>The part's display name, which RP-1 names a course for when the part has no training family.</summary>
+    public string title = "";
+
     public AvailablePart(string name)
     {
         this.name = name;

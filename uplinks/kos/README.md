@@ -85,7 +85,7 @@ Edit kOS scripts in the Archive together: everyone can edit each file at the sam
 | Uplink id | `kos` |
 | Wraps | kOS (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.13, extension API 7.0.0 |
+| Built against | contract 52.14, extension API 7.0.0 |
 
 </details>
 

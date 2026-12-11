@@ -213,7 +213,7 @@ namespace RP0.Crew
     /// RP-1's training graph, reduced to what FillBools answers: which of the
     /// upkeep-bearing proficiencies a training target counts as holding.
     /// </summary>
-    public class TrainingDatabase
+    public partial class TrainingDatabase
     {
         /// <summary>Per target, the proficiencies it fills in.</summary>
         public static readonly Dictionary<string, string[]> Fills = new Dictionary<string, string[]>();

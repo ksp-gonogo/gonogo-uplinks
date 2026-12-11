@@ -33,7 +33,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=realfuels-v
 | Uplink id | `realfuels` |
 | Wraps | RealFuels (ckan) |
 | Version | `0.0.0-development` |
-| Built against | contract 52.13, extension API 7.0.0 |
+| Built against | contract 52.14, extension API 7.0.0 |
 
 </details>
 
