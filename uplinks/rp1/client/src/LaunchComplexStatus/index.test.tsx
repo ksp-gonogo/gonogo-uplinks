@@ -215,6 +215,31 @@ describe("LaunchComplexStatus", () => {
     await expectNoA11yViolations(view.container);
   });
 
+  it("calls a finished rollout AT PAD with no countdown, though RP-1 still lists the operation", async () => {
+    const { fixture, view } = mount();
+    fixture.emit("rp1.available", true);
+    fixture.emit("rp1.pads", pad("Rollout"));
+    fixture.emit("rp1.complexes", COMPLEX);
+    // RP-1 keeps a completed rollout in its list and on the pad's state: the
+    // vehicle has arrived, nothing is left to count down.
+    fixture.emit("rp1.operations", [
+      padOp({ progress: 1000, progressRatio: 1, timeLeftSeconds: 0 }),
+    ]);
+    fixture.emit("rp1.warehouse", [warehoused()]);
+
+    await waitFor(() => {
+      expect(screen.getByText("AT PAD")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("ROLLING OUT")).not.toBeInTheDocument();
+    expect(screen.getByText("Vanguard is standing on it")).toBeInTheDocument();
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rollout")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/a vehicle is rolling out to this pad/),
+    ).not.toBeInTheDocument();
+    await expectNoA11yViolations(view.container);
+  });
+
   it("says NOT COSTED rather than stalled when RP-1 has not priced the operation", async () => {
     // The distinction the payload keeps as two facts, kept as two here: this is
     // "ask again next tick", not "going nowhere".

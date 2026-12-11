@@ -21,6 +21,7 @@ import type {
 } from "../__generated__/contract.js";
 import { current } from "../shared/current.js";
 import { RP1 } from "../uplink.js";
+import { atPad } from "../VehicleAssembly/vehicles.js";
 // Side-effect import: hydrates these Topics' units at decode time and augments
 // the payload map for their types. Here rather than left to the entry point's
 // import order, because this file is the consumer that would silently receive
@@ -41,8 +42,9 @@ import "../topics.js";
  * This section used to answer it, off the warehouse alone, and so called a
  * vehicle that had finished rolling out "BUILT, in the warehouse, ready to roll
  * out" while the operator could see it standing on the pad: a finished rollout
- * leaves the vehicle in the warehouse list and takes its operation away, and
- * nothing in a warehouse row says where the vehicle physically is.</para>
+ * leaves the vehicle in the warehouse list with its operation still listed at
+ * full progress, and nothing in a warehouse row says where the vehicle
+ * physically is.</para>
  *
  * <para><b>This augment is advisory and says so.</b> It renders next to the
  * launch control; it does not gate it. gonogo is multi-screen and the command
@@ -67,7 +69,11 @@ export function LaunchComplexStatus({
   }
 
   const pad = (pads ?? []).find((p) => p.launchSiteName === siteName);
-  const operation = padOperation(operations, pad);
+  const listed = padOperation(operations, pad);
+  const arrived = listed !== undefined && rolloutArrived(listed);
+  // A finished rollout stays on RP-1's list and on the pad's state, so it is
+  // read as the vehicle standing there rather than as work in progress.
+  const operation = arrived ? undefined : listed;
   const complex = pad
     ? (complexes ?? []).find((c) => c.lcId === pad.lcId)
     : undefined;
@@ -79,17 +85,18 @@ export function LaunchComplexStatus({
     return <Line>{NULL_DISPLAY} not an RP-1 launch complex</Line>;
   }
 
-  const standing = standingOn(pad, operation, warehouse);
+  const standing = standingOn(pad, operation, warehouse, arrived ? listed : undefined);
+  const stateMeaning = arrived
+    ? "a vehicle is standing on this pad"
+    : (PAD_STATE_MEANING[pad.status ?? "None"] ?? "state not recognised");
 
   if (!expanded) {
     return (
       <Line>
-        <Badge tone={padSeverity(pad, operation)}>
-          {padHeadline(pad, operation)}
+        <Badge tone={padSeverity(pad, operation, arrived)}>
+          {padHeadline(pad, operation, arrived)}
         </Badge>{" "}
-        {standing ??
-          PAD_STATE_MEANING[pad.status ?? "None"] ??
-          "state not recognised"}
+        {standing ?? stateMeaning}
       </Line>
     );
   }
@@ -110,10 +117,10 @@ export function LaunchComplexStatus({
         <Row>
           <RowName>State</RowName>
           <Text>
-            <Badge tone={padSeverity(pad, operation)}>
-              {padHeadline(pad, operation)}
+            <Badge tone={padSeverity(pad, operation, arrived)}>
+              {padHeadline(pad, operation, arrived)}
             </Badge>{" "}
-            {PAD_STATE_MEANING[pad.status ?? "None"] ?? "state not recognised"}
+            {stateMeaning}
           </Text>
         </Row>
 
@@ -182,6 +189,15 @@ function padOperation(
 }
 
 /**
+ * Whether a rollout has finished, which RP-1 reports by leaving the operation
+ * listed at full progress. The same reading the vehicle card makes for its
+ * "AT PAD" badge.
+ */
+function rolloutArrived(operation: Rp1OperationEntry): boolean {
+  return operation.type === "Rollout" && atPad(operation);
+}
+
+/**
  * Which vehicle this pad is holding or receiving, in the operator's words, or
  * undefined when the pad reports nothing on it.
  *
@@ -195,9 +211,19 @@ function standingOn(
   pad: Rp1PadEntry,
   operation: Rp1OperationEntry | undefined,
   warehouse: readonly Rp1WarehouseItemEntry[] | undefined,
+  arrivedOperation: Rp1OperationEntry | undefined,
 ): string | undefined {
   if (pad.hasVesselWaiting === true) {
     return `${pad.waitingVesselName ?? NULL_DISPLAY} is standing on it`;
+  }
+  if (arrivedOperation !== undefined) {
+    const vehicle = (warehouse ?? []).find(
+      (item) =>
+        item.shipId !== undefined &&
+        item.shipId !== null &&
+        item.shipId === arrivedOperation.associatedVesselId,
+    );
+    return `${vehicle?.shipName ?? NULL_DISPLAY} is standing on it`;
   }
   if (operation !== undefined) {
     const vehicle = (warehouse ?? []).find(
@@ -221,8 +247,9 @@ function standingOn(
 function padHeadline(
   pad: Rp1PadEntry,
   operation: Rp1OperationEntry | undefined,
+  arrived: boolean,
 ): string {
-  if (pad.hasVesselWaiting === true) return "AT PAD";
+  if (pad.hasVesselWaiting === true || arrived) return "AT PAD";
   if (operation?.type === "Rollout") return "ROLLING OUT";
   if (operation?.type === "Rollback") return "ROLLING BACK";
   return (pad.status ?? "None").toUpperCase();
@@ -232,8 +259,9 @@ function padHeadline(
 function padSeverity(
   pad: Rp1PadEntry,
   operation: Rp1OperationEntry | undefined,
+  arrived: boolean,
 ): "go" | "caution" {
-  if (pad.hasVesselWaiting === true) return "go";
+  if (pad.hasVesselWaiting === true || arrived) return "go";
   if (operation !== undefined) return "caution";
   return pad.status === "Free" ? "go" : "caution";
 }

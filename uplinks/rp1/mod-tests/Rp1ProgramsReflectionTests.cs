@@ -23,6 +23,8 @@ public class Rp1ProgramsReflectionTests : IDisposable
         ProgramHandler.Instance = null;
         ProgramHandler.Programs = new List<Program>();
         ProgramHandler.ProgramModifiers = new List<ProgramModifier>();
+        Contracts.ContractSystem.loaded = true;
+        Program.ObjectivesReads = 0;
     }
 
     private static Program Template(string name, string title = "A Program")
@@ -64,6 +66,31 @@ public class Rp1ProgramsReflectionTests : IDisposable
         // nothing, which is a claim about the career rather than the install.
         ProgramHandler.Instance = null;
         Assert.Null(new Rp1ProgramsReflection().Read(0.0));
+    }
+
+    /// <summary>
+    /// Contract Configurator logs an error, with a stack trace, for every
+    /// contract query made before KSP's contract system has loaded, and the
+    /// Program predicates are contract queries. Until it has loaded the walk asks
+    /// none of them and publishes nothing, which is absence rather than a
+    /// catalogue every Program of which reads as locked.
+    /// </summary>
+    [Fact]
+    public void Nothing_is_read_or_published_before_the_contract_system_has_loaded()
+    {
+        Contracts.ContractSystem.loaded = false;
+        var handler = new ProgramHandler();
+        handler.ActivePrograms.Add(Template("EarlyXPlanes"));
+        ProgramHandler.Programs.Add(Template("Sounding"));
+        ProgramHandler.Instance = handler;
+
+        Assert.Null(new Rp1ProgramsReflection().Read(1234.0));
+        Assert.Equal(0, Program.ObjectivesReads);
+
+        Contracts.ContractSystem.loaded = true;
+
+        Assert.NotNull(new Rp1ProgramsReflection().Read(1234.0));
+        Assert.True(Program.ObjectivesReads > 0);
     }
 
     [Fact]

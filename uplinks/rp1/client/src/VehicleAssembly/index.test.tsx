@@ -648,6 +648,38 @@ describe("VehicleAssembly", () => {
     expect(sent?.args).toEqual({ id: "vp-atlas-1", pad: "LaunchPad" });
   });
 
+  it("keeps the arm through the stream's next frames, so the confirming press still sends", async () => {
+    const user = userEvent.setup();
+    const { fixture } = await withOneBuiltVehicle();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Roll Atlas · LC-1 out to LaunchPad",
+      }),
+    );
+    // The game keeps publishing while the operator reads the confirm: every
+    // frame is a fresh object carrying the same facts.
+    act(() => {
+      fixture.emit("rp1.pads", PADS.map((p) => ({ ...p })));
+      fixture.emit("rp1.operations", []);
+      fixture.emit("rp1.buildQueue", []);
+      fixture.emit("rp1.warehouse", [built()]);
+      fixture.emit("career.status", { ...CAREER });
+    });
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Confirm rolling Atlas · LC-1 out to LaunchPad",
+      }),
+    );
+
+    expect(
+      fixture.transport.sentCommands.find(
+        (c) => c.command === RP1_ROLLOUT_COMMAND,
+      )?.args,
+    ).toEqual({ id: "vp-atlas-1", pad: "LaunchPad" });
+  });
+
   it("prices the rollout beside the press, over the move and never as a verdict", async () => {
     const { view } = await withOneBuiltVehicle();
 

@@ -837,6 +837,7 @@ namespace GonogoRp1Uplink.Tests
             // member can fly again, which is not the date their training ends.
             // Stock's Reputation, read for the one number every subsidy and decay
             // figure in the budget is a function of.
+            ["loaded"] = "stock Contracts.ContractSystem.loaded, the flag Contract Configurator checks before it answers a contract query",
             ["Reputation"] = "stock Reputation, whose Instance the budget reads the career's reputation from",
             ["reputation"] = "stock Reputation.reputation, the figure RP-1's reputation tooltip computes from",
             ["inactiveTimeEnd"] = "stock ProtoCrewMember.inactiveTimeEnd, the ground-until date that outlasts a training course",

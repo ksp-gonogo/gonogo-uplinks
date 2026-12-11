@@ -104,8 +104,21 @@ namespace GonogoRp1Uplink
         }
 
         /// <summary>
+        /// Contract Configurator logs an error with a stack trace for every
+        /// contract query made before KSP's contract system has loaded, and the
+        /// Program predicates are contract queries. False only when KSP says the
+        /// system is not loaded; a build that has no such type cannot be asked and
+        /// is let through.
+        /// </summary>
+        private static bool ContractSystemLoaded()
+        {
+            var system = Rp1Types.Find("Contracts.ContractSystem");
+            return system == null || !(Rp1Types.StaticValue(system, "loaded") is bool loaded) || loaded;
+        }
+
+        /// <summary>
         /// Reads one tick, or nothing. Null when RP-1's Program handler is not
-        /// live, which is the main menu and any save RP-1 does not manage:
+        /// live, or the contract system has not loaded, which is the main menu and any save RP-1 does not manage:
         /// publishing an empty catalogue there would say "this career has no
         /// Programs to accept" about a game that ships thirty-seven of them.
         /// </summary>
@@ -116,7 +129,7 @@ namespace GonogoRp1Uplink
                 return null;
             }
             var instance = Rp1Types.StaticValue(_handler, "Instance");
-            if (instance == null)
+            if (instance == null || !ContractSystemLoaded())
             {
                 return null;
             }

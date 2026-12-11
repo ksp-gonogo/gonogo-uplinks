@@ -69,7 +69,20 @@ namespace RP0.Programs
 
         public bool AllRequirementsMet { get; set; }
 
-        public bool AllObjectivesMet { get; set; }
+        /// <summary>How many times the objectives predicate was asked, across every Program.</summary>
+        public static int ObjectivesReads;
+
+        private bool _objectivesMet;
+
+        public bool AllObjectivesMet
+        {
+            get
+            {
+                ObjectivesReads++;
+                return _objectivesMet;
+            }
+            set => _objectivesMet = value;
+        }
 
         public bool CanAccept { get; set; }
 
@@ -277,5 +290,17 @@ namespace ROUtils
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
             _keys.GetEnumerator();
+    }
+}
+
+namespace Contracts
+{
+    /// <summary>
+    /// KSP's contract system, of which only the flag Contract Configurator checks
+    /// before it will answer a contract query is modelled.
+    /// </summary>
+    public class ContractSystem
+    {
+        public static bool loaded = true;
     }
 }
