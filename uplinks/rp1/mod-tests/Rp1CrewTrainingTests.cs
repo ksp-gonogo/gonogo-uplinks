@@ -37,11 +37,13 @@ namespace GonogoRp1Uplink.Tests
         {
             private readonly Dictionary<string, object> _values = new Dictionary<string, object>(StringComparer.Ordinal);
 
-            public static Args Of(string shipName, params string[]? crew)
+            public static Args Of(string shipName, params string[]? crew) => From("VAB", shipName, crew);
+
+            public static Args From(string facility, string shipName, params string[]? crew)
             {
                 var args = new Args();
                 args._values["shipName"] = shipName;
-                args._values["facility"] = "VAB";
+                args._values["facility"] = facility;
                 if (crew != null) args._values["crew"] = crew.Cast<object>().ToList();
                 return args;
             }
@@ -151,6 +153,36 @@ namespace GonogoRp1Uplink.Tests
                 Ask(Args.Of("Mun Hopper I", "Jebediah Kerman", "Bill Kerman")).Detail);
             Assert.Contains("Bill Kerman lab False True", CrewHandler.TrainingChecks);
             Assert.DoesNotContain("Bill Kerman mk1pod False True", CrewHandler.TrainingChecks);
+        }
+
+        /// <summary>
+        /// The names a 4.9 career holds: a one-part hangar plane whose cockpit is
+        /// the part <c>SXTke111</c>, which RP-1's training table files under
+        /// GeneralAviation, flown by a pilot whose only record is that
+        /// proficiency. RP-1's crew window leaves the pilot out for want of the
+        /// mission course.
+        /// </summary>
+        [Fact]
+        public void A_proficient_pilot_without_the_mission_course_is_named_for_a_hangar_plane()
+        {
+            UnlockWorld.Parts["SXTke111"] = new AvailablePart("SXTke111") { title = "Heinkel He 111 cockpit", partPrefab = new Part { CrewCapacity = 2 } };
+            var hawk = new VesselProject { shipName = "Hawk", Type = ProjectType.SPH };
+            hawk.PseudoParts.Add(new PseudoPart("SXTke111", 4292323756u));
+            var hangar = new LaunchComplex { Name = "Hangar", LcTypeValue = LaunchComplexType.Hangar };
+            hangar.Warehouse.Add(hawk);
+            var ksc = new LCSpaceCenter { KSCName = "US - Cape Canaveral" };
+            ksc.LaunchComplexes.Add(hangar);
+            SpaceCenterManagement.Instance = new SpaceCenterManagement { ActiveSC = ksc };
+            SpaceCenterManagement.Instance.KSCs.Add(ksc);
+            Roster("Gergard Kerman");
+            TrainingDatabase.Synonyms["SXTke111"] = "GeneralAviation";
+            CrewHandler.LacksMission.Add(("Gergard Kerman", "SXTke111"));
+
+            var verdict = Ask(Args.From("SPH", "Hawk", "Gergard Kerman"));
+
+            Assert.Equal(GateOutcome.Fail, verdict.Outcome);
+            Assert.Equal("Gergard Kerman has not completed Mission: GeneralAviation", verdict.Detail);
+            Assert.Contains("Hawk", _gate.Items(Rp1LaunchGate.Requirements().First()));
         }
 
         [Fact]
