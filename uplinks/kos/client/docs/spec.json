@@ -1218,7 +1218,7 @@
     },
     {
       "id": "kos-script-runner",
-      "name": "kOS Script Runner",
+      "name": "Script Runner",
       "description": "Run a kerboscript on a kOS CPU and see the result.",
       "tags": [
         "kos",
@@ -1254,7 +1254,7 @@
     },
     {
       "id": "kos-terminal",
-      "name": "kOS Terminal",
+      "name": "Terminal",
       "description": "The live terminal of a kOS CPU.",
       "tags": [
         "kos",

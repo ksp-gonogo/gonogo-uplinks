@@ -423,7 +423,7 @@ function KosScriptRunnerConfigComponent({
 
 registerComponent<KosScriptRunnerConfig>({
   id: "kos-script-runner",
-  name: "kOS Script Runner",
+  name: "Script Runner",
   description: "Run a kerboscript on a kOS CPU and see the result.",
   tags: ["kos", "control"],
   defaultSize: { w: 10, h: 9 },

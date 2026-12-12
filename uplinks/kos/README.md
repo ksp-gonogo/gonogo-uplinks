@@ -19,7 +19,7 @@ Releases: https://github.com/ksp-gonogo/gonogo-uplinks/releases?q=kos-v
 
 ## Widgets
 
-### kOS Script Runner
+### Script Runner
 
 Run a kerboscript on a kOS CPU and see the result.
 
@@ -38,7 +38,7 @@ Run a kerboscript on a kOS CPU and see the result.
 
 </details>
 
-### kOS Terminal
+### Terminal
 
 The live terminal of a kOS CPU.
 

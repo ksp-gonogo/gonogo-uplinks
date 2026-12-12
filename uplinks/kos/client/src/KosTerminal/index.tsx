@@ -1648,7 +1648,7 @@ function KosTerminalConfigComponent({
 
 registerComponent<KosTerminalConfig>({
   id: "kos-terminal",
-  name: "kOS Terminal",
+  name: "Terminal",
   description: "The live terminal of a kOS CPU.",
   tags: ["kos", "control", "telemetry"],
   defaultSize: { w: 18, h: 15 },

@@ -1,6 +1,6 @@
 # Running kOS scripts from Gonogo
 
-The kOS Script Runner and the kOS Terminal's `/` composer both run a script that is already on a kOS volume. Gonogo ships no kerboscript of its own, and nothing is typed into the CPU: Gonogo asks the game to start the script, the same way kOS starts a boot script.
+The Script Runner and the Terminal's `/` composer both run a script that is already on a kOS volume. Gonogo ships no kerboscript of its own, and nothing is typed into the CPU: Gonogo asks the game to start the script, the same way kOS starts a boot script.
 
 ## Running a script
 
