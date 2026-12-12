@@ -9,9 +9,9 @@
       "default"
     ],
     "hero": true,
-    "caption": "Map View over Kerbin with SCANsat's coverage beneath the map, collapsed to its mean across the scan types; pressing it opens the per-scan-type rows",
+    "caption": "Map View over Kerbin with SCANsat's coverage beneath the map, collapsed to the scan types its scanners are mapping now; pressing it opens the per-scan-type rows",
     "paints": [
-      "Coverage"
+      "Altimetry (Hi)"
     ]
   },
   "_stream": {
