@@ -304,7 +304,7 @@ describe("ScanningComponent", () => {
           known: true,
           detail: false,
         },
-        // known=false → not listed
+        // known=false, detail=false → "(undetected)"
         {
           name: "Mystery Spot",
           latitude: 50.5,
@@ -316,28 +316,7 @@ describe("ScanningComponent", () => {
     });
     await screen.findByText("Monolith One");
     expect(screen.getByText("(unknown)")).toBeInTheDocument();
-    expect(screen.queryByText("(undetected)")).toBeNull();
-    expect(screen.queryByText("Mystery Spot")).toBeNull();
-  });
-
-  it("draws no anomaly section when none is detected", async () => {
-    renderScanning(<ScanningComponent config={{}} id="scanning" />);
-    act(() => {
-      transport.emit("scansat.available", true);
-      transport.emit("trackingStation.bodies", SYSTEM_BODIES);
-      transport.emit("vessel.identity", VESSEL_IDENTITY_AT_KERBIN);
-    });
-    await screen.findByText(/Coverage: Kerbin/);
-    act(() => {
-      transport.emit("scansat.anomalies.Kerbin", [
-        { name: "A", latitude: 1, longitude: 2, known: false, detail: false },
-        { name: "B", latitude: 3, longitude: 4, known: false, detail: false },
-      ]);
-    });
-    await act(async () => {});
-    expect(screen.queryByText(/Anomalies/)).toBeNull();
-    expect(screen.queryByText("(undetected)")).toBeNull();
-    expect(screen.queryByText("None known.")).toBeNull();
+    expect(screen.getByText("(undetected)")).toBeInTheDocument();
   });
 
   it("captions the live view with the biome under the vessel, beside the body name", async () => {

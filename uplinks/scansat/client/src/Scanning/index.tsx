@@ -181,7 +181,6 @@ function ScanningComponent({
   const scanAvailable = stillTrue(useTelemetry("scansat.available"), undefined);
   const scanningVessels = useScanningVessels();
   const anomalies = useScanAnomalies(bodyName);
-  const detectedAnomalies = (anomalies ?? []).filter((a) => a.known);
 
   // Stable so an unchanged body focus doesn't churn mounted augments. Declared
   // before any early return so the hook order stays stable across the
@@ -343,38 +342,47 @@ function ScanningComponent({
           </Section>,
 
           /*
-           * Only anomalies the save has detected are listed: an undiscovered
-           * one has no position to show, and with none detected the section is
-           * left out rather than printing a placeholder.
-           * The body is NAMED only when there is one: "Anomalies: ?" told an
+           * The body is NAMED only when there is one. "Anomalies: ?" told an
            * operator nothing a bare "Anomalies" does not, and those four
            * characters are what pushed the title past the widget's own declared
            * 3-column minimum: the heading clipped by 3px with no body focused,
            * which is the state it is in most often.
            */
-          ...(detectedAnomalies.length > 0
-            ? [
-                <Section
-                  key="anomalies"
-                  title={bodyName ? `Anomalies: ${bodyName}` : "Anomalies"}
-                >
-                  <Stack gap="caption">
-                    {detectedAnomalies.map((a) => (
-                      <Grid
-                        key={`${a.name}-${magnitudeOf(a.latitude)}`}
-                        cols="1fr auto"
-                      >
-                        <Text size="xs">{a.detail ? a.name : "(unknown)"}</Text>
-                        <Text size="xs" level="muted">
+          <Section
+            key="anomalies"
+            title={bodyName ? `Anomalies: ${bodyName}` : "Anomalies"}
+          >
+            {anomalies && anomalies.length > 0 ? (
+              <Stack gap="caption">
+                {anomalies.map((a) => (
+                  <Grid
+                    key={`${a.name}-${magnitudeOf(a.latitude)}`}
+                    cols="1fr auto"
+                  >
+                    <Text size="xs" level={a.known ? undefined : "muted"}>
+                      {a.detail
+                        ? a.name
+                        : a.known
+                          ? "(unknown)"
+                          : "(undetected)"}
+                    </Text>
+                    <Text size="xs" level="muted">
+                      {a.known ? (
+                        <>
                           <Unit value={a.latitude} decimals={2} />,{" "}
                           <Unit value={a.longitude} decimals={2} />
-                        </Text>
-                      </Grid>
-                    ))}
-                  </Stack>
-                </Section>,
-              ]
-            : []),
+                        </>
+                      ) : (
+                        NULL_DISPLAY
+                      )}
+                    </Text>
+                  </Grid>
+                ))}
+              </Stack>
+            ) : (
+              <EmptyState>None known.</EmptyState>
+            )}
+          </Section>,
         ]}
       />
     </WidgetScopeProvider>

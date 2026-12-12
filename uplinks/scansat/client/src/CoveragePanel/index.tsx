@@ -44,16 +44,13 @@ import { SCANSAT } from "../uplink.js";
 
 const COVERAGE_PANEL_ID = "scansat-coverage-panel";
 
-const COVERAGE_TYPES: { type: SCANType; label: string; name: string }[] = [
-  { type: SCAN_TYPE.AltimetryHiRes, label: "Alt Hi", name: "Altimetry (Hi)" },
-  { type: SCAN_TYPE.AltimetryLoRes, label: "Alt Lo", name: "Altimetry (Lo)" },
-  { type: SCAN_TYPE.Biome, label: "Biome", name: "Biome" },
-  { type: SCAN_TYPE.ResourceHiRes, label: "Res Hi", name: "Resource (Hi)" },
-  { type: SCAN_TYPE.ResourceLoRes, label: "Res Lo", name: "Resource (Lo)" },
+const COVERAGE_TYPES: { type: SCANType; label: string }[] = [
+  { type: SCAN_TYPE.AltimetryHiRes, label: "Alt Hi" },
+  { type: SCAN_TYPE.AltimetryLoRes, label: "Alt Lo" },
+  { type: SCAN_TYPE.Biome, label: "Biome" },
+  { type: SCAN_TYPE.ResourceHiRes, label: "Res Hi" },
+  { type: SCAN_TYPE.ResourceLoRes, label: "Res Lo" },
 ];
-
-/** The most scanned types the collapsed chip names before it folds the rest into "+N". */
-const MAX_NAMED_SCANNING = 2;
 
 /**
  * Compact per-scan-type coverage readout for the mapped body, plus a
@@ -100,16 +97,6 @@ function coveragePanel(read: CoverageRead) {
     return map;
   }, [scanningVessels, bodyName]);
 
-  // The types a scanner on this body is mapping now, in the order SCANsat
-  // lists them, each with the figure its row reports.
-  const scanningTypes = COVERAGE_TYPES.flatMap(({ type, name }) => {
-    const range = rangeByType.get(type);
-    const pct = reads.get(type);
-    return (range?.inRange || range?.bestRange) && pct !== undefined
-      ? [{ name, pct }]
-      : [];
-  });
-
   if (!bodyName || !show) return null;
 
   return (
@@ -122,7 +109,6 @@ function coveragePanel(read: CoverageRead) {
     >
       <CoverageSummary
         reads={reads}
-        scanning={scanningTypes}
         open={open}
         controls={rowsId}
         onToggle={() => setOpen((o) => !o)}
@@ -201,22 +187,18 @@ const CoveragePanel = () => coveragePanel(readStreamCoverage);
 const CoveragePanelPlanning = () => coveragePanel(readSavedCoverage);
 
 /**
- * The collapsed face of the coverage readout, with a button that shows or hides
- * the per-type rows. While a scanner on the mapped body is mapping, it names
- * each such scan type with its percentage (`scanning`), folding any beyond the
- * first two into "+N". With none in range it shows the mean of the scan types
- * whose percentage is known (`reads`): locked and unread types are left out of
- * the mean, and with none known it draws the null token.
+ * The collapsed face of the coverage readout: the mean of the scan types whose
+ * percentage is known for the mapped body (`reads`), with a button that shows
+ * or hides the per-type rows. Locked and unread types are left out of the mean,
+ * and with none known it draws the null token.
  */
 function CoverageSummary({
   reads,
-  scanning,
   open,
   controls,
   onToggle,
 }: Readonly<{
   reads: ReadonlyMap<SCANType, number>;
-  scanning: ReadonlyArray<{ name: string; pct: number }>;
   open: boolean;
   controls: string;
   onToggle: () => void;
@@ -235,45 +217,15 @@ function CoverageSummary({
       style={SUMMARY_BUTTON}
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={
-        scanning.length === 0
-          ? "Mean coverage"
-          : `Coverage: ${scanning
-              .slice(0, MAX_NAMED_SCANNING)
-              .map(({ name, pct }) => `${name} ${Math.round(pct)}%`)
-              .join(", ")}${
-              scanning.length > MAX_NAMED_SCANNING
-                ? ` +${scanning.length - MAX_NAMED_SCANNING}`
-                : ""
-            }`
-      }
       onClick={onToggle}
     >
       <span style={CHEVRON}>
         {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
       </span>
-      {scanning.length === 0 ? (
-        <>
-          <span style={LABEL}>Mean coverage</span>
-          <span style={COVERAGE_VALUE}>
-            <Unit value={mean == null ? null : value("%", mean)} decimals={0} />
-          </span>
-        </>
-      ) : (
-        <>
-          {scanning.slice(0, MAX_NAMED_SCANNING).map(({ name, pct }) => (
-            <span key={name} style={SCANNING_ITEM}>
-              <span style={LABEL}>{name}</span>
-              <span style={COVERAGE_VALUE}>
-                <Unit value={value("%", Math.max(0, Math.min(100, pct)))} decimals={0} />
-              </span>
-            </span>
-          ))}
-          {scanning.length > MAX_NAMED_SCANNING ? (
-            <span style={LABEL}>+{scanning.length - MAX_NAMED_SCANNING}</span>
-          ) : null}
-        </>
-      )}
+      <span style={LABEL}>Coverage</span>
+      <span style={COVERAGE_VALUE}>
+        <Unit value={mean == null ? null : value("%", mean)} decimals={0} />
+      </span>
     </button>
   );
 }
@@ -396,14 +348,6 @@ const SUMMARY_BUTTON: CSSProperties = {
   font: "inherit",
   cursor: "pointer",
   textAlign: "left",
-};
-
-const SCANNING_ITEM: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "baseline",
-  gap: "6px",
-  marginRight: "6px",
-  whiteSpace: "nowrap",
 };
 
 const CHEVRON: CSSProperties = {
