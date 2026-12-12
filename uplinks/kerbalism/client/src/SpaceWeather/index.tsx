@@ -1525,6 +1525,7 @@ registerComponent<SpaceWeatherConfig>({
   component: SpaceWeatherComponent,
   channels: ["kerbalism.spaceweather"],
   optionalChannels: ["vessel.flight"],
+  requires: ["flight"],
   defaultConfig: {},
   actions: [],
   owner: KERBALISM,
