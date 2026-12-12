@@ -1156,13 +1156,12 @@ namespace Gonogo.KerbalismUplink
             {
                 var specsType = FindType("KERBALISM.CrewSpecs");
                 var check = specsType?.GetMethod("Check", new[] { typeof(List<ProtoCrewMember>) });
-                var manifest = KSP.UI.CrewAssignmentDialog.Instance?.GetManifest();
-                if (specsType == null || check == null || (manifest == null && !HighLogic.LoadedSceneIsFlight)) return null;
+                var manifest = new ShipManifestCrew();
+                if (specsType == null || check == null || (!manifest.IsRead && !HighLogic.LoadedSceneIsFlight)) return null;
                 /* In flight a lab reads the crew seated in its part (Laboratory.cs); in the editor that crew is the manifest's. */
                 var crew = HighLogic.LoadedSceneIsFlight
                     ? part.protoModuleCrew?.Where(c => c != null).ToList() ?? new List<ProtoCrewMember>()
-                    : manifest?.GetPartCrewManifest(part.craftID)?.GetPartCrew()?.Where(c => c != null).ToList()
-                        ?? new List<ProtoCrewMember>();
+                    : manifest.PartCrew(part.craftID).ToList();
                 var specs = Activator.CreateInstance(specsType, spec);
                 /* Laboratory.cs runs with no researcher where the spec is disabled (CrewSpecs converts to its `enabled`). */
                 if (MemberBool(specs, "enabled") == false) return true;

@@ -544,19 +544,19 @@ namespace Gonogo.KerbalismUplink
             }
             if (HighLogic.LoadedScene != GameScenes.EDITOR)
                 return new EditorPlanSample { Ut = snapshot.Ut };
-            var manifest = CrewAssignmentDialog.Instance?.GetManifest();
+            var counts = EditorCrewCounts.Read(new ShipManifestCrew());
             var parts = EditorLogic.fetch?.ship?.parts;
             // Entering the editor, and reverting to it, leaves a moment with no craft read and no
             // manifest: that is no reading, so the Topic stays withdrawn until the craft is there.
-            if (!KerbalismCapture.EditorCraftIsRead(manifest != null, parts?.Count ?? 0))
+            if (!KerbalismCapture.EditorCraftIsRead(counts != null, parts?.Count ?? 0))
                 return new EditorPlanSample { Ut = snapshot.Ut };
             return new EditorPlanSample
             {
                 Ut = snapshot.Ut,
                 Payload = KerbalismCapture.BuildEditorPlan(
                     "editor",
-                    manifest!.GetAllCrew(false).Count,
-                    manifest.GetAllCrew(true).Count,
+                    counts!.Value.Crew,
+                    counts.Value.Capacity,
                     _k.EditorProcesses(parts),
                     _k.EditorDevices(parts),
                     _k.EditorExperiments(parts),
