@@ -1209,6 +1209,7 @@ registerComponent<ShipSystemsConfig>({
     "vessel.crew",
     "vessel.identity",
   ],
+  requires: ["flight"],
   defaultConfig: {},
   actions: [],
   // The slot the Greenhouse augment fills, now named for the widget that
