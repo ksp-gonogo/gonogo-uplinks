@@ -21,7 +21,14 @@ import {
   registerAugment,
   useTelemetry,
 } from "@ksp-gonogo/sitrep-sdk";
-import { Badge, Grid, Stack, Text, Unit } from "@ksp-gonogo/ui-kit";
+import {
+  Badge,
+  DataLine,
+  DataLineGroup,
+  Stack,
+  Text,
+  Unit,
+} from "@ksp-gonogo/ui-kit";
 import { readRealAntennasHopExt } from "../hopExt.js";
 import { REALANTENNAS } from "../uplink.js";
 // Side-effect import so the RA Topic registrations + the hop-bag hydration
@@ -109,84 +116,51 @@ function CommSignalRaSection() {
       <Text size="xs" level="muted" style={LABEL_STYLE}>
         Link budget
       </Text>
-      <Grid
-        cols="auto 1fr"
-        gap="label-value"
-        rowGap="readout-row"
-        align="baseline"
-      >
+      <DataLineGroup>
         {hasMargin ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Margin
-            </Text>
-            {/* A margin that does not close IS the failure, so the tone is the
-                verdict, named semantically and painted by the host's palette.
-                "(open)" carries the same meaning without relying on colour. */}
-            <Text size="sm" tone={margin?.closesLink ? "go" : "nogo"}>
-              <Unit value={margin?.decibelMargin} />
-              {margin?.closesLink === false ? " (open)" : null}
-            </Text>
-          </>
+          // A margin that does not close is the failure, so the tone is the
+          // verdict. "(open)" says the same without relying on colour
+          <DataLine
+            aligned
+            label="Margin"
+            tone={margin?.closesLink ? "go" : "nogo"}
+          >
+            <Unit value={margin?.decibelMargin} />
+            {margin?.closesLink === false ? " (open)" : null}
+          </DataLine>
         ) : null}
         {ext?.band ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Band
-            </Text>
-            <Text size="sm">{ext.band}-band</Text>
-          </>
+          <DataLine aligned label="Band">
+            {ext.band}-band
+          </DataLine>
         ) : null}
         {ext?.encoder ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Encoder
-            </Text>
-            <Text size="sm">{ext.encoder}</Text>
-          </>
+          <DataLine aligned label="Encoder">
+            {ext.encoder}
+          </DataLine>
         ) : null}
         {ext?.modulationBits != null ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Modulation
-            </Text>
-            <Text size="sm">
-              {ext.modulationBits.magnitude} bit
-              {ext.modulationBits.magnitude === 1 ? "" : "s"} per symbol
-            </Text>
-          </>
+          <DataLine aligned label="Modulation">
+            {ext.modulationBits.magnitude} bit
+            {ext.modulationBits.magnitude === 1 ? "" : "s"} per symbol
+          </DataLine>
         ) : null}
         {ext?.techLevel != null ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Tech level
-            </Text>
-            <Text size="sm">
-              <Unit value={ext.techLevel} />
-            </Text>
-          </>
+          <DataLine aligned label="Tech level">
+            <Unit value={ext.techLevel} />
+          </DataLine>
         ) : null}
         {ext?.requiredEbN0 != null ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Req Eb/N0
-            </Text>
-            <Text size="sm">
-              <Unit value={ext.requiredEbN0} />
-            </Text>
-          </>
+          <DataLine aligned label="Req Eb/N0">
+            <Unit value={ext.requiredEbN0} />
+          </DataLine>
         ) : null}
         {ext?.reverseBitsPerSec != null ? (
-          <>
-            <Text size="xs" level="muted" style={LABEL_STYLE}>
-              Uplink rate
-            </Text>
-            <Text size="sm">
-              <Unit value={ext.reverseBitsPerSec} />
-            </Text>
-          </>
+          <DataLine aligned label="Uplink rate">
+            <Unit value={ext.reverseBitsPerSec} />
+          </DataLine>
         ) : null}
-      </Grid>
+      </DataLineGroup>
     </Stack>
   );
 }
