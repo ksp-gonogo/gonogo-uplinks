@@ -355,6 +355,43 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     await expectNoA11yViolations(container);
   });
+  // jsdom lays nothing out, so this reads the rules the rows are drawn with
+  it("holds the fixed-width single line back until the panel is 12rem wide", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
+    act(() => {
+      transport.emit("scansat.available", true, {
+        quality: Quality.Loaded,
+        source: "scansat",
+      });
+    });
+    await screen.findByRole("region", { name: /Scan coverage for Kerbin/i });
+
+    const css = Array.from(document.querySelectorAll("style"))
+      .map((style) => style.textContent)
+      .join("")
+      .replace(/\s/g, "");
+    const oneLine = css.indexOf("@container(min-width:192px)");
+    expect(oneLine).toBeGreaterThan(-1);
+    expect(css.slice(oneLine)).toContain(
+      "grid-template-columns:48px1fr40pxauto",
+    );
+    expect(css.slice(0, oneLine)).toContain(
+      "grid-template-columns:minmax(0,1fr)auto",
+    );
+    expect(css.slice(0, oneLine)).not.toContain("48px1fr40pxauto");
+  });
+
   it("starts collapsed to one summary line holding the mean of the known scan types, and expands on press", async () => {
     const transport = new StubTransport();
     const client = createTestTelemetryClient(transport);

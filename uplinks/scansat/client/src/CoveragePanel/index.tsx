@@ -25,6 +25,7 @@ import {
 import {
   ChevronDownIcon,
   ChevronRightIcon,
+  ContainerBreak,
   LockScope,
   type LockSummary,
   NULL_DISPLAY,
@@ -34,7 +35,7 @@ import {
   useAugmentSettings,
   useWidgetScope,
 } from "@ksp-gonogo/ui-kit";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useScanningVessels } from "../ScanCoverage/useScanLayers.js";
 import { useSavedLayer } from "../ScanCoverage/useSavedLayer.js";
@@ -117,6 +118,7 @@ function coveragePanel(read: CoverageRead) {
     // `<section>` for its implicit role="region" (a plain `<div role="region">`
     // trips biome's useSemanticElements; the styled.div this replaced hid the
     // intrinsic element from that rule).
+    // The section is the size container each row's layout is measured against.
     <section
       aria-label={`Scan coverage for ${bodyName}`}
       style={COVERAGE_COLUMN}
@@ -307,7 +309,7 @@ function CoverageRow({
   const coverage = typeof pct === "number" ? pct : null;
   const filled = coverage == null ? null : Math.max(0, Math.min(100, coverage));
   return (
-    <div style={COVERAGE_GRID} data-coverage-row="">
+    <CoverageRowLayout>
       <span style={LABEL}>{label}</span>
       {/* Track: a stadium rail with a filled sub-bar. The fill was a
           `::after` pseudo in styled-components; as an inline style it becomes
@@ -317,7 +319,7 @@ function CoverageRow({
           straight back at the value it is not. The empty cell holds the
           column. */}
       {filled == null ? (
-        <div />
+        <div style={IN_BAR_AREA} />
       ) : (
         <div style={TRACK}>
           <div style={{ ...TRACK_FILL, width: `${filled}%` }} />
@@ -341,7 +343,7 @@ function CoverageRow({
           {NULL_DISPLAY}
         </span>
       )}
-    </div>
+    </CoverageRowLayout>
   );
 }
 /** A scan type the save has not unlocked: its label, then the sentence every lock notice reads. */
@@ -352,12 +354,29 @@ function LockedCoverageRow({
   const sentence =
     lock.hint === undefined ? lock.reason : `${lock.reason}. ${lock.hint}`;
   return (
-    <div style={COVERAGE_GRID} data-coverage-row="">
+    <CoverageRowLayout>
       <span style={LABEL}>{label}</span>
       <Tooltip text={lock.hint === undefined ? null : sentence} focusable>
         <span style={LOCK_REASON}>{lock.reason}</span>
       </Tooltip>
-    </div>
+    </CoverageRowLayout>
+  );
+}
+
+/**
+ * One scan type's row: a single line where the panel is wide enough to leave the bar some length, and otherwise the
+ * label, then the bar across the full width, then the figure and chip.
+ */
+function CoverageRowLayout({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <ContainerBreak
+      at={ONE_LINE_MIN_WIDTH}
+      narrow={ROW_STACKED}
+      wide={ROW_ONE_LINE}
+      data-coverage-row=""
+    >
+      {children}
+    </ContainerBreak>
   );
 }
 
@@ -369,7 +388,10 @@ const COVERAGE_COLUMN: CSSProperties = {
   flexShrink: 0,
   display: "flex",
   flexDirection: "column",
-  // This 3px and CoverageGrid's 6px below are one decision, not two: the
+  containerType: "inline-size",
+  // A size container has no content width, and a centring host may be narrower than a figure beside its chip
+  minWidth: "76px",
+  // This 3px and ROW_ONE_LINE's 6px below are one decision, not two: the
   // vertical row gap is deliberately half the horizontal cell gap. Both stay
   // literal because the 3 -> 2 snap alone would turn that 2:1 into 3:1.
   gap: "3px",
@@ -414,15 +436,32 @@ const CHEVRON: CSSProperties = {
   color: "var(--color-text-faint)",
 };
 
-const COVERAGE_GRID: CSSProperties = {
+// 12rem, as the px `ContainerBreak` takes
+const ONE_LINE_MIN_WIDTH = 192;
+
+const ROW_STACKED: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "48px 1fr 40px auto",
+  gridTemplateColumns: "minmax(0, 1fr) auto",
+  gridTemplateAreas: '"label label" "bar bar" "value chip"',
   alignItems: "center",
-  // Half of this is COVERAGE_COLUMN's row gap above; see the note there.
-  gap: "6px",
+  columnGap: "6px",
+  rowGap: "2px",
+  // Sets one scan type's three lines apart from the next's
+  paddingBottom: "var(--gap-related-compact)",
 };
 
+const ROW_ONE_LINE: CSSProperties = {
+  gridTemplateColumns: "48px 1fr 40px auto",
+  gridTemplateAreas: '"label bar value chip"',
+  // Half of this is COVERAGE_COLUMN's row gap above; see the note there.
+  columnGap: "6px",
+  paddingBottom: 0,
+};
+
+const IN_BAR_AREA: CSSProperties = { gridArea: "bar" };
+
 const LABEL: CSSProperties = {
+  gridArea: "label",
   fontSize: "var(--font-size-2xs)",
   letterSpacing: "0.12em",
   color: "var(--color-text-faint)",
@@ -434,6 +473,7 @@ const LABEL: CSSProperties = {
 // shape it means and it keeps tracking the height. --radius-sm would render
 // the same today and stop tracking it.
 const TRACK: CSSProperties = {
+  gridArea: "bar",
   height: "5px",
   borderRadius: "var(--radius-pill)",
   background: "var(--color-surface-raised)",
@@ -448,7 +488,8 @@ const TRACK_FILL: CSSProperties = {
 };
 
 const COVERAGE_VALUE: CSSProperties = {
-  // Literal: this sits in a fixed 40px grid column and must never truncate
+  gridArea: "value",
+  // Literal: on one line this sits in a fixed 40px grid column and must never truncate
   // (see below). --font-size-base is 15px under @media (pointer: coarse),
   // i.e. on the tier-1 Steam Deck, which is the wrong direction for a nowrap
   // readout in a fixed track.
@@ -463,11 +504,10 @@ const COVERAGE_VALUE: CSSProperties = {
 };
 
 const LOCK_REASON: CSSProperties = {
-  gridColumn: "2 / -1",
+  // Everything after the label, on one line or two, wrapping so the reason is never cut
+  gridArea: "bar-start / bar-start / chip-end / chip-end",
   minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap",
+  overflowWrap: "anywhere",
   fontSize: "var(--font-size-2xs)",
   letterSpacing: "0.06em",
   textTransform: "uppercase",
@@ -476,6 +516,7 @@ const LOCK_REASON: CSSProperties = {
 
 // Per-variant colour is applied inline at the call site (best/in/idle).
 const CHIP: CSSProperties = {
+  gridArea: "chip",
   fontSize: "var(--font-size-2xs)",
   letterSpacing: "0.06em",
   textTransform: "uppercase",
