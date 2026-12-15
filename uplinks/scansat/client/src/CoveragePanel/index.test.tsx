@@ -392,6 +392,43 @@ describe("CoveragePanel: ground-track.sections slot", () => {
     expect(css.slice(0, oneLine)).not.toContain("48px1fr40pxauto");
   });
 
+  // jsdom lays nothing out, so this reads the rules the summary is drawn with
+  it("keeps the summary to one line, drawn tighter on a narrow tile", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
+    act(() => {
+      transport.emit("scansat.available", true, {
+        quality: Quality.Loaded,
+        source: "scansat",
+      });
+    });
+    const panel = await screen.findByRole("region", {
+      name: /Scan coverage for Kerbin/i,
+    });
+    const toggle = within(panel).getByRole("button", { name: /coverage/i });
+    expect(toggle.style.whiteSpace).toBe("nowrap");
+    expect(toggle.style.flexWrap).not.toBe("wrap");
+
+    const css = Array.from(document.querySelectorAll("style"))
+      .map((style) => style.textContent)
+      .join("")
+      .replace(/\s/g, "");
+    const roomy = css.indexOf("@container(min-width:120px)");
+    expect(roomy).toBeGreaterThan(-1);
+    expect(css.slice(0, roomy)).toContain("--coverage-summary-spacing:0.04em");
+    expect(css.slice(roomy)).toContain("--coverage-summary-spacing:0.12em");
+  });
+
   it("starts collapsed to one summary line holding the mean of the known scan types, and expands on press", async () => {
     const transport = new StubTransport();
     const client = createTestTelemetryClient(transport);
@@ -422,7 +459,7 @@ describe("CoveragePanel: ground-track.sections slot", () => {
 
     const toggle = within(panel).getByRole("button", { name: /coverage/i });
     await waitFor(() => expect(visibleText(panel)).toContain("30%"));
-    expect(toggle).toHaveTextContent("Mean coverage");
+    expect(toggle).toHaveTextContent("Coverage");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(within(panel).getByText("Biome")).not.toBeVisible();
 
@@ -438,85 +475,35 @@ describe("CoveragePanel: ground-track.sections slot", () => {
     expect(within(panel).getByText("Biome")).not.toBeVisible();
   });
 
-  describe("the collapsed chip while scanners are mapping", () => {
+  it("reads as the mean coverage while a scanner is mapping too", async () => {
+    const transport = new StubTransport();
+    const client = createTestTelemetryClient(transport);
+    renderSlot(
+      <TelemetryProvider client={client}>
+        <WithScansatAvailability>
+          <MappedBody>
+            <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
+          </MappedBody>
+        </WithScansatAvailability>
+      </TelemetryProvider>,
+    );
     const meta = { quality: Quality.Loaded, source: "scansat" };
-    const sensor = (type: number, inRange: boolean) => ({
-      type,
-      fov: value("°", 5),
-      minAlt: value("m", 5000),
-      maxAlt: value("m", 500_000),
-      bestAlt: value("m", 250_000),
-      inRange,
-      bestRange: false,
+    act(() => {
+      transport.emit("scansat.available", true, meta);
     });
-
-    async function chip(sensors: ReturnType<typeof sensor>[]) {
-      const transport = new StubTransport();
-      const client = createTestTelemetryClient(transport);
-      renderSlot(
-        <TelemetryProvider client={client}>
-          <WithScansatAvailability>
-            <MappedBody>
-              <AugmentSlot name="ground-track.sections" props={NO_PROPS} />
-            </MappedBody>
-          </WithScansatAvailability>
-        </TelemetryProvider>,
-      );
-      act(() => {
-        transport.emit("scansat.available", true, meta);
-      });
-      const panel = await screen.findByRole("region", {
-        name: /Scan coverage for Kerbin/i,
-      });
-      await waitFor(() =>
-        expect(transport.isSubscribed("scansat.coverage.Kerbin.2")).toBe(true),
-      );
-      act(() => {
-        transport.emit("scansat.scanningVessels", [vessel({ sensors })], meta);
-        transport.emit("scansat.coverage.Kerbin.2", 10, meta);
-        transport.emit("scansat.coverage.Kerbin.1", 17, meta);
-        transport.emit("scansat.coverage.Kerbin.8", 40, meta);
-        transport.emit("scansat.coverage.Kerbin.256", 60, meta);
-      });
-      await act(async () => {});
-      return within(panel).getAllByRole("button")[0] as HTMLElement;
-    }
-
-    it("names the one scan type in range with its own figure", async () => {
-      const toggle = await chip([sensor(1, true), sensor(2, false)]);
-      await waitFor(() =>
-        expect(visibleText(toggle)).toContain("Altimetry (Lo)17%"),
-      );
-      expect(visibleText(toggle)).not.toContain("Mean coverage");
+    const panel = await screen.findByRole("region", {
+      name: /Scan coverage for Kerbin/i,
     });
-
-    it("names each of two scan types in range, in SCANsat's order", async () => {
-      const toggle = await chip([sensor(8, true), sensor(2, true)]);
-      await waitFor(() =>
-        expect(visibleText(toggle)).toContain("Altimetry (Hi)10%"),
-      );
-      const text = visibleText(toggle);
-      expect(text.indexOf("Altimetry (Hi)")).toBeLessThan(text.indexOf("Biome"));
-      expect(text).toContain("Biome40%");
-      expect(text).not.toContain("+");
+    await waitFor(() =>
+      expect(transport.isSubscribed("scansat.coverage.Kerbin.2")).toBe(true),
+    );
+    act(() => {
+      transport.emit("scansat.scanningVessels", [vessel({})], meta);
+      transport.emit("scansat.coverage.Kerbin.2", 20, meta);
+      transport.emit("scansat.coverage.Kerbin.1", 40, meta);
     });
-
-    it("folds scan types beyond the second into +N", async () => {
-      const toggle = await chip([
-        sensor(2, true),
-        sensor(1, true),
-        sensor(8, true),
-      ]);
-      await waitFor(() => expect(visibleText(toggle)).toContain("+1"));
-      expect(visibleText(toggle)).not.toContain("Biome");
-    });
-
-    it("keeps the mean when no scanner is in range", async () => {
-      const toggle = await chip([sensor(1, false), sensor(2, false)]);
-      await waitFor(() =>
-        expect(visibleText(toggle)).toContain("Mean coverage32%"),
-      );
-    });
+    const toggle = within(panel).getByRole("button", { name: /coverage/i });
+    await waitFor(() => expect(visibleText(toggle)).toBe("Coverage30%"));
   });
 
   it("registers under the label a locked panel is titled with", () => {

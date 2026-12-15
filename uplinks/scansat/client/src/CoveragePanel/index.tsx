@@ -29,7 +29,6 @@ import {
   LockScope,
   type LockSummary,
   NULL_DISPLAY,
-  speakQuantity,
   Tooltip,
   Unit,
   useAugmentSettings,
@@ -46,16 +45,13 @@ import { SCANSAT } from "../uplink.js";
 
 const COVERAGE_PANEL_ID = "scansat-coverage-panel";
 
-const COVERAGE_TYPES: { type: SCANType; label: string; name: string }[] = [
-  { type: SCAN_TYPE.AltimetryHiRes, label: "Alt Hi", name: "Altimetry (Hi)" },
-  { type: SCAN_TYPE.AltimetryLoRes, label: "Alt Lo", name: "Altimetry (Lo)" },
-  { type: SCAN_TYPE.Biome, label: "Biome", name: "Biome" },
-  { type: SCAN_TYPE.ResourceHiRes, label: "Res Hi", name: "Resource (Hi)" },
-  { type: SCAN_TYPE.ResourceLoRes, label: "Res Lo", name: "Resource (Lo)" },
+const COVERAGE_TYPES: { type: SCANType; label: string }[] = [
+  { type: SCAN_TYPE.AltimetryHiRes, label: "Alt Hi" },
+  { type: SCAN_TYPE.AltimetryLoRes, label: "Alt Lo" },
+  { type: SCAN_TYPE.Biome, label: "Biome" },
+  { type: SCAN_TYPE.ResourceHiRes, label: "Res Hi" },
+  { type: SCAN_TYPE.ResourceLoRes, label: "Res Lo" },
 ];
-
-/** The most scanned types the collapsed chip names before it folds the rest into "+N". */
-const MAX_NAMED_SCANNING = 2;
 
 /**
  * Compact per-scan-type coverage readout for the mapped body, plus a
@@ -102,16 +98,6 @@ function coveragePanel(read: CoverageRead) {
     return map;
   }, [scanningVessels, bodyName]);
 
-  // The types a scanner on this body is mapping now, in the order SCANsat
-  // lists them, each with the figure its row reports.
-  const scanningTypes = COVERAGE_TYPES.flatMap(({ type, name }) => {
-    const range = rangeByType.get(type);
-    const pct = reads.get(type);
-    return (range?.inRange || range?.bestRange) && pct !== undefined
-      ? [{ name, pct }]
-      : [];
-  });
-
   if (!bodyName || !show) return null;
 
   return (
@@ -125,7 +111,6 @@ function coveragePanel(read: CoverageRead) {
     >
       <CoverageSummary
         reads={reads}
-        scanning={scanningTypes}
         open={open}
         controls={rowsId}
         onToggle={() => setOpen((o) => !o)}
@@ -204,22 +189,18 @@ const CoveragePanel = () => coveragePanel(readStreamCoverage);
 const CoveragePanelPlanning = () => coveragePanel(readSavedCoverage);
 
 /**
- * The collapsed face of the coverage readout, with a button that shows or hides
- * the per-type rows. While a scanner on the mapped body is mapping, it names
- * each such scan type with its percentage (`scanning`), folding any beyond the
- * first two into "+N". With none in range it shows the mean of the scan types
- * whose percentage is known (`reads`): locked and unread types are left out of
- * the mean, and with none known it draws the null token.
+ * The collapsed face of the coverage readout: the mean of the scan types whose
+ * percentage is known (`reads`), with a button that shows or hides the per-type
+ * rows. Locked and unread types are left out of the mean, and with none known it
+ * draws the null token.
  */
 function CoverageSummary({
   reads,
-  scanning,
   open,
   controls,
   onToggle,
 }: Readonly<{
   reads: ReadonlyMap<SCANType, number>;
-  scanning: ReadonlyArray<{ name: string; pct: number }>;
   open: boolean;
   controls: string;
   onToggle: () => void;
@@ -233,51 +214,28 @@ function CoverageSummary({
           Math.min(100, known.reduce((a, b) => a + b, 0) / known.length),
         );
   return (
-    <button
-      type="button"
-      style={SUMMARY_BUTTON}
-      aria-expanded={open}
-      aria-controls={controls}
-      aria-label={
-        scanning.length === 0
-          ? "Mean coverage"
-          : `Coverage: ${scanning
-              .slice(0, MAX_NAMED_SCANNING)
-              .map(({ name, pct }) => `${name} ${speakQuantity(value("%", pct), { decimals: 0 })}`)
-              .join(", ")}${
-              scanning.length > MAX_NAMED_SCANNING
-                ? ` +${scanning.length - MAX_NAMED_SCANNING}`
-                : ""
-            }`
-      }
-      onClick={onToggle}
+    // The breakpoint only sets custom properties: a button may not contain a div, so it goes outside
+    <ContainerBreak
+      at={SUMMARY_ROOMY_MIN_WIDTH}
+      narrow={SUMMARY_TIGHT}
+      wide={SUMMARY_ROOMY}
     >
-      <span style={CHEVRON}>
-        {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
-      </span>
-      {scanning.length === 0 ? (
-        <>
-          <span style={LABEL}>Mean coverage</span>
-          <span style={COVERAGE_VALUE}>
-            <Unit value={mean == null ? null : value("%", mean)} decimals={0} />
-          </span>
-        </>
-      ) : (
-        <>
-          {scanning.slice(0, MAX_NAMED_SCANNING).map(({ name, pct }) => (
-            <span key={name} style={SCANNING_ITEM}>
-              <span style={LABEL}>{name}</span>
-              <span style={COVERAGE_VALUE}>
-                <Unit value={value("%", Math.max(0, Math.min(100, pct)))} decimals={0} />
-              </span>
-            </span>
-          ))}
-          {scanning.length > MAX_NAMED_SCANNING ? (
-            <span style={LABEL}>+{scanning.length - MAX_NAMED_SCANNING}</span>
-          ) : null}
-        </>
-      )}
-    </button>
+      <button
+        type="button"
+        style={SUMMARY_BUTTON}
+        aria-expanded={open}
+        aria-controls={controls}
+        onClick={onToggle}
+      >
+        <span style={CHEVRON}>
+          {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+        </span>
+        <span style={SUMMARY_LABEL}>Coverage</span>
+        <span style={COVERAGE_VALUE}>
+          <Unit value={mean == null ? null : value("%", mean)} decimals={0} />
+        </span>
+      </button>
+    </ContainerBreak>
   );
 }
 
@@ -410,8 +368,9 @@ const COVERAGE_ROWS_HIDDEN: CSSProperties = { display: "none" };
 
 const SUMMARY_BUTTON: CSSProperties = {
   display: "flex",
+  whiteSpace: "nowrap",
   alignItems: "baseline",
-  gap: "6px",
+  gap: "var(--coverage-summary-gap)",
   width: "100%",
   padding: 0,
   background: "none",
@@ -421,15 +380,27 @@ const SUMMARY_BUTTON: CSSProperties = {
   textAlign: "left",
 };
 
-const SCANNING_ITEM: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "baseline",
-  gap: "6px",
-  marginRight: "6px",
-  whiteSpace: "nowrap",
-};
+// The narrowest panel that holds the line with the chevron inside it and the label at its usual spacing
+const SUMMARY_ROOMY_MIN_WIDTH = 120;
+
+/*
+ * On a narrower one the chevron hangs in the host's side padding and the line may run a little into the other side,
+ * so "Coverage 100%" stays on one line on the smallest Ground Track
+ */
+const SUMMARY_TIGHT = {
+  "--coverage-summary-gap": "4px",
+  "--coverage-summary-pull": "-14px",
+  "--coverage-summary-spacing": "0.04em",
+} as CSSProperties;
+
+const SUMMARY_ROOMY = {
+  "--coverage-summary-gap": "6px",
+  "--coverage-summary-pull": "0px",
+  "--coverage-summary-spacing": "0.12em",
+} as CSSProperties;
 
 const CHEVRON: CSSProperties = {
+  marginLeft: "var(--coverage-summary-pull)",
   display: "inline-flex",
   alignSelf: "center",
   flexShrink: 0,
@@ -467,6 +438,12 @@ const LABEL: CSSProperties = {
   color: "var(--color-text-faint)",
   minWidth: "28px",
   textTransform: "uppercase",
+};
+
+const SUMMARY_LABEL: CSSProperties = {
+  ...LABEL,
+  flexShrink: 0,
+  letterSpacing: "var(--coverage-summary-spacing)",
 };
 
 // A stadium: 3px already exceeds half this 5px track, so --radius-pill is the
