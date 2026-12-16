@@ -214,8 +214,17 @@ jobs:
       # remote, and asks jsDelivr to drop its cached copy of both URLs. A failed
       # purge only delays the file, so it warns. Every release has a tag of its
       # own, so releases published together never contend for a ref.
+      # `publish` stages the tag in a repository of its own outside this checkout,
+      # which holds none of the credential the checkout stored. git reads this
+      # helper from the environment, so every repository it pushes from has it.
       - name: Publish the client
         if: needs.resolve.outputs.dry != 'true' && fromJson(needs.resolve.outputs.leg).client
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!f() { if test "$1" = get; then echo username=x-access-token; echo "password=$GITHUB_TOKEN"; fi; }; f'
         run: >-
           node tooling/uplink-tools.mjs "$NAME" publish
           --from "$GITHUB_WORKSPACE/artifacts/${{ needs.resolve.outputs.id }}"
