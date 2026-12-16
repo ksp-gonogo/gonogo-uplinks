@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Gonogo.KosUplink.Sim;
 using Xunit;
 
@@ -53,6 +54,47 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.Equal(9.0, last["altitude"]);
             Assert.Equal(4.0, last["t"]);
             Assert.False(last.ContainsKey("status"));
+        }
+
+        /* The columns the app's pack.test.ts writes of the same numbers. */
+        const string RoughColumns = "[{\"field\":\"t\",\"text\":\"Aggggggggggw_H__________n_Hggggggggggk_HggggggggggE__________BggggggggggCAA_________f\"},{\"field\":\"altitude\",\"text\":\"A__________jgI_17wi6jjmjH_zo-6r45z5t_H9_________7_Hxyq7x66_4shiIpw3oqsv2mj08P-smz5smz5sm9H0m92m_hkglxGw2lpl_7stu_xP\"},{\"field\":\"position\",\"n\":3,\"text\":\"A__________jgI_17wi6jjmjH_zo-6r45z5t_H9_________7_Hxyq7x66_4shiIpw3oqsv2mj08P-smz5smz5sm9H0m92m_hkglxGw2lpl_7stu_xPAgggggggggg4_H__________v_Hggggggggggs_HggggggggggE__________BggggggggggCAA_________fAgggggggggg8_Hgqkv9l88584_Pgs3hl0nmsmygI9_________7_Hxyq7x66_4shiIpw3oqsv2mj08P-smz5smz5sm9H0m92m_hkglxGw2lpl_7stu_xP\"},{\"field\":\"stageResources\",\"names\":[\"LiquidFuel\",\"Oxidizer\"],\"text\":\"A05smz5smz58-Hz5smz5smz50-Hoz5smz5smzx-Hkz5smz5smzBoz5smz5smzBjz5smz5smzBiz5smz5smzBCAA__________jgI_17wi6jjmjH_zo-6r45z5t_H9_________7_Hxyq7x66_4shiIpw3oqsv2mj08P-smz5smz5sm9H0m92m_hkglxGw2lpl_7stu_xP\"}]";
+        static readonly double[] Rough = { 0, -1.5, 1e308, -1e308, 5e-324, 0.1, 0.7, 0.30000000000000004, 600072.123456789, -74.55768051024455 };
+
+        static string Columned(string columns) =>
+            "{\"states\":[" + string.Join(",", Enumerable.Repeat("{}", 10)) + "],\"columns\":" + columns + "}";
+
+        static SimPacking.Reader ReaderOf(string request)
+        {
+            var body = (Dictionary<string, object?>)MiniJson.Parse(request, "states")!;
+            return new SimPacking.Reader((List<object?>)body["states"]!, Parse("[[0,0.5,10]]"), Parse("[0,1,2,3,4,5,6,7,8,9]"), null, (List<object?>)body["columns"]!);
+        }
+
+        [Fact]
+        public void Columns_read_back_as_the_doubles_the_app_wrote()
+        {
+            var reader = ReaderOf(Columned(RoughColumns));
+
+            for (var i = 0; i < Rough.Length; i++)
+            {
+                var state = reader.Tick(i);
+                Assert.Equal(i * 0.5, state["t"]);
+                Assert.Equal(Rough[i], state["altitude"]);
+                Assert.Equal(new object?[] { Rough[i], (double)i, -Rough[i] }, (List<object?>)state["position"]!);
+                var resources = (Dictionary<string, object?>)state["stageResources"]!;
+                Assert.Equal(new[] { "LiquidFuel", "Oxidizer" }, resources.Keys);
+                Assert.Equal(i * 0.1, resources["LiquidFuel"]);
+                Assert.Equal(Rough[i], resources["Oxidizer"]);
+            }
+        }
+
+        [Theory]
+        [InlineData("[{\"field\":\"t\",\"text\":\"AAAAAAAAA\"}]")]
+        [InlineData("[{\"field\":\"t\",\"text\":\"AAAAAAAAAAA\"}]")]
+        [InlineData("[{\"field\":\"t\",\"text\":\"AAAA!AAAAA\"}]")]
+        [InlineData("[{\"text\":\"AAAAAAAAAA\"}]")]
+        public void A_column_that_does_not_fit_the_keys_is_refused(string columns)
+        {
+            Assert.Throws<System.FormatException>(() => ReaderOf(Columned(columns)));
         }
 
         [Fact]

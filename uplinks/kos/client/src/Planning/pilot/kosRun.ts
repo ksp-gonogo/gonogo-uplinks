@@ -436,6 +436,8 @@ export class KosRun implements PilotRun {
   private closed = false;
   /* Set when the simulation takes packed reviews, with the last key state sent to it. */
   private packs = false;
+  /* Set when the simulation takes the numbers of a packed review as columns. */
+  private columns = false;
   private lastKey: Record<string, unknown> | undefined;
   /* Set when the simulation reviews a held command that moves at a rate. */
   private rates = false;
@@ -670,7 +672,7 @@ export class KosRun implements PilotRun {
   }
 
   private async open(first: WireState): Promise<PilotCommand> {
-    let opened: { session?: number; packs?: boolean; rates?: boolean; wholes?: boolean; error?: string };
+    let opened: { session?: number; packs?: boolean; columns?: boolean; rates?: boolean; wholes?: boolean; error?: string };
     try {
       this.opened = true;
       opened = (await this.link.send({ op: "open", key: this.key })) as typeof opened;
@@ -683,6 +685,7 @@ export class KosRun implements PilotRun {
     }
     this.session = opened.session;
     this.packs = opened.packs === true;
+    this.columns = opened.columns === true;
     this.rates = opened.rates === true;
     this.wholes = opened.wholes === true;
     const answer = await this.ask([first]);
@@ -697,7 +700,7 @@ export class KosRun implements PilotRun {
     if (this.packs) {
       /* A first key written against nothing is said to be whole, so the simulation need not read the keys it never stepped to. */
       const whole = this.wholes && this.lastKey === undefined;
-      const { packed, last } = pack(states, this.lastKey);
+      const { packed, last } = pack(states, this.lastKey, this.columns);
       this.lastKey = last;
       sent = whole ? { ...packed, whole } : { ...packed };
     }

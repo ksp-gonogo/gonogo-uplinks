@@ -17,6 +17,7 @@ namespace Gonogo.KosUplink.Sim
     /// <item><c>at</c>: the tick each key state stands at, the first and last tick always among them</item>
     /// <item><c>states</c>: the key states. A field a key leaves out is as the key before it had it, and <c>unset</c> names the fields it no longer has</item>
     /// <item><c>whole</c>: true when the first key state builds on nothing and leaves no field out</item>
+    /// <item><c>columns</c>: the fields written apart from the key states, as <see cref="Column"/> reads them</item>
     /// </list>
     /// </summary>
     public static class SimPacking
@@ -30,9 +31,10 @@ namespace Gonogo.KosUplink.Sim
             List<object?> keys,
             List<object?> ticks,
             List<object?> at,
-            ref Dictionary<string, object?>? last)
+            ref Dictionary<string, object?>? last,
+            List<object?>? columns = null)
         {
-            var reader = new Reader(keys, ticks, at, last);
+            var reader = new Reader(keys, ticks, at, last, columns);
             var states = new List<Dictionary<string, object?>>(reader.Count);
             for (var i = 0; i < reader.Count; i++)
             {
@@ -51,17 +53,20 @@ namespace Gonogo.KosUplink.Sim
             readonly List<object?> keys;
             readonly List<double> times;
             readonly List<int> index;
+            readonly List<Column> columns;
             /* The key states read so far, each whole, and the one the next builds on. */
             readonly List<Dictionary<string, object?>> full = new();
             Dictionary<string, object?>? last;
             int k;
 
             /// <param name="last">The session's last key state, which the first key builds on.</param>
-            public Reader(List<object?> keys, List<object?> ticks, List<object?> at, Dictionary<string, object?>? last)
+            /// <param name="columns">The fields written apart from the keys, null where none are.</param>
+            public Reader(List<object?> keys, List<object?> ticks, List<object?> at, Dictionary<string, object?>? last, List<object?>? columns = null)
             {
                 this.keys = keys;
                 this.last = last;
                 times = Times(ticks);
+                this.columns = columns == null ? new List<Column>() : columns.Select(c => new Column(c, keys.Count)).ToList();
                 index = at.Select(i => i is double d ? (int)d : -1).ToList();
                 if (index.Count != keys.Count || keys.Count == 0 || index[0] != 0 || index[index.Count - 1] != times.Count - 1)
                 {
@@ -140,10 +145,144 @@ namespace Gonogo.KosUplink.Sim
                             state[kv.Key] = kv.Value;
                         }
                     }
+                    foreach (var column in columns)
+                    {
+                        state[column.Field] = column.Next();
+                    }
                     full.Add(state);
                     last = state;
                 }
                 return full[j];
+            }
+        }
+
+        /// <summary>
+        /// A field every key state of a review has as numbers, written apart
+        /// from them as one text: a number, a list of <c>n</c> numbers, or an
+        /// object with a number under each of <c>names</c>. The text holds
+        /// each number's whole series in turn. A number is written as how far
+        /// its 64 bits are from the curve through the bits of the three before
+        /// it in its series, doubled with the sign in the lowest bit, five bits
+        /// to a digit from the lowest up. Read back, each is the same double.
+        /// </summary>
+        sealed class Column
+        {
+            const string Digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+            static readonly sbyte[] Values = Worths();
+
+            /* One number's series: where its next digit is and the bits of the last three read. */
+            struct Series
+            {
+                public int At;
+                public long A, B, C;
+            }
+
+            readonly string text;
+            readonly List<string>? names;
+            readonly bool list;
+            readonly Series[] series;
+            int read;
+
+            public string Field { get; }
+
+            public Column(object? column, int keys)
+            {
+                if (column is not Dictionary<string, object?> o || !o.TryGetValue("field", out var f) || f is not string field
+                    || !o.TryGetValue("text", out var t) || t is not string digits)
+                {
+                    throw new FormatException("a column has a field and a text");
+                }
+                Field = field;
+                text = digits;
+                names = o.TryGetValue("names", out var under) && under is List<object?> given ? given.OfType<string>().ToList() : null;
+                list = o.TryGetValue("n", out var n) && n is double;
+                series = new Series[names?.Count ?? (list ? (int)(double)n! : 1)];
+                /* Each series starts where the one before it ends, which is past the last digit of its last number. */
+                var at = 0;
+                for (var i = 0; i < series.Length; i++)
+                {
+                    series[i].At = at;
+                    for (var left = keys; left > 0; at++)
+                    {
+                        if (Worth(at) < 32)
+                        {
+                            left--;
+                        }
+                    }
+                }
+                if (at != text.Length)
+                {
+                    throw new FormatException($"the column {field} holds more than its keys");
+                }
+            }
+
+            /// <summary>The field's value at the next key state, the keys taken in order.</summary>
+            public object Next()
+            {
+                object value;
+                if (names != null)
+                {
+                    var o = new Dictionary<string, object?>(names.Count);
+                    for (var i = 0; i < names.Count; i++)
+                    {
+                        o[names[i]] = Number(ref series[i]);
+                    }
+                    value = o;
+                }
+                else if (list)
+                {
+                    var items = new List<object?>(series.Length);
+                    for (var i = 0; i < series.Length; i++)
+                    {
+                        items.Add(Number(ref series[i]));
+                    }
+                    value = items;
+                }
+                else
+                {
+                    value = Number(ref series[0]);
+                }
+                read++;
+                return value;
+            }
+
+            double Number(ref Series s)
+            {
+                unchecked
+                {
+                    ulong off = 0;
+                    var shift = 0;
+                    int digit;
+                    do
+                    {
+                        digit = Worth(s.At++);
+                        off |= (ulong)(digit & 31) << shift;
+                        shift += 5;
+                    }
+                    while (digit > 31);
+                    var expected = read > 2 ? 3 * (s.A - s.B) + s.C : read == 2 ? 2 * s.A - s.B : s.A;
+                    var now = expected + ((long)(off >> 1) ^ -(long)(off & 1));
+                    s.C = s.B;
+                    s.B = s.A;
+                    s.A = now;
+                    return BitConverter.Int64BitsToDouble(now);
+                }
+            }
+
+            int Worth(int at)
+            {
+                var worth = at < text.Length && text[at] < Values.Length ? Values[text[at]] : -1;
+                return worth >= 0 ? worth : throw new FormatException($"the column {Field} cannot be read at {at}");
+            }
+
+            static sbyte[] Worths()
+            {
+                var worths = new sbyte[128];
+                for (var i = 0; i < worths.Length; i++)
+                {
+                    worths[i] = (sbyte)Digits.IndexOf((char)i);
+                }
+                return worths;
             }
         }
 

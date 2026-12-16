@@ -12,7 +12,7 @@ namespace Gonogo.KosUplink.Sim
     ///
     /// Requests, by <c>op</c>:
     /// <list type="bullet">
-    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews, <c>batches</c> true for one that takes a <c>batch</c>, <c>rates</c> true for one that reviews a held command that moves at a rate and <c>wholes</c> true for one that takes a packed review marked <c>whole</c></item>
+    /// <item><c>open</c> with <c>cpus</c> (each a tag, a boot path, a capacity and its files by path) and an optional <c>archive</c> folder: answers <c>session</c>, <c>packs</c> true for a simulation that takes packed reviews, <c>columns</c> true for one that takes their numbers as columns, <c>batches</c> true for one that takes a <c>batch</c>, <c>rates</c> true for one that reviews a held command that moves at a rate and <c>wholes</c> true for one that takes a packed review marked <c>whole</c></item>
     /// <item><c>review</c> with <c>session</c>, <c>states</c>, <c>held</c>, <c>throttleTolerance</c> and <c>steeringDegrees</c>: answers <c>held</c>, <c>command</c>, <c>events</c> and <c>running</c>, with <c>stepped</c>, the ticks the CPUs were stepped through, and <c>work</c>, the milliseconds that took. With <c>ticks</c> and <c>at</c> its states are packed, as <see cref="SimPacking"/> reads them, and <c>held</c> counts the unpacked ticks; with <c>whole</c> its first key state builds on nothing. With <c>rate</c> (<c>from</c> in run seconds, <c>throttle</c> a second, <c>heading</c> and <c>pitch</c> in degrees a second) each tick is compared against <c>held</c> moved on to that tick's time at it</item>
     /// <item><c>close</c> with <c>session</c></item>
     /// <item><c>batch</c> with <c>requests</c>, each a <c>requestId</c> and the <c>body</c> of one request other than an <c>open</c>: answers each in turn under its own id, as if it had come alone, and nothing for the batch itself</item>
@@ -206,7 +206,7 @@ namespace Gonogo.KosUplink.Sim
                     var id = next++;
                     Sessions[id] = session;
                     LastUsed[id] = now;
-                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true, ["wholes"] = true };
+                    return new Dictionary<string, object?> { ["session"] = id, ["packs"] = true, ["columns"] = true, ["batches"] = true, ["sessions"] = true, ["rates"] = true, ["wholes"] = true };
                 }
                 case "check":
                 {
@@ -248,7 +248,7 @@ namespace Gonogo.KosUplink.Sim
             if (body.ContainsKey("ticks"))
             {
                 var whole = body.TryGetValue("whole", out var w) && w is true;
-                packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey);
+                packed = new SimPacking.Reader(raw, List(body, "ticks"), List(body, "at"), whole ? null : session.LastKey, body.TryGetValue("columns", out var c) ? c as List<object?> : null);
             }
             var states = packed != null
                 ? new Ticks(packed.Count, i => State(new SimPacking.Fields(packed.Around(i, out var to, out var f), to, f)))

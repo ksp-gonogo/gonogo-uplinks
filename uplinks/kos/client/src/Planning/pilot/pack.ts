@@ -22,7 +22,25 @@ export interface Packed {
   states: Record<string, Value>[];
   at: number[];
   ticks: [number, number, number][];
+  columns?: Column[];
 }
+
+/**
+ * A field every key state of a review has as numbers, taken out of the key
+ * states and written as one text. `n` is how many numbers each state has under
+ * it where it is a list, and `names` what each is under where it is an object.
+ */
+export interface Column {
+  field: string;
+  n?: number;
+  names?: string[];
+  text: string;
+}
+
+/* The digits a column is written in, none of which JSON escapes. Each holds five bits, and one from the second half of them says another follows. */
+const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/* The fewest key states a field is written as a column for. */
+const COLUMN_KEYS = 8;
 
 /** The state a fraction `f` of the way from `a` to `b`, every number blended in a straight line, or `undefined` where the two differ in shape. */
 export function blend(a: Value, b: Value, f: number): Value | undefined {
@@ -166,19 +184,119 @@ function nextKey(states: readonly State[], times: readonly number[], from: numbe
   return good;
 }
 
+const double = new Float64Array(1);
+const bits = new BigInt64Array(double.buffer);
+
+/* The bits of each number as JSON would carry it, which has no negative zero. */
+function bitsOf(value: number): bigint {
+  double[0] = value + 0;
+  return bits[0];
+}
+
+/*
+ * Numbers written so that each is read back as the double it was. A smooth
+ * series is close to the curve through the three numbers before it, so each is
+ * written as how far its bits are from the curve through theirs. The sums are
+ * of whole numbers and wrap at 64 bits, which every machine does alike.
+ */
+function written(values: readonly number[], every: number): string {
+  let text = "";
+  for (let of = 0; of < every; of++) {
+    let a = 0n;
+    let b = 0n;
+    let c = 0n;
+    for (let i = of; i < values.length; i += every) {
+      const now = bitsOf(values[i]);
+      const seen = (i - of) / every;
+      const expected = seen > 2 ? 3n * (a - b) + c : seen === 2 ? 2n * a - b : a;
+      const off = BigInt.asIntN(64, now - expected);
+      let left = BigInt.asUintN(64, (off << 1n) ^ (off >> 63n));
+      while (left > 31n) {
+        text += DIGITS[32 + Number(left & 31n)];
+        left >>= 5n;
+      }
+      text += DIGITS[Number(left)];
+      c = b;
+      b = a;
+      a = now;
+    }
+  }
+  return text;
+}
+
+const isNumber = (v: Value): v is number => typeof v === "number" && Number.isFinite(v);
+
+/* The names the numbers of an object or a list stand under, or `undefined` where it holds anything else. */
+function shapeOf(v: Value): { n?: number; names?: string[] } | undefined {
+  if (isNumber(v)) return {};
+  if (Array.isArray(v)) return v.length > 0 && v.every(isNumber) ? { n: v.length } : undefined;
+  if (!isObject(v)) return undefined;
+  const names = Object.keys(v);
+  return names.length > 0 && names.every((k) => isNumber(v[k])) ? { names } : undefined;
+}
+
+/* The numbers of every state under `field`, or `undefined` where one of them has it in another shape. */
+function numbersUnder(field: string, full: readonly Record<string, Value>[], { n, names }: { n?: number; names?: string[] }): number[] | undefined {
+  const out: number[] = [];
+  for (const state of full) {
+    const v = state[field];
+    if (names) {
+      if (!isObject(v)) return undefined;
+      const own = Object.keys(v);
+      if (own.length !== names.length) return undefined;
+      for (let i = 0; i < names.length; i++) {
+        const x = v[names[i]];
+        if (own[i] !== names[i] || !isNumber(x)) return undefined;
+        out.push(x);
+      }
+    } else if (n !== undefined) {
+      if (!Array.isArray(v) || v.length !== n) return undefined;
+      for (const x of v) {
+        if (!isNumber(x)) return undefined;
+        out.push(x);
+      }
+    } else {
+      if (!isNumber(v)) return undefined;
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+/* Takes each field most of the keys carry as numbers out of them, as a column. `full` is the same keys with no field left out. */
+function columnsOf(keys: Record<string, Value>[], full: readonly Record<string, Value>[]): Column[] {
+  if (keys.length < COLUMN_KEYS) return [];
+  const carried = new Map<string, number>();
+  for (const key of keys) for (const field in key) carried.set(field, (carried.get(field) ?? 0) + 1);
+  const columns: Column[] = [];
+  for (const [field, count] of carried) {
+    if (count * 2 < keys.length) continue;
+    const shape = shapeOf(full[0][field]);
+    const values = shape && numbersUnder(field, full, shape);
+    if (!shape || !values) continue;
+    columns.push({ field, ...shape, text: written(values, shape.n ?? shape.names?.length ?? 1) });
+    for (const key of keys) delete key[field];
+  }
+  return columns;
+}
+
 /**
  * Packs a review's states for a simulation that takes packed reviews.
  * `last` is the last key state sent in this session, which the first key is
  * written against; the answer's `last` is the one to keep for the next review.
+ * With `columns`, for a simulation that takes them, the numbers most keys
+ * carry are written apart from the keys, each read back as the same double.
  */
 export function pack(
   states: readonly State[],
   last: Record<string, Value> | undefined,
+  columns = false,
 ): { packed: Packed; last: Record<string, Value> } {
   const { ticks, times } = runsOf(states);
   const at = [0];
   while (at[at.length - 1] < states.length - 1) at.push(nextKey(states, times, at[at.length - 1]));
   let before = last;
+  const wholes: Record<string, Value>[] = [];
   const keys = at.map((i) => {
     /* A field set to undefined is left out of the JSON, so it is unset here too. */
     const full = Object.fromEntries(Object.entries(states[i]).filter(([, v]) => v !== undefined));
@@ -187,7 +305,12 @@ export function pack(
     const unset = before ? Object.keys(before).filter((k) => !(k in full)) : [];
     if (unset.length > 0) key.unset = unset;
     before = full;
+    wholes.push(full);
     return key;
   });
-  return { packed: { states: keys, at, ticks }, last: before ?? {} };
+  const apart = columns ? columnsOf(keys, wholes) : [];
+  return {
+    packed: { states: keys, at, ticks, ...(apart.length > 0 ? { columns: apart } : {}) },
+    last: before ?? {},
+  };
 }

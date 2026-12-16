@@ -131,3 +131,32 @@ describe("the bytes a predicted run sends the kOS simulation", () => {
     expect(bytes).toBeLessThan(100_000);
   });
 });
+
+describe("the numbers of a review sent to the kOS simulation", () => {
+  /* Opens a run with what a simulation says of itself, and gives the review of a climb no straight line fits. */
+  async function climbSent(says: Record<string, unknown>) {
+    let review: Record<string, unknown> = {};
+    const run = new KosRun([{ id: "boot", kind: BOOT_FILE_STEP, inputs: { boots: JSON.stringify([["", "boot/a.ks"]]) } }], {
+      async send(message) {
+        const m = message as Record<string, unknown>;
+        if (m.op === "open") return { session: 1, packs: true, ...says };
+        review = m;
+        return { held: 0, command: { throttle: 0 }, events: [], running: ["flight"] };
+      },
+    });
+    for (let i = 0; i < 50; i++) await run.step({ ...padState(i * 0.02), altitude: 72 + i * i });
+    await run.review();
+    return review;
+  }
+
+  it("go as columns to a simulation that says it takes them", async () => {
+    const review = await climbSent({ columns: true });
+    expect((review.columns as { field: string }[]).map((c) => c.field)).toContain("altitude");
+  });
+
+  it("stay in the key states for one that does not", async () => {
+    const review = await climbSent({});
+    expect(review).not.toHaveProperty("columns");
+    expect((review.states as Record<string, unknown>[])[9]).toHaveProperty("altitude");
+  });
+});
