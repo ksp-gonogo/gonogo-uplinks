@@ -64,18 +64,12 @@ namespace GonogoKosUplink.Tests
             var ran = 0;
 
             // RunOnMainThread blocks the calling thread, so invoke it off-thread
-            // and drain from the test thread once the action is queued. The
-            // thread is its own because a pool thread can be seconds late to
-            // start on a loaded machine.
-            var call = Task.Factory.StartNew(
-                () => ext.RunOnMainThread(() =>
-                {
-                    Interlocked.Increment(ref ran);
-                    return CommandResult.Ok();
-                }),
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default);
+            // and drain from the test thread once the action is queued.
+            var call = Task.Run(() => ext.RunOnMainThread(() =>
+            {
+                Interlocked.Increment(ref ran);
+                return CommandResult.Ok();
+            }));
 
             var spun = SpinWait.SpinUntil(() => dispatcher.PendingCount > 0, TimeSpan.FromSeconds(2));
             Assert.True(spun, "action was never enqueued");
