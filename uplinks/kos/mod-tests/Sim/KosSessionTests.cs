@@ -374,6 +374,53 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void A_script_that_shows_the_steering_figures_flies_on_with_nothing_said()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "set steeringmanager:showsteeringstats to true.\nprint steeringmanager:showsteeringstats.\nprint \"on\".\n")),
+            }, null);
+
+            var events = Fly(session, 20);
+
+            Assert.DoesNotContain(events, e => e.Kind == "error" || e.Text.Contains("STEERINGMANAGER"));
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("True"));
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("on"));
+        }
+
+        [Fact]
+        public void A_steering_setting_reads_back_as_set_and_is_noted_as_not_predicted()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "set steeringmanager:maxstoppingtime to 5.\nprint \"stop \" + steeringmanager:maxstoppingtime.\nset steeringmanager:pitchpid:kp to 3.\nsteeringmanager:resettodefault().\nprint \"reset \" + steeringmanager:maxstoppingtime + \" \" + steeringmanager:rollcontrolanglerange.\n")),
+            }, null);
+
+            var events = Fly(session, 20);
+
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("stop 5"));
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("reset 2 5"));
+            Assert.Equal(
+                new[] { "STEERINGMANAGER:MAXSTOPPINGTIME 5, not predicted", "STEERINGMANAGER:PITCHPID, not predicted" },
+                events.Where(e => e.Kind == "note").Select(e => e.Text));
+        }
+
+        [Fact]
+        public void What_kOS_measures_of_the_steering_still_stops_the_script()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "wait until steeringmanager:angleerror < 1.\n")),
+            }, null);
+
+            var stop = Assert.Single(Fly(session, 10), e => e.Kind == "error");
+
+            Assert.Equal("STEERINGMANAGER:ANGLEERROR is not in the prediction", stop.Text);
+            Assert.True(stop.Gap);
+        }
+
+        [Fact]
         public void Reading_TARGET_with_none_picked_is_the_scripts_own_fault_as_in_the_game()
         {
             var session = new KosSession(new[] { Cpu("flight", "boot/t.ks", ("boot/t.ks", "print target:name.\n")) }, null);

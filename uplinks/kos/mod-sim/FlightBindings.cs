@@ -100,6 +100,8 @@ namespace Gonogo.KosUplink.Sim
                 : throw new KOSException("No maneuver nodes present!"));
             mgr.AddGetter("ALLNODES", () => ListValue.CreateList(session.Nodes.Select(n => new Node(session, n))));
             mgr.AddGetter("CORE", () => new KOSProcessor(cpu, cpu));
+            var steering = new SteeringManager(cpu);
+            mgr.AddGetter("STEERINGMANAGER", () => steering);
             foreach (var kind in new[] { ("PROGRADE", "prograde", "orbit"), ("RETROGRADE", "retrograde", "orbit"), ("SRFPROGRADE", "prograde", "surface"), ("SRFRETROGRADE", "retrograde", "surface") })
             {
                 var k = kind;
