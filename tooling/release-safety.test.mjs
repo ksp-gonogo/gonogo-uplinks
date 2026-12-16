@@ -11,7 +11,9 @@
  * BLIND.
  */
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -174,6 +176,56 @@ test("no job in a release waits on a group shared between releases", () => {
     [],
     "GitHub keeps one waiting job per group, so a release dispatched with others can be cancelled unpublished",
   );
+});
+
+/** The `env:` of a step, with the job's token put where the workflow asks for it. */
+function stepEnv(step, token) {
+  const block = /^        env:\n((?:          .*\n)+)/m.exec(step)?.[1] ?? "";
+  return Object.fromEntries(
+    [...block.matchAll(/^          (\w+): (.*)$/gm)].map(([, key, value]) => [
+      key,
+      value.replace(/^(["'])(.*)\1$/, "$2").replace("${{ github.token }}", token),
+    ]),
+  );
+}
+
+/**
+ * What git would log in to github.com with from a repository it has only just
+ * made, which is where `publish --push` pushes from. No config of this
+ * computer's is read and nothing is sent.
+ */
+function passwordInFreshRepository(env) {
+  const dir = mkdtempSync(join(tmpdir(), "publish-push-"));
+  const clean = {
+    PATH: process.env.PATH,
+    HOME: dir,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    ...env,
+  };
+  try {
+    assert.equal(spawnSync("git", ["init", "-q", dir], { env: clean }).status, 0);
+    const filled = spawnSync("git", ["-C", dir, "credential", "fill"], {
+      env: clean,
+      input: "protocol=https\nhost=github.com\n\n",
+      encoding: "utf8",
+    });
+    return /^password=(.*)$/m.exec(filled.stdout ?? "")?.[1];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("every step that pushes through uplink-tools can log in from the repository the tool makes", () => {
+  const pushing = steps(read("release.yml")).filter((s) => /uplink-tools\.mjs[\s\S]*--push\b/.test(s));
+  assert.ok(pushing.length >= 1, "found the step that pushes");
+  for (const step of pushing) {
+    assert.equal(passwordInFreshRepository(stepEnv(step, "the-job-token")), "the-job-token");
+  }
+});
+
+test("a fresh repository with nothing from the step has no login", () => {
+  assert.equal(passwordInFreshRepository({}), undefined, "BLIND: a login came from somewhere else");
 });
 
 test("the client is published under its own tag, which pushes and purges, and never starts a release", () => {

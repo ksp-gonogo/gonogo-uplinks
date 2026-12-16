@@ -48,7 +48,11 @@ namespace GonogoScansatUplink.Tests
             }
 
             var managed = Baked("InstalledManaged");
-            var context = new AssemblyLoadContext("installed release", isCollectible: true);
+            /*
+             * Nothing holds the context once this returns, and a probe loads more
+             * types afterwards, so a collectible one could be unloaded under it.
+             */
+            var context = new AssemblyLoadContext("installed release", isCollectible: false);
             context.Resolving += (ctx, name) =>
             {
                 var file = name.Name + ".dll";
