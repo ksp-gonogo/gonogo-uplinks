@@ -92,6 +92,18 @@ describe("a predicted run flown by the craft's kOS", () => {
     }
   });
 
+  it("says on every command how many times the scripts have locked the steering they hold", async () => {
+    const steering = { kind: "heading", frame: "surface", heading: 90, pitch: 80 } as const;
+    const { link: l } = link((_, call) => (call === 0 ? { held: 0, command: { ...FULL, holdsSteering: true, steering, steeringLocks: 2 } } : {}));
+    const run = new KosRun([boot], l);
+    const first = await run.step(state(0));
+    const second = await run.step(state(0.02));
+    expect([first, second].map((c) => (c as { steeringSet?: number }).steeringSet)).toEqual([2, 2]);
+
+    const { link: loose } = link(() => ({ held: 0, command: { ...FULL, steeringLocks: 2 } }));
+    expect(await new KosRun([boot], loose).step(state(0))).not.toHaveProperty("steeringSet");
+  });
+
   it("sends the picked target to the simulation with whether it is a craft and its own orbit", async () => {
     const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
     const run = new KosRun([boot], l);

@@ -176,6 +176,7 @@ namespace Gonogo.KosUplink.Sim
             {
                 command.HoldsSteering = true;
                 command.Steering = steering[steering.Count - 1].Steering;
+                command.SteeringLocks = cpus.Sum(c => c.SteeringLocks);
             }
             Overlap("throttle", throttle);
             Overlap("steering", steering);

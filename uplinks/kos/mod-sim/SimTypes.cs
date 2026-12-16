@@ -178,6 +178,8 @@ namespace Gonogo.KosUplink.Sim
         public bool HoldsThrottle;
         /// <summary>True while a script has the steering locked.</summary>
         public bool HoldsSteering;
+        /// <summary>How many times the craft's scripts have locked the steering, which kOS starts afresh at each lock. It is no departure by itself, so a script that locks the same steering over and over is still flown ahead.</summary>
+        public int SteeringLocks;
         /// <summary>True while a script is going to stage, by <see cref="SimCpu.WillStage"/>.</summary>
         public bool WillStage;
         public int Stage;

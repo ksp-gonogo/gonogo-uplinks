@@ -493,6 +493,7 @@ namespace Gonogo.KosUplink.Sim
             ["throttle"] = c.Throttle,
             ["holdsThrottle"] = c.HoldsThrottle,
             ["holdsSteering"] = c.HoldsSteering,
+            ["steeringLocks"] = c.SteeringLocks,
             ["willStage"] = c.WillStage,
             ["steering"] = c.Steering == null ? null : new Dictionary<string, object?>
             {

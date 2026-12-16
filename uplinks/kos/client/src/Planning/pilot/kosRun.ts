@@ -48,6 +48,8 @@ export interface WireCommand {
   holdsThrottle: boolean;
   holdsSteering: boolean;
   steering: WireSteering | null;
+  /** How many times the scripts have locked the steering, which starts afresh at each lock. */
+  steeringLocks?: number;
   willStage?: boolean;
   stage?: number;
   parachutes?: boolean;
@@ -101,6 +103,7 @@ const carried = (c: WireCommand): WireCommand => ({
   holdsThrottle: c.holdsThrottle,
   holdsSteering: c.holdsSteering,
   steering: c.steering,
+  ...(c.steeringLocks !== undefined ? { steeringLocks: c.steeringLocks } : {}),
   willStage: c.willStage === true,
 });
 
@@ -124,6 +127,7 @@ export function movedTo(c: WireCommand, rate: WireRate, t: number): WireCommand 
             pitch: Math.min(90, Math.max(-90, s.pitch + rate.pitch * dt)),
           }
         : s,
+    ...(c.steeringLocks !== undefined ? { steeringLocks: c.steeringLocks } : {}),
     willStage: c.willStage === true,
   };
 }
@@ -246,7 +250,7 @@ function toPilot(c: WireCommand, ahead?: number): PilotCommand {
   if (!c.holdsThrottle) leaves.push("throttle");
   if (!c.holdsSteering) leaves.push("attitude");
   const s = c.steering;
-  const command: PilotCommand = {
+  const command: PilotCommand & { steeringSet?: number } = {
     throttle: c.holdsThrottle ? c.throttle : 0,
     ...(c.holdsSteering && s
       ? {
@@ -265,6 +269,7 @@ function toPilot(c: WireCommand, ahead?: number): PilotCommand {
     ...(ahead !== undefined ? { ahead } : {}),
   };
   if (c.willStage) command.willStage = true;
+  if (c.holdsSteering && c.steeringLocks !== undefined) command.steeringSet = c.steeringLocks;
   return command;
 }
 

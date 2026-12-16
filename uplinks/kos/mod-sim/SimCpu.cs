@@ -47,6 +47,8 @@ namespace Gonogo.KosUplink.Sim
         public readonly HashSet<string> Locked = new(StringComparer.OrdinalIgnoreCase);
         public double Throttle;
         public Steering? Steering;
+        /// <summary>How many times this CPU's scripts have locked the steering.</summary>
+        public int SteeringLocks;
         public int Stages;
         public bool Parachutes;
         public readonly List<int> ActionGroups = new();
@@ -725,6 +727,10 @@ namespace Gonogo.KosUplink.Sim
             if (enabled)
             {
                 Locked.Add(name);
+                if (name == "STEERING")
+                {
+                    SteeringLocks++;
+                }
             }
             else
             {

@@ -374,6 +374,46 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void Each_lock_of_the_steering_is_counted_whether_or_not_one_stood_before_it()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "lock steering to heading(90, 90).\nlock throttle to 1.\nwait 1.\nlock steering to heading(90, 80).\nwait 1.\nlock throttle to 0.5.\nwait 1.\nlock steering to srfprograde.\nwait 60.\n")),
+            }, null);
+
+            var counts = new List<int>();
+            for (var i = 0; i < 400; i++)
+            {
+                var command = session.Step(At(i));
+                if (command.HoldsSteering && (counts.Count == 0 || counts[^1] != command.SteeringLocks))
+                {
+                    counts.Add(command.SteeringLocks);
+                }
+            }
+
+            Assert.Equal(new[] { 1, 2, 3 }, counts);
+        }
+
+        [Fact]
+        public void A_script_that_locks_the_same_steering_over_and_over_is_still_flown_ahead()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", "until false {\n  lock steering to heading(90, 80).\n  wait 0.1.\n}\n")),
+            }, null);
+            CraftCommand held = new();
+            for (var i = 0; i < 60; i++)
+            {
+                held = session.Step(At(i));
+            }
+            session.Review(Array.Empty<CraftState>(), new CraftCommand(), 0, 0);
+            var ticks = Enumerable.Range(60, 40).Select(At).ToList();
+
+            Assert.True(held.HoldsSteering);
+            Assert.Equal(ticks.Count, session.Review(ticks, held.Carried(), 0.01, 0.5).Held);
+        }
+
+        [Fact]
         public void A_script_that_shows_the_steering_figures_flies_on_with_nothing_said()
         {
             var session = new KosSession(new[]
