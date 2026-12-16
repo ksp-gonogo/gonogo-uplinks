@@ -7,7 +7,7 @@ Makes Gonogo compatible with Principia's n-body physics. All planning widgets wo
 
 An Uplink for [Gonogo](https://ksp-gonogo.github.io/), the mission-control dashboard for Kerbal Space Program that runs in a web browser on any screen.
 
-Built against Principia 2026110907-Lie.
+Built against Principia 2026120901-Lindelöf.
 
 ## Install
 

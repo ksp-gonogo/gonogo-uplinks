@@ -7,7 +7,7 @@
     "description": "Makes Gonogo compatible with Principia's n-body physics. All planning widgets work with the integrated model where it's useful.",
     "wraps": {
       "name": "Principia",
-      "builtAgainst": "2026110907-Lie",
+      "builtAgainst": "2026120901-Lindelöf",
       "tier": "manual"
     }
   },
