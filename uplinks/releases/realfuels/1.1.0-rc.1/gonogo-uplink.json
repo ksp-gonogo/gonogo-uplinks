@@ -1,0 +1,20 @@
+{
+  "id": "realfuels",
+  "name": "RealFuels",
+  "description": "Integrates RealFuels data into Gonogo.",
+  "widgets": [],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "RealFuels",
+    "builtAgainst": "15.16.1.0"
+  },
+  "version": "1.1.0-rc.1",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "7.0.0",
+  "contractMajor": 52,
+  "contractMinor": 14,
+  "bundleUrl": "realfuels/realfuels.client.js",
+  "integrity": "sha256-d18dccd75f0335829fb985d1a6d216c36bf46bb4dd63ae65aac1a453bf26166b",
+  "sdkVersion": "1.1.0-rc.60"
+}
