@@ -443,6 +443,8 @@ export class KosRun implements PilotRun {
   private packs = false;
   /* Set when the simulation takes the numbers of a packed review as columns. */
   private columns = false;
+  /* The power of two the simulation asks numbers to be rounded to, when it takes them rounded. */
+  private rounding: number | undefined;
   private lastKey: Record<string, unknown> | undefined;
   /* Set when the simulation reviews a held command that moves at a rate. */
   private rates = false;
@@ -677,7 +679,7 @@ export class KosRun implements PilotRun {
   }
 
   private async open(first: WireState): Promise<PilotCommand> {
-    let opened: { session?: number; packs?: boolean; columns?: boolean; rates?: boolean; wholes?: boolean; error?: string };
+    let opened: { session?: number; packs?: boolean; columns?: boolean; rounding?: number; rates?: boolean; wholes?: boolean; error?: string };
     try {
       this.opened = true;
       opened = (await this.link.send({ op: "open", key: this.key })) as typeof opened;
@@ -691,6 +693,7 @@ export class KosRun implements PilotRun {
     this.session = opened.session;
     this.packs = opened.packs === true;
     this.columns = opened.columns === true;
+    this.rounding = Number.isInteger(opened.rounding) ? opened.rounding : undefined;
     this.rates = opened.rates === true;
     this.wholes = opened.wholes === true;
     const answer = await this.ask([first]);
@@ -705,7 +708,7 @@ export class KosRun implements PilotRun {
     if (this.packs) {
       /* A first key written against nothing is said to be whole, so the simulation need not read the keys it never stepped to. */
       const whole = this.wholes && this.lastKey === undefined;
-      const { packed, last } = pack(states, this.lastKey, this.columns);
+      const { packed, last } = pack(states, this.lastKey, this.columns, this.rounding);
       this.lastKey = last;
       sent = whole ? { ...packed, whole } : { ...packed };
     }

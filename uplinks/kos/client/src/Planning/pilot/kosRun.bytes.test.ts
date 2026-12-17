@@ -154,6 +154,28 @@ describe("the numbers of a review sent to the kOS simulation", () => {
     expect((review.columns as { field: string }[]).map((c) => c.field)).toContain("altitude");
   });
 
+  /* The coordinates of each key state that has them, which the pad's turn keeps off the 2^-20 grid until they are rounded. */
+  const times = (review: Record<string, unknown>) =>
+    (review.states as Record<string, unknown>[]).flatMap((s) => (Array.isArray(s.position) ? (s.position as number[]) : []));
+  const onGrid = (t: number) => t * 2 ** 20 === Math.round(t * 2 ** 20);
+
+  it("are rounded to the power of two a simulation says it takes", async () => {
+    const found = times(await climbSent({ columns: false, rounding: 20 }));
+    expect(found.length).toBeGreaterThan(1);
+    expect(found.every(onGrid)).toBe(true);
+  });
+
+  it("go as they flew to a simulation that does not say it takes them rounded", async () => {
+    const found = times(await climbSent({ columns: false }));
+    expect(found.length).toBeGreaterThan(1);
+    expect(found.some((t) => !onGrid(t))).toBe(true);
+  });
+
+  it("go as they flew when the rounding said is not a whole number", async () => {
+    const found = times(await climbSent({ columns: false, rounding: "20" }));
+    expect(found.some((t) => !onGrid(t))).toBe(true);
+  });
+
   it("stay in the key states for one that does not", async () => {
     const review = await climbSent({});
     expect(review).not.toHaveProperty("columns");

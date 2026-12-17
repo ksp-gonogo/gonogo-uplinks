@@ -87,6 +87,25 @@ namespace Gonogo.KosUplink.Tests.Sim
             }
         }
 
+        [Fact]
+        public void A_scaled_column_reads_back_as_counts_of_a_power_of_two()
+        {
+            var reader = ReaderOf(Columned("[{\"field\":\"altitude\",\"scale\":20,\"text\":\"ACAAAAAAAA\"}]"));
+
+            for (var i = 0; i < 10; i++)
+            {
+                Assert.Equal(i / 1048576.0, reader.Tick(i)["altitude"]);
+            }
+        }
+
+        [Fact]
+        public void A_column_with_no_scale_reads_as_the_bits_of_doubles()
+        {
+            var reader = ReaderOf(Columned("[{\"field\":\"altitude\",\"text\":\"ACAAAAAAAA\"}]"));
+
+            Assert.Equal(System.BitConverter.Int64BitsToDouble(1), reader.Tick(1)["altitude"]);
+        }
+
         [Theory]
         [InlineData("[{\"field\":\"t\",\"text\":\"AAAAAAAAA\"}]")]
         [InlineData("[{\"field\":\"t\",\"text\":\"AAAAAAAAAAA\"}]")]

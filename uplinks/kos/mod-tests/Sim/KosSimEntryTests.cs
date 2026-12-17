@@ -63,6 +63,16 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void A_session_says_the_power_of_two_it_takes_numbers_rounded_to()
+        {
+            const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"wait 1.\\n\"}}]}";
+            var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(open)!)!;
+            KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{(double)opened["session"]!}}}");
+            Assert.Equal((double)SimPacking.RoundingBits, opened["rounding"]);
+            Assert.Equal(22.0, opened["rounding"]);
+        }
+
+        [Fact]
         public void A_packed_review_answers_as_the_same_ticks_sent_whole()
         {
             const string open = "{\"op\":\"open\",\"cpus\":[{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{\"boot/a.ks\":\"lock throttle to 1.\\nwait 1.\\n\"}}]}";

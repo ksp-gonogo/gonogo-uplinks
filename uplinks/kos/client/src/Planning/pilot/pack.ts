@@ -17,6 +17,27 @@ const RELATIVE = 1e-5;
 /** How far a tick's time may sit from its run of ticks. */
 const TIME_TOLERANCE = 1e-6;
 
+/**
+ * Every number of `value` rounded to a multiple of 2^-`bits`, which a double
+ * holds exactly, so a rounded state means the same to every machine. Numbers
+ * too large to have a fraction, and anything that is not a finite number, stay
+ * as they are.
+ */
+export function rounded<T>(value: T, bits: number): T {
+  const scale = 2 ** bits;
+  const round = (v: Value): Value => {
+    if (typeof v === "number") return Number.isFinite(v) ? Math.round(v * scale) / scale : v;
+    if (Array.isArray(v)) return v.map(round);
+    if (isObject(v)) {
+      const out: Record<string, Value> = {};
+      for (const k in v) out[k] = round(v[k]);
+      return out;
+    }
+    return v;
+  };
+  return round(value) as T;
+}
+
 /** A review's states, packed: the key states, the tick each stands at, and the time of every tick as runs. */
 export interface Packed {
   states: Record<string, Value>[];
@@ -34,6 +55,8 @@ export interface Column {
   field: string;
   n?: number;
   names?: string[];
+  /** Set where every number is a multiple of 2^-`scale` and the text writes it as that many of them, a whole number, in place of the bits of the double. */
+  scale?: number;
   text: string;
 }
 
@@ -199,14 +222,14 @@ function bitsOf(value: number): bigint {
  * written as how far its bits are from the curve through theirs. The sums are
  * of whole numbers and wrap at 64 bits, which every machine does alike.
  */
-function written(values: readonly number[], every: number): string {
+function written(values: readonly number[], every: number, scale?: number): string {
   let text = "";
   for (let of = 0; of < every; of++) {
     let a = 0n;
     let b = 0n;
     let c = 0n;
     for (let i = of; i < values.length; i += every) {
-      const now = bitsOf(values[i]);
+      const now = scale === undefined ? bitsOf(values[i]) : BigInt(Math.round(values[i] * 2 ** scale));
       const seen = (i - of) / every;
       const expected = seen > 2 ? 3n * (a - b) + c : seen === 2 ? 2n * a - b : a;
       const off = BigInt.asIntN(64, now - expected);
@@ -223,6 +246,12 @@ function written(values: readonly number[], every: number): string {
   }
   return text;
 }
+
+/* True when `v` is a whole number of 2^-`bits`, small enough for the number of them to be exact. */
+const onGrid = (v: number, bits: number): boolean => {
+  const k = v * 2 ** bits;
+  return Number.isInteger(k) && Math.abs(k) <= 2 ** 50;
+};
 
 const isNumber = (v: Value): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -264,7 +293,7 @@ function numbersUnder(field: string, full: readonly Record<string, Value>[], { n
 }
 
 /* Takes each field most of the keys carry as numbers out of them, as a column. `full` is the same keys with no field left out. */
-function columnsOf(keys: Record<string, Value>[], full: readonly Record<string, Value>[]): Column[] {
+function columnsOf(keys: Record<string, Value>[], full: readonly Record<string, Value>[], roundTo?: number): Column[] {
   if (keys.length < COLUMN_KEYS) return [];
   const carried = new Map<string, number>();
   for (const key of keys) for (const field in key) carried.set(field, (carried.get(field) ?? 0) + 1);
@@ -274,7 +303,8 @@ function columnsOf(keys: Record<string, Value>[], full: readonly Record<string, 
     const shape = shapeOf(full[0][field]);
     const values = shape && numbersUnder(field, full, shape);
     if (!shape || !values) continue;
-    columns.push({ field, ...shape, text: written(values, shape.n ?? shape.names?.length ?? 1) });
+    const scale = roundTo !== undefined && values.every((v) => onGrid(v, roundTo)) ? roundTo : undefined;
+    columns.push({ field, ...shape, ...(scale === undefined ? {} : { scale }), text: written(values, shape.n ?? shape.names?.length ?? 1, scale) });
     for (const key of keys) delete key[field];
   }
   return columns;
@@ -286,11 +316,15 @@ function columnsOf(keys: Record<string, Value>[], full: readonly Record<string, 
  * written against; the answer's `last` is the one to keep for the next review.
  * With `columns`, for a simulation that takes them, the numbers most keys
  * carry are written apart from the keys, each read back as the same double.
+ * With `roundTo`, for a simulation that takes numbers rounded to 2^-`roundTo`,
+ * every number of each key state but its time is rounded once the keys are
+ * chosen, so the keys are the ones that would be sent unrounded.
  */
 export function pack(
   states: readonly State[],
   last: Record<string, Value> | undefined,
   columns = false,
+  roundTo?: number,
 ): { packed: Packed; last: Record<string, Value> } {
   const { ticks, times } = runsOf(states);
   const at = [0];
@@ -299,7 +333,8 @@ export function pack(
   const wholes: Record<string, Value>[] = [];
   const keys = at.map((i) => {
     /* A field set to undefined is left out of the JSON, so it is unset here too. */
-    const full = Object.fromEntries(Object.entries(states[i]).filter(([, v]) => v !== undefined));
+    const flown = Object.fromEntries(Object.entries(states[i]).filter(([, v]) => v !== undefined));
+    const full = roundTo === undefined ? flown : { ...rounded(flown, roundTo), ..."t" in flown ? { t: flown.t } : {} };
     const key: Record<string, Value> = {};
     for (const [k, v] of Object.entries(full)) if (!before || !(k in before) || !same(before[k], v)) key[k] = v;
     const unset = before ? Object.keys(before).filter((k) => !(k in full)) : [];
@@ -308,7 +343,7 @@ export function pack(
     wholes.push(full);
     return key;
   });
-  const apart = columns ? columnsOf(keys, wholes) : [];
+  const apart = columns ? columnsOf(keys, wholes, roundTo) : [];
   return {
     packed: { states: keys, at, ticks, ...(apart.length > 0 ? { columns: apart } : {}) },
     last: before ?? {},

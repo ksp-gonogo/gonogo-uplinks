@@ -23,6 +23,13 @@ namespace Gonogo.KosUplink.Sim
     public static class SimPacking
     {
         /// <summary>
+        /// The power of two the numbers of a packed review are rounded to when
+        /// the app rounds them: each is a multiple of 2^-this, about a micrometre.
+        /// Said when a session opens, so an app that does not know it sends numbers as they flew.
+        /// </summary>
+        public const int RoundingBits = 22;
+
+        /// <summary>
         /// Every tick of a packed review as a full state, in order. <paramref name="last"/>
         /// is the session's last key state, which the first key builds on and the
         /// last key replaces.
@@ -164,6 +171,9 @@ namespace Gonogo.KosUplink.Sim
         /// its 64 bits are from the curve through the bits of the three before
         /// it in its series, doubled with the sign in the lowest bit, five bits
         /// to a digit from the lowest up. Read back, each is the same double.
+        /// With <c>scale</c>, each number is written the same way as the count of
+        /// 2^-<c>scale</c> it holds, a whole number, and is read back as that count
+        /// divided by 2^<c>scale</c>.
         /// </summary>
         sealed class Column
         {
@@ -180,6 +190,7 @@ namespace Gonogo.KosUplink.Sim
             readonly string text;
             readonly List<string>? names;
             readonly bool list;
+            readonly int scale;
             readonly Series[] series;
             int read;
 
@@ -196,6 +207,7 @@ namespace Gonogo.KosUplink.Sim
                 text = digits;
                 names = o.TryGetValue("names", out var under) && under is List<object?> given ? given.OfType<string>().ToList() : null;
                 list = o.TryGetValue("n", out var n) && n is double;
+                scale = o.TryGetValue("scale", out var s) && s is double d && d >= 1 && d <= 50 ? (int)d : 0;
                 series = new Series[names?.Count ?? (list ? (int)(double)n! : 1)];
                 /* Each series starts where the one before it ends, which is past the last digit of its last number. */
                 var at = 0;
@@ -265,7 +277,7 @@ namespace Gonogo.KosUplink.Sim
                     s.C = s.B;
                     s.B = s.A;
                     s.A = now;
-                    return BitConverter.Int64BitsToDouble(now);
+                    return scale > 0 ? now / (double)(1L << scale) : BitConverter.Int64BitsToDouble(now);
                 }
             }
 
