@@ -186,7 +186,8 @@ namespace GonogoTestFlightUplink
             {
                 PartId = part.flightID.ToString(),
                 Title = Str(_title, core) ?? part.partInfo?.title ?? part.name,
-                Configuration = TestFlightConfigurationName.From(alias, Str(_configuration, core)),
+                Configuration = TestFlightConfigurationName.From(
+                    alias, Str(_configuration, core), part.partInfo?.name ?? part.name),
                 PartStatus = Int(Invoke(_getPartStatus, core)),
                 FlightData = flightData,
                 FailureTitles = FailureTitles(core),
