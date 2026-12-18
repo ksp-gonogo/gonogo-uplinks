@@ -75,6 +75,32 @@ public class KerbcastWorldModelTests
         Assert.Equal(100.0, _knowledge.AskedAt[Ksc]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGoneCraftSharingAPersistentIdWithALiveOneIsNamedOnceAsTheLiveOne(bool goneFirst)
+    {
+        var goneId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+        _kc.Cameras.Learn(ProbePid, goneId);
+        _sites.Delivered[Ksc] = 100.0;
+        _places.Learn(ProbeId, CraftPlace.Surface(99.0, 1, 0.0, 0.0, 70.0));
+        if (goneFirst)
+        {
+            _knowledge.Add(Ksc, goneId, CraftKnowledgeState.Held, 99.5);
+        }
+        _knowledge.Add(Ksc, ProbeId, CraftKnowledgeState.Heard, 99.0, 250.0);
+        if (!goneFirst)
+        {
+            _knowledge.Add(Ksc, goneId, CraftKnowledgeState.Held, 99.5);
+        }
+
+        Assert.Equal(PublishResult.Accepted, Publish(100.0, 0.0));
+
+        var probe = _kc.Command.Published.Last().Find(Ksc, ProbePid);
+        Assert.NotNull(probe);
+        Assert.Equal(CraftFixState.Positioned, probe.State);
+    }
+
     [Fact]
     public void EachCentreReportsHowItKnowsEveryCraftItKnowsOfNotJustTheActiveOne()
     {

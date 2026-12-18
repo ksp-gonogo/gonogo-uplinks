@@ -335,15 +335,9 @@ namespace Gonogo.KerbcastUplink
                             midCount = Read(knowledge, scope, ut.Value + VelocitySpanSeconds / 2.0, ref _mid, out _);
                         }
                     }
-                    for (var i = 0; i < count; i++)
+                    foreach (var (sample0, vesselId, pid) in OnePerCraft(kerbcast, identity ? count : 0))
                     {
-                        var sample = _buffer[i];
-                        if (sample.State == CraftKnowledgeState.Unknown || !identity
-                            || !Guid.TryParse(sample.VesselId, out var vesselId)
-                            || !kerbcast.Cameras.TryPersistentId(vesselId, out var pid))
-                        {
-                            continue;
-                        }
+                        var sample = sample0;
                         facts?.Add(new CraftKnowledgeFact(scope, pid, sample.State, sample.LastKnownUt));
                         var at = ut.Value;
                         var ahead = AheadOf(sample, aheadCount, _ahead);
@@ -401,13 +395,20 @@ namespace Gonogo.KerbcastUplink
             }
 
             var builder = publisher.Begin(++_sequence, _epoch, knowledgeUt);
-            PublishResult result;
-            var sent = false;
+            PublishResult result;            var sent = false;
             try
             {
                 Fill(builder, bindings, scopes, listed, ownSight);
                 sent = true;
-                result = publisher.Publish(builder, out _);
+                result = publisher.Publish(builder, out var refusal);
+                if (result != PublishResult.Accepted)
+                {
+                    LogRefused(result + (string.IsNullOrEmpty(refusal) ? "" : " " + refusal));
+                }
+                else
+                {
+                    _logged.Remove("refused");
+                }
             }
             catch (Exception)
             {
@@ -566,6 +567,17 @@ namespace Gonogo.KerbcastUplink
                 }
             }
             return false;
+        }
+
+        /* A refused snapshot leaves every feed on the last one Kerbcast took, so the reason is said once until one is accepted. */
+        private void LogRefused(string detail)
+        {
+            if (_log == null || (_logged.TryGetValue("refused", out var last) && last == detail))
+            {
+                return;
+            }
+            _logged["refused"] = detail;
+            _log("[Kerbcast][WORLD] snapshot refused: " + detail);
         }
 
         private void LogFollow(uint feedFlightId, string detail)
@@ -1439,6 +1451,42 @@ namespace Gonogo.KerbcastUplink
                     sites.Unbind(centre, centre);
                 }
             }
+        }
+
+        /*
+         * A centre can know two vessels under one persistentId: one that is gone, which
+         * it still holds, and the one in the game now. Kerbcast keys craft by that id
+         * and refuses the whole snapshot when a scope names it twice, so each id gets
+         * the sample that knows most: heard, then seen, modelled and held, and the
+         * later word between two alike.
+         */
+        private List<(CraftKnowledgeSample Sample, Guid VesselId, uint PersistentId)> OnePerCraft(IKerbcast kerbcast, int count)
+        {
+            var crafts = new List<(CraftKnowledgeSample Sample, Guid VesselId, uint PersistentId)>(count);
+            var at = new Dictionary<uint, int>();
+            for (var i = 0; i < count; i++)
+            {
+                var sample = _buffer[i];
+                if (sample.State == CraftKnowledgeState.Unknown
+                    || !Guid.TryParse(sample.VesselId, out var vesselId)
+                    || !kerbcast.Cameras.TryPersistentId(vesselId, out var pid))
+                {
+                    continue;
+                }
+                if (!at.TryGetValue(pid, out var index))
+                {
+                    at[pid] = crafts.Count;
+                    crafts.Add((sample, vesselId, pid));
+                    continue;
+                }
+                var kept = crafts[index].Sample;
+                if (sample.State < kept.State
+                    || (sample.State == kept.State && sample.LastKnownUt > (kept.LastKnownUt ?? double.NegativeInfinity)))
+                {
+                    crafts[index] = (sample, vesselId, pid);
+                }
+            }
+            return crafts;
         }
 
         private int Read(IBulkCraftKnowledge knowledge, string centre, double ut, out long version) =>
