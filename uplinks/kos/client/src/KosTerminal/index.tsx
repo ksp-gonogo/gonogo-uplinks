@@ -61,6 +61,7 @@ import type {
   KosTerminalResizeArgs,
 } from "../__generated__/contract.js";
 import { parseScriptArgs } from "../KosScriptRunner/args.js";
+import { cpuPickerLabels } from "../shared/cpuLabels.js";
 import type { KosScriptArg } from "../shared/kos-data.js";
 import { KOS } from "../uplink.js";
 import {
@@ -149,28 +150,6 @@ function resolveCoreId(
     return processors[0].coreId;
   }
   return null;
-}
-
-/**
- * The picker label for each processor, in list order. A CPU shows its name-tag
- * if it has one, else its part name (e.g. "Probe Core"), else a bare
- * "CPU <coreId>". When two CPUs would otherwise read identically (typically
- * untagged copies of the same part), each gets a " (n)" suffix so they stay
- * tellable apart, per the operator's "Probe Core (2)".
- */
-export function cpuPickerLabels(
-  processors: readonly KosProcessorInfo[],
-): string[] {
-  const base = processors.map((p) => p.tag ?? p.partName ?? `CPU ${p.coreId}`);
-  const totals = new Map<string, number>();
-  for (const label of base) totals.set(label, (totals.get(label) ?? 0) + 1);
-  const seen = new Map<string, number>();
-  return base.map((label) => {
-    if ((totals.get(label) ?? 0) <= 1) return label;
-    const n = (seen.get(label) ?? 0) + 1;
-    seen.set(label, n);
-    return `${label} (${n})`;
-  });
 }
 
 // ── Line-mode composition ────────────────────────────────────────────────────

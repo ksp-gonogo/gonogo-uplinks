@@ -149,13 +149,12 @@ export class KosDataSource {
   }
 
   /**
-   * Run a script on the named CPU and resolve with the lexicon it handed back
+   * Run a script on a CPU, given by tagname or by `coreId`, and resolve with the lexicon it handed back
    * with `ADDONS:GONOGO:RETURN` (empty when it finished without one),
    * dispatched over the `kos.run` Uplink (see `kosUplinkExecutor.ts`),
    * the only transport this method uses. Calls to the same CPU are
    * serialised by a per-core FIFO queue; calls to different CPUs run in
-   * parallel. Rejects if the CPU's tagname doesn't resolve to a known
-   * `coreId`, no `kos.run.<coreId>` result arrives within the call timeout,
+   * parallel. Rejects if the CPU is not on `kos.processors`, no `kos.run.<coreId>` result arrives within the call timeout,
    * or no telemetry stream is mounted at all (`kOS Uplink not connected`).
    * `listeners.onLog` hears each value the script hands to
    * `ADDONS:GONOGO:LOG` while it runs (see {@link KosRunListeners}).
@@ -163,7 +162,7 @@ export class KosDataSource {
    * cancels it (see {@link KosRunOptions}).
    */
   executeScript(
-    cpu: string,
+    cpu: string | number,
     script: string,
     args: KosScriptArg[],
     listeners?: KosRunListeners,

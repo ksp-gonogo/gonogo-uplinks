@@ -174,7 +174,7 @@ describe("KosScriptRunner", () => {
     fake.registerScript("0:/ping.ks", () => ({ fields: { pong: 1 } }));
 
     const select = await screen.findByLabelText("CPU");
-    fireEvent.change(select, { target: { value: "probe" } });
+    fireEvent.change(select, { target: { value: "9" } });
     fireEvent.change(screen.getByLabelText("Script path"), {
       target: { value: "0:/ping.ks" },
     });
@@ -182,6 +182,28 @@ describe("KosScriptRunner", () => {
 
     await waitFor(() => expect(screen.getByText("OK")).toBeInTheDocument());
     expect(fake.invocations()[0].cpu.tagname).toBe("probe");
+  });
+
+  it("lists an untagged CPU by its part name and dispatches to its core", async () => {
+    const { fake } = renderWidget();
+    fake.setCpus([
+      { number: 7, tagname: "lander" },
+      { number: 12, tagname: null, part: "CX-4181" },
+    ]);
+    fake.registerScript("0:/ping.ks", () => ({ fields: { pong: 1 } }));
+
+    const select = await screen.findByLabelText("CPU");
+    expect(screen.getByRole("option", { name: "lander" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "CX-4181" })).toBeInTheDocument();
+    fireEvent.change(select, { target: { value: "12" } });
+    fireEvent.change(screen.getByLabelText("Script path"), {
+      target: { value: "0:/ping.ks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+
+    await waitFor(() => expect(screen.getByText("OK")).toBeInTheDocument());
+    expect(fake.invocations()[0].cpu.coreId).toBe(12);
+    expect(screen.getByText("on CX-4181")).toBeInTheDocument();
   });
 
   it("degrades gracefully before kos.processors has reported: Run is disabled and the silence is named", async () => {

@@ -43,7 +43,8 @@ import { FakeKosDoc } from "./FakeKosDoc.js";
 export interface FakeKosCpu {
   /** Used as the coreId on the kos.processors wire shape. */
   number: number;
-  tagname: string;
+  /** `null` for a CPU with no name tag. */
+  tagname: string | null;
   part?: string;
   noRoomAtLaunch?: string[];
   missingAtLaunch?: string[];
@@ -54,7 +55,7 @@ export interface FakeKosInvocation {
   script: string;
   args: KosScriptArg[];
   copyToLocal: boolean;
-  cpu: { tagname: string };
+  cpu: { coreId: number; tagname: string | null };
 }
 
 /** What a fake script does: hand back fields, stop on an error, or finish with nothing. */
@@ -109,7 +110,7 @@ export class FakeKosUplink {
   /** The shared-text authority the `kos.doc.*` commands reach. */
   readonly docs = new FakeKosDoc(this.transport, this.archive);
 
-  private cpuTagByCoreId = new Map<number, string>();
+  private cpuTagByCoreId = new Map<number, string | null>();
   private readonly scripts = new Map<string, FakeKosScriptHandler>();
   private readonly invocationLog: FakeKosInvocation[] = [];
 
@@ -210,7 +211,7 @@ export class FakeKosUplink {
       script: path,
       args: run.args,
       copyToLocal: run.copyToLocal === true,
-      cpu: { tagname: this.cpuTagByCoreId.get(coreId) ?? "" },
+      cpu: { coreId, tagname: this.cpuTagByCoreId.get(coreId) ?? null },
     };
     this.invocationLog.push(invocation);
 

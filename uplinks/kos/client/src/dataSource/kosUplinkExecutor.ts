@@ -416,7 +416,7 @@ class KosUplinkCpuQueue {
 }
 
 /**
- * Owns the tagname → coreId lookup (via the mod's native `kos.processors`
+ * Owns the CPU → coreId lookup (via the mod's native `kos.processors`
  * push channel) and one `KosUplinkCpuQueue` per resolved core. One instance
  * lives for the lifetime of `KosDataSource`; `run()` re-adopts whichever
  * `TelemetryClient` the caller hands in each call, tearing down every
@@ -506,14 +506,15 @@ export class KosUplinkExecutor {
   }
 
   /**
-   * Run `script` on `cpu` (a tagname) via the `kos.run` Uplink. Rejects
+   * Run `script` on `cpu` (a tagname, or a `coreId`, which an untagged CPU
+   * needs) via the `kos.run` Uplink. Rejects
    * immediately (no telnet fallback) if `cpu` doesn't resolve to a known
    * `coreId` yet (the `kos.processors` channel hasn't reported it, or it's
    * genuinely not a live CPU).
    */
   run(
     client: TelemetryClient,
-    cpu: string,
+    cpu: string | number,
     script: string,
     args: KosScriptArg[],
     listeners?: KosRunListeners,
@@ -524,7 +525,9 @@ export class KosUplinkExecutor {
     return this.resolveCoreId(cpu).then((coreId) => {
       if (coreId === undefined) {
         throw new Error(
-          `kos.run: no known CPU with tagname "${cpu}", waiting on kos.processors, or the tagname is wrong`,
+          typeof cpu === "number"
+            ? `kos.run: no CPU ${cpu} on kos.processors`
+            : `kos.run: no known CPU with tagname "${cpu}", waiting on kos.processors, or the tagname is wrong`,
         );
       }
       return this.getOrCreateQueue(coreId).enqueue(script, args, listeners, text, options);
@@ -580,8 +583,12 @@ export class KosUplinkExecutor {
    * call itself has no snapshot until the stream replays one, so a refusal
    * made at once would fail the first press after a page load.
    */
-  private resolveCoreId(cpu: string): Promise<number | undefined> {
-    const known = this.coreIdByTag.get(cpu);
+  private resolveCoreId(cpu: string | number): Promise<number | undefined> {
+    const lookup = (): number | undefined => {
+      if (typeof cpu === "string") return this.coreIdByTag.get(cpu);
+      return this.lastProcessors.some((p) => p.coreId === cpu) ? cpu : undefined;
+    };
+    const known = lookup();
     if (known !== undefined || this.cpuWaitMs <= 0) {
       return Promise.resolve(known);
     }
@@ -589,10 +596,10 @@ export class KosUplinkExecutor {
       const finish = (): void => {
         clearTimeout(timer);
         this.processorsListeners.delete(listener);
-        resolve(this.coreIdByTag.get(cpu));
+        resolve(lookup());
       };
       const listener = (): void => {
-        if (this.coreIdByTag.has(cpu)) finish();
+        if (lookup() !== undefined) finish();
       };
       const timer = setTimeout(finish, this.cpuWaitMs);
       this.processorsListeners.add(listener);

@@ -35,6 +35,7 @@ import type {
   KosProcessorInfo,
 } from "../__generated__/contract.js";
 import { kosSource } from "../dataSource/kos.js";
+import { cpuPickerLabels } from "../shared/cpuLabels.js";
 import { isKosScriptError } from "../shared/KosScriptError.js";
 import type { KosData } from "../shared/kos-data.js";
 import { KOS } from "../uplink.js";
@@ -70,23 +71,21 @@ type RunState =
   | { status: "error"; cpu: string; message: string; scriptFault: boolean };
 
 /**
- * Resolve which CPU tagname the widget will dispatch to. An explicit
- * in-widget pick wins; then a config-pinned `cpuName` (only if it is
- * actually present in the live list); then, when exactly one runnable CPU
- * exists, that sole CPU. Returns null when the choice is still ambiguous
- * (several CPUs, none picked) or nothing runnable has appeared yet.
+ * Resolve which CPU the widget will dispatch to, as its `coreId`. An explicit
+ * in-widget pick wins; then a config-pinned `cpuName` (only if it is actually
+ * present in the live list); then, when exactly one CPU exists, that sole CPU.
+ * Returns null when the choice is still ambiguous (several CPUs, none picked)
+ * or no CPU has appeared yet.
  */
-export function resolveSelectedTag(
-  runnable: readonly KosProcessorInfo[],
+export function resolveSelectedCpu(
+  processors: readonly KosProcessorInfo[],
   cpuName: string | undefined,
-  picked: string | null,
-): string | null {
-  const tags = runnable
-    .map((p) => p.tag)
-    .filter((t): t is string => Boolean(t));
-  if (picked !== null && tags.includes(picked)) return picked;
-  if (cpuName && tags.includes(cpuName)) return cpuName;
-  if (tags.length === 1) return tags[0];
+  picked: number | null,
+): number | null {
+  if (picked !== null && processors.some((p) => p.coreId === picked)) return picked;
+  const pinned = cpuName ? processors.find((p) => p.tag === cpuName) : undefined;
+  if (pinned) return pinned.coreId;
+  if (processors.length === 1) return processors[0].coreId;
   return null;
 }
 
@@ -98,9 +97,6 @@ function KosScriptRunnerComponent({
   config,
 }: Readonly<ComponentProps<KosScriptRunnerConfig>>) {
   /*
-   * Only CPUs that carry a tagname are dispatchable: `executeScript` resolves
-   * its target by tag, so an untagged CPU has no address to run on.
-   *
    * Absent is a THIRD state, not an empty list. `useStream` yields nothing
    * until a push lands, while the mod publishes an explicit EMPTY list when
    * it knows there is no kOS, and only the second of those is evidence about
@@ -115,16 +111,15 @@ function KosScriptRunnerComponent({
       : undefined;
   const reported = reportedProcessors != null;
   const processors = reportedProcessors ?? [];
-  const runnable = useMemo(
-    () =>
-      processors.filter((p): p is KosProcessorInfo & { tag: string } =>
-        Boolean(p.tag),
-      ),
-    [processors],
-  );
+  const labels = cpuPickerLabels(processors);
 
-  const [pickedTag, setPickedTag] = useState<string | null>(null);
-  const selectedTag = resolveSelectedTag(runnable, config?.cpuName, pickedTag);
+  const [pickedCpu, setPickedCpu] = useState<number | null>(null);
+  const selectedCpu = resolveSelectedCpu(processors, config?.cpuName, pickedCpu);
+  const selectedIndex = processors.findIndex((p) => p.coreId === selectedCpu);
+  const selectedLabel = selectedIndex < 0 ? null : labels[selectedIndex];
+  const fixedTarget =
+    selectedCpu !== null &&
+    (processors.length === 1 || processors[selectedIndex]?.tag === config?.cpuName);
 
   const [scriptPath, setScriptPath] = useState(config?.scriptPath ?? "");
   const [argsText, setArgsText] = useState("");
@@ -162,11 +157,11 @@ function KosScriptRunnerComponent({
   const commsDelay = useLatestValue<CommsDelay>("comms.delay");
   const oneWay = commsDelay?.oneWaySeconds ?? null;
 
-  const noCpu = runnable.length === 0;
+  const noCpu = processors.length === 0;
   const trimmedPath = scriptPath.trim();
   const canRun =
     !noCpu &&
-    selectedTag !== null &&
+    selectedCpu !== null &&
     trimmedPath !== "" &&
     run.status !== "running";
 
@@ -175,9 +170,9 @@ function KosScriptRunnerComponent({
   const cpuId = useId();
 
   const dispatch = () => {
-    if (!canRun || selectedTag === null || runningRef.current) return;
+    if (!canRun || selectedCpu === null || selectedLabel === null || runningRef.current) return;
     runningRef.current = true;
-    const cpu = selectedTag;
+    const cpu = selectedLabel;
     const args = parseScriptArgs(argsText);
     const id = ++runIdRef.current;
     setRun({ status: "running", cpu });
@@ -185,7 +180,7 @@ function KosScriptRunnerComponent({
     setDropped(0);
     const live = () => mountedRef.current && runIdRef.current === id;
     kosSource
-      .executeScript(cpu, trimmedPath, args, {
+      .executeScript(selectedCpu, trimmedPath, args, {
         onLog: (entry) => {
           if (live()) setLogs((held) => withEntry(held, entry));
         },
@@ -228,20 +223,20 @@ function KosScriptRunnerComponent({
                   ? "No kOS CPU available. Boot a kOS processor in flight."
                   : "Waiting on kos.processors: the CPU list has not been reported yet. Check the telemetry stream is connected."}
               </NoCpuNotice>
-            ) : config?.cpuName || runnable.length === 1 ? (
-              <StaticCpu id={cpuId}>{selectedTag}</StaticCpu>
+            ) : fixedTarget ? (
+              <StaticCpu id={cpuId}>{selectedLabel}</StaticCpu>
             ) : (
               <Select
                 id={cpuId}
-                value={selectedTag ?? ""}
-                onChange={(e) => setPickedTag(e.target.value || null)}
+                value={selectedCpu ?? ""}
+                onChange={(e) => setPickedCpu(e.target.value ? Number(e.target.value) : null)}
               >
                 <option value="" disabled>
                   Select a CPU...
                 </option>
-                {runnable.map((p) => (
-                  <option key={p.coreId} value={p.tag}>
-                    {p.tag}
+                {processors.map((p, i) => (
+                  <option key={p.coreId} value={p.coreId}>
+                    {labels[i]}
                   </option>
                 ))}
               </Select>
