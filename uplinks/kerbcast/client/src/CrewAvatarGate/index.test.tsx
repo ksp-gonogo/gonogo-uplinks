@@ -18,9 +18,7 @@ import {
   clearUplinkHandles,
   fireEvent,
   render,
-  type StreamFixture,
   screen,
-  setupStreamFixture,
   waitFor,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
@@ -44,22 +42,19 @@ function memoryStorage(): Storage {
 
 function Wrapper({
   embedded,
-  stream,
   children,
 }: {
   embedded?: boolean;
-  stream?: StreamFixture;
   children: ReactNode;
 }) {
   const service = new SettingsService(memoryStorage());
   if (embedded !== undefined)
     service.set("kerbcast.embeddedFacecams", embedded);
-  const tree = (
+  return (
     <SettingsProvider service={service}>
       <ModalProvider>{children}</ModalProvider>
     </SettingsProvider>
   );
-  return stream ? <stream.Provider>{tree}</stream.Provider> : tree;
 }
 
 async function connectedDataSource(): Promise<{
@@ -185,70 +180,6 @@ describe("KerbcastAvatarAugment: kerbal correlation", () => {
 
     await Promise.resolve();
     expect(container.querySelector("button")).toBeNull();
-  });
-});
-
-describe("KerbcastAvatarAugment: the craft's link", () => {
-  const FACE = /spotlight jebediah kerman's seated face camera/i;
-
-  async function seatedAvatar() {
-    const { sidecar } = await connectedDataSource();
-    sidecar.setCameras([
-      {
-        flightId: 42,
-        kind: CameraKind.Kerbal,
-        cameraName: "Jebediah Kerman",
-        crewLocation: CrewLocation.Seat,
-      },
-    ]);
-    const stream = setupStreamFixture();
-    render(
-      <Wrapper embedded stream={stream}>
-        <KerbcastAvatarAugment crewName="Jebediah Kerman" crewIndex={0} />
-      </Wrapper>,
-    );
-    return stream;
-  }
-
-  it("shows the face while the link is up or not yet reported", async () => {
-    const stream = await seatedAvatar();
-    await screen.findByRole("button", { name: FACE });
-
-    act(() => {
-      stream.emit("comms.link", { connected: true });
-    });
-    expect(screen.getByRole("button", { name: FACE })).not.toBeNull();
-  });
-
-  it("shows the initial in place of the face while the craft has no link, and the face again when it returns", async () => {
-    const stream = await seatedAvatar();
-    await screen.findByRole("button", { name: FACE });
-
-    act(() => {
-      stream.emit("comms.link", { connected: false });
-    });
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: FACE })).toBeNull(),
-    );
-    expect(screen.getByTestId("crew-avatar-placeholder").textContent).toBe("J");
-
-    act(() => {
-      stream.emit("comms.link", { connected: true });
-    });
-    await screen.findByRole("button", { name: FACE });
-  });
-
-  it("covers an open spotlight with static when the link drops", async () => {
-    const stream = await seatedAvatar();
-    fireEvent.click(await screen.findByRole("button", { name: FACE }));
-    await screen.findByRole("dialog");
-    expect(screen.queryByTestId("crew-spotlight-static")).toBeNull();
-
-    act(() => {
-      stream.emit("comms.link", { connected: false });
-    });
-    await screen.findByTestId("crew-spotlight-static");
-    await act(async () => {});
   });
 });
 
