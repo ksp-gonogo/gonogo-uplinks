@@ -61,7 +61,7 @@ namespace Gonogo.ScansatUplink
         /// see the note on those parameters.
         /// </summary>
         /// <param name="vesselName">
-        /// v.vessel.vesselName, or <c>null</c> when SCANsat is tracking a
+        /// v.vessel.GetDisplayName(), or <c>null</c> when SCANsat is tracking a
         /// vessel whose KSP <c>Vessel</c> is not resolvable: the same cause as
         /// an absent <paramref name="altitude"/>, and it takes the same answer.
         /// An empty string was a different claim, that the craft carries no

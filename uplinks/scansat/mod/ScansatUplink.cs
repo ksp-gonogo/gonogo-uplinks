@@ -1225,7 +1225,7 @@ namespace Gonogo.ScansatUplink
                 // does not resolve has a name nobody read. Published blank, the
                 // widget drew "(unnamed)" and told the operator the craft has no
                 // name.
-                v.vessel?.vesselName,
+                v.vessel?.GetDisplayName(),
                 body.name,
                 v.latitude,
                 v.longitude,
