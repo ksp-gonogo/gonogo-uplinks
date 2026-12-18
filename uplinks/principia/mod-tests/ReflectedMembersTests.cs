@@ -18,9 +18,9 @@ namespace GonogoPrincipiaUplink.Tests
         }
 
         [Fact]
-        public void AllowsTheTwoAuditedMembers()
+        public void AllowsOnlyTheAuditedMembers()
         {
-            Assert.Equal(new[] { "Δv", "ok" }, ReflectedMembers.InvocableMembers);
+            Assert.Equal(new[] { "Δv", "ok", "GetDisplayName" }, ReflectedMembers.InvocableMembers);
         }
 
         /// <summary>

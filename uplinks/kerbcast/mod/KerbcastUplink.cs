@@ -607,7 +607,7 @@ namespace Gonogo.KerbcastUplink
                 {
                     if (proto != null)
                     {
-                        _craftLabels.Learn(proto.persistentId, new CraftLabel(proto.vesselName, proto.vesselType.ToString()));
+                        _craftLabels.Learn(proto.persistentId, new CraftLabel(proto.GetDisplayName(), proto.vesselType.ToString()));
                     }
                 }
             }
@@ -618,7 +618,7 @@ namespace Gonogo.KerbcastUplink
                 {
                     if (vessel != null)
                     {
-                        _craftLabels.Learn(vessel.persistentId, new CraftLabel(vessel.vesselName, vessel.vesselType.ToString()));
+                        _craftLabels.Learn(vessel.persistentId, new CraftLabel(vessel.GetDisplayName(), vessel.vesselType.ToString()));
                     }
                 }
             }

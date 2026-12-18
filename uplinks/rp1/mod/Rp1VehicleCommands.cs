@@ -881,7 +881,7 @@ namespace GonogoRp1Uplink
                 {
                     if (string.Equals(Rp1Types.ReadGuidString(vp, "shipID"), shipId, StringComparison.Ordinal))
                     {
-                        var name = Rp1Types.ReadString(vp, "shipName");
+                        var name = Rp1CraftNames.Display(Rp1Types.ReadString(vp, "shipName"));
                         return string.IsNullOrEmpty(name) ? null : name;
                     }
                 }
@@ -1033,7 +1033,7 @@ namespace GonogoRp1Uplink
                 {
                     return null;
                 }
-                var name = Rp1Types.ReadString(arguments[0], "vesselName");
+                var name = Rp1CraftNames.Display(Rp1Types.ReadString(arguments[0], "vesselName"));
                 return (string.IsNullOrEmpty(name) ? "a vessel" : name)
                     + " is already on that pad waiting to be launched";
             }

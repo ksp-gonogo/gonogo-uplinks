@@ -1256,7 +1256,7 @@ namespace GonogoRp1Uplink
                     {
                         if (meets.Invoke(vessel, new[] { spec, null, (object)false }) as bool? == false)
                         {
-                            names.Add(Rp1Types.ReadString(vessel, "shipName") ?? "an unnamed vehicle");
+                            names.Add(Rp1CraftNames.Display(Rp1Types.ReadString(vessel, "shipName")) ?? "an unnamed vehicle");
                         }
                     }
                     catch (Exception)

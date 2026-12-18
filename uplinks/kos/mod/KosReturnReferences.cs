@@ -22,7 +22,7 @@ namespace Gonogo.KosUplink
                 case PartValue part:
                     return KosReturnShapes.Part(part.Part.name, part.Part.flightID.ToString());
                 case VesselTarget vessel:
-                    return KosReturnShapes.Vessel(vessel.Vessel.vesselName, vessel.Vessel.id.ToString());
+                    return KosReturnShapes.Vessel(vessel.Vessel.GetDisplayName(), vessel.Vessel.id.ToString());
                 default:
                     return null;
             }

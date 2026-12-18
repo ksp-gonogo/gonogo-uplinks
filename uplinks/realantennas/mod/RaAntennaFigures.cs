@@ -34,7 +34,7 @@ namespace Gonogo.RealAntennasUplink
                 CodingRate = ra.CodingRate(antenna),
                 EncoderRequiredEbN0Db = ra.EncoderRequiredEbN0Db(antenna),
                 PowerDrawEc = ra.PowerDrawEcPerSecond(antenna),
-                AimLabel = target?.ToString(),
+                AimLabel = RaCraftNames.Label(target),
             };
         }
     }

@@ -179,7 +179,7 @@ namespace Gonogo.RealAntennasUplink
                 TechLevel = _ra.TechLevelInfo(antenna),
                 Modulator = modulator,
                 Target = target,
-                AimLabel = target?.ToString(),
+                AimLabel = RaCraftNames.Label(target),
             };
         }
 

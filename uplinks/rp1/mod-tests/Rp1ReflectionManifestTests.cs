@@ -37,6 +37,7 @@ namespace GonogoRp1Uplink.Tests
             "Rp1PartUnlockCommands.cs",
             "Rp1ScReflection.cs",
             "Rp1SiteNames.cs",
+            "Rp1CraftNames.cs",
             "Rp1FacilitiesReflection.cs",
             "Rp1CrewReflection.cs",
             "Rp1CrewStandingBackend.cs",

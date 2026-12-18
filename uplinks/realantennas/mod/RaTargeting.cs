@@ -491,7 +491,7 @@ namespace Gonogo.RealAntennasUplink
         }
 
         /// <summary>RealAntennas' own display string for an antenna's aim, for words.</summary>
-        internal string AimLabel(object antenna) => _ra.Target(antenna)?.ToString() ?? "no target";
+        internal string AimLabel(object antenna) => RaCraftNames.Label(_ra.Target(antenna)) ?? "no target";
 
         private static CommandResult TechLevelRefusal(string mode, int? techLevel, int required) =>
             CommandResult.Fail(
@@ -596,7 +596,7 @@ namespace Gonogo.RealAntennasUplink
                 return;
             }
             state.TargetKind = _ra.TargetKind(target);
-            state.TargetLabel = target.ToString();
+            state.TargetLabel = RaCraftNames.Label(target);
             state.TargetVesselId = NullIfEmpty(_ra.TargetVesselId(target));
             state.TargetBodyName = NullIfEmpty(_ra.TargetBodyName(target));
 

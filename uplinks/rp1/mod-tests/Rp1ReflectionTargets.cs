@@ -878,7 +878,7 @@ namespace GonogoRp1Uplink.Tests
             ["name"] = "checked on RP-1's own types; ALSO KSP's ProtoCrewMember.name, read off the students in a training course",
             ["Item1"] = "System.ValueTuple, the (id, displayName) pair KSCSwitcherInterop.GetAvailableSites returns; RP-1 names neither half",
             ["Item2"] = "System.ValueTuple, the (id, displayName) pair KSCSwitcherInterop.GetAvailableSites returns; RP-1 names neither half",
-            ["Format"] = "KSP.Localization.Localizer.Format(string), which resolves a KSCSwitcher displayName tag as RP-1's MaintenanceGUI.LocalizeSiteName does",
+            ["Format"] = "KSP.Localization.Localizer.Format(string), which resolves a KSCSwitcher displayName tag as RP-1's MaintenanceGUI.LocalizeSiteName does, and a stock craft's name tag",
             // KSP's own, and the reason the research command needs them: it does
             // not merely read RP-1, it AUTHORS a ConfigNode and charges a
             // currency, and both of those are KSP's to declare. Nothing in RP0.dll

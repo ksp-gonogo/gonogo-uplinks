@@ -55,6 +55,7 @@
          worked from it run against the fake RealAntennas types under Fakes\. -->
     <Compile Include="..\mod\RaPlannedAntennas.cs" />
     <Compile Include="..\mod\RaAntennaFigures.cs" />
+    <Compile Include="..\mod\RaCraftNames.cs" />
     <Compile Include="..\mod\RaPlanWire.cs" />
     <Compile Include="..\mod\RaCommsModelWire.cs" />
     <Compile Include="..\mod\RaPayloadSame.cs" />

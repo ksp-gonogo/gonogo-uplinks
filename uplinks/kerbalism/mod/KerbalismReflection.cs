@@ -2193,7 +2193,7 @@ namespace Gonogo.KerbalismUplink
                     TargetKind = perVessel
                         ? KerbalismStormTargetKind.Vessel
                         : KerbalismStormTargetKind.Body,
-                    TargetName = (perVessel ? v.vesselName : mainBody?.bodyName) ?? "",
+                    TargetName = (perVessel ? v.GetDisplayName() : mainBody?.bodyName) ?? "",
                 };
                 if (state != 0)
                 {

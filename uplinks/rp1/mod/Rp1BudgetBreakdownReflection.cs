@@ -379,7 +379,7 @@ namespace GonogoRp1Uplink
                 {
                     if (string.Equals(Rp1Types.ReadGuidString(vp, "shipID"), vesselId, StringComparison.OrdinalIgnoreCase))
                     {
-                        return Rp1Types.ReadString(vp, "shipName");
+                        return Rp1CraftNames.Display(Rp1Types.ReadString(vp, "shipName"));
                     }
                 }
             }

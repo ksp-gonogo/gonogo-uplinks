@@ -937,7 +937,7 @@ namespace GonogoRp1Uplink
                 return false;
             }
 
-            vesselName = Rp1Types.ReadString(arguments[0], "vesselName");
+            vesselName = Rp1CraftNames.Display(Rp1Types.ReadString(arguments[0], "vesselName"));
             return true;
         }
 

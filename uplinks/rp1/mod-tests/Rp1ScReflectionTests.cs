@@ -193,6 +193,19 @@ public class Rp1ScReflectionTests : IDisposable
         Assert.Equal(2.0, complex.MassMin!.Value, 6);
     }
 
+    [Theory]
+    [InlineData("#autoLOC_501232", "Kerbal X")]
+    [InlineData("Sputnik", "Sputnik")]
+    public void A_vehicle_is_named_as_the_player_reads_it(string stored, string shown)
+    {
+        KSP.Localization.Localizer.Tags = new Dictionary<string, string> { ["#autoLOC_501232"] = "Kerbal X" };
+        var pad = new LaunchComplex { Name = "Pad A" };
+        pad.BuildList.Add(new VesselProject { shipName = stored, buildPoints = 1000.0 });
+        Install(pad, efficiency: 0.5);
+
+        Assert.Equal(shown, Single(new Rp1ScReflection().Read(1.0).BuildQueue).ShipName);
+    }
+
     [Fact]
     public void An_uncosted_build_item_publishes_an_absent_rate_and_no_ETA()
     {

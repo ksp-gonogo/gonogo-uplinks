@@ -60,7 +60,7 @@ namespace GonogoPrincipiaUplink
         private const string ReferenceBodyMember = "referenceBody";
         private const string OrbitingBodiesMember = "orbitingBodies";
         private const string VesselIdMember = "id";
-        private const string VesselNameMember = "vesselName";
+        private const string VesselDisplayNameMember = "GetDisplayName";
         private const string VesselOrbitMember = "orbit";
 
         private const string FrameExtensionMember = "extension";
@@ -138,7 +138,7 @@ namespace GonogoPrincipiaUplink
                 Type = EnumOrdinal(_m.Value(selector, FrameTypeMember)),
                 TargetFrameSelected = targetFrame,
                 TargetVesselId = target == null ? null : _m.Value(target, VesselIdMember)?.ToString(),
-                TargetVesselName = target == null ? null : _m.ReadString(target, VesselNameMember),
+                TargetVesselName = target == null ? null : _m.Invoke(target, VesselDisplayNameMember) as string,
                 TargetPrimaryBody = TargetPrimary(target),
             };
             NameFrameBodies(centre, frame);

@@ -125,6 +125,31 @@ namespace GonogoRp1Uplink.Tests
         }
 
         /// <summary>
+        /// A stock craft is stored under a localisation tag and shown under its
+        /// name, and a launch may ask by either.
+        /// </summary>
+        [Theory]
+        [InlineData("#autoLOC_501232")]
+        [InlineData("Kerbal X")]
+        public void AStockCraftIsFoundByItsStoredOrItsShownName(string asked)
+        {
+            KSP.Localization.Localizer.Tags = new Dictionary<string, string> { ["#autoLOC_501232"] = "Kerbal X" };
+            try
+            {
+                var lc = Centre();
+                lc.BuildList.Add(Vehicle("#autoLOC_501232"));
+
+                var verdict = AskAll(Args.Of(shipName: asked));
+
+                Assert.Contains("still being integrated", verdict.Detail);
+            }
+            finally
+            {
+                KSP.Localization.Localizer.Tags = null;
+            }
+        }
+
+        /// <summary>
         /// A vehicle mid-integration is a wait, not a job to start, and the two
         /// sentences differ so an operator does the right thing about each.
         /// </summary>

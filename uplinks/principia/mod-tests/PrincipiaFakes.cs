@@ -24,7 +24,9 @@ namespace GonogoPrincipiaUplink.Tests
     {
 #pragma warning disable IDE1006
         public object id = "vessel-guid";
-        public string vesselName = "Munar Relay";
+        public string vesselName = "#autoLOC_501232";
+
+        public string GetDisplayName() => vesselName == "#autoLOC_501232" ? "Munar Relay" : vesselName;
 
         /// <summary>The vessel's orbit, whose reference body is what the target
         /// frame is named and described with. A field holding an object, as the

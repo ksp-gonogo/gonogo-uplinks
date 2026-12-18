@@ -311,7 +311,7 @@ namespace GonogoRp1Uplink
                     {
                         foreach (var vp in Rp1Types.Enumerate(Rp1Types.Member(lc, "Warehouse")))
                         {
-                            var name = Rp1Types.ReadString(vp, "shipName");
+                            var name = Rp1CraftNames.Display(Rp1Types.ReadString(vp, "shipName"));
                             if (!string.IsNullOrEmpty(name))
                             {
                                 names.Add(name!);
@@ -644,7 +644,9 @@ namespace GonogoRp1Uplink
         /// </summary>
         private static bool NameMatches(object vesselProject, string shipName) =>
             string.Equals(
-                Rp1Types.ReadString(vesselProject, "shipName"), shipName, StringComparison.OrdinalIgnoreCase);
+                Rp1Types.ReadString(vesselProject, "shipName"), shipName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(
+                Rp1CraftNames.Display(Rp1Types.ReadString(vesselProject, "shipName")), shipName, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The argument at <paramref name="path"/> as a non-blank string, or null.</summary>
         private static string? Argument(IGateArguments arguments, string path)

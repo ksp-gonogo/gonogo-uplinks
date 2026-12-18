@@ -36,6 +36,8 @@ namespace GonogoPrincipiaUplink
         /// <item><c>ok</c> on the integrator's status struct: the integrator's own
         /// definition of a healthy status, preferred over assuming that error code
         /// zero means ok.</item>
+        /// <item><c>GetDisplayName</c> on KSP's vessel: a <c>Localizer.Format</c> of
+        /// its stored name. No plugin call, no throw.</item>
         /// </list>
         ///
         /// <para>Notable refusals, all reachable and all innocuous-looking:
@@ -45,7 +47,7 @@ namespace GonogoPrincipiaUplink
         /// but it calls into the plugin with a guid). Everything those would have
         /// given us is derived from plain fields instead.</para>
         /// </summary>
-        public static readonly string[] InvocableMembers = { "Δv", "ok" };
+        public static readonly string[] InvocableMembers = { "Δv", "ok", "GetDisplayName" };
 
         /// <summary>
         /// Every property this assembly is allowed to read, each one having had its

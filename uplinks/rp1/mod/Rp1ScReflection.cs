@@ -783,7 +783,7 @@ namespace GonogoRp1Uplink
                 ShipId = ReadGuidString(vp, "shipID"),
                 KscName = kscName,
                 LcId = lcId,
-                ShipName = ReadString(vp, "shipName"),
+                ShipName = Rp1CraftNames.Display(ReadString(vp, "shipName")),
                 // Absent, never zero. A price nobody could read published as 0
                 // is a free rocket, which is a statement about the career's
                 // money rather than a gap in the readout.
@@ -2039,7 +2039,7 @@ namespace GonogoRp1Uplink
                 }
                 if (waiting)
                 {
-                    vesselName = EmptyAsAbsent(ReadString(arguments[0], "vesselName"));
+                    vesselName = EmptyAsAbsent(Rp1CraftNames.Display(ReadString(arguments[0], "vesselName")));
                 }
                 return waiting;
             }
