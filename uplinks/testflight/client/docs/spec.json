@@ -4,7 +4,7 @@
     "id": "testflight",
     "name": "TestFlight",
     "version": "0.0.0-development",
-    "description": "Adds the ability for Gonogo to display TestFlight reliability in the Vessel Catalog and Vessel Schematics.",
+    "description": "Adds the ability for Gonogo to display TestFlight reliability in the Vessel Catalog.",
     "wraps": {
       "name": "TestFlight",
       "builtAgainst": "2.12.1.0",

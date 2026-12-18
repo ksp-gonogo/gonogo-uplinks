@@ -11,7 +11,7 @@ export const TESTFLIGHT = defineUplinkClient({
   version: UPLINK_VERSION,
   name: "TestFlight",
   description:
-    "Adds the ability for Gonogo to display TestFlight reliability in the Vessel Catalog and Vessel Schematics.",
+    "Adds the ability for Gonogo to display TestFlight reliability in the Vessel Catalog.",
   tags: GENERATED_CONTRACT_TAGS,
 });
 

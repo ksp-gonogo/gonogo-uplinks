@@ -41,6 +41,7 @@
     <Compile Include="..\mod\MechJebChannels.cs" />
     <Compile Include="..\mod\MechJebVersionGuard.cs" />
     <Compile Include="..\mod\MechJebAscentGuard.cs" />
+    <Compile Include="..\mod\MechJebNodeGuard.cs" />
     <Compile Include="..\mod\MainThreadDispatcher.cs" />
     <Compile Include="..\mod\MechJebUplink.cs" />
     <Compile Include="..\mod\MechJebEditorAscentReader.cs" />

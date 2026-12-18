@@ -150,6 +150,26 @@ describe("ScanningComponent", () => {
     expect(screen.queryByText(/No scanners\./)).toBeNull();
   });
 
+  it("names every kind a multi-type scanner reads", async () => {
+    renderScanning(<ScanningComponent config={{}} id="scanning" />);
+    act(() => {
+      transport.emit("scansat.available", true);
+    });
+    await waitFor(() =>
+      expect(transport.isSubscribed("scansat.scanningVessels")).toBe(true),
+    );
+    const [sensor] = vessel().sensors;
+    act(() => {
+      transport.emit("scansat.scanningVessels", [
+        // Biome (8) and VisualLoRes (4) in one mask
+        vessel({ sensors: [{ ...sensor, type: 12 }] }),
+      ]);
+    });
+
+    expect(await screen.findByText("Biome, Visual (Lo)")).toBeInTheDocument();
+    expect(visibleText()).not.toContain("type=12");
+  });
+
   it("renders coverage percentages for each scan type when values are emitted", async () => {
     renderScanning(<ScanningComponent config={{}} id="scanning" />);
     act(() => {

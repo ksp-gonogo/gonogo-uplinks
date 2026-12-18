@@ -35,9 +35,11 @@ import type { Value } from "@ksp-gonogo/sitrep-sdk";
 export const SCAN_TYPE = {
   AltimetryLoRes: 1,
   AltimetryHiRes: 2,
+  VisualLoRes: 4,
   Biome: 8,
   Anomaly: 16,
   AnomalyDetail: 32,
+  VisualHiRes: 64,
   ResourceLoRes: 128,
   ResourceHiRes: 256,
 } as const;

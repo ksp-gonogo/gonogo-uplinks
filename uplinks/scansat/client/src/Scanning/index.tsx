@@ -104,15 +104,34 @@ export interface ScanningConfig {
   bodyName?: string;
 }
 
-const SCAN_TYPE_LABELS: Record<number, string> = {
-  [SCAN_TYPE.AltimetryLoRes]: "Altimetry (Lo)",
-  [SCAN_TYPE.AltimetryHiRes]: "Altimetry (Hi)",
-  [SCAN_TYPE.Biome]: "Biome",
-  [SCAN_TYPE.Anomaly]: "Anomaly",
-  [SCAN_TYPE.AnomalyDetail]: "Anomaly detail",
-  [SCAN_TYPE.ResourceLoRes]: "Resource (Lo)",
-  [SCAN_TYPE.ResourceHiRes]: "Resource (Hi)",
-};
+/** Listed in the order the kinds of a multi-type scanner are named in. */
+const SCAN_TYPE_LABELS = new Map<number, string>([
+  [SCAN_TYPE.AltimetryHiRes, "Altimetry (Hi)"],
+  [SCAN_TYPE.AltimetryLoRes, "Altimetry (Lo)"],
+  [SCAN_TYPE.Biome, "Biome"],
+  [SCAN_TYPE.VisualHiRes, "Visual (Hi)"],
+  [SCAN_TYPE.VisualLoRes, "Visual (Lo)"],
+  [SCAN_TYPE.Anomaly, "Anomaly"],
+  [SCAN_TYPE.AnomalyDetail, "Anomaly detail"],
+  [SCAN_TYPE.ResourceHiRes, "Resource (Hi)"],
+  [SCAN_TYPE.ResourceLoRes, "Resource (Lo)"],
+]);
+
+/**
+ * A scanner's type is a bitmask with one bit per kind of data it reads. Bits
+ * with no name here are shown together as one `type=N`.
+ */
+function sensorTypeLabel(mask: number): string {
+  const names: string[] = [];
+  let unnamed = mask;
+  for (const [bit, name] of SCAN_TYPE_LABELS) {
+    if ((mask & bit) === 0) continue;
+    names.push(name);
+    unnamed &= ~bit;
+  }
+  if (unnamed !== 0 || names.length === 0) names.push(`type=${unnamed}`);
+  return names.join(", ");
+}
 
 const DISPLAY_SCAN_TYPES: SCANType[] = [
   SCAN_TYPE.AltimetryHiRes,
@@ -277,7 +296,7 @@ function ScanningComponent({
                             >
                               <Cluster>
                                 <Text size="xs">
-                                  {SCAN_TYPE_LABELS[s.type] ?? `type=${s.type}`}
+                                  {sensorTypeLabel(s.type)}
                                 </Text>
                                 <Badge
                                   size="sm"
@@ -388,7 +407,7 @@ function LockedCoverageRow({
 }: Readonly<{ scanType: SCANType; lock: LockSummary }>) {
   return (
     <Grid cols="120px 1fr" gap="related-comfortable">
-      <Text size="xs">{SCAN_TYPE_LABELS[scanType]}</Text>
+      <Text size="xs">{SCAN_TYPE_LABELS.get(scanType)}</Text>
       <Text size="xs" level="muted">
         {lock.hint === undefined ? lock.reason : `${lock.reason}. ${lock.hint}`}
       </Text>
@@ -412,7 +431,7 @@ function CoverageRow({
   const coverage = typeof pct === "number" ? pct : null;
   return (
     <Grid cols="120px 1fr 60px" gap="related-comfortable">
-      <Text size="xs">{SCAN_TYPE_LABELS[scanType]}</Text>
+      <Text size="xs">{SCAN_TYPE_LABELS.get(scanType)}</Text>
       {/* No bar for an unread coverage: a progress `Meter` takes a number, and the
           only number available would be the 0 that reads as "nothing scanned
           here". An empty cell says nothing, which is the truth. */}
@@ -423,7 +442,7 @@ function CoverageRow({
       ) : (
         <Meter
           hideLabel
-          label={`${SCAN_TYPE_LABELS[scanType]} coverage: ${bodyName}`}
+          label={`${SCAN_TYPE_LABELS.get(scanType)} coverage: ${bodyName}`}
           value={value("ratio", coverage / 100)}
         />
       )}

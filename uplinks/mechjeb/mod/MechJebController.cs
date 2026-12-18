@@ -171,6 +171,12 @@ namespace Gonogo.MechJebUplink
                 return CommandResult.Fail(CommandErrorCode.ModeUnavailable);
             }
 
+            var refusal = MechJebNodeGuard.Refuse(vessel!.patchedConicSolver?.maneuverNodes?.Count);
+            if (refusal != null)
+            {
+                return refusal;
+            }
+
             nodeExecutor.ExecuteOneNode(this);
             return CommandResult.Ok();
         }

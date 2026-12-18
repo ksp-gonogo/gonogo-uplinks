@@ -29,6 +29,7 @@
     <Compile Include="..\mod\TestFlightRepairScope.cs" />
     <!-- How a part's several reliability modules combine into one number. -->
     <Compile Include="..\mod\TestFlightModuleFold.cs" />
+    <Compile Include="..\mod\TestFlightConfigurationName.cs" />
   </ItemGroup>
 
   <!-- The mapper builds this Uplink's contract POCOs directly, rather than

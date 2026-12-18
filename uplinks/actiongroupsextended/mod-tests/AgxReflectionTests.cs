@@ -66,6 +66,18 @@ namespace Gonogo.ActionGroupsExtendedUplink.Tests
             Assert.True(unnamed.State);
         }
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void MapGroups_ReadsABlankNameAsNoName(string blank)
+        {
+            var raw = new Hashtable { [3] = blank };
+
+            var groups = AgxReflection.MapGroups(raw, _ => false);
+
+            Assert.Null(Assert.Single(groups!).Name);
+        }
+
         [Fact]
         public void MapGroups_DeclinesTheTickWhenAGroupsKeyIsNotAnIndex()
         {

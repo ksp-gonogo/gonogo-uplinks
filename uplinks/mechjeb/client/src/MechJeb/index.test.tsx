@@ -87,6 +87,16 @@ describe("MechJeb command widget", () => {
     });
   });
 
+  it("writes a delay under a second in milliseconds, not as 0s", async () => {
+    const { fixture, view } = renderMechJeb();
+    act(() => {
+      fixture.emit("comms.delay", { source: 1, oneWaySeconds: 0.004 });
+    });
+    await waitFor(() => {
+      expect(visibleText(view.container)).toMatch(/\(4\s?ms one-way delay\)/);
+    });
+  });
+
   it("dispatches execute-next-node with an empty arg on click", async () => {
     const { fixture } = renderMechJeb();
     await userEvent.click(

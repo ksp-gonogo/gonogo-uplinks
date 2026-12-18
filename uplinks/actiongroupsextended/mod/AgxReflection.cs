@@ -163,7 +163,8 @@ namespace Gonogo.ActionGroupsExtendedUplink
                 {
                     return null;
                 }
-                var name = entry.Value as string;
+                // AGExt stores an empty string for a group nobody has named
+                var name = entry.Value is string s && !string.IsNullOrWhiteSpace(s) ? s : null;
                 result.Add(new AgxGroup(index, name, ReadOneState(readState, index)));
             }
             return result;

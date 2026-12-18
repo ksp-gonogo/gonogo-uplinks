@@ -15,12 +15,14 @@ import {
   Badge,
   Button,
   type CommandInput,
+  Countdown,
   Field,
   FieldLabel,
   Input,
   Panel,
   Section,
   Text,
+  Unit,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
 import { useId, useRef, useState } from "react";
@@ -100,6 +102,15 @@ function unavailableReason(
     entry.health.detail ??
     entry.reason ??
     "MechJeb2 is not reachable from the mod."
+  );
+}
+
+/** Milliseconds under a second and whole units above, the way the dashboard header writes the delay */
+function OneWayDelay({ seconds }: Readonly<{ seconds: number }>) {
+  return seconds < 1 ? (
+    <Countdown value={value("s", seconds)} precise />
+  ) : (
+    <Unit value={value("s", Math.round(seconds))} />
   );
 }
 
@@ -209,9 +220,14 @@ function MechJebComponent({ config }: Readonly<ComponentProps<MechJebConfig>>) {
            beside one, so it spans the section grid. */
         <Section key="link" full>
           <Text level="faint" size="xs">
-            {oneWay != null
-              ? `Remote autopilot (${writeQuantity(oneWay, { decimals: 1 })} one-way delay)`
-              : "Remote autopilot"}
+            {oneWay != null ? (
+              <>
+                Remote autopilot (<OneWayDelay seconds={oneWay.magnitude} />{" "}
+                one-way delay)
+              </>
+            ) : (
+              "Remote autopilot"
+            )}
           </Text>
           {unavailable != null ? (
             <span role="status" aria-live="polite">
