@@ -10,12 +10,15 @@ import {
 import type { SlotProps } from "@ksp-gonogo/sitrep-sdk";
 import {
   getUplinkHandle,
+  observedValue,
   registerAugment,
   useSetting,
+  useTelemetry,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Badge, TextButton, useModal } from "@ksp-gonogo/ui-kit";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
+import { LostSignalStatic } from "../CameraFeed/LostSignalStatic.js";
 import { OnScreenOnly } from "../CameraFeed/OnScreenOnly.js";
 import { useReportFaceSize } from "../CameraFeed/useReportFaceSize.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
@@ -44,6 +47,10 @@ import { selectKerbalCamera } from "./selectKerbalCamera.js";
  * off) the augment fills the same cell with the kerbal's initial, so the
  * roster row keeps its size. That is an unavailable face, never an error, and
  * the live face replaces it as soon as a camera appears.
+ *
+ * A face is a picture from the craft, so it is carried by the craft's link as
+ * a part camera's picture is: while `comms.link` reports no link, the roster
+ * cell shows the initial and an open spotlight shows the lost-signal static.
  */
 export function KerbcastAvatarAugment({
   crewName,
@@ -56,6 +63,7 @@ export function KerbcastAvatarAugment({
 function FacecamAvatar({ crewName }: { crewName: string }) {
   const cameras = useKerbcastCameras();
   const camera = selectKerbalCamera(cameras, crewName);
+  const linkLost = useCraftLinkLost();
   const ds = getUplinkHandle<KerbcastDataSource>("kerbcast");
   const client = ds?.getClient();
 
@@ -81,7 +89,7 @@ function FacecamAvatar({ crewName }: { crewName: string }) {
     [ds],
   );
 
-  if (!camera || !client || !subscriptions) {
+  if (!camera || !client || !subscriptions || linkLost) {
     return <InitialPlaceholder crewName={crewName} />;
   }
   return (
@@ -141,11 +149,11 @@ function FacecamAvatarFeed({
         open(
           <KerbcastProvider client={client} subscriptions={subscriptions}>
             <div style={SPOTLIGHT_BODY_STYLE}>
-              <KerbalFaceFeed flightId={flightId} size={320}>
+              <SpotlightFace flightId={flightId}>
                 {crewLocation && (
                   <LocationBadge isEva={isEva} corner="spotlight" />
                 )}
-              </KerbalFaceFeed>
+              </SpotlightFace>
             </div>
           </KerbcastProvider>,
           { title: crewName, width: "360px" },
@@ -157,6 +165,43 @@ function FacecamAvatarFeed({
         {crewLocation && <LocationBadge isEva={isEva} corner="avatar" />}
       </KerbalFaceFeed>
     </TextButton>
+  );
+}
+
+/** Whether the craft's link is reported down. A link not yet reported is not a lost one. */
+function useCraftLinkLost(): boolean {
+  return observedValue(useTelemetry("comms.link"))?.connected === false;
+}
+
+/**
+ * The spotlight's face. It reads the link itself because the dialog outlives
+ * the roster cell that opened it: the cell falls back to the initial when the
+ * link drops, and the picture here must go with it.
+ */
+function SpotlightFace({
+  flightId,
+  children,
+}: {
+  flightId: number;
+  children: ReactNode;
+}) {
+  const linkLost = useCraftLinkLost();
+  if (linkLost) {
+    return (
+      <div
+        role="status"
+        aria-label="No signal"
+        data-testid="crew-spotlight-static"
+        style={SPOTLIGHT_STATIC_STYLE}
+      >
+        <LostSignalStatic />
+      </div>
+    );
+  }
+  return (
+    <KerbalFaceFeed flightId={flightId} size={320}>
+      {children}
+    </KerbalFaceFeed>
   );
 }
 
@@ -220,6 +265,13 @@ const PLACEHOLDER_STYLE: CSSProperties = {
   fontSize: "var(--font-size-figure)",
   lineHeight: "var(--line-height-flush)",
   userSelect: "none",
+};
+
+const SPOTLIGHT_STATIC_STYLE: CSSProperties = {
+  position: "relative",
+  width: 320,
+  height: 320,
+  overflow: "hidden",
 };
 
 const SPOTLIGHT_BODY_STYLE: CSSProperties = {
