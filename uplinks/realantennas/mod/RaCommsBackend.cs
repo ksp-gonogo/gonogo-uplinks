@@ -262,7 +262,7 @@ namespace Gonogo.RealAntennasUplink
             {
                 var fromNode = from?.As<CommNode>();
                 var toNode = to?.As<CommNode>();
-                return RaReach.WithPower(BudgetReach(Planned(fromNode), Planned(toNode)), HasCharge(fromNode), HasCharge(toNode));
+                return RaReach.WithPower(BudgetReach(fromNode, toNode), HasCharge(fromNode), HasCharge(toNode));
             }
             catch (Exception)
             {
@@ -270,8 +270,10 @@ namespace Gonogo.RealAntennasUplink
             }
         }
 
-        private ICommsReachModel BudgetReach(List<RaPlannedAntenna>? from, List<RaPlannedAntenna>? to)
+        private ICommsReachModel BudgetReach(CommNode? fromNode, CommNode? toNode)
         {
+            var from = Planned(fromNode);
+            var to = Planned(toNode);
             if (from == null || to == null)
             {
                 return CommsReachModels.Unknown;
@@ -283,10 +285,27 @@ namespace Gonogo.RealAntennasUplink
             }
             if (!_reach.TryGetValue((from, to), out var reach))
             {
-                reach = RaReach.BudgetReach(from, to);
+                reach = RaReach.BudgetReach(from, to, StationPlanet(fromNode), StationPlanet(toNode));
                 _reach[(from, to)] = reach;
             }
             return reach;
+        }
+
+        /// <summary>
+        /// The planet under a ground station node, centred on the origin, or null for a
+        /// craft. A planet that cannot be read is given no temperature, which leaves the
+        /// station the air alone.
+        /// </summary>
+        private RaOccluderFacts? StationPlanet(CommNode? node)
+        {
+            if (node == null || !node.isHome)
+            {
+                return null;
+            }
+            var index = RaGroundStations.BodyIndexOf(node);
+            var body = index == null ? null : FlightGlobals.Bodies?[index.Value];
+            var temperature = body == null ? null : _ra.BodyBaseTemperature(body);
+            return new RaOccluderFacts(new RaD3(0, 0, 0), (float)(body?.Radius ?? 0.0), (float)(temperature ?? 0.0), false);
         }
 
         /// <summary>The frame, which is the finest step the game changes in: two asks in one frame are answered from one read.</summary>

@@ -824,55 +824,126 @@ namespace Gonogo.RealAntennasUplink
             }
 
             // Re-derive margin/quality from RA's public antenna props (§4.3).
-            var tx = _ra.ForwardTxAntenna(link);
-            var rx = _ra.ForwardRxAntenna(link);
-            if (link.a != null && link.b != null && tx != null && rx != null)
+            // RealAntennas carries a link only while both directions close, so the margin
+            // is the weaker direction's.
+            var bodies = link.a != null && link.b != null ? NoiseBodies() : null;
+            if (bodies != null)
             {
-                double distance = (link.a.precisePosition - link.b.precisePosition).magnitude;
-                double? txPower = _ra.TxPower(tx);
-                double? txGain = _ra.Gain(tx);
-                double? rxGain = _ra.Gain(rx);
-                double? freq = _ra.Frequency(tx);
-                double? symbolRate = _ra.SymbolRate(tx);
+                double? forward = DirectionMarginDb(_ra.ForwardTxAntenna(link), _ra.ForwardRxAntenna(link), link.a!, link.b!, bodies);
+                double? reverse = DirectionMarginDb(_ra.ReverseTxAntenna(link), _ra.ReverseRxAntenna(link), link.b!, link.a!, bodies);
+                double margin = forward != null && reverse != null ? Math.Min(forward.Value, reverse.Value) : double.NaN;
 
-                // The receiver's noise temperature comes off its own AMWTemp and the
-                // required Eb/N0 off the encoder the pair talks through, the lower tech
-                // level of the two. Both fall back to constants when a read returns
-                // null, which costs the margin fidelity rather than breaking it.
-                if (txPower != null && txGain != null && rxGain != null && freq != null && symbolRate != null)
+                // Typed absence over a non-finite sentinel: LinkMarginDb
+                // returns double.NegativeInfinity for a non-positive symbol
+                // rate (and NaN is possible from degenerate inputs). A
+                // non-finite double is not valid JSON on the wire, so instead
+                // of publishing it we leave the whole payload unset
+                // (payload-level typed absence: the derived quality is
+                // meaningless when the margin it comes from is invalid). net48
+                // has no double.IsFinite, hence the explicit NaN/Infinity test.
+                if (!double.IsNaN(margin) && !double.IsInfinity(margin))
                 {
-                    double noiseTempKelvin = _ra.NoiseTemperatureKelvin(rx) ?? DefaultReceiverNoiseTempKelvin;
-                    var txLevel = _ra.EncoderTechLevel(tx);
-                    var rxLevel = _ra.EncoderTechLevel(rx);
-                    var encoderEnd = txLevel != null && rxLevel != null && rxLevel.Value < txLevel.Value ? rx : tx;
-                    double requiredEbN0Db = _ra.EncoderRequiredEbN0Db(encoderEnd) ?? _ra.RequiredEbN0Db(rx) ?? DefaultRequiredEbN0Db;
-
-                    // RealAntennas' own received power carries each end's pointing loss
-                    // towards the other; the geometry-only estimate does not, and is only
-                    // the fallback for an install that does not expose the calculation.
-                    double pr = _ra.ReceivedPowerDbm(tx, rx, distance, freq.Value)
-                        ?? RaLinkBudget.ReceivedPowerDbm(txPower.Value, txGain.Value, rxGain.Value, distance, freq.Value);
-                    double margin = RaLinkBudget.MarginAtSlowestRateDb(
-                            pr, noiseTempKelvin, symbolRate, _ra.MinSymbolRate(tx), _ra.SymbolRate(rx), _ra.MinSymbolRate(rx), requiredEbN0Db)
-                        ?? double.NaN;
-
-                    // Typed absence over a non-finite sentinel: LinkMarginDb
-                    // returns double.NegativeInfinity for a non-positive symbol
-                    // rate (and NaN is possible from degenerate inputs). A
-                    // non-finite double is not valid JSON on the wire, so instead
-                    // of publishing it we leave the whole payload unset
-                    // (payload-level typed absence: the derived quality is
-                    // meaningless when the margin it comes from is invalid). net48
-                    // has no double.IsFinite, hence the explicit NaN/Infinity test.
-                    if (!double.IsNaN(margin) && !double.IsInfinity(margin))
-                    {
-                        capture.LinkMargin = RaLinkBudget.ConnectedLinkMargin(margin, capture.Source);
-                    }
+                    capture.LinkMargin = RaLinkBudget.ConnectedLinkMargin(margin, capture.Source);
                 }
             }
 
             return capture;
         }
+
+        /// <summary>
+        /// MAIN-THREAD: every body as a source of receiver noise, or null where one's
+        /// temperature cannot be read, which would leave the noise figure too low.
+        /// </summary>
+        private List<RaOccluderFacts>? NoiseBodies()
+        {
+            var bodies = new List<RaOccluderFacts>();
+            foreach (var body in FlightGlobals.Bodies)
+            {
+                var temperature = _ra!.BodyBaseTemperature(body);
+                if (temperature == null)
+                {
+                    return null;
+                }
+                bodies.Add(new RaOccluderFacts(Point(body.position), (float)body.Radius, (float)temperature.Value, body.isStar));
+            }
+            return bodies;
+        }
+
+        /// <summary>
+        /// MAIN-THREAD: one direction's margin at the slowest symbol rate both antennas
+        /// run, in decibels, or null where a figure it needs cannot be read.
+        /// </summary>
+        private double? DirectionMarginDb(object? tx, object? rx, CommNode from, CommNode to, List<RaOccluderFacts> bodies)
+        {
+            if (tx == null || rx == null)
+            {
+                return null;
+            }
+
+            double? txPower = _ra!.TxPower(tx);
+            double? txGain = _ra.Gain(tx);
+            double? rxGain = _ra.Gain(rx);
+            double? freq = _ra.Frequency(tx);
+            double? rxFreq = _ra.Frequency(rx);
+            double? symbolRate = _ra.SymbolRate(tx);
+            if (txPower == null || txGain == null || rxGain == null || freq == null || rxFreq == null || symbolRate == null)
+            {
+                return null;
+            }
+
+            var txPos = Point(from.precisePosition);
+            var rxPos = Point(to.precisePosition);
+            var end = new RaLinkEnd { Position = rxPos, IsGroundStation = _ra.ReadPublicMember(to, "isGroundStation") is true };
+            if (end.IsGroundStation)
+            {
+                if (!(_ra.SurfaceNormal(to) is Vector3d normal))
+                {
+                    return null;
+                }
+                end.SurfaceNormal = Point(normal);
+            }
+
+            // A dish with no target points at whoever it is talking to
+            RaD3 rxDir;
+            if (_ra.ReadPublicMember(rx, "IsTracking") is true)
+            {
+                rxDir = (txPos - rxPos).AsFloat3();
+            }
+            else if (_ra.ReadPublicMember(rx, "ToTarget") is UnityEngine.Vector3 aim)
+            {
+                rxDir = new RaD3(aim.x, aim.y, aim.z);
+            }
+            else
+            {
+                return null;
+            }
+
+            // The receiver's noise temperature and the required Eb/N0, off the lower-level
+            // encoder of the two, fall back to constants when a read returns null
+            var receiver = new RaLinkAntenna
+            {
+                Gain = (float)rxGain.Value,
+                Frequency = (float)rxFreq.Value,
+                Beamwidth = (float)(_ra.Beamwidth(rx) ?? RaPrecompute.Beamwidth((float)rxGain.Value)),
+                MicrowaveTemp = (float)(_ra.NoiseTemperatureKelvin(rx) ?? DefaultReceiverNoiseTempKelvin),
+            };
+            double noiseTempKelvin = RaPrecompute.ReceiverNoiseTemperature(end, receiver, rxDir, txPos, bodies);
+            var txLevel = _ra.EncoderTechLevel(tx);
+            var rxLevel = _ra.EncoderTechLevel(rx);
+            var encoderEnd = txLevel != null && rxLevel != null && rxLevel.Value < txLevel.Value ? rx : tx;
+            double requiredEbN0Db = _ra.EncoderRequiredEbN0Db(encoderEnd) ?? _ra.RequiredEbN0Db(rx) ?? DefaultRequiredEbN0Db;
+
+            // RealAntennas' own received power carries each end's pointing loss
+            // towards the other; the geometry-only estimate does not, and is only
+            // the fallback for an install that does not expose the calculation.
+            double distance = (from.precisePosition - to.precisePosition).magnitude;
+            double pr = _ra.ReceivedPowerDbm(tx, rx, distance, freq.Value)
+                ?? RaLinkBudget.ReceivedPowerDbm(txPower.Value, txGain.Value, rxGain.Value, distance, freq.Value);
+            return RaLinkBudget.MarginAtSlowestRateDb(
+                pr, noiseTempKelvin, symbolRate, _ra.MinSymbolRate(tx), _ra.SymbolRate(rx), _ra.MinSymbolRate(rx), requiredEbN0Db);
+        }
+
+        private static RaD3 Point(Vector3d v) => new RaD3(v.x, v.y, v.z);
 
         /// <summary>
         /// COURIER-THREAD handle: publish only the payloads we could compute (typed

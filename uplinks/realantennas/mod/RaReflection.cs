@@ -754,6 +754,19 @@ namespace Gonogo.RealAntennasUplink
         /// </summary>
         public object? ReadPublicMember(object? target, string name) => ReadMember(target, name);
 
+        /// <summary>A ground station node's up direction (<c>RACommNode.GetSurfaceNormalVector</c>), or null when it cannot be called.</summary>
+        public object? SurfaceNormal(object node)
+        {
+            try
+            {
+                return node.GetType().GetMethod("GetSurfaceNormalVector", Type.EmptyTypes)?.Invoke(node, null);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         private static object? ReadObject(PropertyInfo? property, object? target)
         {
             if (property == null || target == null)

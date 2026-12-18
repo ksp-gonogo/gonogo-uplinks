@@ -229,11 +229,6 @@ namespace Gonogo.RealAntennasUplink
             var txDir = tx.IsTracking ? (rxPos - txPos).AsFloat3() : txToTarget.AsFloat3();
             var rxDir = rx.IsTracking ? (txPos - rxPos).AsFloat3() : rxToTarget.AsFloat3();
 
-            /* PreCalcAntennaNoise and CalcAntennaBodyNoise. */
-            var rxBodyNoise = rx.IsTracking
-                ? NoiseFromOccluders(rxPos, rx.Gain, rxDir, rx.Frequency, rx.Beamwidth, occluders)
-                : NoiseFromOccluders(rxPos, rx.Gain, rxToTarget.AsFloat3(), rx.Frequency, rx.Beamwidth, occluders);
-
             /* MatchedEncoderJob: the transmitter's encoder unless the receiver's has a lower tech level. */
             var txKeeps = tx.EncoderTechLevel <= rx.EncoderTechLevel;
             var codingRate = txKeeps ? tx.CodingRate : rx.CodingRate;
@@ -262,9 +257,7 @@ namespace Gonogo.RealAntennasUplink
             var rxPower = tx.Gain + tx.TxPower + rx.Gain - pointingLoss - pathLoss;
 
             /* CalcAntennaAtmoNoise, LateCalcAntennaNoise, MinEbJob, MaxTheoreticalBitRateJob. */
-            var elevation = ElevationAngle(rxPos, rxEnd.SurfaceNormal, txPos);
-            var atmoNoise = rxEnd.IsGroundStation ? AtmosphereNoiseTemperature(elevation, rx.Frequency) : 0f;
-            var noiseTemp = rxBodyNoise + rx.MicrowaveTemp + atmoNoise + Cmb;
+            var noiseTemp = ReceiverNoiseTemperature(rxEnd, rx, rxDir, txPos, occluders) + Cmb;
             var n0 = -198.59917f + (10f * Log10(noiseTemp));
             var minEb = requiredEbN0 + n0;
             var maxBitRate = LinearScale(rxPower - minEb);
@@ -295,6 +288,19 @@ namespace Gonogo.RealAntennasUplink
             /* CountRateSteps. */
             var rateSteps = dataRate > 0f ? (int)Floor(Log2(maxDataRate / dataRate)) : 0;
             return new RaDirection(tx, rx, dataRate, maxDataRate, rateSteps, maxSteps, bits, symbolRate, rxPower, minEb, minSymbol);
+        }
+
+        /// <summary>
+        /// The noise temperature a receiver pointing along <paramref name="rxDir"/> hears
+        /// <paramref name="txPos"/> with, in kelvin: its own, the bodies in its beam, and at
+        /// a ground station the air between. The cosmic background is not included.
+        /// </summary>
+        public static float ReceiverNoiseTemperature(RaLinkEnd rxEnd, RaLinkAntenna rx, RaD3 rxDir, RaD3 txPos, IReadOnlyList<RaOccluderFacts> occluders)
+        {
+            var bodyNoise = NoiseFromOccluders(rxEnd.Position, rx.Gain, rxDir, rx.Frequency, rx.Beamwidth, occluders);
+            var elevation = ElevationAngle(rxEnd.Position, rxEnd.SurfaceNormal, txPos);
+            var atmoNoise = rxEnd.IsGroundStation ? AtmosphereNoiseTemperature(elevation, rx.Frequency) : 0f;
+            return bodyNoise + rx.MicrowaveTemp + atmoNoise;
         }
 
         /// <summary><c>FilterCommNodesByOcclusion.Occluded</c>.</summary>

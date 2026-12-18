@@ -60,9 +60,11 @@ public class CommsDataRate
 /// symbol rate both can run, with the pointing loss of each towards the other as
 /// RealAntennas applies it. A link that has stepped down to a slower rate than
 /// its antennas' top rate still reads a margin of 0 or more: the rate it has
-/// stepped down to is on <c>comms.dataRate</c>. It is worked out from
-/// RealAntennas' link-budget formulas, not read off a field the game keeps, and
-/// takes no account of noise from a body behind the far end.</para>
+/// stepped down to is on <c>comms.dataRate</c>. A link needs both directions, so
+/// the figure is the lower of the two. Each receiver's noise is counted as
+/// RealAntennas counts it: its own, the bodies in its beam, the air above a
+/// ground station and the cosmic background. It is worked out from
+/// RealAntennas' link-budget formulas, not read off a field the game keeps.</para>
 ///
 /// <para>Carries the margin, whether the link closes, and the margin normalised
 /// to a 0..1 quality, published together or not at all.</para>

@@ -37,6 +37,14 @@ namespace Gonogo.RealAntennasUplink
     /// prediction the geometry already allowed, so an over-tight bound invents
     /// blackouts that the game does not have.</para>
     ///
+    /// <para><b>The sky each receiver is given.</b> A reach has no aim and no
+    /// positions, so each receiver gets the quietest sky RealAntennas could count
+    /// for it: anything noisier would shorten a plan below what the game may carry.
+    /// A ground station looks straight up, with the air at zenith and whatever of
+    /// its own planet its beam still takes in (an omni takes in half of it
+    /// however it is turned). A craft gets its own noise temperature and the cosmic
+    /// background: where the Sun and the planets sit around it is not known.</para>
+    ///
     /// <para>Best-effort, on exactly the terms <see cref="RaLinkBudget"/>
     /// already states: it re-derives RA's public formulas and does not reproduce
     /// RA's negotiated-modulation tie-break, so the number is an estimate of RA's
@@ -52,6 +60,9 @@ namespace Gonogo.RealAntennasUplink
         public const string UnpoweredModelId = "realantennas-unpowered";
 
         public const string UnpoweredModelName = "RealAntennas (no electric charge aboard)";
+
+        /// <summary>A ground station's height above its planet's mean radius, for the sky it looks up into.</summary>
+        private const double StationHeightMeters = 100.0;
 
         /// <summary>
         /// <paramref name="reach"/>, or no reach at all when either end holds no
@@ -90,18 +101,22 @@ namespace Gonogo.RealAntennasUplink
 
         /// <summary>
         /// The pair's reach from its antennas alone, whatever charge either end
-        /// holds: a function of the two lists and nothing else, so it stands for
-        /// as long as both lists do.
+        /// holds: a function of the two lists and of which ends are ground stations,
+        /// so it stands for as long as both lists do.
         /// </summary>
-        internal static ICommsReachModel BudgetReach(IReadOnlyList<RaPlannedAntenna>? from, IReadOnlyList<RaPlannedAntenna>? to)
+        /// <param name="fromPlanet">The planet under <paramref name="from"/> where it is a ground station, centred on the origin; null for a craft.</param>
+        /// <param name="toPlanet">The same for <paramref name="to"/>.</param>
+        internal static ICommsReachModel BudgetReach(
+            IReadOnlyList<RaPlannedAntenna>? from, IReadOnlyList<RaPlannedAntenna>? to,
+            RaOccluderFacts? fromPlanet = null, RaOccluderFacts? toPlanet = null)
         {
             if (from == null || to == null || from.Count == 0 || to.Count == 0)
             {
                 return CommsReachModels.Unknown;
             }
 
-            var forward = BestDirection(from, to);
-            var reverse = BestDirection(to, from);
+            var forward = BestDirection(from, to, toPlanet);
+            var reverse = BestDirection(to, from, fromPlanet);
             if (forward == null || reverse == null)
             {
                 return CommsReachModels.Unknown;
@@ -115,7 +130,8 @@ namespace Gonogo.RealAntennasUplink
         /// The furthest-reaching transmit/receive antenna pairing in one
         /// direction, or null when no pairing yields a solvable budget.
         /// </summary>
-        private static double? BestDirection(IReadOnlyList<RaPlannedAntenna> transmitters, IReadOnlyList<RaPlannedAntenna> receivers)
+        private static double? BestDirection(
+            IReadOnlyList<RaPlannedAntenna> transmitters, IReadOnlyList<RaPlannedAntenna> receivers, RaOccluderFacts? receiverPlanet)
         {
             double? best = null;
             foreach (var tx in transmitters)
@@ -155,7 +171,7 @@ namespace Gonogo.RealAntennasUplink
                         tx.GainDbi.Value,
                         rx.GainDbi.Value,
                         tx.FrequencyHz.Value,
-                        rx.NoiseTemperatureKelvin ?? DefaultReceiverNoiseTempKelvin,
+                        QuietestNoiseTemperature(rx, tx.FrequencyHz.Value, receiverPlanet),
                         slowest.Value,
                         encoderEnd.EncoderRequiredEbN0Db ?? rx.RequiredEbN0Db ?? DefaultRequiredEbN0Db);
 
@@ -166,6 +182,33 @@ namespace Gonogo.RealAntennasUplink
                 }
             }
             return best;
+        }
+
+        /// <summary>The receiver's noise temperature under the sky the class describes, the cosmic background not included.</summary>
+        private static double QuietestNoiseTemperature(RaPlannedAntenna rx, double frequencyHz, RaOccluderFacts? planet)
+        {
+            var own = rx.NoiseTemperatureKelvin ?? DefaultReceiverNoiseTempKelvin;
+            if (!(planet is { } ground))
+            {
+                return own;
+            }
+
+            var gain = (float)rx.GainDbi!.Value;
+            var station = new RaLinkEnd
+            {
+                Position = new RaD3(0, ground.Radius + StationHeightMeters, 0),
+                SurfaceNormal = new RaD3(0, 1, 0),
+                IsGroundStation = true,
+            };
+            var antenna = new RaLinkAntenna
+            {
+                Gain = gain,
+                Frequency = (float)(rx.FrequencyHz ?? frequencyHz),
+                Beamwidth = rx.BeamwidthDegrees == null ? RaPrecompute.Beamwidth(gain) : (float)rx.BeamwidthDegrees.Value,
+                MicrowaveTemp = (float)own,
+            };
+            var zenith = new RaD3(0, 1, 0);
+            return RaPrecompute.ReceiverNoiseTemperature(station, antenna, zenith, station.Position + zenith, new[] { ground });
         }
 
         /// <summary>Fallback receiver noise temperature, matching <c>RealAntennasUplink</c>'s.</summary>
