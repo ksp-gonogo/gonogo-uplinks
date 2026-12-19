@@ -373,6 +373,87 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.DoesNotContain(events, e => e.Kind == "print" && e.Text.Contains("never"));
         }
 
+        /// <summary>A craft burning `name` out of its lit tanks at 5 units a second from 20 units, with 50 units of the other fuel still to light.</summary>
+        static CraftState Burning(int tick, string name)
+        {
+            var state = At(tick);
+            var other = name == "LiquidFuel" ? "SolidFuel" : "LiquidFuel";
+            state.CraftResources = new Dictionary<string, double>
+            {
+                [name] = Math.Max(0, 20 - state.T * 5),
+                [other] = 50,
+                ["ElectricCharge"] = 100,
+            };
+            return state;
+        }
+
+        [Theory]
+        [InlineData("LiquidFuel", "liquidfuel")]
+        [InlineData("SolidFuel", "solidfuel")]
+        public void A_script_waiting_on_the_craft_running_out_of_a_fuel_stages_at_its_burnout(string name, string suffix)
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", $"lock throttle to 1.\nwait until ship:{suffix} < 0.01.\nstage.\n")),
+            }, null);
+
+            var events = Fly(session, 300, i => Burning(i, name));
+
+            var staged = Assert.Single(events, e => e.Kind == "stage");
+            Assert.InRange(staged.T, 4.0, 4.1);
+        }
+
+        [Fact]
+        public void A_script_reads_the_whole_craft_s_resources_the_stage_number_and_the_figures_beside_them()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks",
+                    "print \"lf \" + ship:liquidfuel.\nprint \"ox \" + ship:oxidizer.\nprint \"ec \" + ship:electriccharge.\n" +
+                    "print \"num \" + stage:number + \" \" + ship:stagenum.\nprint \"thrust \" + ship:thrust.\n" +
+                    "print \"dry \" + ship:drymass.\nprint \"radar \" + alt:radar.\nprint \"ap \" + alt:apoapsis.\n")),
+            }, null);
+
+            var events = Fly(session, 5, i =>
+            {
+                var state = At(i);
+                state.CraftResources = new Dictionary<string, double> { ["LiquidFuel"] = 20, ["ElectricCharge"] = 100 };
+                state.Thrust = 167.5;
+                state.DryMass = 1.25;
+                state.Radar = 12.5;
+                state.Apoapsis = 9000;
+                return state;
+            });
+
+            var printed = events.Where(e => e.Kind == "print").Select(e => e.Text).ToList();
+            Assert.Contains(printed, t => t.Contains("lf 20"));
+            Assert.Contains(printed, t => t.Contains("ox 0"));
+            Assert.Contains(printed, t => t.Contains("ec 100"));
+            Assert.Contains(printed, t => t.Contains("num 2 2"));
+            Assert.Contains(printed, t => t.Contains("thrust 167.5"));
+            Assert.Contains(printed, t => t.Contains("dry 1.25"));
+            Assert.Contains(printed, t => t.Contains("radar 12.5"));
+            Assert.Contains(printed, t => t.Contains("ap 9000"));
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+        }
+
+        [Theory]
+        [InlineData("ship:liquidfuel", "SHIP:LIQUIDFUEL")]
+        [InlineData("ship:thrust", "SHIP:THRUST")]
+        [InlineData("alt:radar", "ALT:RADAR")]
+        public void A_craft_figure_the_prediction_did_not_give_stops_the_script_naming_it(string read, string named)
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/r.ks", ("boot/r.ks", $"print {read}.\n")),
+            }, null);
+
+            var events = Fly(session, 5);
+
+            var stop = Assert.Single(events, e => e.Kind == "error");
+            Assert.Equal($"{named} is not in the prediction", stop.Text);
+        }
+
         [Fact]
         public void Each_lock_of_the_steering_is_counted_whether_or_not_one_stood_before_it()
         {

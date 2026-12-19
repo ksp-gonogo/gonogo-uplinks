@@ -142,8 +142,20 @@ const STATUS = {
   orbiting: "ORBITING",
 } as const;
 
+/*
+ * The figures a script reads off the whole craft. Named here as well as on
+ * PilotState so the run builds against an sdk without them, and sends each
+ * only where the prediction gave it.
+ */
+type CraftFigures = {
+  craftResources?: Readonly<Record<string, number>>;
+  thrust?: number;
+  dryMass?: number;
+  heightAboveGround?: number;
+};
+
 /** The predicted craft at one step, as the kOS simulation reads it. */
-function wireState(s: PilotState) {
+function wireState(s: PilotState & CraftFigures) {
   /* Built as one object with its optional fields added after, since the prediction keeps one for every look until it is reviewed. */
   const wire: {
     t: number;
@@ -169,6 +181,10 @@ function wireState(s: PilotState) {
     pitch: number;
     stage: number;
     stageResources: PilotState["stageResources"];
+    craftResources?: Readonly<Record<string, number>>;
+    thrust?: number;
+    dryMass?: number;
+    radar?: number;
     status: (typeof STATUS)[keyof typeof STATUS];
     actionGroups?: number[];
     position: PilotState["position"];
@@ -220,6 +236,10 @@ function wireState(s: PilotState) {
     velocity: s.velocity,
     surfaceVelocity: s.surfaceVelocity,
   };
+  if (s.craftResources) wire.craftResources = s.craftResources;
+  if (s.thrust !== undefined) wire.thrust = s.thrust;
+  if (s.dryMass !== undefined) wire.dryMass = s.dryMass;
+  if (s.heightAboveGround !== undefined) wire.radar = s.heightAboveGround;
   if (s.actionGroups) wire.actionGroups = [...s.actionGroups];
   if (s.target) {
     wire.target = {

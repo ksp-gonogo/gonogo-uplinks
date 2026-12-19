@@ -83,6 +83,26 @@ describe("a predicted run flown by the craft's kOS", () => {
     expect(run.reached.get("boot")).toBe(0);
   });
 
+  it("sends the whole craft's resources, its thrust, dry mass and height over the ground where the prediction gives them", async () => {
+    const given = {
+      ...state(0),
+      craftResources: { LiquidFuel: 180, SolidFuel: 37.5 },
+      thrust: 167.5,
+      dryMass: 1.25,
+      heightAboveGround: 12.5,
+    } as PilotState;
+    for (const [s, sends] of [
+      [given, true],
+      [state(0), false],
+    ] as const) {
+      const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+      await new KosRun([boot], l).step(s);
+      const [first] = (sent.find((m) => m.op === "review")?.states ?? []) as Record<string, unknown>[];
+      if (sends) expect(first).toMatchObject({ craftResources: { LiquidFuel: 180, SolidFuel: 37.5 }, thrust: 167.5, dryMass: 1.25, radar: 12.5 });
+      else for (const field of ["craftResources", "thrust", "dryMass", "radar"]) expect(first).not.toHaveProperty(field);
+    }
+  });
+
   it("says on its command that a script is going to stage", async () => {
     for (const willStage of [true, false]) {
       const { link: l } = link(() => ({ held: 0, command: { ...FULL, willStage } }));

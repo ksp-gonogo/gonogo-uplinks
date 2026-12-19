@@ -69,6 +69,8 @@ namespace Gonogo.KosUplink.Sim
             }
             var stage = new StageValues(session);
             mgr.AddGetter("STAGE", () => stage);
+            var alt = new Altitudes(session);
+            mgr.AddGetter("ALT", () => alt);
             mgr.AddGetter(new[] { "MISSIONTIME", "SESSIONTIME" }, () => ScalarValue.Create(session.State.T));
             mgr.AddGetter("TIME", () => new TimeStamp(session));
             mgr.AddGetter("STATUS", () => new StringValue(session.State.Status));
@@ -300,10 +302,12 @@ namespace Gonogo.KosUplink.Sim
     sealed class Vessel : Answered
     {
         public static readonly string[] Shortcuts = { "ALTITUDE", "APOAPSIS", "PERIAPSIS", "VERTICALSPEED", "AIRSPEED", "GROUNDSPEED", "SURFACESPEED", "MAXTHRUST", "AVAILABLETHRUST", "MASS", "LATITUDE", "LONGITUDE", "SHIPNAME" };
+        readonly KosSession s;
         protected override string Path => "SHIP";
 
         public Vessel(KosSession s)
         {
+            this.s = s;
             AddSuffix("ALTITUDE", new Suffix<ScalarValue>(() => s.State.Altitude));
             AddSuffix("APOAPSIS", new Suffix<ScalarValue>(() => s.State.Apoapsis));
             AddSuffix("PERIAPSIS", new Suffix<ScalarValue>(() => s.State.Periapsis));
@@ -322,9 +326,55 @@ namespace Gonogo.KosUplink.Sim
             AddSuffix("UP", new Suffix<Direction>(() => new Direction(new Steering { Kind = "direction", Vector = s.Up }, s)));
             AddSuffix("NORTH", new Suffix<Direction>(() => new Direction(new Steering { Kind = "direction", Vector = s.North }, s)));
             AddSuffix("POSITION", new Suffix<Vector>(() => new Vector(new Vec(0, 0, 0))));
+            AddSuffix("STAGENUM", new Suffix<ScalarValue>(() => s.State.Stage));
+            AddSuffix("THRUST", new Suffix<ScalarValue>(() => s.State.Thrust ?? throw FlightBindings.Unanswered("SHIP:THRUST")));
+            AddSuffix("DRYMASS", new Suffix<ScalarValue>(() => s.State.DryMass ?? throw FlightBindings.Unanswered("SHIP:DRYMASS")));
+        }
+
+        /* kOS reads any resource name as a SHIP suffix, the whole craft's units of it, and a resource the craft has none of as 0. */
+        public override ISuffixResult GetSuffix(string suffixName, bool failOkay = false)
+        {
+            var r = base.GetSuffix(suffixName, failOkay: true);
+            if (r != null)
+            {
+                return r;
+            }
+            if (s.State.CraftResources is { } carried)
+            {
+                foreach (var kv in carried)
+                {
+                    if (string.Equals(kv.Key, suffixName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new SuffixResult(ScalarValue.Create(kv.Value));
+                    }
+                }
+                if (StageValues.KnownResources.Contains(suffixName))
+                {
+                    return new SuffixResult(ScalarValue.Create(0));
+                }
+            }
+            if (failOkay)
+            {
+                return null!;
+            }
+            throw FlightBindings.Unanswered($"SHIP:{suffixName.ToUpperInvariant()}");
         }
 
         public override string ToString() => "VESSEL(\"Predicted craft\")";
+    }
+
+    /// <summary>ALT:APOAPSIS, ALT:PERIAPSIS and ALT:RADAR, the heights kOS gathers under ALT.</summary>
+    sealed class Altitudes : Answered
+    {
+        static readonly SuffixTable<Altitudes> Suffixes = new SuffixTable<Altitudes>()
+            .Add<ScalarValue>("APOAPSIS", a => a.s.State.Apoapsis)
+            .Add<ScalarValue>("PERIAPSIS", a => a.s.State.Periapsis)
+            .Add<ScalarValue>("RADAR", a => a.s.State.Radar ?? throw FlightBindings.Unanswered("ALT:RADAR"));
+        readonly KosSession s;
+        protected override string Path => "ALT";
+        protected override ISuffixTable Shared => Suffixes;
+
+        public Altitudes(KosSession s) { this.s = s; }
     }
 
     /// <summary>SHIP:VELOCITY, against the body and against the air.</summary>
@@ -342,7 +392,7 @@ namespace Gonogo.KosUplink.Sim
 
     sealed class StageValues : Answered
     {
-        static readonly HashSet<string> KnownResources = new(StringComparer.OrdinalIgnoreCase) { "LIQUIDFUEL", "OXIDIZER", "SOLIDFUEL", "MONOPROPELLANT", "XENONGAS", "ELECTRICCHARGE", "ORE", "INTAKEAIR", "ABLATOR" };
+        public static readonly HashSet<string> KnownResources = new(StringComparer.OrdinalIgnoreCase) { "LIQUIDFUEL", "OXIDIZER", "SOLIDFUEL", "MONOPROPELLANT", "XENONGAS", "ELECTRICCHARGE", "ORE", "INTAKEAIR", "ABLATOR" };
         readonly KosSession s;
         protected override string Path => "STAGE";
 

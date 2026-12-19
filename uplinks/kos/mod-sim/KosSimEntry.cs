@@ -382,7 +382,10 @@ namespace Gonogo.KosUplink.Sim
                 Latitude = o.Number("latitude", 0),
                 Longitude = o.Number("longitude", 0),
                 Mass = o.Number("mass", 0),
+                DryMass = o.Maybe("dryMass"),
                 AvailableThrust = o.Number("availableThrust", 0),
+                Thrust = o.Maybe("thrust"),
+                Radar = o.Maybe("radar"),
                 Pressure = o.Number("pressure", 0),
                 DynamicPressure = o.Number("dynamicPressure", 0),
                 Heading = o.Number("heading", 0),
@@ -428,6 +431,14 @@ namespace Gonogo.KosUplink.Sim
                 foreach (var name in resources.Names)
                 {
                     state.StageResources[name] = resources.Number(name, 0);
+                }
+            }
+            if (o.Object("craftResources") is { } carried)
+            {
+                state.CraftResources = new Dictionary<string, double>();
+                foreach (var name in carried.Names)
+                {
+                    state.CraftResources[name] = carried.Number(name, 0);
                 }
             }
             if (o.Items("actionGroups", out var groups, out var groupsTo))

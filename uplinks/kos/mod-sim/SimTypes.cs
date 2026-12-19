@@ -27,7 +27,13 @@ namespace Gonogo.KosUplink.Sim
         public double Latitude;
         public double Longitude;
         public double Mass;
+        /// <summary>The craft's mass with its resources taken out, or null where the prediction did not give it.</summary>
+        public double? DryMass;
         public double AvailableThrust;
+        /// <summary>Thrust at the throttle the craft last flew, or null where the prediction did not give it.</summary>
+        public double? Thrust;
+        /// <summary>Height above the ground the prediction lands on, or null where the prediction did not give it.</summary>
+        public double? Radar;
         public double Pressure;
         public double DynamicPressure;
         public double Heading;
@@ -36,6 +42,8 @@ namespace Gonogo.KosUplink.Sim
         public int Stage;
         /// <summary>Units of each propellant the lit engines can still draw, by resource name.</summary>
         public Dictionary<string, double> StageResources = new();
+        /// <summary>Units of each resource on the whole craft, by resource name, or null where the prediction did not give them.</summary>
+        public Dictionary<string, double>? CraftResources;
         /// <summary>kOS's STATUS words: PRELAUNCH, FLYING, SUB_ORBITAL or ORBITING.</summary>
         public string Status = "PRELAUNCH";
         /// <summary>The action groups that are on, by number, as the plan has switched them.</summary>
