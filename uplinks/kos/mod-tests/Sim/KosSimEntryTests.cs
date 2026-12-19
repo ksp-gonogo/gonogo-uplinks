@@ -401,6 +401,36 @@ namespace Gonogo.KosUplink.Tests.Sim
         }
 
         [Fact]
+        public void The_craft_s_orbit_dv_and_parts_arrive_with_each_engine_and_resource()
+        {
+            var script = "print ship:wetmass + \\\" \\\" + body:atm:height + \\\" \\\" + ship:orbit:eccentricity + \\\" \\\" + ship:orbit:period.\\n" +
+                "print stage:deltav:vacuum + \\\" \\\" + ship:deltav:asl.\\n" +
+                "print ship:rootpart:children[0]:name + \\\" \\\" + ship:engines[0]:visp + \\\" \\\" + ship:engines[0]:ignition + \\\" \\\" + ship:parts[1]:resources[0]:capacity.\\n" +
+                "print ship:parts[1]:mass + \\\" \\\" + ship:parts[1]:resources[0]:amount + \\\" \\\" + ship:engines[0]:thrust + \\\" \\\" + ship:engines[0]:massflow + \\\" \\\" + ship:engines[0]:isp.\\n" +
+                "wait 1.\\n";
+            var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(
+                $"{{\"op\":\"open\",\"cpus\":[{{\"tag\":\"flight\",\"boot\":\"boot/a.ks\",\"files\":{{\"boot/a.ks\":\"{script}\"}}}}]}}")!)!;
+            var session = (double)opened["session"]!;
+            var figures = "\"wetMass\":4.5,\"atmosphereDepth\":70000," +
+                "\"orbit\":{\"sma\":700000,\"ecc\":0.01,\"inc\":0,\"lan\":0,\"argPe\":0,\"trueAnomaly\":10,\"meanAnomaly\":9,\"period\":1958}," +
+                "\"stageDeltaV\":[2,900,850,800,30,0,100,90,80,5]," +
+                "\"parts\":[{\"id\":\"1\",\"name\":\"probe\",\"title\":\"Probe\",\"stage\":-1,\"decoupledIn\":-1,\"dryMass\":0.1,\"wetMass\":0.1,\"capacity\":{}}," +
+                "{\"id\":\"2\",\"name\":\"tank\",\"title\":\"Tank\",\"parentId\":\"1\",\"stage\":-1,\"decoupledIn\":-1,\"dryMass\":0.25,\"wetMass\":2.25,\"capacity\":{\"LiquidFuel\":200}}," +
+                "{\"id\":\"3\",\"name\":\"engine\",\"title\":\"Engine\",\"parentId\":\"2\",\"stage\":2,\"decoupledIn\":-1,\"dryMass\":1.5,\"wetMass\":1.5,\"capacity\":{}," +
+                "\"engine\":\"active\",\"ispVacuum\":320,\"ispSeaLevel\":280}]," +
+                "\"partFigures\":[0.1,2,180,1.5,100,100,100,0.04,300]";
+            var states = string.Join(",", new[] { 0, 1, 2, 3, 4 }.Select(i => $"{{\"t\":{i * 0.02},\"stage\":2,\"status\":\"FLYING\",\"body\":\"Kerbin\",{figures}}}"));
+            var review = KosSimEntry.Handle($"{{\"op\":\"review\",\"session\":{session},\"states\":[{states}],\"held\":{{\"throttle\":0}}}}");
+            KosSimEntry.Handle($"{{\"op\":\"close\",\"session\":{session}}}");
+
+            Assert.DoesNotContain("\"kind\":\"error\"", review);
+            Assert.Contains("4.5 70000 0.01 1958", review);
+            Assert.Contains("900 880", review);
+            Assert.Contains("tank 320 True 200", review);
+            Assert.Contains("2 180 100 0.04 300", review);
+        }
+
+        [Fact]
         public void The_plan_s_action_groups_arrive_with_those_on_so_a_wait_for_one_waits_for_its_step_and_runs_on_when_it_fires()
         {
             var opened = (Dictionary<string, object?>)MiniJson.Parse(KosSimEntry.Handle(

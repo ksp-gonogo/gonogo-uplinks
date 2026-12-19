@@ -105,9 +105,9 @@ namespace Gonogo.KosUplink.Sim
         /// <summary>Functions only the game's kOS provides. A script calling one stops there, with its name.</summary>
         public static readonly HashSet<string> GameOnly = new(StringComparer.OrdinalIgnoreCase)
         {
-            "add", "addalarm", "allwaypoints", "angleaxis", "body", "bodyatmosphere", "bodyexists", "bounds", "buildlist",
+            "add", "addalarm", "allwaypoints", "angleaxis", "body", "bodyatmosphere", "bodyexists", "bounds",
             "career", "clearguis", "clearvecdraws", "createorbit", "deletealarm", "edit", "getvoice", "gui",
-            "highlight", "hsv", "hsva", "hudtext", "latlng", "listalarms", "lookdirup", "node", "note", "orbitat",
+            "highlight", "hsv", "hsva", "hudtext", "listalarms", "lookdirup", "node", "note", "orbitat",
             "positionat", "printlist", "q", "r", "rgb", "rgba", "rotatefromto", "slidenote",
             "stopallvoices", "time", "timespan", "timestamp", "transfer", "transferall",
             "vecdraw", "vecdrawargs", "velocityat", "vessel", "waypoint",
@@ -116,6 +116,8 @@ namespace Gonogo.KosUplink.Sim
         public static Dictionary<string, SafeFunctionBase> Make() => new(StringComparer.OrdinalIgnoreCase)
         {
             ["heading"] = new HeadingFunction(),
+            ["latlng"] = new LatLngFunction(),
+            ["buildlist"] = new BuildListFunction(),
             ["stage"] = new StageFunction(),
             ["clearscreen"] = new ClearScreenFunction(),
             ["processor"] = new ProcessorFunction(),

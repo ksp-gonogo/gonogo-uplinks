@@ -60,6 +60,72 @@ namespace Gonogo.KosUplink.Sim
         public TargetState? Target;
         /// <summary>The plan's manoeuvre nodes still to fly, soonest first.</summary>
         public List<NodeState> Nodes = new();
+        /// <summary>The height the body's air reaches, 0 for a body with none.</summary>
+        public double AtmosphereDepth;
+        /// <summary>The craft's mass with every tank full, or null where the prediction did not give it.</summary>
+        public double? WetMass;
+        /// <summary>The craft's own orbit about the body, or null where the prediction did not give it.</summary>
+        public ShipOrbitState? Orbit;
+        /// <summary>The Δv of each stage still to burn, in firing order, or null where the prediction did not give it.</summary>
+        public List<StageDeltaVState>? StageDeltaV;
+        /// <summary>Every part on the craft, root first, or null where the prediction did not give them.</summary>
+        public List<PartState>? Parts;
+    }
+
+    /// <summary>The craft's own orbit, in degrees, metres and seconds. The period is null on a path that does not close.</summary>
+    public sealed class ShipOrbitState
+    {
+        public double SemiMajorAxis;
+        public double Eccentricity;
+        public double Inclination;
+        public double Lan;
+        public double ArgumentOfPeriapsis;
+        public double TrueAnomaly;
+        public double MeanAnomaly;
+        public double? Period;
+    }
+
+    /// <summary>One stage's Δv in m/s, in vacuum, in the air the craft is in now and at the body's datum, and its burn time at full throttle.</summary>
+    public sealed class StageDeltaVState
+    {
+        public int Stage;
+        public double Vacuum;
+        public double Current;
+        public double SeaLevel;
+        public double Duration;
+    }
+
+    /// <summary>One part of the craft. Masses are in tonnes; a stage number of -1 is none.</summary>
+    public sealed class PartState
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Title = "";
+        /// <summary>The part it is attached to, or null for the root part.</summary>
+        public string? ParentId;
+        public int Stage;
+        public int DecoupledIn;
+        public double Mass;
+        public double DryMass;
+        public double WetMass;
+        /// <summary>The units of each resource held now and the most the part can hold, by resource name.</summary>
+        public Dictionary<string, (double Amount, double Capacity)> Resources = new();
+        /// <summary>The part's engine, or null for a part with none.</summary>
+        public EngineState? Engine;
+    }
+
+    /// <summary>One engine's figures in the air the craft is in now: thrust in kN, specific impulse in seconds, mass flow in tonnes a second.</summary>
+    public sealed class EngineState
+    {
+        /// <summary>"inactive", "active" or "flamed-out".</summary>
+        public string State = "inactive";
+        public double Thrust;
+        public double AvailableThrust;
+        public double MaxThrust;
+        public double MassFlow;
+        public double Isp;
+        public double IspVacuum;
+        public double IspSeaLevel;
     }
 
     /// <summary>The plan's picked target: its name, whether it is a craft, its place and velocity from the craft, and its own orbit.</summary>

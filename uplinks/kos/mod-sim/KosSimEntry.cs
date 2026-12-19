@@ -339,6 +339,52 @@ namespace Gonogo.KosUplink.Sim
             Period = o.Number("period", 0),
         };
 
+        /// <summary>
+        /// One part from what stays the same about it, with what moves read
+        /// from <paramref name="next"/> in the order the client writes it: its
+        /// mass, the amount of each resource, then an engine's thrust, available
+        /// thrust, most thrust, mass flow and specific impulse.
+        /// </summary>
+        static PartState Part(SimPacking.Fields o, Func<double> next)
+        {
+            var parent = o.Text("parentId");
+            var part = new PartState
+            {
+                Id = o.Text("id"),
+                Name = o.Text("name"),
+                Title = o.Text("title"),
+                ParentId = parent == "" ? null : parent,
+                Stage = (int)Math.Round(o.Number("stage", -1)),
+                DecoupledIn = (int)Math.Round(o.Number("decoupledIn", -1)),
+                DryMass = o.Number("dryMass", 0),
+                WetMass = o.Number("wetMass", 0),
+                Mass = next(),
+            };
+            if (o.Object("capacity") is { } capacity)
+            {
+                foreach (var name in capacity.Names)
+                {
+                    part.Resources[name] = (next(), capacity.Number(name, 0));
+                }
+            }
+            var engine = o.Text("engine");
+            if (engine != "")
+            {
+                part.Engine = new EngineState
+                {
+                    State = engine,
+                    Thrust = next(),
+                    AvailableThrust = next(),
+                    MaxThrust = next(),
+                    MassFlow = next(),
+                    Isp = next(),
+                    IspVacuum = o.Number("ispVacuum", 0),
+                    IspSeaLevel = o.Number("ispSeaLevel", 0),
+                };
+            }
+            return part;
+        }
+
         static string Text(Dictionary<string, object?> o, string key) => o.TryGetValue(key, out var v) && v is string s ? s : "";
 
         static double Number(Dictionary<string, object?> o, string key, double fallback) => o.TryGetValue(key, out var v) && v is double d ? d : fallback;
@@ -386,6 +432,8 @@ namespace Gonogo.KosUplink.Sim
                 AvailableThrust = o.Number("availableThrust", 0),
                 Thrust = o.Maybe("thrust"),
                 Radar = o.Maybe("radar"),
+                AtmosphereDepth = o.Number("atmosphereDepth", 0),
+                WetMass = o.Maybe("wetMass"),
                 Pressure = o.Number("pressure", 0),
                 DynamicPressure = o.Number("dynamicPressure", 0),
                 Heading = o.Number("heading", 0),
@@ -413,6 +461,50 @@ namespace Gonogo.KosUplink.Sim
                         Normal = n.Number("normal", 0),
                         Radial = n.Number("radial", 0),
                     });
+                }
+            }
+            if (o.Object("orbit") is { } own)
+            {
+                state.Orbit = new ShipOrbitState
+                {
+                    SemiMajorAxis = own.Number("sma", 0),
+                    Eccentricity = own.Number("ecc", 0),
+                    Inclination = own.Number("inc", 0),
+                    Lan = own.Number("lan", 0),
+                    ArgumentOfPeriapsis = own.Number("argPe", 0),
+                    TrueAnomaly = own.Number("trueAnomaly", 0),
+                    MeanAnomaly = own.Number("meanAnomaly", 0),
+                    Period = own.Maybe("period"),
+                };
+            }
+            /* Five numbers a stage: its number, then its Δv in vacuum, in the air now and at the datum, then its burn time. */
+            if (o.Items("stageDeltaV", out var dv, out var dvTo))
+            {
+                state.StageDeltaV = new List<StageDeltaVState>(dv.Count / 5);
+                for (var i = 0; i + 4 < dv.Count; i += 5)
+                {
+                    state.StageDeltaV.Add(new StageDeltaVState
+                    {
+                        Stage = (int)Math.Round(o.Number(dv, dvTo, i) ?? 0),
+                        Vacuum = o.Number(dv, dvTo, i + 1) ?? 0,
+                        Current = o.Number(dv, dvTo, i + 2) ?? 0,
+                        SeaLevel = o.Number(dv, dvTo, i + 3) ?? 0,
+                        Duration = o.Number(dv, dvTo, i + 4) ?? 0,
+                    });
+                }
+            }
+            if (o.Items("parts", out var parts, out var partsTo))
+            {
+                o.Items("partFigures", out var figures, out var figuresTo);
+                var at = 0;
+                double Next() => at < figures.Count ? o.Number(figures, figuresTo, at++) ?? 0 : 0;
+                state.Parts = new List<PartState>(parts.Count);
+                for (var i = 0; i < parts.Count; i++)
+                {
+                    if (o.Object(parts, partsTo, i) is { } part)
+                    {
+                        state.Parts.Add(Part(part, Next));
+                    }
                 }
             }
             if (o.Object("target") is { } target)

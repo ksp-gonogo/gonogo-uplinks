@@ -103,6 +103,58 @@ describe("a predicted run flown by the craft's kOS", () => {
     }
   });
 
+  it("sends the craft's orbit, wet mass, the Δv of each stage and every part where the prediction gives them", async () => {
+    const orbit = { sma: 700_000, ecc: 0.01, inc: 0, lan: 0, argPe: 0, trueAnomaly: 10, meanAnomaly: 9, period: 1958 };
+    const stageDeltaV = [{ stage: 2, vacuum: 900, current: 850, seaLevel: 800, duration: 30 }];
+    const parts = [
+      {
+        id: "1",
+        name: "liquidEngine2",
+        title: "LV-T45",
+        stage: 2,
+        decoupledIn: -1,
+        mass: 1.5,
+        dryMass: 1.5,
+        wetMass: 1.5,
+        resources: {},
+        engine: { state: "active", thrust: 100, availableThrust: 100, maxThrust: 100, massFlow: 0.04, isp: 300, ispVacuum: 320, ispSeaLevel: 280 },
+      },
+    ];
+    const given = { ...state(0), wetMass: 4.5, orbit, stageDeltaV, parts } as PilotState;
+    for (const [s, sends] of [
+      [given, true],
+      [state(0), false],
+    ] as const) {
+      const { link: l, sent } = link(() => ({ held: 0, command: FULL }));
+      await new KosRun([boot], l).step(s);
+      const [first] = (sent.find((m) => m.op === "review")?.states ?? []) as Record<string, unknown>[];
+      expect(first).toHaveProperty("atmosphereDepth");
+      if (sends)
+        expect(first).toMatchObject({
+          wetMass: 4.5,
+          orbit,
+          stageDeltaV: [2, 900, 850, 800, 30],
+          parts: [
+            {
+              id: "1",
+              name: "liquidEngine2",
+              title: "LV-T45",
+              stage: 2,
+              decoupledIn: -1,
+              dryMass: 1.5,
+              wetMass: 1.5,
+              capacity: {},
+              engine: "active",
+              ispVacuum: 320,
+              ispSeaLevel: 280,
+            },
+          ],
+          partFigures: [1.5, 100, 100, 100, 0.04, 300],
+        });
+      else for (const field of ["wetMass", "orbit", "stageDeltaV", "parts", "partFigures"]) expect(first).not.toHaveProperty(field);
+    }
+  });
+
   it("says on its command that a script is going to stage", async () => {
     for (const willStage of [true, false]) {
       const { link: l } = link(() => ({ held: 0, command: { ...FULL, willStage } }));

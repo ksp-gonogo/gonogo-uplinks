@@ -301,7 +301,7 @@ namespace Gonogo.KosUplink.Sim
 
     sealed class Vessel : Answered
     {
-        public static readonly string[] Shortcuts = { "ALTITUDE", "APOAPSIS", "PERIAPSIS", "VERTICALSPEED", "AIRSPEED", "GROUNDSPEED", "SURFACESPEED", "MAXTHRUST", "AVAILABLETHRUST", "MASS", "LATITUDE", "LONGITUDE", "SHIPNAME" };
+        public static readonly string[] Shortcuts = { "ALTITUDE", "APOAPSIS", "PERIAPSIS", "VERTICALSPEED", "AIRSPEED", "GROUNDSPEED", "SURFACESPEED", "MAXTHRUST", "AVAILABLETHRUST", "MASS", "LATITUDE", "LONGITUDE", "SHIPNAME", "VELOCITY", "GEOPOSITION", "ORBIT", "OBT" };
         readonly KosSession s;
         protected override string Path => "SHIP";
 
@@ -330,6 +330,21 @@ namespace Gonogo.KosUplink.Sim
             AddSuffix("THRUST", new Suffix<ScalarValue>(() => s.State.Thrust ?? throw FlightBindings.Unanswered("SHIP:THRUST")));
             AddSuffix("DRYMASS", new Suffix<ScalarValue>(() => s.State.DryMass ?? throw FlightBindings.Unanswered("SHIP:DRYMASS")));
             AddSuffix("RESOURCES", new Suffix<ListValue>(() => ResourceEntry.List(() => s.State.CraftResources, "SHIP:RESOURCES")));
+            AddSuffix("WETMASS", new Suffix<ScalarValue>(() => s.State.WetMass ?? throw FlightBindings.Unanswered("SHIP:WETMASS")));
+            AddSuffix(new[] { "ORBIT", "OBT" }, new Suffix<ShipOrbit>(() => new ShipOrbit(s)));
+            AddSuffix("GEOPOSITION", new Suffix<GeoCoordinates>(() => GeoCoordinates.Under(s)));
+            foreach (var kind in new[] { ("PROGRADE", "prograde", "orbit"), ("RETROGRADE", "retrograde", "orbit"), ("SRFPROGRADE", "prograde", "surface"), ("SRFRETROGRADE", "retrograde", "surface") })
+            {
+                var k = kind;
+                AddSuffix(k.Item1, new Suffix<Direction>(() => new Direction(new Steering { Kind = k.Item2, Frame = k.Item3 }, s)));
+            }
+            AddSuffix("DELTAV", new Suffix<DeltaV>(() => new DeltaV(s, _ => null, "SHIP:DELTAV")));
+            AddSuffix("STAGEDELTAV", new OneArgsSuffix<DeltaV, ScalarValue>(n => new DeltaV(s, _ => n.GetIntValue(), $"SHIP:STAGEDELTAV({n})")));
+            AddSuffix("PARTS", new Suffix<ListValue>(() => Part.List(s, _ => true, "SHIP:PARTS")));
+            AddSuffix("ENGINES", new Suffix<ListValue>(() => Part.List(s, p => p.Engine != null, "SHIP:ENGINES")));
+            AddSuffix("ROOTPART", new Suffix<Part>(() => Part.List(s, _ => true, "SHIP:ROOTPART").FirstOrDefault() as Part
+                ?? throw FlightBindings.Unanswered("SHIP:ROOTPART")));
+            PartPicks.AddTo(this, s, AddSuffix);
         }
 
         /* kOS reads any resource name as a SHIP suffix, the whole craft's units of it, and a resource the craft has none of as 0. */
@@ -404,6 +419,7 @@ namespace Gonogo.KosUplink.Sim
             AddSuffix("READY", new Suffix<BooleanValue>(() => s.StageReady));
             AddSuffix("RESOURCES", new Suffix<ListValue>(() => ResourceEntry.List(() => s.State.StageResources, "STAGE:RESOURCES")));
             AddSuffix("RESOURCESLEX", new Suffix<Lexicon>(() => ResourceEntry.Lexicon(() => s.State.StageResources, "STAGE:RESOURCESLEX")));
+            AddSuffix("DELTAV", new Suffix<DeltaV>(() => new DeltaV(s, now => now.Stage, "STAGE:DELTAV")));
         }
 
         /* kOS reads any resource name as a STAGE suffix, and a resource the stage has none of as 0. */
@@ -498,6 +514,9 @@ namespace Gonogo.KosUplink.Sim
         {
             this.s = s;
             name = s.State.Body;
+            AddSuffix("ATM", new Suffix<Atmosphere>(() => new Atmosphere(s)));
+            /* KSP's own gravitational constant, which it divides the body's gravitational parameter by. */
+            AddSuffix("MASS", new Suffix<ScalarValue>(() => s.State.BodyMu / 6.67408e-11));
             if (s.State.RotationPeriod is double period)
             {
                 AddSuffix("ROTATIONPERIOD", new Suffix<ScalarValue>(() => period));

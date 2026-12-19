@@ -152,7 +152,98 @@ type CraftFigures = {
   thrust?: number;
   dryMass?: number;
   heightAboveGround?: number;
+  wetMass?: number;
+  orbit?: {
+    sma: number;
+    ecc: number;
+    inc: number;
+    lan: number;
+    argPe: number;
+    trueAnomaly: number;
+    meanAnomaly: number;
+    period?: number;
+  };
+  stageDeltaV?: readonly {
+    stage: number;
+    vacuum: number;
+    current: number;
+    seaLevel: number;
+    duration: number;
+  }[];
+  parts?: readonly {
+    id: string;
+    name: string;
+    title: string;
+    parentId?: string;
+    stage: number;
+    decoupledIn: number;
+    mass: number;
+    dryMass: number;
+    wetMass: number;
+    resources: Readonly<Record<string, { amount: number; capacity: number }>>;
+    engine?: {
+      state: string;
+      thrust: number;
+      availableThrust: number;
+      maxThrust: number;
+      massFlow: number;
+      isp: number;
+      ispVacuum: number;
+      ispSeaLevel: number;
+    };
+  }[];
 };
+
+type Part = NonNullable<CraftFigures["parts"]>[number];
+
+/* What stays the same about a part from one tick to the next, which the packing sends again only when it changes. */
+type PartShape = {
+  id: string;
+  name: string;
+  title: string;
+  parentId?: string;
+  stage: number;
+  decoupledIn: number;
+  dryMass: number;
+  wetMass: number;
+  capacity: Record<string, number>;
+  engine?: string;
+  ispVacuum?: number;
+  ispSeaLevel?: number;
+};
+
+function partShape(p: Part): PartShape {
+  const shape: PartShape = {
+    id: p.id,
+    name: p.name,
+    title: p.title,
+    stage: p.stage,
+    decoupledIn: p.decoupledIn,
+    dryMass: p.dryMass,
+    wetMass: p.wetMass,
+    capacity: Object.fromEntries(Object.entries(p.resources).map(([name, r]) => [name, r.capacity])),
+  };
+  if (p.parentId !== undefined) shape.parentId = p.parentId;
+  if (p.engine) {
+    shape.engine = p.engine.state;
+    shape.ispVacuum = p.engine.ispVacuum;
+    shape.ispSeaLevel = p.engine.ispSeaLevel;
+  }
+  return shape;
+}
+
+/*
+ * What moves on a part as the craft flies, in the order its shape lists them:
+ * its mass, the amount of each resource it holds, and an engine's thrust,
+ * available thrust, most thrust, mass flow and specific impulse. One flat list
+ * of numbers for the whole craft goes as a column, where the parts themselves
+ * would go again in every key.
+ */
+function partFigures(p: Part): number[] {
+  const held = Object.values(p.resources).map((r) => r.amount);
+  const e = p.engine;
+  return e ? [p.mass, ...held, e.thrust, e.availableThrust, e.maxThrust, e.massFlow, e.isp] : [p.mass, ...held];
+}
 
 /** The predicted craft at one step, as the kOS simulation reads it. */
 function wireState(s: PilotState & CraftFigures) {
@@ -185,6 +276,12 @@ function wireState(s: PilotState & CraftFigures) {
     thrust?: number;
     dryMass?: number;
     radar?: number;
+    atmosphereDepth: number;
+    wetMass?: number;
+    orbit?: CraftFigures["orbit"];
+    stageDeltaV?: number[];
+    parts?: PartShape[];
+    partFigures?: number[];
     status: (typeof STATUS)[keyof typeof STATUS];
     actionGroups?: number[];
     position: PilotState["position"];
@@ -231,6 +328,7 @@ function wireState(s: PilotState & CraftFigures) {
     pitch: s.pitch,
     stage: s.stage,
     stageResources: s.stageResources,
+    atmosphereDepth: s.atmosphereDepth,
     status: STATUS[s.status],
     position: s.position,
     velocity: s.velocity,
@@ -240,6 +338,16 @@ function wireState(s: PilotState & CraftFigures) {
   if (s.thrust !== undefined) wire.thrust = s.thrust;
   if (s.dryMass !== undefined) wire.dryMass = s.dryMass;
   if (s.heightAboveGround !== undefined) wire.radar = s.heightAboveGround;
+  if (s.wetMass !== undefined) wire.wetMass = s.wetMass;
+  if (s.orbit) wire.orbit = s.orbit;
+  /* Each of these is worked out by the prediction only when it is read, here. */
+  const stageDeltaV = s.stageDeltaV;
+  if (stageDeltaV) wire.stageDeltaV = stageDeltaV.flatMap((r) => [r.stage, r.vacuum, r.current, r.seaLevel, r.duration]);
+  const parts = s.parts;
+  if (parts) {
+    wire.parts = parts.map(partShape);
+    wire.partFigures = parts.flatMap(partFigures);
+  }
   if (s.actionGroups) wire.actionGroups = [...s.actionGroups];
   if (s.target) {
     wire.target = {
