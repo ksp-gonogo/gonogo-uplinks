@@ -437,6 +437,82 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.DoesNotContain(events, e => e.Kind == "error");
         }
 
+        [Fact]
+        public void A_script_waiting_on_a_resources_entry_and_on_the_stage_lexicon_stages_at_burnout()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks",
+                    "lock throttle to 1.\n" +
+                    "function lfamount { for r in ship:resources { if r:name = \"LiquidFuel\" { return r:amount. } } return -1. }\n" +
+                    "wait until lfamount() < 0.01.\nprint \"shipout\".\nstage.\n" +
+                    "wait until stage:resourceslex[\"LiquidFuel\"]:amount < 0.01.\nprint \"stageout \" + stage:resources:length.\n")),
+            }, null);
+
+            var events = Fly(session, 300, i =>
+            {
+                var state = Burning(i, "LiquidFuel");
+                state.StageResources["LiquidFuel"] = Math.Max(0, 10 - state.T * 5);
+                return state;
+            });
+
+            var staged = Assert.Single(events, e => e.Kind == "stage");
+            Assert.InRange(staged.T, 4.0, 4.1);
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+            Assert.Contains(events, e => e.Kind == "print" && e.Text.Contains("stageout 1"));
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+        }
+
+        [Theory]
+        [InlineData("set held to stage:resourceslex[\"LiquidFuel\"].")]
+        [InlineData("set held to ship:resources[0].")]
+        public void A_script_holding_a_resource_entry_in_a_variable_stages_when_it_burns_out(string hold)
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/s.ks", ("boot/s.ks", $"lock throttle to 1.\n{hold}\nwait until held:amount < 0.01.\nstage.\n")),
+            }, null);
+
+            var events = Fly(session, 300, i =>
+            {
+                var state = Burning(i, "LiquidFuel");
+                state.CraftResources = new Dictionary<string, double> { ["LiquidFuel"] = Math.Max(0, 20 - state.T * 5) };
+                state.StageResources["LiquidFuel"] = Math.Max(0, 20 - state.T * 5);
+                return state;
+            });
+
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+            var staged = Assert.Single(events, e => e.Kind == "stage");
+            Assert.InRange(staged.T, 4.0, 4.1);
+            Assert.DoesNotContain(events, e => e.Kind == "error");
+        }
+
+        [Fact]
+        public void Reading_the_capacity_of_a_resources_entry_stops_the_script_naming_it()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/r.ks", ("boot/r.ks", "print ship:resources[0]:amount.\nprint ship:resources[0]:capacity.\n")),
+            }, null);
+
+            var events = Fly(session, 5, i => Burning(i, "LiquidFuel"));
+
+            var stop = Assert.Single(events, e => e.Kind == "error");
+            Assert.Equal("RESOURCE:CAPACITY is not in the prediction", stop.Text);
+        }
+
+        [Fact]
+        public void The_craft_s_resources_list_stops_the_script_when_the_prediction_sent_none()
+        {
+            var session = new KosSession(new[]
+            {
+                Cpu("flight", "boot/r.ks", ("boot/r.ks", "print ship:resources:length.\n")),
+            }, null);
+
+            var stop = Assert.Single(Fly(session, 5), e => e.Kind == "error");
+            Assert.Equal("SHIP:RESOURCES is not in the prediction", stop.Text);
+        }
+
         [Theory]
         [InlineData("ship:liquidfuel", "SHIP:LIQUIDFUEL")]
         [InlineData("ship:thrust", "SHIP:THRUST")]

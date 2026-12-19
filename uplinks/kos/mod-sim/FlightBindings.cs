@@ -329,6 +329,7 @@ namespace Gonogo.KosUplink.Sim
             AddSuffix("STAGENUM", new Suffix<ScalarValue>(() => s.State.Stage));
             AddSuffix("THRUST", new Suffix<ScalarValue>(() => s.State.Thrust ?? throw FlightBindings.Unanswered("SHIP:THRUST")));
             AddSuffix("DRYMASS", new Suffix<ScalarValue>(() => s.State.DryMass ?? throw FlightBindings.Unanswered("SHIP:DRYMASS")));
+            AddSuffix("RESOURCES", new Suffix<ListValue>(() => ResourceEntry.List(() => s.State.CraftResources, "SHIP:RESOURCES")));
         }
 
         /* kOS reads any resource name as a SHIP suffix, the whole craft's units of it, and a resource the craft has none of as 0. */
@@ -401,6 +402,8 @@ namespace Gonogo.KosUplink.Sim
             this.s = s;
             AddSuffix("NUMBER", new Suffix<ScalarValue>(() => s.State.Stage));
             AddSuffix("READY", new Suffix<BooleanValue>(() => s.StageReady));
+            AddSuffix("RESOURCES", new Suffix<ListValue>(() => ResourceEntry.List(() => s.State.StageResources, "STAGE:RESOURCES")));
+            AddSuffix("RESOURCESLEX", new Suffix<Lexicon>(() => ResourceEntry.Lexicon(() => s.State.StageResources, "STAGE:RESOURCESLEX")));
         }
 
         /* kOS reads any resource name as a STAGE suffix, and a resource the stage has none of as 0. */
@@ -428,6 +431,54 @@ namespace Gonogo.KosUplink.Sim
             }
             throw FlightBindings.Unanswered($"STAGE:{suffixName.ToUpperInvariant()}");
         }
+    }
+
+    /// <summary>
+    /// One entry of a RESOURCES list or RESOURCESLEX lexicon. The prediction
+    /// sends an amount per resource and no capacity, so CAPACITY and every other
+    /// suffix stops the script naming it.
+    /// </summary>
+    sealed class ResourceEntry : Answered
+    {
+        readonly string name;
+        protected override string Path => "RESOURCE";
+
+        /* An entry a script holds in a variable reads the current state by name on every AMOUNT, as a kOS one does. */
+        ResourceEntry(string name, Func<Dictionary<string, double>?> source)
+        {
+            this.name = name;
+            AddSuffix("NAME", new Suffix<StringValue>(() => new StringValue(this.name)));
+            AddSuffix("AMOUNT", new Suffix<ScalarValue>(() =>
+            {
+                var now = source();
+                if (now != null)
+                {
+                    foreach (var kv in now)
+                    {
+                        if (string.Equals(kv.Key, this.name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return kv.Value;
+                        }
+                    }
+                }
+                return 0;
+            }));
+        }
+
+        public static ListValue List(Func<Dictionary<string, double>?> source, string path) =>
+            ListValue.CreateList((source() ?? throw FlightBindings.Unanswered(path)).Keys.Select(k => new ResourceEntry(k, source)));
+
+        public static Lexicon Lexicon(Func<Dictionary<string, double>?> source, string path)
+        {
+            var lex = new Lexicon();
+            foreach (var k in (source() ?? throw FlightBindings.Unanswered(path)).Keys)
+            {
+                lex.Add(new StringValue(k), new ResourceEntry(k, source));
+            }
+            return lex;
+        }
+
+        public override string ToString() => $"RESOURCE(\"{name}\")";
     }
 
     /// <summary>The body the craft is about, from the prediction's own figures for it.</summary>
