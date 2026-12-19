@@ -8,15 +8,17 @@ import type { KosSharedDoc } from "../dataSource/kosSharedDoc.js";
 import { type CheckScript, checkInGame, diagnosticDecorations, diagnosticTheme, isScript, ScriptChecker, setDiagnostics } from "./check.js";
 import { setOutsideMarks, setPresence, sharedDecorations } from "./decorations.js";
 import { editorTheme, kerboscript, kerboscriptHighlight } from "./kerboscript.js";
+import { notPredictedMarks } from "./notPredicted.js";
 
 /**
  * The editor's own extensions: kerboscript highlighting, the problems kOS's
  * compiler finds, the default, history and search keymaps, Tab to indent,
- * and Ctrl or Cmd+S to save.
+ * and Ctrl or Cmd+S to save. A kerboscript file also marks each read a
+ * Planning run of it cannot predict.
  * They live in the shared text's state, so `save` is read through a ref the
  * caller keeps current.
  */
-export function editorExtensions(save: { current: () => void }, label: string): Extension {
+export function editorExtensions(save: { current: () => void }, label: string, script = false): Extension {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -34,6 +36,7 @@ export function editorExtensions(save: { current: () => void }, label: string): 
     sharedDecorations,
     diagnosticDecorations,
     diagnosticTheme,
+    script ? notPredictedMarks : [],
     EditorView.contentAttributes.of({ "aria-label": label }),
     keymap.of([
       {

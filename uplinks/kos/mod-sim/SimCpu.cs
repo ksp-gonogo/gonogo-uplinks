@@ -85,6 +85,9 @@ namespace Gonogo.KosUplink.Sim
         string compiling = "";
         double lastT;
 
+        /// <summary>The objects this CPU's kOS reaches, for reading its bindings.</summary>
+        internal SimShared Shared => shared;
+
         public SimCpu(KosSession session, CpuSetup setup, Volume? archive)
         {
             Session = session;

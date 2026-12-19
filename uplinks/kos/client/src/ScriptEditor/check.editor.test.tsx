@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KosSharedDoc } from "../dataSource/kosSharedDoc.js";
 import { FakeKosUplink } from "../test/FakeKosUplink.js";
-import type { KosDiagnostic } from "./check.js";
+import { isScript, type KosDiagnostic } from "./check.js";
 import { CodeEditor, editorExtensions } from "./CodeEditor.js";
 
 describe("the Script Editor checking a script as it is typed", () => {
@@ -19,7 +19,7 @@ describe("the Script Editor checking a script as it is typed", () => {
   afterEach(() => FakeKosUplink.uninstall());
 
   async function open(path: string, check: (text: string) => Promise<readonly KosDiagnostic[]>) {
-    const doc = new KosSharedDoc(fake.client, path, "Mission Control", editorExtensions({ current: () => {} }, path));
+    const doc = new KosSharedDoc(fake.client, path, "Mission Control", editorExtensions({ current: () => {} }, path, isScript(path)));
     await doc.open();
     const { container, unmount } = render(<CodeEditor doc={doc} check={check} />);
     await act(async () => {});
@@ -64,6 +64,20 @@ describe("the Script Editor checking a script as it is typed", () => {
     await waitFor(() => expect(onChecked).toHaveBeenLastCalledWith(undefined));
     unmount();
     doc.close();
+  });
+
+  it("marks each read a Planning run cannot predict with a muted underline, and none in a file that is not kerboscript", async () => {
+    fake.archive.disk.set("sensors.ks", "print ship:altitude.\nprint ship:sensors:pres.\n");
+    fake.archive.disk.set("sensors.txt", "print ship:sensors:pres.\n");
+    const script = await open("sensors.ks", async () => []);
+    expect([...script.container.querySelectorAll(".cm-notPredicted")].map((m) => m.textContent)).toEqual(["ship:sensors"]);
+    script.unmount();
+    script.doc.close();
+
+    const notes = await open("sensors.txt", async () => []);
+    expect(notes.container.querySelector(".cm-notPredicted")).toBeNull();
+    notes.unmount();
+    notes.doc.close();
   });
 
   it("does not check a file that is not kerboscript", async () => {

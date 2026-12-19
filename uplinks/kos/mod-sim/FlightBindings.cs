@@ -197,6 +197,9 @@ namespace Gonogo.KosUplink.Sim
             }
         }
 
+        /// <summary>Every variable bound so far.</summary>
+        internal IEnumerable<BoundVariable> Variables => variables.Values;
+
         public void AddGetter(string name, BindingGetDlg dlg) => AddBoundVariable(name, dlg, null);
         public void AddGetter(IEnumerable<string> names, BindingGetDlg dlg) { foreach (var n in names) AddGetter(n, dlg); }
         public void AddSetter(string name, BindingSetDlg dlg) => AddBoundVariable(name, null, dlg);

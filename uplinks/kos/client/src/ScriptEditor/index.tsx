@@ -24,6 +24,7 @@ import type { KosDocEvent, KosDocPeer, KosTraceFrame } from "../__generated__/co
 import { isPickablePath, type KosArchiveEntry, KosArchiveClient } from "../dataSource/kosArchive.js";
 import { KOS_DOC_TOPIC, KosSharedDoc } from "../dataSource/kosSharedDoc.js";
 import { KOS } from "../uplink.js";
+import { isScript } from "./check.js";
 import { CodeEditor, editorExtensions } from "./CodeEditor.js";
 import { colourFor, setStopLine } from "./decorations.js";
 import { importsOf } from "./kerboscript.js";
@@ -202,7 +203,7 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   /** Joins the shared text of `path` over `link`, carrying over the unsent typing of the copy it replaces. */
   const joinDoc = useCallback(
     async (link: TelemetryClient, path: string, carry?: KosSharedDoc) => {
-      const doc = new KosSharedDoc(link, path, name, editorExtensions(saveRef, `${path}, shared with every screen`));
+      const doc = new KosSharedDoc(link, path, name, editorExtensions(saveRef, `${path}, shared with every screen`, isScript(path)));
       doc.onLinkLost(presence.clear);
       doc.onPushRefused((e) => setNotice({ tone: "warn", text: messageFor(e) }));
       doc.onRenamed((from, to) => {

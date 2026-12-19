@@ -685,7 +685,13 @@ export class KosRun implements PilotRun {
     return undefined;
   }
 
+  /* The same words as `notPredicted`, which an app that reads only this one ends the run on. */
   get cannotFollow(): string | undefined {
+    return this.notPredicted;
+  }
+
+  /* Where a script read what the prediction does not carry: the run ends there, flown up to it, with what comes after not known. */
+  get notPredicted(): string | undefined {
     return this.settled ? this.gap : undefined;
   }
 

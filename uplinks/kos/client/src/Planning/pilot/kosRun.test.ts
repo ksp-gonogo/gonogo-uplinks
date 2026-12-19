@@ -284,10 +284,12 @@ describe("a predicted run flown by the craft's kOS", () => {
 
     expect(run.step(state(0.02))).toMatchObject({ throttle: 1 });
     expect(run.cannotFollow).toBeUndefined();
+    expect(run.notPredicted).toBeUndefined();
     expect(run.step(state(0.04))).toMatchObject({ throttle: 1 });
     expect(run.cannotFollow).toBeUndefined();
     expect(run.step(state(0.06))).toMatchObject({ throttle: 0.5 });
     expect(run.cannotFollow).toBe("boot/launch.ks, line 4: SHIP:PARTSNAMED is not in the prediction");
+    expect(run.notPredicted).toBe(run.cannotFollow);
     expect(run.error).toBeUndefined();
     expect(run.events.at(-1)).toMatchObject({ kind: "error", t: 0.06 });
   });
