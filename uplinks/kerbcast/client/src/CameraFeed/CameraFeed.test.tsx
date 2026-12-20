@@ -1100,8 +1100,9 @@ describe("CameraFeed: empty state and status", () => {
       await ds.relayOffer({ sdp: "offer", cameras: [] }).catch(() => {});
     });
 
-    expect(screen.getByText(/sidecar at .*:8088 is unreachable/i)).toBeTruthy();
-    expect(screen.getByText(/BindAddress/)).toBeTruthy();
+    expect(
+      screen.getByText(/^NETWORK: KERBCAST UNREACHABLE AT .*:8088$/),
+    ).toBeTruthy();
     expect(screen.queryByText(/start a vessel with hullcam parts/i)).toBeNull();
   });
 
@@ -2043,7 +2044,7 @@ describe("CameraFeed: signal quality badge", () => {
 
     await waitFor(() => expect(headerText()).toContain("NO LINK"));
     expect(frameText()).toMatch(/starboard cam/i);
-    expect(frameText()).not.toContain("NO LINK");
+    expect(frameText()).toContain("SIGNAL: NO LINK");
     // The stale strength percentage is not shown alongside a lost link.
     expect(visibleText()).not.toContain("72%");
   });

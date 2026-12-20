@@ -802,6 +802,11 @@ export class KerbcastDataSource {
       : null;
   }
 
+  /** The address this screen reaches Kerbcast at, as `host:port`. */
+  sidecarAddress(): string {
+    return `${getGameHost()}:${this.cfg.port}`;
+  }
+
   /** Subscribe to changes of {@link readinessNote}; returns the unsubscribe. */
   onReadinessNoteChange(cb: () => void): () => void {
     return this.onSidecarReachabilityChange(cb);
