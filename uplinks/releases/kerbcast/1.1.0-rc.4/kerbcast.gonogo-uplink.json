@@ -1,0 +1,22 @@
+{
+  "id": "kerbcast",
+  "name": "Kerbcast",
+  "description": "Integrates Kerbcast's camera feeds into a Camera Feed widget, as well as EVA feeds for Crew Status and a docking camera in Rendezvous.",
+  "widgets": [
+    "camera-feed"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "kerbcast",
+    "builtAgainst": "1.13.0"
+  },
+  "version": "1.1.0-rc.4",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "7.0.0",
+  "contractMajor": 52,
+  "contractMinor": 14,
+  "bundleUrl": "kerbcast/kerbcast.client.js",
+  "integrity": "sha256-61194f76215ed21b60079d31f89d6628b04cd1eb237c48588c7bf58732d85de4",
+  "sdkVersion": "1.1.0-rc.60"
+}
