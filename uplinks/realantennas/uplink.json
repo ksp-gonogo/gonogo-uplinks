@@ -13,8 +13,8 @@
     "name": "RealAntennas",
     "tier": "ckan",
     "ckan": "RealAntennas",
-    "builtAgainst": "2.13.1.0",
-    "ckanVersion": "v2.13.1.0",
+    "builtAgainst": "2.13.0.0",
+    "ckanVersion": "v2.13.0.0",
     "channels": [
       {
         "ckan": "RealAntennas"
