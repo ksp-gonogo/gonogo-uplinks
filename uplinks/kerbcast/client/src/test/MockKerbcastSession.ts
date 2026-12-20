@@ -43,6 +43,12 @@ export interface MockKerbcastSession {
    */
   openChannel(): void;
   /**
+   * Close the control channel from the far end, as a sidecar or a media
+   * bridge closing the connection does, without moving the peer's connection
+   * state.
+   */
+  closeChannel(): void;
+  /**
    * Drive the peer's connection-state handler. Use `"connected"` for
    * the happy path, `"failed"` to test reconnect logic.
    */
@@ -59,6 +65,7 @@ export function createMockKerbcastSession(): MockKerbcastSession {
   const _sentMessages: string[] = [];
   let _channelOpenHandler: (() => void) | undefined;
   let _messageHandler: ((raw: string) => void) | undefined;
+  let _channelCloseHandler: (() => void) | undefined;
   let _stateHandler:
     | ((s: "disconnected" | "connecting" | "connected" | "failed") => void)
     | undefined;
@@ -73,7 +80,9 @@ export function createMockKerbcastSession(): MockKerbcastSession {
     onMessage: (h) => {
       _messageHandler = h;
     },
-    onClose: () => {},
+    onClose: (h) => {
+      _channelCloseHandler = h;
+    },
   };
 
   const peer: KerbcastPeer = {
@@ -113,6 +122,9 @@ export function createMockKerbcastSession(): MockKerbcastSession {
     },
     openChannel() {
       _channelOpenHandler?.();
+    },
+    closeChannel() {
+      _channelCloseHandler?.();
     },
     setState(s) {
       _stateHandler?.(s);

@@ -281,7 +281,19 @@ export class KeepaliveTransport implements KerbcastTransport {
       type?: string;
       content?: unknown;
     }) => void,
+    private readonly onControlClosed?: () => void,
   ) {}
+
+  private latest: { closed: boolean } | null = null;
+
+  /**
+   * Whether a data channel of the most recent peer has closed. The far end
+   * closing the connection closes its channels at once, while the connection
+   * itself can go on reading `connected` for some seconds.
+   */
+  controlClosed(): boolean {
+    return this.latest?.closed ?? false;
+  }
 
   encodedTransformPath(opts: KerbcastPeerOptions): EncodedTransformPath | null {
     return this.inner.encodedTransformPath?.(opts) ?? null;
@@ -292,8 +304,17 @@ export class KeepaliveTransport implements KerbcastTransport {
     opts?: KerbcastPeerOptions,
   ): KerbcastPeer {
     const peer = this.inner.createPeer(iceServers, opts);
+    const channels = { closed: false };
+    this.latest = channels;
     const wrapChannel = (ch: KerbcastDataChannel): KerbcastDataChannel => {
       let sdkHandler: ((raw: string) => void) | null = null;
+      let sdkClose: (() => void) | null = null;
+      ch.onClose(() => {
+        channels.closed = true;
+        sdkClose?.();
+        /* A peer that has been replaced closes its channels too, and that says nothing about the one in use. */
+        if (this.latest === channels) this.onControlClosed?.();
+      });
 
       // Install our ping filter on the inner channel immediately so
       // the test's captured.onMessage points at this filter, not the SDK.
@@ -322,7 +343,9 @@ export class KeepaliveTransport implements KerbcastTransport {
         onMessage: (h) => {
           sdkHandler = h;
         },
-        onClose: (h) => ch.onClose(h),
+        onClose: (h) => {
+          sdkClose = h;
+        },
       };
     };
 
@@ -451,6 +474,7 @@ export class KerbcastDataSource {
 
   private pingWatchdog: ReturnType<typeof setTimeout> | null = null;
   private lastPingAt: number | null = null;
+  private keepalive: KeepaliveTransport | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private disconnectedTimer: ReturnType<typeof setTimeout> | null = null;
   /** The instance number of the client a subscribe goes out on, which the peer state log names too. */
@@ -918,7 +942,9 @@ export class KerbcastDataSource {
         sendFn({ type: "pong" });
       },
       (msg) => this.observeSlotMessage(msg),
+      () => this.controlClosed(),
     );
+    this.keepalive = keepaliveTransport;
 
     // Capture the broker locally so the negotiate closure is stable across a
     // later rebuild and doesn't re-read `this.broker` after a teardown.
@@ -1430,12 +1456,50 @@ export class KerbcastDataSource {
     }, STATION_DISCONNECTED_MS);
   }
 
-  /** The station's link to the main screen came back: a bridge the peer rode on ended with the old link, so the peer is rebuilt now. */
+  /**
+   * The station's link to the main screen came back. The link carries only the
+   * offer and the answer, so a peer that is still connected is kept: it reaches
+   * the sidecar directly, or over a bridge that outlived a short loss. A bridge
+   * that ended with the old link closed its peer from the far end, which shows
+   * as a peer that is not connected or whose control channel has closed, and
+   * that peer is rebuilt now. So is one whose rebuild was already waiting to be
+   * tried again, since the link it needs is back.
+   */
   private linkReset(): void {
     if (!this.reconnectEnabled) return;
+    const rebuilding = this.reconnectTimer !== null;
+    if (
+      this.status === "connected" &&
+      !rebuilding &&
+      !this.keepalive?.controlClosed()
+    ) {
+      logger
+        .tag("kerbcast:reconnect")
+        .info("station link came back, the peer is still connected, keeping it");
+      return;
+    }
     logger
       .tag("kerbcast:reconnect")
-      .info("station link came back, rebuilding the peer");
+      .info("station link came back, rebuilding the peer", {
+        peerStatus: this.status,
+        controlClosed: this.keepalive?.controlClosed() ?? false,
+      });
+    this.clearTimers();
+    void this.attemptReconnect();
+  }
+
+  /**
+   * The control channel of the peer in use closed. On a station whose peer
+   * still reads `connected`, the far end closed the connection, which a bridge
+   * does when the station's link to the main screen ends, so the peer is
+   * rebuilt without waiting for the browser to call it `disconnected`.
+   */
+  private controlClosed(): void {
+    if (!this.broker || !this.reconnectEnabled) return;
+    if (this.status !== "connected") return;
+    logger
+      .tag("kerbcast:reconnect")
+      .warn("control channel closed on a connected station peer, rebuilding");
     this.clearTimers();
     void this.attemptReconnect();
   }

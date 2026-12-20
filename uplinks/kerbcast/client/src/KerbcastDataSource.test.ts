@@ -386,8 +386,8 @@ describe("KerbcastDataSource: keepalive + reconnect", () => {
     expect(relay).not.toHaveBeenCalled();
   });
 
-  it("a station opens a new camera connection within a few seconds of its link to the main screen coming back", async () => {
-    const session = createMockKerbcastSession();
+  /** A station source on `session`, with the calls its broker relayed and the link-return trigger. */
+  async function stationOn(session: ReturnType<typeof createMockKerbcastSession>) {
     const relay = vi.fn(async () => ({ sdp: "v=answer", cameras: [] }));
     let reset: () => void = () => {};
     const ds = makeTracked({ port: 1 }, session.transport);
@@ -399,14 +399,81 @@ describe("KerbcastDataSource: keepalive + reconnect", () => {
       },
     } as unknown as StationBroker);
     await ds.connect();
+    session.openChannel();
     session.setState("connected");
     relay.mockClear();
+    return { relay, linkReturns: () => reset() };
+  }
 
-    reset();
+  it("a station keeps a camera connection that is still connected when its link to the main screen comes back", async () => {
+    const session = createMockKerbcastSession();
+    const { relay, linkReturns } = await stationOn(session);
+
+    linkReturns();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
+      await vi.advanceTimersByTimeAsync(STATION_DISCONNECTED_MS * 2);
+    });
+    expect(relay).not.toHaveBeenCalled();
+    expect(session.closed).toBe(false);
+  });
+
+  it("a station opens a new camera connection at once when its link comes back and the old connection is not connected", async () => {
+    const session = createMockKerbcastSession();
+    const { relay, linkReturns } = await stationOn(session);
+    session.setState("disconnected");
+
+    linkReturns();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
     });
     expect(relay).toHaveBeenCalledWith("negotiate", expect.anything());
+  });
+
+  it("a station whose camera connection the far end closed while the link was down opens a new one at once when the link comes back", async () => {
+    const session = createMockKerbcastSession();
+    const { relay, linkReturns } = await stationOn(session);
+    /* The link is down, so the rebuild the close asks for cannot be relayed. */
+    relay.mockRejectedValueOnce(new Error("no link"));
+    session.closeChannel();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    relay.mockClear();
+
+    linkReturns();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(relay).toHaveBeenCalledWith("negotiate", expect.anything());
+  });
+
+  it("a station opens a new camera connection when the far end closes a connection that still reads connected", async () => {
+    const session = createMockKerbcastSession();
+    const { relay } = await stationOn(session);
+
+    session.closeChannel();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(relay).toHaveBeenCalledWith("negotiate", expect.anything());
+  });
+
+  it("a main screen's camera connection is left alone when its control channel closes", async () => {
+    const session = createMockKerbcastSession();
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(kerbcastFetchImpl());
+    const ds = makeTracked({ port: 1 }, session.transport);
+    await ds.connect();
+    session.openChannel();
+    session.setState("connected");
+    fetchSpy.mockClear();
+
+    session.closeChannel();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("a station with no camera connection opens none when its link comes back", async () => {
