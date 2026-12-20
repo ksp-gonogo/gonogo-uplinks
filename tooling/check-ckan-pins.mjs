@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * Checks that every CKAN-listed Uplink's `mod.ckanVersion` is exactly the
- * spelling CKAN lists for `mod.builtAgainst`:
+ * Checks that every CKAN-listed Uplink's `mod.ckanVersion`, the minimum
+ * release of the wrapped mod its package asks for, is in CKAN's own spelling
+ * and is never newer than `mod.builtAgainst`. It is the spelling CKAN lists
+ * for `builtAgainst` itself, or the same spelling of an older release the
+ * Uplink still works with:
  *
  *   check-ckan-pins.mjs [<uplink-dir-name>...]   default: every Uplink
  *
@@ -19,13 +22,49 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The problem with a declared ckanVersion against the spelling CKAN lists, or undefined when it is exact. */
-export function pinProblem(name, declared, listed) {
-  if (!declared) {
-    return `${name}: mod.ckanVersion is missing, CKAN lists the pin as ${listed}. Run \`node tooling/uplink-tools.mjs ${name} deps pin-ckan\``;
+/** CKAN's own spelling split into epoch, the `v` some releases carry, and the rest. */
+function spellingParts(spelling) {
+  const match = /^(?:(\d+):)?(v?)(.*)$/.exec(spelling);
+  return { epoch: match[1] ?? "0", v: match[2], rest: match[3] };
+}
+
+/** Negative when `a` is older than `b`, in the way CKAN compares the part after the epoch and `v`. */
+function compareRest(a, b) {
+  const chunks = (text) => text.match(/\d+|\D+/g) ?? [];
+  const x = chunks(a);
+  const y = chunks(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if (x[i] === undefined) return -1;
+    if (y[i] === undefined) return 1;
+    const numeric = /^\d/.test(x[i]) && /^\d/.test(y[i]);
+    if (numeric) {
+      const d = Number(x[i]) - Number(y[i]);
+      if (d !== 0) return d;
+    } else if (x[i] !== y[i]) {
+      return x[i] < y[i] ? -1 : 1;
+    }
   }
-  if (declared !== listed) {
-    return `${name}: mod.ckanVersion is ${declared}, CKAN lists the pin as ${listed}. Run \`node tooling/uplink-tools.mjs ${name} deps pin-ckan\``;
+  return 0;
+}
+
+/**
+ * The problem with a declared ckanVersion against the spelling CKAN lists for
+ * builtAgainst, or undefined when it is that spelling or an older release in
+ * the same spelling (same epoch, same `v`).
+ */
+export function pinProblem(name, declared, listed) {
+  const fix = `Run \`node tooling/uplink-tools.mjs ${name} deps pin-ckan\` for the spelling`;
+  if (!declared) {
+    return `${name}: mod.ckanVersion is missing, CKAN lists the pin as ${listed}. ${fix}`;
+  }
+  if (declared === listed) return undefined;
+  const a = spellingParts(declared);
+  const b = spellingParts(listed);
+  if (a.epoch !== b.epoch || a.v !== b.v) {
+    return `${name}: mod.ckanVersion is ${declared}, CKAN lists the pin as ${listed}. ${fix}`;
+  }
+  if (compareRest(a.rest, b.rest) > 0) {
+    return `${name}: mod.ckanVersion ${declared} is newer than the ${listed} the Uplink is built against, so it would refuse a player on a release it works with`;
   }
   return undefined;
 }

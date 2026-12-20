@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   applyCheck,
   branchOf,
+  decodeKeepingBom,
   existingFor,
   interfaceReview,
   issueBody,
@@ -297,3 +298,9 @@ test("a CKAN testing release says so in its title and body", () => {
   assert.match(body, /SCANsat 22\.1 is a testing release on CKAN/);
 });
 
+
+test("a fetched interface file keeps its byte order mark, so the vetted copy is the release's own bytes", () => {
+  const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('syntax = "proto2";\n')]);
+  assert.equal(Buffer.from(decodeKeepingBom(bytes.buffer), "utf8").subarray(0, 3).toString("hex"), "efbbbf");
+  assert.equal(decodeKeepingBom(new TextEncoder().encode("plain").buffer), "plain");
+});
