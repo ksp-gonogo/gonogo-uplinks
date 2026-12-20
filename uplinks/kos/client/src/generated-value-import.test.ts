@@ -35,11 +35,19 @@ describe("generated contract.ts: Value usage resolves to core", () => {
       /import\s*\{\s*Value,\s*Vec3Of\s*\}\s*from\s*['"]@ksp-gonogo\/sitrep-sdk['"]/,
     );
     /* The quantities this slice carries: the game time an Archive change or a
-       shared-text save happened at, and a processor's draw. */
+       shared-text save happened at, and a processor's draw with the least and
+       the most it can draw. */
     const uses = [...src.replace(/^import.*$/m, "").matchAll(/^\s*(\w+)\??:\s*(?:Value|Vec3Of)<"([\w/]+)">.*$/gm)].map(
       (m) => `${m[1]}:${m[2]}`,
     );
-    expect([...uses].sort()).toEqual(["at:ut", "rate:units/s", "ut:ut", "ut:ut"]);
+    expect([...uses].sort()).toEqual([
+      "at:ut",
+      "least:units/s",
+      "most:units/s",
+      "rate:units/s",
+      "ut:ut",
+      "ut:ut",
+    ]);
     for (const name of ["KosArchiveChange", "KosDocEvent"]) {
       const start = src.indexOf(`export interface ${name}\n`);
       const body = src.slice(start, src.indexOf("\n}", start));

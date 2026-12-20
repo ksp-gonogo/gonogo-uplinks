@@ -395,6 +395,14 @@
       "name": "KosProcessorDraw",
       "fields": [
         {
+          "name": "least",
+          "unit": "units/s"
+        },
+        {
+          "name": "most",
+          "unit": "units/s"
+        },
+        {
           "name": "on",
           "unit": "flag"
         },
@@ -405,6 +413,10 @@
         {
           "name": "rate",
           "unit": "units/s"
+        },
+        {
+          "name": "running",
+          "unit": "flag"
         }
       ]
     },

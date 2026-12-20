@@ -798,11 +798,33 @@ export interface KosProcessorDraw
 	*/
 	partId: string;
 	/**
-	* The charge the processor draws while it runs at the rate its part
-	* description states: its disk's standing cost and the cost of the
-	* instructions it is rated at.
+	* The charge the processor draws a second. On `kos.vessel.power` it is the
+	* mean of what kOS has charged the processor over the last minute or so of
+	* game time, and it changes only when that mean has moved by more than a fifth
+	* or a program starts or ends. On `kos.editor.power`, where no program runs,
+	* it is `KosProcessorDraw.most`. Never below `KosProcessorDraw.least` or above
+	* `KosProcessorDraw.most`.
 	*/
 	rate: Value<"units/s">;
+	/**
+	* The least the processor draws while it is switched on, which is what a
+	* processor running no program draws: its disk's standing cost and one
+	* instruction every physics step.
+	*/
+	least: Value<"units/s">;
+	/**
+	* The most the processor draws: its disk's standing cost and as many
+	* instructions every physics step as kOS's settings let a processor run. A
+	* physics step is longer under physics time warp, so the figure is lower
+	* there.
+	*/
+	most: Value<"units/s">;
+	/**
+	* Whether a program is running on the processor, including one that is
+	* waiting. False at the terminal's prompt, on `kos.editor.power`, and where
+	* kOS does not say.
+	*/
+	running: boolean;
 	/** Whether the processor is switched on. One that is off draws nothing. */
 	on: boolean;
 }

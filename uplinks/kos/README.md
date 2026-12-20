@@ -111,7 +111,7 @@ Edit kOS scripts in the Archive together: everyone can edit each file at the sam
 | `KosDocPeer` | `anchor` n/a, `clientId` id, `head` n/a, `name` text, `version` n/a |
 | `KosDocRegion` | `clash` flag, `from` n/a, `to` n/a |
 | `KosLogEntry` | `coreId` id, `requestId` id, `seq` n/a |
-| `KosProcessorDraw` | `on` flag, `partId` id, `rate` units/s |
+| `KosProcessorDraw` | `least` units/s, `most` units/s, `on` flag, `partId` id, `rate` units/s, `running` flag |
 | `KosRunResult` | `coreId` id, `dropped` n/a, `ended` flag, `error` text, `logged` n/a, `requestId` id, `trace` KosTraceFrame[] |
 | `KosScriptEnd` | `at` ut, `errorFile` text, `how` text, `line` n/a, `message` text, `script` text |
 | `KosScriptWait` | `actionGroups` n/a, `kind` text |

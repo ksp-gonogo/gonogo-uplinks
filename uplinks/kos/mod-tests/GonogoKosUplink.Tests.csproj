@@ -50,6 +50,7 @@
          directly). -->
     <Compile Include="..\mod\KosChannels.cs" />
     <Compile Include="..\mod\KosPowerBuilder.cs" />
+    <Compile Include="..\mod\KosDrawMeter.cs" />
     <Compile Include="..\mod\KosSimHost.cs" />
     <Compile Include="..\mod\KosSimSettings.cs" />
     <Compile Include="..\mod\KosVersionGuard.cs" />

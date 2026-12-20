@@ -736,7 +736,7 @@ namespace Gonogo.KosUplink
             return new PowerCapture
             {
                 Ut = snapshot.Ut,
-                Payload = KosPowerBuilder.Build(PowerRows(ship.parts, p => p.persistentId.ToString(CultureInfo.InvariantCulture))),
+                Payload = KosPowerBuilder.Build(PowerRows(ship.parts, p => p.persistentId.ToString(CultureInfo.InvariantCulture), null)),
             };
         }
 
@@ -752,7 +752,7 @@ namespace Gonogo.KosUplink
             return new PowerCapture
             {
                 Ut = snapshot.Ut,
-                Payload = KosPowerBuilder.Build(PowerRows(vessel.parts, p => p.flightID.ToString(CultureInfo.InvariantCulture))),
+                Payload = KosPowerBuilder.Build(PowerRows(vessel.parts, p => p.flightID.ToString(CultureInfo.InvariantCulture), snapshot.Ut)),
             };
         }
 
@@ -764,14 +764,21 @@ namespace Gonogo.KosUplink
             }
         }
 
+        private readonly Dictionary<string, KosDrawMeter> _drawMeters = new Dictionary<string, KosDrawMeter>();
+
         /*
-         * The rated figures are read by name, as kOS keeps them as private config
-         * fields: the draw its part description states is the disk's standing cost
-         * plus the cost of the instructions it rates the processor at.
+         * The cost figures are read by name, as kOS keeps them as config fields
+         * of its part module. In flight (a game time given) the draw is the one
+         * kOS reports having charged, and the physics step is the one it charges
+         * by, which physics time warp lengthens. In the editor nothing runs, so
+         * the draw is the most the processor can draw, which is also the figure
+         * kOS's own editor readout shows.
          */
-        private static List<Dictionary<string, object?>> PowerRows(IEnumerable<Part> parts, Func<Part, string> id)
+        private List<Dictionary<string, object?>> PowerRows(IEnumerable<Part> parts, Func<Part, string> id, double? flightUt)
         {
             var rows = new List<Dictionary<string, object?>>();
+            var step = flightUt == null ? Time.fixedDeltaTime : TimeWarp.fixedDeltaTime;
+            HashSet<string>? metered = flightUt == null ? null : new HashSet<string>();
             foreach (var part in parts)
             {
                 if (part?.Modules == null)
@@ -779,23 +786,75 @@ namespace Gonogo.KosUplink
                     continue;
                 }
 
+                var index = 0;
                 foreach (var processor in part.Modules.GetModules<kOSProcessor>())
                 {
-                    var rate = KosPowerBuilder.RatedDraw(
-                        Figure(processor, "diskSpace"),
-                        Figure(processor, "ECPerBytePerSecond"),
-                        Figure(processor, "ECPerInstruction"),
-                        Time.fixedDeltaTime);
-                    if (rate == null)
+                    var disk = Figure(processor, "diskSpace");
+                    var perByte = Figure(processor, "ECPerBytePerSecond");
+                    var perInstruction = Figure(processor, "ECPerInstruction");
+                    var least = KosPowerBuilder.LeastDraw(disk, perByte, perInstruction, step);
+                    var most = KosPowerBuilder.MostDraw(disk, perByte, perInstruction, SafeHouse.Config.InstructionsPerUpdate, step);
+                    var key = id(part) + ":" + index++.ToString(CultureInfo.InvariantCulture);
+                    if (least == null || most == null)
                     {
                         continue;
                     }
 
-                    rows.Add(KosPowerBuilder.Row(id(part), rate.Value, processor.ProcessorMode.ToString() != "OFF"));
+                    var mode = processor.ProcessorMode;
+                    if (flightUt == null)
+                    {
+                        rows.Add(KosPowerBuilder.Row(id(part), most.Value, least.Value, most.Value, false, mode != ProcessorModes.OFF));
+                        continue;
+                    }
+
+                    metered!.Add(key);
+                    if (!_drawMeters.TryGetValue(key, out var meter))
+                    {
+                        _drawMeters[key] = meter = new KosDrawMeter();
+                    }
+                    var running = mode == ProcessorModes.READY && ProgramRunning(processor);
+                    double rate;
+                    if (mode == ProcessorModes.READY)
+                    {
+                        rate = meter.Read(flightUt.Value, processor.RequiredPower, running);
+                    }
+                    else
+                    {
+                        // Off it draws nothing, and starved kOS reports a figure that is not a rate.
+                        meter.Reset();
+                        rate = least.Value;
+                    }
+                    rows.Add(KosPowerBuilder.Row(id(part), KosPowerBuilder.Within(rate, least.Value, most.Value), least.Value, most.Value, running, mode != ProcessorModes.OFF));
+                }
+            }
+
+            if (metered != null && _drawMeters.Count > metered.Count)
+            {
+                foreach (var gone in _drawMeters.Keys.Where(k => !metered.Contains(k)).ToList())
+                {
+                    _drawMeters.Remove(gone);
                 }
             }
 
             return rows;
+        }
+
+        /* A program, as against the terminal's own prompt, which kOS also runs as a context of the CPU. */
+        private bool ProgramRunning(kOSProcessor processor)
+        {
+            try
+            {
+                if (_scriptsField == null || !(_scriptsField.GetValue(processor) is kOS.SharedObjects shared) || !(shared.Cpu is kOS.Safe.Execution.CPU cpu))
+                {
+                    return false;
+                }
+                var context = cpu.GetCurrentContext();
+                return context != null && context != cpu.GetInterpreterContext();
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static double? Figure(PartModule module, string field)

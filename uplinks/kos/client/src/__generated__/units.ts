@@ -283,9 +283,12 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     seq: "n/a",
   },
   "KosProcessorDraw": {
+    least: "units/s",
+    most: "units/s",
     on: "flag",
     partId: "id",
     rate: "units/s",
+    running: "flag",
   },
   "KosProcessorInfo": {
     bootFilePath: "text",
