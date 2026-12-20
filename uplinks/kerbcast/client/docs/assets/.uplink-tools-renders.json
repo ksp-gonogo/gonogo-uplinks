@@ -10,5 +10,17 @@
   "camera-feed-steerable--mobile-9x8.png",
   "camera-feed-steerable-locked--default.png",
   "camera-feed-stick-hold--default.gif",
-  "docking-camera-behind-reticle--default.png"
+  "docking-camera-behind-reticle--default.png",
+  "feed-state-cannot-delay--default.png",
+  "feed-state-connecting--default.png",
+  "feed-state-kerbcast-unreachable--default.png",
+  "feed-state-live--default.png",
+  "feed-state-no-link--default.png",
+  "feed-state-no-power--default.png",
+  "feed-state-no-signal--default.png",
+  "feed-state-no-telemetry--default.png",
+  "feed-state-no-video-yet--default.png",
+  "feed-state-not-sending--default.png",
+  "feed-state-telemetry-late--default.png",
+  "feed-state-telemetry-late-playing--default.png"
 ]
