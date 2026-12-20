@@ -20,6 +20,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
 import { LostSignalStatic } from "../CameraFeed/LostSignalStatic.js";
 import { OnScreenOnly } from "../CameraFeed/OnScreenOnly.js";
+import { useDelayedKerbcastStream } from "../CameraFeed/useDelayedKerbcastStream.js";
 import { useReportFaceSize } from "../CameraFeed/useReportFaceSize.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
@@ -48,8 +49,9 @@ import { selectKerbalCamera } from "./selectKerbalCamera.js";
  * roster row keeps its size. That is an unavailable face, never an error, and
  * the live face replaces it as soon as a camera appears.
  *
- * A face is a picture from the craft, so it is carried by the craft's link as
- * a part camera's picture is: while `comms.link` reports no link, the roster
+ * A face is a picture from the craft, so it is delayed by the same one-way
+ * delay as a part camera's picture (`useDelayedKerbcastStream`) and carried by
+ * the craft's link as that picture is: while `comms.link` reports no link, the roster
  * cell shows the initial and an open spotlight shows the lost-signal static.
  */
 export function KerbcastAvatarAugment({
@@ -161,7 +163,12 @@ function FacecamAvatarFeed({
       }
       aria-label={`Spotlight ${crewName}'s ${isEva ? "EVA" : "seated"} face camera`}
     >
-      <KerbalFaceFeed flightId={flightId} showActions={false} reportSize={false}>
+      <KerbalFaceFeed
+        flightId={flightId}
+        showActions={false}
+        reportSize={false}
+        useStream={useDelayedKerbcastStream}
+      >
         {crewLocation && <LocationBadge isEva={isEva} corner="avatar" />}
       </KerbalFaceFeed>
     </TextButton>
@@ -199,7 +206,11 @@ function SpotlightFace({
     );
   }
   return (
-    <KerbalFaceFeed flightId={flightId} size={320}>
+    <KerbalFaceFeed
+      flightId={flightId}
+      size={320}
+      useStream={useDelayedKerbcastStream}
+    >
       {children}
     </KerbalFaceFeed>
   );

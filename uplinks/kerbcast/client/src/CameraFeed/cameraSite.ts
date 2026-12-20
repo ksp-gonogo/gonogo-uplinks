@@ -22,8 +22,9 @@ export function cameraTopic(flightId: number): string {
  * - `none`: no camera is displayed
  * - `pending`: the craft being flown's camera list has not been heard yet, so
  *   nothing says which craft the camera is on
- * - `active`: the camera is on the craft being flown, and rides the shared view
- *   clock
+ * - `active`: the camera is on the craft being flown, or is a kerbal's face
+ *   camera (which the craft's camera list never names), and rides the shared
+ *   view clock
  * - `ground`: the camera is a command camera at a ground station, which the
  *   camera feed releases against its own station's clock
  * - `elsewhere`: the camera is on another craft or at a ground station, and
@@ -88,6 +89,9 @@ export function useCameraSite(flightId: number | null): CameraSite {
   const isCommand = useKerbcastCameras().some(
     (c) => c.flightId === flightId && c.kind === CameraKind.Command,
   );
+  const isKerbal = useKerbcastCameras().some(
+    (c) => c.flightId === flightId && c.kind === CameraKind.Kerbal,
+  );
   const onActive =
     flightId === null || list === undefined
       ? undefined
@@ -100,6 +104,7 @@ export function useCameraSite(flightId: number | null): CameraSite {
 
   if (flightId === null) return { kind: "none" };
   if (isCommand) return { kind: "ground" };
+  if (isKerbal) return { kind: "active" };
   if (onActive === undefined) return { kind: "pending" };
   if (onActive) return { kind: "active" };
   return {
