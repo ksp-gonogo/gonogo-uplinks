@@ -10,7 +10,7 @@
   "mod": {
     "name": "Principia",
     "tier": "manual",
-    "builtAgainst": "2026110907-Lie",
+    "builtAgainst": "2026120901-Lindelöf",
     "channels": [{ "githubTags": "mockingbirdnest/Principia", "pattern": "^(?<order>\\d{10})-" }]
   },
   "ckanDepends": [{ "name": "Harmony2" }],

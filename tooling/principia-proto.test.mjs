@@ -11,7 +11,7 @@ const MODS = join(here, "../uplinks/principia/mod");
 
 test("the committed vetted copy is the pinned release's file", () => {
   const vetted = readFileSync(join(here, "../uplinks/principia/journal.proto"), "utf8");
-  assert.equal(vetted, tag("2026110907-Lie"));
+  assert.equal(vetted, tag("2026120901-Lindelöf"));
 });
 
 test("Lie to Lindelöf moves nothing the Uplink calls", () => {
