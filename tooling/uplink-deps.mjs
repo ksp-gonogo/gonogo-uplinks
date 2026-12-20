@@ -465,12 +465,7 @@ async function fetchRaw(url) {
   const headers = process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {};
   const response = await fetch(url, { headers });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return decodeKeepingBom(await response.arrayBuffer());
-}
-
-/** Text with a leading byte order mark kept, since `Response.text()` drops it and the vetted copy must equal the release's file byte for byte. */
-export function decodeKeepingBom(bytes) {
-  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  return response.text();
 }
 
 export async function main(argv) {

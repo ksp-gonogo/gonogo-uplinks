@@ -26,11 +26,11 @@ function releaseZip(gamedata, extra = []) {
   return zip;
 }
 
-test("an Uplink depends on its mod at the minimum it declares, and on Gonogo", () => {
+test("an Uplink depends on its mod at builtAgainst, and on Gonogo", () => {
   const kerbcast = readUplink("kerbcast");
   assert.deepEqual(internalCkan(kerbcast), {
     depends: [
-      { name: "Kerbcast", min_version: kerbcast.uplink.mod.ckanVersion },
+      { name: "Kerbcast", min_version: kerbcast.uplink.mod.builtAgainst },
       { name: "Gonogo", min_version: "1.1.0" },
     ],
   });
