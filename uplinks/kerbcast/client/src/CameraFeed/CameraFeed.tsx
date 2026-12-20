@@ -73,6 +73,7 @@ import {
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import {
+  drawsStatic,
   feedFault,
   NO_DECODER_LABEL,
   unreachableLabel,
@@ -100,8 +101,10 @@ import {
   useDelayedKerbcastStream,
   useDelayedPlaybackStatus,
 } from "./useDelayedKerbcastStream.js";
+import { HeldFrame, useHeldFrame } from "./HeldFrame.js";
 import { LostSignalStatic } from "./LostSignalStatic.js";
 import { useFeedBindProbe } from "./useFeedBindProbe.js";
+import { useFeedRateMeter } from "./useFeedRateMeter.js";
 import { useFeedStallWatch } from "./useFeedStallWatch.js";
 import { useCraftPowerLost } from "./useCraftPowerLost.js";
 import { useFeedSignal } from "./useFeedSignal.js";
@@ -605,6 +608,7 @@ function CameraFeedBody({
     showsStream,
   );
   useFeedStallWatch(effectiveFlightId, overlayWrapEl, playoutStatus.kind);
+  useFeedRateMeter(effectiveFlightId, activeCamera);
   /*
    * With no link, or no power on the craft the camera is part of, the SDK's own
    * static is speckle over the live frame, so the picture still shows through
@@ -704,6 +708,11 @@ function CameraFeedBody({
   const [focusWithin, setFocusWithin] = useState(false);
   const controlsRevealed = pointerOver || focusWithin;
   const reduceMotion = usePrefersReducedMotion();
+  const heldFrame = useHeldFrame(
+    effectiveFlightId,
+    overlayWrapEl,
+    feedSignal === null && !covered && unavailableReason === null,
+  );
   const onFeedBlur = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
     // A blur fires on every hop BETWEEN two controls in the cluster too, so the
     // reveal only ends when focus has actually left the feed.
@@ -736,6 +745,20 @@ function CameraFeedBody({
     delaySeconds: aimOneWay?.magnitude ?? 0,
     ...measured,
   });
+  /*
+   * Static is the picture of a cause inside the game. For any other fault the
+   * SDK holds the last decoded frame still instead, and where the video has no
+   * source at all the last frame copied aside is drawn in its place.
+   */
+  const inGameFault = drawsStatic(fault);
+  const holdsLastFrame =
+    fault !== null &&
+    !inGameFault &&
+    !covered &&
+    unavailableReason === null &&
+    feedSignal === "none" &&
+    heldFrame.held &&
+    heldFrame.frame !== null;
   const emptyLabel =
     sidecarNote === null
       ? null
@@ -849,6 +872,7 @@ function CameraFeedBody({
                     ref={feedRef}
                     targetBracketOverlay={bracketOverlay}
                     useStream={useDelayedKerbcastStream}
+                    showStatic={inGameFault && !reduceMotion}
                     frameless
                     flightId={requested}
                     cameraFilter={pickerFilter}
@@ -931,6 +955,9 @@ function CameraFeedBody({
                         frame={feedSize}
                       />
                     </div>
+                  )}
+                  {holdsLastFrame && heldFrame.frame && (
+                    <HeldFrame frame={heldFrame.frame} />
                   )}
                   {covered && !unavailableReason && <LostSignalStatic />}
                   {fault && (
