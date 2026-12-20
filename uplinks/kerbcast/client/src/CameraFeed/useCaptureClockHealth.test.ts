@@ -2,20 +2,21 @@ import type { FrameStamp, FrameStampFeed } from "@ksp-gonogo/sitrep-sdk/media";
 import { act, renderHook } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AHEAD_HOLD_MS,
   type CaptureClockHealthInput,
   useCaptureClockHealth,
 } from "./useCaptureClockHealth.js";
 
 let nowMs = 0;
 
-/* The screen's view clock as the delay sees it: a game present the test moves, and a frame callback the test fires. */
+/* The screen's view clock as the delay sees it: a game present the test moves, a timeline epoch a revert raises, and a frame callback the test fires. */
 function fakeView(present: number | null) {
   let ut = present;
+  let epoch = 4;
   const frames = new Set<(viewUt: number) => void>();
   const view = {
     confirmedEdgeUt: () => (ut ?? 0) - 2,
     ...(present === null ? {} : { utNowEstimate: () => ut ?? 0 }),
+    snapshot: () => ({ epoch, maxSampleUt: (ut ?? 0) - 2, delaySeconds: 0, warpRate: 1, slackSeconds: 0 }),
     onFrame(cb: (viewUt: number) => void) {
       frames.add(cb);
       return () => frames.delete(cb);
@@ -25,6 +26,11 @@ function fakeView(present: number | null) {
     view,
     setPresent(next: number) {
       ut = next;
+    },
+    /* A revert or quickload: the game's present moves to `next` on a new timeline. */
+    revertTo(next: number) {
+      ut = next;
+      epoch++;
     },
     /* Advances wall time by `ms` in frames of 100 ms, the game present with it at 1x. */
     run(ms: number) {
@@ -110,7 +116,7 @@ describe("useCaptureClockHealth", () => {
     const { result } = setup({ flightId: 767722819, view: clock.view, captureUt: 549, epoch: 0, warpRate: 1, frameStamps: stamps.feed });
     stamps.send(549, 0);
     clock.run(500);
-    clock.setPresent(549 - 124);
+    clock.revertTo(549 - 124);
     clock.run(100);
     expect(result.current.stale).toBe(true);
     expect(result.current.resets).toBe(1);
@@ -127,7 +133,7 @@ describe("useCaptureClockHealth", () => {
     clock.run(500);
     expect(result.current.stale).toBe(false);
 
-    clock.setPresent(419);
+    clock.revertTo(419);
     clock.run(100);
     expect(result.current.stale).toBe(true);
     expect(result.current.resets).toBe(1);
@@ -143,7 +149,7 @@ describe("useCaptureClockHealth", () => {
     const { result } = setup({ flightId: 7, view: clock.view, captureUt: 549, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
     stamps.send(549);
     clock.run(200);
-    clock.setPresent(419);
+    clock.revertTo(419);
     clock.run(100);
     expect(result.current.stale).toBe(true);
     stamps.send(550);
@@ -155,7 +161,7 @@ describe("useCaptureClockHealth", () => {
     const clock = fakeView(549);
     const { result, rerender } = setup({ flightId: 7, view: clock.view, captureUt: 549, epoch: 1, warpRate: 1, frameStamps: undefined });
     clock.run(200);
-    clock.setPresent(419);
+    clock.revertTo(419);
     clock.run(100);
     expect(result.current.stale).toBe(true);
     rerender({ flightId: 7, view: clock.view, captureUt: 549.5, epoch: 1, warpRate: 1, frameStamps: undefined });
@@ -164,36 +170,58 @@ describe("useCaptureClockHealth", () => {
     expect(result.current.stale).toBe(false);
   });
 
-  it("stops trusting a clock whose frames stay dated far ahead of the game, but not before the hold", () => {
+  it("keeps trusting a clock whose frames stay dated far ahead of the game on one timeline", () => {
     const clock = fakeView(1000);
     const stamps = stampFeed();
     const { result } = setup({ flightId: 7, view: clock.view, captureUt: 1130, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
-    stamps.send(1130);
-    clock.run(AHEAD_HOLD_MS - 600);
-    expect(result.current.stale).toBe(false);
-    clock.run(1200);
-    expect(result.current.stale).toBe(true);
-  });
-
-  it("lets a short run of frames dated ahead pass", () => {
-    const clock = fakeView(1000);
-    const stamps = stampFeed();
-    const { result } = setup({ flightId: 7, view: clock.view, captureUt: 1000, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
-    stamps.send(1130);
-    clock.run(1500);
-    stamps.send(1001.5);
-    clock.run(AHEAD_HOLD_MS);
+    for (let i = 0; i < 20; i++) {
+      stamps.send(1130 + i);
+      clock.run(1000);
+    }
     expect(result.current.stale).toBe(false);
     expect(result.current.resets).toBe(0);
   });
 
-  it("ignores the game stepping back by less than a second", () => {
-    const clock = fakeView(1000);
-    const { result } = setup({ flightId: 7, view: clock.view, captureUt: 1000, epoch: 1, warpRate: 1, frameStamps: undefined });
+  it("keeps trusting it when the game's present steps back on one timeline with frames dated ahead", () => {
+    const clock = fakeView(9415.09);
+    const stamps = stampFeed();
+    const { result } = setup({ flightId: 7, view: clock.view, captureUt: 9443, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
+    stamps.send(9443.5);
     clock.run(200);
-    clock.setPresent(999.6);
+    clock.setPresent(9401.29);
     clock.run(200);
     expect(result.current.stale).toBe(false);
+    expect(result.current.resets).toBe(0);
+  });
+
+  it("keeps trusting it across a new timeline that the camera's frames are already on", () => {
+    const clock = fakeView(1000);
+    const stamps = stampFeed();
+    const { result } = setup({ flightId: 7, view: clock.view, captureUt: 1000, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
+    stamps.send(1000.2);
+    clock.run(200);
+    clock.revertTo(1000.4);
+    clock.run(200);
+    expect(result.current.stale).toBe(false);
+    expect(result.current.resets).toBe(0);
+  });
+
+  it("judges a stamp against the view clock the feed uses now, not the one it was subscribed under", () => {
+    const first = fakeView(549);
+    const second = fakeView(549);
+    const stamps = stampFeed();
+    const props = { flightId: 7, captureUt: 549, epoch: 1, warpRate: 1, frameStamps: stamps.feed };
+    const { result, rerender } = setup({ ...props, view: first.view });
+    rerender({ ...props, view: second.view });
+    stamps.send(549);
+    second.run(200);
+    second.revertTo(419);
+    second.run(100);
+    expect(result.current.stale).toBe(true);
+    /* A stamp from before the revert: on time by the first clock, 131 s ahead by the second. */
+    stamps.send(550);
+    expect(result.current.stale).toBe(true);
+    expect(result.current.resets).toBe(1);
   });
 
   it("judges nothing on a screen that does not know the game's present", () => {
@@ -201,7 +229,19 @@ describe("useCaptureClockHealth", () => {
     const stamps = stampFeed();
     const { result } = setup({ flightId: 7, view: clock.view, captureUt: 5000, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
     stamps.send(5000);
-    clock.run(AHEAD_HOLD_MS + 1000);
+    clock.run(4000);
+    expect(result.current.stale).toBe(false);
+  });
+
+  it("judges nothing against a view clock that reports no timeline", () => {
+    const clock = fakeView(549);
+    const { snapshot: _snapshot, ...view } = clock.view;
+    const stamps = stampFeed();
+    const { result } = setup({ flightId: 7, view, captureUt: 549, epoch: 1, warpRate: 1, frameStamps: stamps.feed });
+    stamps.send(549);
+    clock.run(200);
+    clock.revertTo(419);
+    clock.run(200);
     expect(result.current.stale).toBe(false);
   });
 

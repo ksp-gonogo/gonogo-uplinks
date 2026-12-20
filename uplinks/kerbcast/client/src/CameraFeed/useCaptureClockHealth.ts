@@ -3,22 +3,17 @@ import { logger } from "@ksp-gonogo/sitrep-sdk";
 import {
   type FrameStampFeed,
   interpolateCaptureUt,
+  type SnapshottableDelayClock,
 } from "@ksp-gonogo/sitrep-sdk/media";
 import { useEffect, useRef, useState } from "react";
 
 const log = logger.tag("kerbcast:frame-delay");
 
-/** How far back, in game seconds, the game's present may step before the camera's clock is no longer trusted. */
-export const PRESENT_STEP_BACK_SECONDS = 1;
+/** How far ahead of the game's present, in wall seconds, a frame may be dated after a revert before the camera's clock is no longer trusted. */
+export const REVERT_AHEAD_SECONDS = 1;
 
-/** How far ahead of the game's present, in wall seconds, a frame may be dated before the camera's clock is no longer trusted. */
+/** How far ahead of the game's present, in wall seconds, a frame may be dated for a distrusted camera clock to be trusted again. */
 export const AHEAD_LIMIT_SECONDS = 10;
-
-/** How long frames must stay dated beyond {@link AHEAD_LIMIT_SECONDS} before the camera's clock is no longer trusted. */
-export const AHEAD_HOLD_MS = 3000;
-
-/** How often, in wall milliseconds, the dating of frames is compared with the game's present. */
-const AHEAD_CHECK_MS = 500;
 
 /**
  * What the delay log line says about a camera and its capture clock: the
@@ -47,18 +42,24 @@ export interface CaptureClockHealthInput {
 
 /**
  * Whether one camera's capture clock can still date its frames against the
- * screen's view clock. It stops being trusted when the game's present steps
- * back by more than {@link PRESENT_STEP_BACK_SECONDS} while the frames are still
- * dated ahead of that new present (a revert or quickload the camera's clock has
- * not followed yet; the estimate refitting to a sample is not one), or when frames have been dated more
- * than {@link AHEAD_LIMIT_SECONDS} ahead of the game's present for
- * {@link AHEAD_HOLD_MS}. It is trusted again once the source frames are dated
- * from (the per-frame stamps when the sidecar sends them, else the clock
- * samples) delivers a time after that which is not ahead of the present.
- * `resets` goes up each time the clock stops being trusted, for the caller to flush
- * its delay buffer with, and each change either way is logged under `kerbcast:frame-delay`. `facts`
- * is read once per delay log line and counts stamps since the previous read.
- * Used by the camera feed's delayed stream.
+ * screen's view clock. It stops being trusted when the view clock moves to a
+ * new timeline (a revert or a quickload, which raises the epoch its
+ * `snapshot()` reports) while the frames are still dated more than
+ * {@link REVERT_AHEAD_SECONDS} ahead of the new present, which is a camera
+ * whose clock has not followed the revert yet. It is trusted again once the
+ * source frames are dated from (the per-frame stamps when the sidecar sends
+ * them, else the clock samples) delivers a time after that which is no more
+ * than {@link AHEAD_LIMIT_SECONDS} ahead of the present. `resets` goes up each
+ * time the clock stops being trusted, for the caller to flush its delay buffer
+ * with, and each change either way is logged under `kerbcast:frame-delay`.
+ * `facts` is read once per delay log line and counts stamps since the previous
+ * read. Used by the camera feed's delayed stream.
+ *
+ * Frames dated ahead of the present on one timeline are never a reason to
+ * distrust the clock, however far ahead: that is telemetry reaching the screen
+ * late, and the delay holds those frames until the telemetry catches up. A view
+ * clock with no `snapshot()` reports no timeline, so nothing is judged against
+ * it.
  */
 export function useCaptureClockHealth(input: CaptureClockHealthInput): {
   stale: boolean;
@@ -76,10 +77,15 @@ export function useCaptureClockHealth(input: CaptureClockHealthInput): {
   const stampCount = useRef(0);
   const staleSince = useRef<number | null>(null);
 
+  /* Every reading goes through this, so a listener subscribed under one view clock judges against the one the feed uses now. */
+  const viewNow = useRef(view);
+  viewNow.current = view;
+
   const presentUt = (): number | null => {
-    if (!view) return null;
-    const estimate = (view as { utNowEstimate?: () => number }).utNowEstimate;
-    return typeof estimate === "function" ? estimate.call(view) : null;
+    const current = viewNow.current;
+    if (!current) return null;
+    const estimate = (current as { utNowEstimate?: () => number }).utNowEstimate;
+    return typeof estimate === "function" ? estimate.call(current) : null;
   };
 
   /* Wall seconds `ut` lies ahead of the game's present, or null when the present is not known. */
@@ -139,35 +145,22 @@ export function useCaptureClockHealth(input: CaptureClockHealthInput): {
 
   useEffect(() => {
     if (!view) return;
-    let lastPresent: number | null = null;
-    let lastCheck = 0;
-    let aheadFrom: number | null = null;
+    const snapshot = (view as Partial<SnapshottableDelayClock>).snapshot;
+    if (typeof snapshot !== "function") return;
+    /* The timeline the clock was last seen on, once it has a sample: the epoch
+       a clock starts with is a placeholder its first sample replaces. */
+    let timeline: number | null = null;
     return view.onFrame(() => {
+      const { epoch: now, maxSampleUt } = snapshot.call(view);
+      if (!Number.isFinite(maxSampleUt)) return;
+      const before = timeline;
+      timeline = now;
+      if (before === null || now <= before) return;
       const present = presentUt();
-      if (present === null) return;
-      if (lastPresent !== null && present < lastPresent - PRESENT_STEP_BACK_SECONDS) {
-        /* The estimate refitting to a sample is not a revert: the camera's own dating
-           stays with the new present. Only a dating that is still ahead of it is. */
-        const ut = datingUt(performance.now());
-        const ahead = ut === null ? null : aheadSeconds(ut);
-        if (ahead !== null && ahead > PRESENT_STEP_BACK_SECONDS) {
-          enter("the game clock stepped back", { from: lastPresent, to: present });
-        }
-      }
-      lastPresent = present;
-      const now = performance.now();
-      if (now - lastCheck < AHEAD_CHECK_MS) return;
-      lastCheck = now;
-      const ut = datingUt(now);
+      const ut = datingUt(performance.now());
       const ahead = ut === null ? null : aheadSeconds(ut);
-      if (ahead === null || ahead <= AHEAD_LIMIT_SECONDS) {
-        aheadFrom = null;
-        return;
-      }
-      aheadFrom ??= now;
-      if (now - aheadFrom >= AHEAD_HOLD_MS) {
-        enter("frames are dated ahead of the game", { present, datedAt: ut, aheadSeconds: Math.round(ahead) });
-      }
+      if (ahead === null || ahead <= REVERT_AHEAD_SECONDS) return;
+      enter("the game moved to a new timeline", { present, datedAt: ut, fromEpoch: before, toEpoch: now });
     });
   }, [view]);
 
