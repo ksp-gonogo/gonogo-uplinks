@@ -31,6 +31,15 @@ export interface CaptureClockFacts {
   clockStale: boolean;
 }
 
+/**
+ * Wall seconds the game time `ut` lies ahead of the game time `present`, at
+ * time warp `warpRate`. Used by the capture clock check and by the Camera
+ * Feed's measure of how late telemetry is.
+ */
+export function wallSecondsAhead(ut: number, present: number, warpRate: number): number {
+  return (ut - present) / Math.max(warpRate || 1, 1);
+}
+
 export interface CaptureClockHealthInput {
   flightId: number | null;
   view: DelayClockLike | undefined;
@@ -92,7 +101,7 @@ export function useCaptureClockHealth(input: CaptureClockHealthInput): {
   const aheadSeconds = (ut: number): number | null => {
     const present = presentUt();
     if (present === null) return null;
-    return (ut - present) / Math.max(latest.current.warpRate || 1, 1);
+    return wallSecondsAhead(ut, present, latest.current.warpRate);
   };
 
   /* The UT the next frame would be dated with, from the source the delay dates frames by. */
