@@ -23,14 +23,14 @@
       "text": "497abb31"
     },
     "camera-feed-other-craft-no-link--default.png": {
-      "hash": "f3f1bf8bbaac6723",
-      "elements": 64,
-      "text": "fedf05fb"
+      "hash": "cd342f6b44dfeabf",
+      "elements": 62,
+      "text": "6157281a"
     },
     "camera-feed-other-craft-unplaced--default.png": {
-      "hash": "9bfe3f4c3e70df13",
-      "elements": 64,
-      "text": "fedf05fb"
+      "hash": "84eddc42d6a84b92",
+      "elements": 62,
+      "text": "6157281a"
     },
     "camera-feed-steerable--default.png": {
       "hash": "b5f42ddfb042b628",
@@ -61,66 +61,6 @@
       "hash": "ad56d5f4127972e1",
       "elements": 76,
       "text": "7492c75f"
-    },
-    "feed-state-cannot-delay--default.png": {
-      "hash": "315552dc7ac0a430",
-      "elements": 53,
-      "text": "6a6dd40f"
-    },
-    "feed-state-connecting--default.png": {
-      "hash": "ab6a3bf1831c4fb9",
-      "elements": 53,
-      "text": "2c3873f3"
-    },
-    "feed-state-kerbcast-unreachable--default.png": {
-      "hash": "f139abb7b9bb79c6",
-      "elements": 31,
-      "text": "9d618512"
-    },
-    "feed-state-live--default.png": {
-      "hash": "358dfd5555cc2f01",
-      "elements": 51,
-      "text": "77007f60"
-    },
-    "feed-state-no-link--default.png": {
-      "hash": "66456a8548f81454",
-      "elements": 54,
-      "text": "09b90043"
-    },
-    "feed-state-no-power--default.png": {
-      "hash": "fae00e246a087842",
-      "elements": 54,
-      "text": "8a6e7408"
-    },
-    "feed-state-no-signal--default.png": {
-      "hash": "336d648e4008645d",
-      "elements": 58,
-      "text": "4bd3dfa1"
-    },
-    "feed-state-no-telemetry--default.png": {
-      "hash": "f7a3239e29c8daee",
-      "elements": 52,
-      "text": "3ef92e5d"
-    },
-    "feed-state-no-video-yet--default.png": {
-      "hash": "1e09cfc417b5e48a",
-      "elements": 52,
-      "text": "04a210f3"
-    },
-    "feed-state-not-sending--default.png": {
-      "hash": "f005bc3b571df1bb",
-      "elements": 60,
-      "text": "b10b7a87"
-    },
-    "feed-state-telemetry-late--default.png": {
-      "hash": "5c5d1fe1c599cf6a",
-      "elements": 60,
-      "text": "24bdae81"
-    },
-    "feed-state-telemetry-late-playing--default.png": {
-      "hash": "7339a12f83bf3b9e",
-      "elements": 53,
-      "text": "28fa140c"
     }
   }
 }

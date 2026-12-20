@@ -60,10 +60,7 @@ import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useReacquiring } from "../hooks/useReacquiring.js";
 import { useSidecarNote } from "../hooks/useSidecarNote.js";
 import { useSourceStatus } from "../hooks/useSourceStatus.js";
-import {
-  type KerbcastDataSource,
-  NO_H264_MESSAGE,
-} from "../KerbcastDataSource.js";
+import type { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { resolveCameraLink } from "./cameraLink.js";
 import { AimQueue, withDelayedAim } from "./delayedAim.js";
 import { groundBracketOverlay } from "./groundBracketOverlay.js";
@@ -72,13 +69,7 @@ import {
   useGroundCameraClock,
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
-import {
-  feedFault,
-  NO_DECODER_LABEL,
-  unreachableLabel,
-} from "./feedFault.js";
 import { FEED_LOADING_TEXT, feedLoading } from "./feedLoading.js";
-import { useFeedFaultFacts } from "./useFeedFaultFacts.js";
 import { OnScreenOnly } from "./OnScreenOnly.js";
 import { LostCameraMenu } from "./LostCameraMenu.js";
 import {
@@ -590,13 +581,7 @@ function CameraFeedBody({
 
   // ---- Delayed camera control gate ----
   const sidecarNote = useSidecarNote();
-  const sourceStatus = useSourceStatus();
-  const loading = feedLoading(sourceStatus, sidecarNote);
-  const measured = useFeedFaultFacts(
-    effectiveFlightId,
-    dsClient ?? null,
-    useViewClockOptional(),
-  );
+  const loading = feedLoading(useSourceStatus(), sidecarNote);
   const reacquiring = useReacquiring(effectiveFlightId);
   useFeedBindProbe(
     effectiveFlightId,
@@ -724,39 +709,12 @@ function CameraFeedBody({
   // The signal delay is the dashboard header's, not a badge here. The badge
   // describes the downlink of the feed on screen, so with no camera to show
   // (the feed reads "No camera feeds") there is no signal to report.
-  const fault = feedFault({
-    cannotDelay: unavailableReason !== null,
-    linkLost,
-    powerLost,
-    reacquiring,
-    picture: feedSignal,
-    status: sourceStatus,
-    telemetryHeard: site.kind !== "pending",
-    cameraListed: cameras.some((c) => c.flightId === effectiveFlightId),
-    delaySeconds: aimOneWay?.magnitude ?? 0,
-    ...measured,
-  });
-  const emptyLabel =
-    sidecarNote === null
-      ? null
-      : sidecarNote === NO_H264_MESSAGE
-        ? NO_DECODER_LABEL
-        : unreachableLabel(
-            getUplinkHandle<KerbcastDataSource>("kerbcast")?.sidecarAddress() ??
-              "",
-          );
   const qualityBadge =
     effectiveFlightId === null
       ? null
       : site.kind === "elsewhere"
         ? describeSiteLink(site)
         : describeSignalQuality(commConnected, signalStrength);
-  const headerBadges: PanelBadge[] = [
-    ...(feedSignal === "stalled" && !covered && fault?.side !== "signal"
-      ? [STALE_BADGE]
-      : []),
-    ...(qualityBadge ? [qualityBadge] : []),
-  ];
 
   // Delayed camera control. `currentMode` (derived above, where the
   // serial-input handlers also read it) maps null → "no-path" (never coerce to
@@ -814,7 +772,7 @@ function CameraFeedBody({
     <KerbcastProvider client={client} subscriptions={subscriptions}>
       <Panel
         panelTitle="Camera Feed"
-        panelBadges={headerBadges.length > 0 ? headerBadges : undefined}
+        panelBadges={qualityBadge ? [qualityBadge] : undefined}
         panelAside={
           <LostCameraMenu
             cameras={cameras.filter(
@@ -861,8 +819,8 @@ function CameraFeedBody({
                     onDisplayedCameraChange={onDisplayedCameraChange}
                     showDebugInfo={showDebugInfo}
                     emptyMessage={
-                      emptyLabel ??
-                      (loading ? FEED_LOADING_TEXT : undefined)
+                      sidecarNote ??
+                      (loading ? FEED_LOADING_TEXT.empty : undefined)
                     }
                     enableFullscreen
                     enablePictureInPicture
@@ -933,19 +891,44 @@ function CameraFeedBody({
                     </div>
                   )}
                   {covered && !unavailableReason && <LostSignalStatic />}
-                  {fault && (
+                  {reacquiring && !covered && !unavailableReason && (
                     <div
                       role="status"
                       aria-live="polite"
-                      style={
-                        unavailableReason
-                          ? FEED_UNAVAILABLE_STYLE
-                          : covered
-                            ? FEED_SIGNAL_ON_STATIC_STYLE
-                            : FEED_SIGNAL_STYLE
-                      }
+                      style={FEED_SIGNAL_STYLE}
                     >
-                      <Badge tone={fault.tone}>{fault.label}</Badge>
+                      <Badge tone="info">RE-ACQUIRING CAMERA</Badge>
+                    </div>
+                  )}
+                  {feedSignal && !reacquiring && !covered && !unavailableReason && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      style={FEED_SIGNAL_STYLE}
+                    >
+                      {loading ? (
+                        <Badge tone="info">
+                          {FEED_LOADING_TEXT.badge}
+                        </Badge>
+                      ) : (
+                        <Badge tone={feedSignal === "none" ? "info" : "warn"}>
+                          {feedSignal === "none" ? "NO CAMERA" : "FEED STALLED"}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+                  {unavailableReason && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      style={FEED_UNAVAILABLE_STYLE}
+                    >
+                      <Badge tone="nogo" aria-label="Delayed feed unavailable">
+                        DELAYED FEED UNAVAILABLE
+                      </Badge>
+                      <span style={FEED_UNAVAILABLE_REASON_STYLE}>
+                        {unavailableReason}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1158,14 +1141,6 @@ const FEED_SETPOINT_STYLE: CSSProperties = {
 // dark background + centred reason IS the "no signal" visual language this
 // package already uses for a disconnected feed, reused for the "can't
 // delay" case rather than invented fresh.
-/** The header badge of a picture that has stopped updating. */
-const STALE_BADGE: PanelBadge = {
-  id: "feed-stale",
-  label: "STALE",
-  tone: "warn",
-  title: "The picture has stopped updating",
-};
-
 const FEED_SIGNAL_STYLE: CSSProperties = {
   position: "absolute",
   top: "var(--gutter-overlay)",
@@ -1174,14 +1149,6 @@ const FEED_SIGNAL_STYLE: CSSProperties = {
   // the delayed controls: it is a label, not a scrim.
   zIndex: 3,
   pointerEvents: "none",
-};
-
-/* Over the static the label needs a solid ground of its own to be read. */
-const FEED_SIGNAL_ON_STATIC_STYLE: CSSProperties = {
-  ...FEED_SIGNAL_STYLE,
-  display: "flex",
-  borderRadius: "999px",
-  background: "#000",
 };
 
 const FEED_UNAVAILABLE_STYLE: CSSProperties = {
@@ -1205,3 +1172,12 @@ const FEED_UNAVAILABLE_STYLE: CSSProperties = {
   pointerEvents: "auto",
 };
 
+const FEED_UNAVAILABLE_REASON_STYLE: CSSProperties = {
+  color: "var(--color-text-primary)",
+  // Root-relative on purpose: this scrim replaces the video entirely and its
+  // reason text should scale with the browser font size rather than with the
+  // widget type scale. Converting it to a px token is an accessibility
+  // regression, not a cleanup.
+  fontSize: "0.8rem",
+  maxWidth: "80%",
+};
