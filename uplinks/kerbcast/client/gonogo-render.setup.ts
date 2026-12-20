@@ -92,6 +92,25 @@ const CAMERAS: Record<string, MockCameraInit> = {
       } satisfies MockCameraInit,
     ]),
   ),
+  ...Object.fromEntries(
+    [
+      "feed-state-live",
+      "feed-state-no-telemetry",
+      "feed-state-no-link",
+      "feed-state-no-power",
+      "feed-state-connecting",
+      "feed-state-kerbcast-unreachable",
+      "feed-state-no-video-yet",
+      "feed-state-not-sending",
+      "feed-state-no-signal",
+      "feed-state-telemetry-late",
+      "feed-state-telemetry-late-playing",
+      "feed-state-cannot-delay",
+    ].map((name) => [
+      name,
+      { ...base(), supportsZoom: false, supportsPan: false } satisfies MockCameraInit,
+    ]),
+  ),
   "docking-camera-behind-reticle": {
     ...base(),
     flightId: 42,
@@ -186,7 +205,23 @@ function holdThenReleaseStick(): void {
   }, STICK_HOLD_MS);
 }
 
+/** The scenes of a feed whose picture has stopped, and what each has arriving: video frames, Kerbcast's clock, and how far that clock runs ahead of the telemetry on this screen. */
+const STOPPED: Record<string, { video: boolean; clockAheadSeconds: number | null }> = {
+  "feed-state-not-sending": { video: false, clockAheadSeconds: 0 },
+  "feed-state-no-signal": { video: true, clockAheadSeconds: 0 },
+  "feed-state-telemetry-late": { video: true, clockAheadSeconds: 6 },
+};
+
+/** The scenes that hear Kerbcast's clock while the picture plays, by how far it runs ahead of the telemetry on this screen. */
+const CLOCK_AHEAD: Record<string, number> = {
+  "feed-state-telemetry-late-playing": 6,
+  "feed-state-cannot-delay": 0,
+};
+
 let source: KerbcastDataSource | null = null;
+let feedTimer: ReturnType<typeof setInterval> | null = null;
+let mockSidecar: MockSidecar | null = null;
+let hidden: Record<string, unknown> | null = null;
 let rafId = 0;
 let realFetch: typeof fetch | null = null;
 
@@ -297,6 +332,7 @@ export default defineRenderSetup({
       );
     }
     const sidecar = new MockSidecar();
+    mockSidecar = sidecar;
     if (OTHER_CRAFT.has(scene.fixture)) {
       sidecar.addCamera({ ...base(), supportsZoom: true, supportsPan: true });
     }
@@ -310,16 +346,36 @@ export default defineRenderSetup({
     // The connect handshake: the `/offer` answer names the camera so the
     // client opens a track for the one it is about to learn about.
     realFetch = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      MockSidecar.makeOfferResponse(
+    globalThis.fetch = (async () => {
+      if (scene.fixture === "feed-state-kerbcast-unreachable") {
+        throw new TypeError("Failed to fetch");
+      }
+      return MockSidecar.makeOfferResponse(
         OTHER_CRAFT.has(scene.fixture) ? [42, camera.flightId] : [camera.flightId],
-      )) as typeof fetch;
+      );
+    }) as typeof fetch;
+
+    if (scene.fixture === "feed-state-cannot-delay") {
+      const scope = globalThis as Record<string, unknown>;
+      hidden = {};
+      for (const name of [
+        "RTCRtpScriptTransform",
+        "MediaStreamTrackProcessor",
+        "MediaStreamTrackGenerator",
+        "VideoTrackGenerator",
+        "Worker",
+      ]) {
+        hidden[name] = scope[name];
+        scope[name] = undefined;
+      }
+    }
 
     // The track follows the subscription rather than the registration order:
     // the client binds a camera to a slot mid, and that is the mid its media
     // has to arrive on. Set before connecting, since the bind happens during it.
     const track = startCanvasStream().getVideoTracks()[0];
     sidecar.onSubscribe((_flightId, mid) => {
+      if (scene.fixture === "feed-state-no-video-yet") return;
       if (track) sidecar.deliverTrack(mid, track);
     });
 
@@ -327,17 +383,81 @@ export default defineRenderSetup({
     // that shows a camera which streamed and then lost its link says so here.
     if (scene.fixture === STREAMED_THEN_SILENT_SCENE) noteFrameReceived(43);
 
+    if (scene.fixture === "feed-state-kerbcast-unreachable") {
+      await source.connect().catch(() => {});
+      return;
+    }
     await source.connect();
     // Opening the channel is what pushes hello and the camera snapshot.
     sidecar.open();
     sidecar.setConnectionState("connected");
+
+    if (scene.fixture === "feed-state-connecting") {
+      sidecar.setConnectionState("disconnected");
+    }
   },
 
   async afterMount({ scene, starve }) {
     if (starve) return;
     // The snapshot has to reach the widget and the track has to attach before
     // there is a `<video>` to sit behind.
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    /* Started here, after the mount: an interval started before it stops when
+       the scene mounts. The harness's view clock reads the game's present as
+       zero, so Kerbcast's clock is sent as the seconds it runs ahead. */
+    const stopped = STOPPED[scene.fixture];
+    const ahead = stopped
+      ? stopped.clockAheadSeconds
+      : (CLOCK_AHEAD[scene.fixture] ?? null);
+    const sidecar = mockSidecar;
+    if (sidecar && (stopped || ahead !== null)) {
+      /* The count moves on each read, since an interval set here does not
+         keep firing once the scene is drawn. */
+      let frames = 300;
+      const client = source?.getClient();
+      if (client) {
+        const read = client.inboundVideoStats.bind(client);
+        client.inboundVideoStats = async () => {
+          if (!stopped || stopped.video) frames += 15;
+          sidecar.setInboundStats(42, {
+            framesReceived: frames,
+            packetsReceived: frames * 12,
+            framesDecoded: frames,
+          });
+          return read();
+        };
+      }
+      const tick = (): void => {
+        if (ahead !== null) {
+          sidecar.fireSettingsState({
+            throttleMainScreen: false,
+            captureUt: ahead,
+            captureEpoch: 1,
+            timeWarpRate: 1,
+          });
+        }
+        // The stand-in track decodes no frame in a headless browser, so the
+        // camera's own stall flag is set here for the scenes of a stopped picture.
+        if (stopped) {
+          (
+            source?.getClient().camera(42) as unknown as {
+              _setStalled(on: boolean): void;
+            }
+          )._setStalled(true);
+        }
+      };
+      tick();
+      feedTimer = setInterval(tick, 500);
+    }
+    await new Promise((resolve) =>
+      setTimeout(resolve, scene.fixture.startsWith("feed-state-") ? 4500 : 400),
+    );
+    if (
+      scene.fixture in STOPPED ||
+      scene.fixture === "feed-state-no-video-yet" ||
+      scene.fixture === "feed-state-no-telemetry"
+    ) {
+      return;
+    }
     paintFeedBackdrop();
     if (scene.fixture === STICK_HOLD_SCENE) holdThenReleaseStick();
   },
@@ -346,6 +466,14 @@ export default defineRenderSetup({
     if (stickReleaseTimer !== null) {
       clearTimeout(stickReleaseTimer);
       stickReleaseTimer = null;
+    }
+    if (feedTimer !== null) {
+      clearInterval(feedTimer);
+      feedTimer = null;
+    }
+    if (hidden) {
+      Object.assign(globalThis, hidden);
+      hidden = null;
     }
     if (rafId) {
       cancelAnimationFrame(rafId);
@@ -357,5 +485,6 @@ export default defineRenderSetup({
     }
     source?.disconnect();
     source = null;
+    mockSidecar = null;
   },
 });

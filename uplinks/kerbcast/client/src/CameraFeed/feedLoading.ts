@@ -15,8 +15,5 @@ export function feedLoading(
   return status === "reconnecting" || status === "disconnected";
 }
 
-/** The words a feed that is still loading shows: in the picture's badge, and as the empty-list message. */
-export const FEED_LOADING_TEXT = {
-  badge: "CONNECTING",
-  empty: "Connecting to cameras",
-} as const;
+/** The message a feed with no camera to show carries while it is still loading. */
+export const FEED_LOADING_TEXT = "Connecting to cameras";
