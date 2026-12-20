@@ -2154,23 +2154,6 @@ describe("CameraFeed: signal quality badge", () => {
     });
   });
 
-  it("draws no static for a fault outside the game and does for one inside it", async () => {
-    await buildConnectedSource();
-    const stream = setupStreamFixture();
-    const { container } = renderFeedWithComms({ flightId: 42 }, stream);
-    const staticDrawn = () => container.querySelector("[data-kc-lost-signal]");
-
-    await waitFor(() => expect(frameText()).toMatch(/NETWORK|KERBCAST|STALLED/));
-    expect(frameText()).not.toContain("SIGNAL: NO LINK");
-    expect(staticDrawn()).toBeNull();
-
-    act(() => {
-      emitComms(stream, { signalStrength: 1.0, connected: false });
-    });
-    await waitFor(() => expect(staticDrawn()).not.toBeNull());
-    expect(frameText()).toContain("SIGNAL: NO LINK");
-  });
-
   it("says the camera is being re-acquired while its slot is bound again", async () => {
     const { ds } = await buildConnectedSource();
     vi.spyOn(ds, "isReacquiring").mockReturnValue(true);

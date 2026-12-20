@@ -17,7 +17,7 @@ const shared = new WeakMap<
   { at: number; stats: Promise<Map<number, InboundVideoStats>> }
 >();
 
-export function inboundStats(client: KerbcastClient): Promise<Map<number, InboundVideoStats>> {
+function inboundStats(client: KerbcastClient): Promise<Map<number, InboundVideoStats>> {
   const now = performance.now();
   const last = shared.get(client);
   if (last && now - last.at < SHARED_STATS_MS) return last.stats;

@@ -52,17 +52,6 @@ export interface FeedFacts {
   telemetryLateSeconds: number | null;
 }
 
-/**
- * Whether a feed with this fault draws static over its picture. Static is the
- * look of a cause inside the game, the link to the craft or the craft's power
- * or the signal delay; every other fault leaves the last picture still on
- * screen, so the operator can tell a fault of the real network from one of the
- * game. Used by the camera feed.
- */
-export function drawsStatic(fault: FeedFault | null): boolean {
-  return fault?.side === "signal" || fault?.side === "craft";
-}
-
 /** Telemetry is reported late from this many seconds behind. */
 export const TELEMETRY_LATE_SECONDS = 2;
 
