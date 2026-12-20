@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  drawsStatic,
   type FeedFacts,
   feedFault,
   NO_DECODER_LABEL,
@@ -144,5 +145,33 @@ describe("the labels of a feed with no camera to show", () => {
 
   it("names the browser for a missing decoder", () => {
     expect(NO_DECODER_LABEL).toBe("BROWSER: NO H.264 DECODER");
+  });
+});
+
+describe("drawsStatic", () => {
+  const draws = (facts: Partial<FeedFacts>) => drawsStatic(feedFault({ ...playing, ...facts }));
+
+  it("draws static for each cause inside the game", () => {
+    expect(draws({ linkLost: true })).toBe(true);
+    expect(draws({ powerLost: true })).toBe(true);
+    expect(draws({ picture: "stalled", delaySeconds: 500 })).toBe(true);
+  });
+
+  it("leaves the last picture still for each cause outside the game", () => {
+    const stopped = { picture: "stalled", videoArriving: false, videoAbsentSeconds: 0 } as const;
+    expect(draws({ picture: "stalled", telemetryLateSeconds: 6 })).toBe(false);
+    expect(draws({ telemetryHeard: false })).toBe(false);
+    expect(draws({ picture: "none", status: "disconnected" })).toBe(false);
+    expect(draws({ picture: "none", status: "reconnecting" })).toBe(false);
+    expect(draws({ picture: "stalled", status: "error" })).toBe(false);
+    expect(draws({ picture: "none" })).toBe(false);
+    expect(draws(stopped)).toBe(false);
+    expect(draws({ ...stopped, clockHeard: false })).toBe(false);
+    expect(draws({ picture: "stalled", videoArriving: null })).toBe(false);
+    expect(draws({ cannotDelay: true })).toBe(false);
+  });
+
+  it("draws nothing for a picture that is playing", () => {
+    expect(draws({})).toBe(false);
   });
 });
