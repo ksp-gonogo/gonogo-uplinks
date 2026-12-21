@@ -108,8 +108,8 @@ describe("feedFault", () => {
 
   it("does not report stopped video until it has been absent for the signal delay", () => {
     const stopped = { picture: "stalled", videoArriving: false, delaySeconds: 30 } as const;
-    expect(label({ ...stopped, videoAbsentSeconds: 29 })).toBe("NO SIGNAL");
-    expect(label({ ...stopped, videoAbsentSeconds: null })).toBe("NO SIGNAL");
+    expect(label({ ...stopped, videoAbsentSeconds: 29 })).toBe("NETWORK: VIDEO STALLED");
+    expect(label({ ...stopped, videoAbsentSeconds: null })).toBe("NETWORK: VIDEO STALLED");
     expect(label({ ...stopped, videoAbsentSeconds: 30 })).toBe("KERBCAST: NOT SENDING VIDEO");
   });
 
@@ -119,16 +119,30 @@ describe("feedFault", () => {
     );
   });
 
-  it("names the in-game signal for a picture held for the signal delay", () => {
-    expect(feedFault({ ...playing, picture: "stalled", delaySeconds: 500 })).toEqual({
-      side: "signal",
-      label: "NO SIGNAL",
-      tone: "nogo",
-    });
+  it("names the network for a picture held while the signal delay runs and the link is up", () => {
+    expect(label({ picture: "stalled", delaySeconds: 500 })).toBe("NETWORK: VIDEO STALLED");
   });
 
   it("names no side for a stopped picture whose video cannot be measured", () => {
     expect(label({ picture: "stalled", videoArriving: null })).toBe("FEED STALLED");
+  });
+
+  it("names the network for a stalled picture that Kerbcast's connection and video counters still report as live", () => {
+    const hostOffline = {
+      picture: "stalled",
+      status: "connected",
+      videoArriving: true,
+      videoAbsentSeconds: null,
+      clockHeard: true,
+      telemetryLateSeconds: null,
+      delaySeconds: 0,
+    } as const;
+    expect(feedFault({ ...playing, ...hostOffline })).toEqual({
+      side: "network",
+      label: "NETWORK: VIDEO STALLED",
+      tone: "warn",
+    });
+    expect(drawsStatic(feedFault({ ...playing, ...hostOffline }))).toBe(false);
   });
 
   it("reports a camera being bound again", () => {
@@ -154,7 +168,8 @@ describe("drawsStatic", () => {
   it("draws static for each cause inside the game", () => {
     expect(draws({ linkLost: true })).toBe(true);
     expect(draws({ powerLost: true })).toBe(true);
-    expect(draws({ picture: "stalled", delaySeconds: 500 })).toBe(true);
+    expect(draws({ linkLost: true, picture: "stalled", videoArriving: true })).toBe(true);
+    expect(draws({ linkLost: true, picture: "none" })).toBe(true);
   });
 
   it("leaves the last picture still for each cause outside the game", () => {
@@ -168,6 +183,8 @@ describe("drawsStatic", () => {
     expect(draws(stopped)).toBe(false);
     expect(draws({ ...stopped, clockHeard: false })).toBe(false);
     expect(draws({ picture: "stalled", videoArriving: null })).toBe(false);
+    expect(draws({ picture: "stalled" })).toBe(false);
+    expect(draws({ picture: "stalled", delaySeconds: 500 })).toBe(false);
     expect(draws({ cannotDelay: true })).toBe(false);
   });
 
