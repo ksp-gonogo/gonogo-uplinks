@@ -123,14 +123,12 @@ public class KerbcastAuthorityTests
         var authority = Authority(kc);
 
         authority.Tick(0.0, Light);
-        /* The first tick takes the lock again once it has reserved, which is covered by its own test. */
-        var first = kc.Calls.Count(c => c.StartsWith("TakeLock"));
         authority.Tick(0.4, Light);
         authority.Tick(0.9, Light);
-        Assert.Equal(first, kc.Calls.Count(c => c.StartsWith("TakeLock")));
+        Assert.Single(kc.Calls, c => c.StartsWith("TakeLock"));
 
         authority.Tick(1.0, Light);
-        Assert.Equal(first + 1, kc.Calls.Count(c => c.StartsWith("TakeLock")));
+        Assert.Equal(2, kc.Calls.Count(c => c.StartsWith("TakeLock")));
 
         authority.Tick(1.1, 3.0);
         Assert.Equal(3.0, kc.Command.LightSpeed);

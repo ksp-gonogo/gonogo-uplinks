@@ -3,7 +3,6 @@ import {
   drawsStatic,
   type FeedFacts,
   feedFault,
-  hasLabel,
   NO_DECODER_LABEL,
   unreachableLabel,
 } from "./feedFault.js";
@@ -19,7 +18,6 @@ const playing: FeedFacts = {
   telemetryHeard: true,
   cameraListed: true,
   cameraLost: false,
-  cameraDestroyed: false,
   endHeld: false,
   videoArriving: true,
   videoAbsentSeconds: null,
@@ -27,10 +25,6 @@ const playing: FeedFacts = {
   delayWindowOpen: false,
   clockHeard: true,
   telemetryLateSeconds: 0,
-  undrawn: null,
-  heldSeconds: null,
-  craftHeard: null,
-  waitingLong: false,
 };
 
 const label = (facts: Partial<FeedFacts>) =>
@@ -221,21 +215,6 @@ describe("drawsStatic", () => {
       expect(drawsStatic(fault)).toBe(true);
     });
 
-    it("reads LOST once the delay has shown the camera's part destroyed", () => {
-      const fault = feedFault({ ...playing, cameraLost: true, cameraDestroyed: true, linkLost: true });
-      expect(fault).toEqual({ side: "camera", label: "LOST", tone: "nogo", black: true });
-    });
-
-    it("reads LOST when the record shows the part's end and Kerbcast reported the part destroyed", () => {
-      const fault = feedFault({ ...playing, undrawn: "part-ended", cameraDestroyed: true });
-      expect(fault).toEqual({ side: "camera", label: "LOST", tone: "nogo", black: true });
-    });
-
-    it("reads NO SIGNAL when the record shows the part's end with nothing saying it was destroyed, as when its craft unloads", () => {
-      const fault = feedFault({ ...playing, undrawn: "part-ended" });
-      expect(fault).toEqual({ side: "signal", label: "NO SIGNAL", tone: "nogo" });
-    });
-
     it("says nothing of an end that is still held while the picture plays", () => {
       expect(label({ endHeld: true })).toBeNull();
     });
@@ -254,59 +233,5 @@ describe("drawsStatic", () => {
         "NO SIGNAL",
       );
     });
-  });
-});
-
-describe("a picture drawn from the record", () => {
-  it("gives every reason the record cannot draw one message, over a black picture", () => {
-    for (const undrawn of ["no-record", "near-terrain", "in-atmosphere", "no-light-speed"] as const) {
-      const fault = feedFault({ ...playing, undrawn, waitingLong: true });
-      expect(fault?.label).toBe("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED");
-      expect(fault?.black).toBe(true);
-      expect(drawsStatic(fault)).toBe(false);
-    }
-  });
-
-  it("calls a destroyed part's camera lost, and one not yet fitted not fitted", () => {
-    expect(label({ undrawn: "part-ended", cameraDestroyed: true })).toBe("LOST");
-    expect(label({ undrawn: "part-absent" })).toBe("PART NOT FITTED");
-  });
-
-  it("covers a camera being rebuilt with static and no words, then names the wait after 5 s", () => {
-    const fresh = feedFault({ ...playing, undrawn: "withheld" });
-    expect(fresh?.rebuilding).toBe(true);
-    expect(fresh?.black).toBeUndefined();
-    expect(hasLabel(fresh)).toBe(false);
-    const long = feedFault({ ...playing, undrawn: "withheld", craftHeard: true, waitingLong: true });
-    expect(long?.label).toBe("CAMERA: WAITING");
-    expect(long?.rebuilding).toBe(true);
-  });
-
-  it("holds the picture with no words while the ground loads, then gives the record's message after 5 s", () => {
-    const fresh = feedFault({ ...playing, undrawn: "near-terrain" });
-    expect(fresh?.loading).toBe(true);
-    expect(fresh?.black).toBeUndefined();
-    expect(fresh?.rebuilding).toBeUndefined();
-    expect(hasLabel(fresh)).toBe(false);
-    expect(drawsStatic(fresh)).toBe(false);
-    const long = feedFault({ ...playing, undrawn: "near-terrain", waitingLong: true });
-    expect(long?.label).toBe("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED");
-    expect(long?.black).toBe(true);
-    expect(long?.loading).toBeUndefined();
-  });
-
-  it("says NO SIGNAL for a camera withheld on a craft home has never heard from", () => {
-    const fault = feedFault({ ...playing, undrawn: "withheld", craftHeard: false });
-    expect(fault?.label).toBe("NO SIGNAL");
-    expect(drawsStatic(fault)).toBe(true);
-  });
-
-  it("gives a held picture its age, in seconds then minutes", () => {
-    expect(label({ heldSeconds: 42 })).toBe("PICTURE HELD: 42s OLD");
-    expect(label({ heldSeconds: 250 })).toBe("PICTURE HELD: 4min OLD");
-  });
-
-  it("puts the in-game link before the record", () => {
-    expect(label({ linkLost: true, undrawn: "no-record" })).toBe("SIGNAL: NO LINK");
   });
 });

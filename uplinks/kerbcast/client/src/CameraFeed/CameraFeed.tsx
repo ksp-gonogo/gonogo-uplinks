@@ -57,7 +57,7 @@ import {
   CameraSetpointSurface,
   type CameraSetpointSurfaceHandle,
 } from "../CameraSetpoint/CameraSetpointSurface.js";
-import { useCameraEndHeld, useCameraPartDestroyed } from "../hooks/useCameraEndHeld.js";
+import { useCameraEndHeld } from "../hooks/useCameraEndHeld.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useReacquiring } from "../hooks/useReacquiring.js";
 import { useSidecarNote } from "../hooks/useSidecarNote.js";
@@ -77,10 +77,8 @@ import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import {
   drawsStatic,
   feedFault,
-  hasLabel,
   NO_DECODER_LABEL,
   unreachableLabel,
-  WAITING_LABEL_AFTER_SECONDS,
 } from "./feedFault.js";
 import { FEED_LOADING_TEXT, feedLoading } from "./feedLoading.js";
 import { useDelayWindow } from "./useDelayWindow.js";
@@ -107,8 +105,6 @@ import {
   useDelayedPlaybackStatus,
 } from "./useDelayedKerbcastStream.js";
 import { HeldFrame, useHeldFrame } from "./HeldFrame.js";
-import { HistoryMark } from "./HistoryMark.js";
-import { useHistoryFrame, useWaitedLong } from "./historyFrame.js";
 import { LostSignalStatic } from "./LostSignalStatic.js";
 import { useFeedBindProbe } from "./useFeedBindProbe.js";
 import { useFeedRateMeter } from "./useFeedRateMeter.js";
@@ -619,17 +615,6 @@ function CameraFeedBody({
     (activeCamera
       ? isCameraDestroyed(activeCamera)
       : listedOnce.current === effectiveFlightId);
-  const cameraDestroyed = useCameraPartDestroyed(effectiveFlightId);
-  const history = useHistoryFrame(effectiveFlightId);
-  const waitingLong = useWaitedLong(effectiveFlightId, WAITING_LABEL_AFTER_SECONDS);
-  /* The operator sees one message for every picture the record cannot draw;
-     the reason goes to the log, once each time it changes. */
-  useEffect(() => {
-    if (effectiveFlightId === null || history.undrawn === null) return;
-    logger
-      .tag("kerbcast:history")
-      .info("camera picture not drawn", { flightId: effectiveFlightId, reason: history.undrawn });
-  }, [effectiveFlightId, history.undrawn]);
   useFeedBindProbe(
     effectiveFlightId,
     overlayWrapEl,
@@ -746,8 +731,7 @@ function CameraFeedBody({
   const heldFrame = useHeldFrame(
     effectiveFlightId,
     overlayWrapEl,
-    /* Only a drawn picture is copied, so a black one from the record never replaces it. */
-    feedSignal === null && !covered && unavailableReason === null && history.undrawn === null,
+    feedSignal === null && !covered && unavailableReason === null,
   );
   const onFeedBlur = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
     // A blur fires on every hop BETWEEN two controls in the cluster too, so the
@@ -779,17 +763,10 @@ function CameraFeedBody({
     telemetryHeard: site.kind !== "pending",
     cameraListed: cameras.some((c) => c.flightId === effectiveFlightId),
     cameraLost,
-    cameraDestroyed,
     endHeld,
     delaySeconds: aimOneWay?.magnitude ?? 0,
     delayWindowOpen,
     ...measured,
-    undrawn: history.undrawn,
-    heldSeconds: history.heldSeconds,
-    /* Read from the heard part roster once it is joined to the camera list;
-       until then not known, which keeps a withheld camera WAITING. */
-    craftHeard: null,
-    waitingLong,
   });
   /*
    * Static is the picture of a cause inside the game. For any other fault the
@@ -1005,32 +982,20 @@ function CameraFeedBody({
                   {holdsLastFrame && heldFrame.frame && (
                     <HeldFrame frame={heldFrame.frame} />
                   )}
-                  {fault?.loading && !covered && !unavailableReason && heldFrame.frame && (
-                    <HeldFrame frame={heldFrame.frame} />
-                  )}
-                  {(covered || fault?.rebuilding || (fault?.loading && !heldFrame.frame)) &&
-                    !unavailableReason && <LostSignalStatic />}
-                  {fault?.black && !covered && !unavailableReason && (
-                    <div data-kc-undrawn="" aria-hidden="true" style={FEED_BLACK_STYLE} />
-                  )}
-                  {history.fromRecord && !fault?.black && !fault?.rebuilding && !covered && !unavailableReason && (
-                    <HistoryMark />
-                  )}
-                  {hasLabel(fault) && (
+                  {covered && !unavailableReason && <LostSignalStatic />}
+                  {fault && (
                     <div
                       role="status"
                       aria-live="polite"
                       style={
                         unavailableReason
                           ? FEED_UNAVAILABLE_STYLE
-                          : covered || fault.rebuilding
+                          : covered
                             ? FEED_SIGNAL_ON_STATIC_STYLE
                             : FEED_SIGNAL_STYLE
                       }
                     >
-                      <Badge tone={fault.tone} style={FEED_LABEL_STYLE}>
-                        {fault.label}
-                      </Badge>
+                      <Badge tone={fault.tone}>{fault.label}</Badge>
                     </div>
                   )}
                 </div>
@@ -1255,32 +1220,16 @@ const FEED_SIGNAL_STYLE: CSSProperties = {
   position: "absolute",
   top: "var(--gutter-overlay)",
   left: "var(--gutter-overlay)",
-  /* Bounded on the right so a long label wraps inside the picture rather
-     than running off it. */
-  right: "var(--gutter-overlay)",
-  display: "flex",
   // Above the SDK's noise and top gradient (2) and its action bar (3), below
   // the delayed controls: it is a label, not a scrim.
   zIndex: 3,
   pointerEvents: "none",
 };
 
-const FEED_LABEL_STYLE: CSSProperties = { whiteSpace: "normal", minWidth: 0 };
-
-/* A picture Kerbcast could not draw: black, under the label and the controls. */
-const FEED_BLACK_STYLE: CSSProperties = {
-  position: "absolute",
-  inset: 0,
-  zIndex: 2,
-  background: "#000",
-  pointerEvents: "none",
-};
-
 /* Over the static the label needs a solid ground of its own to be read. */
 const FEED_SIGNAL_ON_STATIC_STYLE: CSSProperties = {
   ...FEED_SIGNAL_STYLE,
-  right: "auto",
-  maxWidth: "calc(100% - 2 * var(--gutter-overlay))",
+  display: "flex",
   borderRadius: "999px",
   background: "#000",
 };

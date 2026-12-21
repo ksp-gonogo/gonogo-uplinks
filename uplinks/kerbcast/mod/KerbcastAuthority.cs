@@ -59,14 +59,10 @@ namespace Gonogo.KerbcastUplink
 
         /// <param name="kerbcast">Kerbcast in this scene, normally <see cref="KerbcastApi.Instance"/>.</param>
         /// <param name="supports">Which API features this Kerbcast implements, normally <see cref="KerbcastApi.Supports"/>.</param>
-        private readonly Func<bool> _withhold;
-
-        /// <param name="withhold">Whether part cameras are told their shown time, so one not told yet should send black, from <see cref="LockOptions.WithholdUnordered"/>.</param>
-        public KerbcastAuthority(Func<IKerbcast?> kerbcast, Func<ApiFeature, bool> supports, Func<bool>? withhold = null)
+        public KerbcastAuthority(Func<IKerbcast?> kerbcast, Func<ApiFeature, bool> supports)
         {
             _kerbcast = kerbcast;
             _supports = supports;
-            _withhold = withhold ?? (() => false);
             KerbcastApi.LockLost += OnLockLost;
         }
 
@@ -136,10 +132,7 @@ namespace Gonogo.KerbcastUplink
                 return State;
             }
 
-            /* A second take by the holder replaces the options, so both are sent every time. */
-            var options = LockOptions.WorldModelRequired;
-            if (_supports(ApiFeature.ShownTime) && _withhold()) options |= LockOptions.WithholdUnordered;
-            var result = command.TakeLock(Owner, options);
+            var result = command.TakeLock(Owner, LockOptions.WorldModelRequired);
             _lastBeat = realSeconds;
             if (result == LockResult.HeldByOther)
             {
@@ -160,9 +153,6 @@ namespace Gonogo.KerbcastUplink
             if (!_reserved && !_reserveRefused)
             {
                 Reserve(command);
-                /* Kerbcast notes the options for a reserved scene's start only from a take made while the
-                   reservation is held, so the take is made again at once rather than at the next heartbeat. */
-                if (_reserved) command.TakeLock(Owner, options);
             }
 
             if (Publisher == null)

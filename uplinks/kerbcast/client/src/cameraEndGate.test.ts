@@ -68,49 +68,6 @@ describe("CameraEndGate", () => {
     expect(t.delivered.at(-1)?.type).toBe("scene-state-changed");
   });
 
-  it("names a destroyed camera's end the part's destruction when nothing is held", () => {
-    t.snapshot([camera(1)]);
-    t.state(destroyedCamera(1));
-    t.snapshot([]);
-    expect(t.gate.partDestroyed(1)).toBe(true);
-  });
-
-  describe("a camera Kerbcast keeps past its part", () => {
-    const kept = (destroyed: boolean | undefined, partEndUt: number | null) =>
-      camera(1, { partDestroyed: destroyed, partEndUt } as Partial<CameraState>);
-
-    it("gives the time its part was destroyed, and keeps it after the camera leaves the list", () => {
-      t.snapshot([camera(1)]);
-      t.state(kept(true, 1200));
-      expect(t.gate.partDestroyedAt(1)).toBe(1200);
-      t.snapshot([]);
-      expect(t.gate.partDestroyedAt(1)).toBe(1200);
-    });
-
-    it("gives none for a part that ended another way, as when its craft unloads, or when Kerbcast sends no such flag", () => {
-      t.snapshot([kept(false, 1200)]);
-      expect(t.gate.partDestroyedAt(1)).toBeNull();
-      t.snapshot([kept(undefined, 1200)]);
-      expect(t.gate.partDestroyedAt(1)).toBeNull();
-      t.snapshot([kept(true, null)]);
-      expect(t.gate.partDestroyedAt(1)).toBeNull();
-    });
-
-    it("forgets it once the camera is listed with its part there, as when the wreck's live camera takes the id back", () => {
-      t.snapshot([kept(true, 1200)]);
-      t.state(camera(1));
-      expect(t.gate.partDestroyedAt(1)).toBeNull();
-    });
-
-    it("tells subscribers when it changes", () => {
-      t.snapshot([camera(1)]);
-      let calls = 0;
-      t.gate.subscribe(() => calls++);
-      t.state(kept(true, 1200));
-      expect(calls).toBeGreaterThan(0);
-    });
-  });
-
   describe("while holding", () => {
     beforeEach(() => {
       t.snapshot([camera(1), camera(2)]);
@@ -138,27 +95,6 @@ describe("CameraEndGate", () => {
 
       t.gate.reveal(1);
       expect(t.clientCameras()).toEqual([camera(2)]);
-    });
-
-    it("names a revealed end the part's destruction only when Kerbcast reported the camera destroyed", () => {
-      t.state(destroyedCamera(1));
-      t.snapshot([camera(2)]);
-      expect(t.gate.partDestroyed(1)).toBe(false);
-      t.gate.reveal(1);
-      expect(t.gate.partDestroyed(1)).toBe(true);
-      t.state(destroyedCamera(1));
-      expect(t.gate.partDestroyed(1)).toBe(true);
-
-      t.snapshot([]);
-      t.gate.reveal(2);
-      expect(t.gate.partDestroyed(2)).toBe(false);
-    });
-
-    it("forgets a part's destruction once the camera is listed alive again", () => {
-      t.state(destroyedCamera(1));
-      t.gate.reveal(1);
-      t.state(camera(1));
-      expect(t.gate.partDestroyed(1)).toBe(false);
     });
 
     it("holds a camera whose craft took another name, as after a breakup, and still shows its zoom", () => {

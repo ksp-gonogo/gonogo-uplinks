@@ -26,8 +26,6 @@ interface Pending extends HeldEnd {
   latest: CameraState | null;
   /** The slot releases Kerbcast sent for the camera, in order. */
   frees: string[];
-  /** Kerbcast reported the camera destroyed while its end was held. */
-  destroyed: boolean;
 }
 
 /** How far back Kerbcast's clock may step before it counts as a new timeline, in game seconds. */
@@ -47,21 +45,6 @@ function destroyed(state: CameraState): boolean {
 function endsCamera(shown: CameraState, next: CameraState): boolean {
   if (destroyed(shown)) return false;
   return destroyed(next) || next.vesselName !== shown.vesselName;
-}
-
-/**
- * The game time Kerbcast says camera `state`'s part was destroyed at, or `null`
- * when it says nothing of the kind: the part is there, ended another way
- * (unloaded, recovered), or Kerbcast does not send the fact at all.
- */
-function partDestroyedUt(state: CameraState): number | null {
-  const fields = state as CameraState & {
-    partDestroyed?: boolean;
-    partEndUt?: number | null;
-  };
-  if (fields.partDestroyed !== true) return null;
-  const ut = fields.partEndUt;
-  return typeof ut === "number" && Number.isFinite(ut) ? ut : null;
 }
 
 function stateMessage(state: CameraState): string {
@@ -96,10 +79,6 @@ export class CameraEndGate {
   private readonly slotOwner = new Map<string, number>();
   /** Cameras this screen asked Kerbcast to stop sending, whose slot release is its own doing. */
   private readonly letGo = new Set<number>();
-  /** Cameras whose shown end is their part's destruction. */
-  private readonly partGone = new Set<number>();
-  /** Cameras Kerbcast reports kept past their part's destruction, by the game time it happened. */
-  private readonly destroyedAt = new Map<number, number>();
   private captureUt: number | null = null;
   private captureEpoch: number | null = null;
   private heldSnapshot: readonly HeldEnd[] = NO_HELD;
@@ -197,8 +176,6 @@ export class CameraEndGate {
     this.scene = null;
     this.slotOwner.clear();
     this.letGo.clear();
-    this.partGone.clear();
-    this.destroyedAt.clear();
     this.captureUt = null;
     this.captureEpoch = null;
     this.publish();
@@ -294,33 +271,11 @@ export class CameraEndGate {
     }
   }
 
-  /**
-   * Whether the end shown for camera `flightId` is its part's destruction, as
-   * opposed to the camera leaving the list or the game leaving flight. Stays
-   * true after the camera leaves the list, until it is listed alive again.
-   */
-  partDestroyed(flightId: number): boolean {
-    return this.partGone.has(flightId);
-  }
-
-  /**
-   * The game time Kerbcast reports camera `flightId`'s part destroyed at, while
-   * the camera goes on being listed past it, or `null` when it reports no such
-   * thing. It arrives as the part is destroyed, so it must be held until the
-   * delayed view of the camera reaches that time. It stays after the camera
-   * leaves the list, until the camera is listed with its part there or ended
-   * another way.
-   */
-  partDestroyedAt(flightId: number): number | null {
-    return this.destroyedAt.get(flightId) ?? null;
-  }
-
   /** Shows the held end of camera `flightId`: Kerbcast's client is told what Kerbcast last said of it. */
   reveal(flightId: number): void {
     const end = this.pending.get(flightId);
     if (!end) return;
     this.pending.delete(flightId);
-    if (end.destroyed) this.partGone.add(flightId);
     if (end.latest === null) {
       this.shown.delete(flightId);
       this.deliverSnapshot();
@@ -373,7 +328,6 @@ export class CameraEndGate {
       undatable: false,
       latest,
       frees: [],
-      destroyed: latest !== null && destroyed(latest),
     };
     this.pending.set(flightId, end);
     return end;
@@ -390,7 +344,6 @@ export class CameraEndGate {
     const shown = this.shown.get(flightId);
     if (end) {
       end.latest = state;
-      if (destroyed(state)) end.destroyed = true;
       const stillEnded =
         end.neverLive || !shown ? destroyed(state) : endsCamera(shown, state);
       if (stillEnded || end.frees.length > 0) {
@@ -407,8 +360,6 @@ export class CameraEndGate {
       return state;
     }
     if (!this.holding) {
-      if (destroyed(state)) this.partGone.add(flightId);
-      else this.partGone.delete(flightId);
       this.shown.set(flightId, state);
       return state;
     }
@@ -431,22 +382,12 @@ export class CameraEndGate {
       this.shown.set(flightId, kept);
       return kept;
     }
-    if (!destroyed(state)) this.partGone.delete(flightId);
     this.shown.set(flightId, state);
     return state;
   }
 
-  private notePartEnd(state: CameraState): void {
-    const ut = partDestroyedUt(state);
-    if (ut === (this.destroyedAt.get(state.flightId) ?? null)) return;
-    if (ut === null) this.destroyedAt.delete(state.flightId);
-    else this.destroyedAt.set(state.flightId, ut);
-    this.notify();
-  }
-
   private applyState(state: CameraState, raw: string): void {
     this.actual.set(state.flightId, state);
-    this.notePartEnd(state);
     this.emitActual();
     const before = this.pending.get(state.flightId);
     const shownBefore = this.shown.get(state.flightId);
@@ -459,10 +400,7 @@ export class CameraEndGate {
 
   private applySnapshot(cameras: readonly CameraState[]): void {
     this.actual.clear();
-    for (const state of cameras) {
-      this.actual.set(state.flightId, state);
-      this.notePartEnd(state);
-    }
+    for (const state of cameras) this.actual.set(state.flightId, state);
     this.emitActual();
     const listed = new Set<number>();
     for (const state of cameras) {

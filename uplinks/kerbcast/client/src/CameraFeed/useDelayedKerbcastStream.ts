@@ -9,7 +9,6 @@ import type { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useGroundFeedClock } from "./groundFeedClock.js";
 import { useCaptureClockHealth } from "./useCaptureClockHealth.js";
-import { useRestartGeneration } from "./useRestartGeneration.js";
 import { useSourceGeneration } from "./useSourceGeneration.js";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { type CameraSite, isDark, useCameraSite } from "./cameraSite.js";
@@ -185,13 +184,12 @@ export function useDelayedKerbcastStream(
   const held =
     isDark(site) || (site.kind === "pending" && sharedView !== undefined);
   const { captureUt, epoch, warpRate } = useKerbcastClock();
-  const restartGeneration = useRestartGeneration(flightId);
   const sourceGeneration = useSourceGeneration(
     flightId,
     useKerbcastCameras(),
     captureUt,
     epoch,
-  ) + restartGeneration;
+  );
 
   // Latch each ~1Hz clock sample with the wall-clock instant we saw it, so the
   // per-frame `liveCaptureUt` can interpolate forward between samples. Kept in
