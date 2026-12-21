@@ -109,8 +109,8 @@ describe("feedFault", () => {
 
   it("does not report stopped video until it has been absent for the signal delay", () => {
     const stopped = { picture: "stalled", videoArriving: false, delaySeconds: 30 } as const;
-    expect(label({ ...stopped, videoAbsentSeconds: 29 })).toBe("NETWORK: VIDEO STALLED");
-    expect(label({ ...stopped, videoAbsentSeconds: null })).toBe("NETWORK: VIDEO STALLED");
+    expect(label({ ...stopped, videoAbsentSeconds: 29 })).toBe("VIDEO STALLED");
+    expect(label({ ...stopped, videoAbsentSeconds: null })).toBe("VIDEO STALLED");
     expect(label({ ...stopped, videoAbsentSeconds: 30 })).toBe("KERBCAST: NOT SENDING VIDEO");
   });
 
@@ -133,7 +133,7 @@ describe("feedFault", () => {
 
   it("names the network for a picture that stops after the first signal delay of the link has passed", () => {
     expect(label({ picture: "stalled", delaySeconds: 500, delayWindowOpen: false })).toBe(
-      "NETWORK: VIDEO STALLED",
+      "VIDEO STALLED",
     );
   });
 
@@ -153,7 +153,7 @@ describe("feedFault", () => {
     } as const;
     expect(feedFault({ ...playing, ...hostOffline })).toEqual({
       side: "network",
-      label: "NETWORK: VIDEO STALLED",
+      label: "VIDEO STALLED",
       tone: "warn",
     });
     expect(drawsStatic(feedFault({ ...playing, ...hostOffline }))).toBe(false);

@@ -145,7 +145,7 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
      the real network: its connection status and video counters can keep
      reading live while it has stopped carrying the picture. Static needs a
      positive cause from the game, so this holds the last frame. */
-  return { side: "network", label: "NETWORK: VIDEO STALLED", tone: "warn" };
+  return { side: "network", label: "VIDEO STALLED", tone: "warn" };
 }
 
 /** The label a feed with no camera to show carries while this screen cannot reach Kerbcast at `address`. */
