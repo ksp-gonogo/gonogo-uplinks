@@ -28,7 +28,6 @@ import {
   registerUplinkHandle,
   subscribeSetting,
 } from "@ksp-gonogo/sitrep-sdk";
-import { CameraEndGate, type ControlMessage } from "./cameraEndGate.js";
 import {
   type KerbcastEventKind,
   KerbcastEventProducer,
@@ -267,9 +266,7 @@ export class BrowserRTCTransport implements KerbcastTransport {
 /**
  * Wraps any inner `KerbcastTransport` and intercepts ping messages on the data
  * channel, answering pong automatically. Non-ping messages pass through to the
- * SDK handler unchanged, after `onServerMessage` has seen them, or through
- * `route` when one is given, which decides what the SDK handler is handed and
- * when. `onClientMessage` sees each message the SDK sends.
+ * SDK handler unchanged, after `onServerMessage` has seen them.
  *
  * Ping-and-pong belongs in `@ksp-gonogo/kerbcast` itself and lives here only
  * because the SDK exposes no reconnect-policy hook to hang it on.
@@ -285,12 +282,6 @@ export class KeepaliveTransport implements KerbcastTransport {
       content?: unknown;
     }) => void,
     private readonly onControlClosed?: () => void,
-    private readonly route?: (
-      msg: ControlMessage,
-      raw: string,
-      deliver: (raw: string) => void,
-    ) => void,
-    private readonly onClientMessage?: (msg: ControlMessage) => void,
   ) {}
 
   private latest: { closed: boolean } | null = null;
@@ -318,7 +309,6 @@ export class KeepaliveTransport implements KerbcastTransport {
     const wrapChannel = (ch: KerbcastDataChannel): KerbcastDataChannel => {
       let sdkHandler: ((raw: string) => void) | null = null;
       let sdkClose: (() => void) | null = null;
-      const deliverToSdk = (message: string) => sdkHandler?.(message);
       ch.onClose(() => {
         channels.closed = true;
         sdkClose?.();
@@ -344,21 +334,11 @@ export class KeepaliveTransport implements KerbcastTransport {
           return;
         }
         if (msg) this.onServerMessage?.(msg);
-        if (msg && this.route) this.route(msg, raw, deliverToSdk);
-        else sdkHandler?.(raw);
+        sdkHandler?.(raw);
       });
 
       return {
-        send: (s) => {
-          if (this.onClientMessage) {
-            try {
-              this.onClientMessage(JSON.parse(s) as ControlMessage);
-            } catch {
-              /* not a control message this screen reads */
-            }
-          }
-          ch.send(s);
-        },
+        send: (s) => ch.send(s),
         onOpen: (h) => ch.onOpen(h),
         onMessage: (h) => {
           sdkHandler = h;
@@ -509,11 +489,6 @@ export class KerbcastDataSource {
    * to each rebuilt client in `buildClient`, detached in `teardownClient`.
    */
   private readonly eventProducer = new KerbcastEventProducer();
-  /**
-   * Keeps what Kerbcast says of a camera's end from its client until the signal
-   * delay has brought the screen to it. It holds nothing until turned on.
-   */
-  readonly cameraEnds = new CameraEndGate();
 
   constructor(config?: KerbcastConfig, transport?: KerbcastTransport) {
     this.cfg = config ?? loadConfig();
@@ -973,11 +948,7 @@ export class KerbcastDataSource {
       },
       (msg) => this.observeSlotMessage(msg),
       () => this.controlClosed(),
-      (msg, raw, deliver) => this.cameraEnds.receive(msg, raw, deliver),
-      (msg) => this.cameraEnds.sent(msg),
     );
-    /* A new client starts with no cameras, so nothing shown to the last one is left to hold. */
-    this.cameraEnds.reset();
     this.keepalive = keepaliveTransport;
 
     // Capture the broker locally so the negotiate closure is stable across a
@@ -1082,29 +1053,7 @@ export class KerbcastDataSource {
     // Synthesise `event`-primitive occurrences from this client's discrete
     // edges. Its own listeners live/die with the client instance (detached in
     // teardownClient), so a rebuild re-attaches cleanly onto the new client.
-    /* The producer dates each edge itself and reveals it by the view clock, so
-       it reads the cameras and the scene as Kerbcast reports them: read
-       through the client, an edge held by the gate would be dated at the
-       moment it was shown and wait out the delay a second time. */
-    const cameraEnds = this.cameraEnds;
-    this.eventProducer.attach({
-      get clock() {
-        return client.clock;
-      },
-      on: (event, handler) => {
-        if (event === "cameras-change") {
-          return cameraEnds.onActualCameras(
-            handler as (cameras: CameraState[]) => void,
-          );
-        }
-        if (event === "scene-change") {
-          return cameraEnds.onActualScene(
-            handler as (inFlight: boolean | undefined) => void,
-          );
-        }
-        return client.on(event, handler);
-      },
-    });
+    this.eventProducer.attach(client);
     return client;
   }
 

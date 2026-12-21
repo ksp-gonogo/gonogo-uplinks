@@ -4,7 +4,6 @@ import {
   useLiftoffCountdown,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { ReactNode } from "react";
-import { CameraEndKeeper } from "./CameraEndKeeper.js";
 import { useKerbcastMainConnect } from "./hooks/useKerbcastMainConnect.js";
 import { useLaunchCountdownSender } from "./hooks/useLaunchCountdownSender.js";
 import { kerbcastSource } from "./KerbcastDataSource.js";
@@ -46,23 +45,8 @@ function KerbcastRootProvider({
   screen: Screen;
   children: ReactNode;
 }) {
-  /* A station plays the same delayed picture as the main screen, so the ends
-     are kept on every screen. */
-  const ends = <CameraEndKeeper gate={kerbcastSource.cameraEnds} />;
-  if (screen !== "main") {
-    return (
-      <>
-        {ends}
-        {children}
-      </>
-    );
-  }
-  return (
-    <KerbcastMainConnect>
-      {ends}
-      {children}
-    </KerbcastMainConnect>
-  );
+  if (screen !== "main") return <>{children}</>;
+  return <KerbcastMainConnect>{children}</KerbcastMainConnect>;
 }
 
 KERBCAST.registerRootProvider({
