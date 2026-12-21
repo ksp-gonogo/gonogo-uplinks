@@ -1,11 +1,14 @@
 import { type DataSourceStatus, value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+import type { UndrawnReason } from "./historyFrame.js";
 
 /**
  * Which part of the path from a camera to this screen a feed fault lies on:
  * the in-game signal between the craft and the command centre, the real
  * network between this screen and the game, Kerbcast itself, the craft, or
  * this browser. `camera` is a fault of no side: the camera is not there.
+ * `record` is Kerbcast's record of the past, which a delayed picture is drawn
+ * from.
  */
 export type FeedFaultSide =
   | "signal"
@@ -13,13 +16,20 @@ export type FeedFaultSide =
   | "kerbcast"
   | "craft"
   | "browser"
-  | "camera";
+  | "camera"
+  | "record";
 
 /** One fault of a camera feed: the side it lies on and the label the picture carries for it. */
 export interface FeedFault {
   side: FeedFaultSide;
   label: string;
   tone: "info" | "warn" | "nogo";
+  /** The picture is black: Kerbcast could not draw the instant it shows. */
+  black?: true;
+  /** The picture is covered by static: the camera is being rebuilt after a craft switch or a scene load. */
+  rebuilding?: true;
+  /** The last drawn picture is held still, or static drawn where there is none: Kerbcast is still building the ground the instant needs. */
+  loading?: true;
 }
 
 /** What is known about a camera feed at one instant, as {@link feedFault} reads it. */
@@ -42,6 +52,8 @@ export interface FeedFacts {
   cameraListed: boolean;
   /** The camera was destroyed or has left the camera list after being on it, as far as the signal delay has shown. */
   cameraLost: boolean;
+  /** Kerbcast reported the camera's part destroyed, and the signal delay has shown it; the part is gone rather than out of reach. */
+  cameraDestroyed: boolean;
   /** Kerbcast has reported the camera's end and the signal delay has not shown it yet. */
   endHeld: boolean;
   /** Whether video packets are arriving for the camera; `null` when the browser does not say. */
@@ -56,6 +68,38 @@ export interface FeedFacts {
   clockHeard: boolean;
   /** How many seconds behind the game the telemetry on this screen runs; `null` when it cannot be measured. */
   telemetryLateSeconds: number | null;
+  /** Why the frame the screen shows is black, or `null` when it is drawn. */
+  undrawn: UndrawnReason | null;
+  /** Game seconds the picture on screen has been held past its own instant, or `null` while newer frames arrive. */
+  heldSeconds: number | null;
+  /** Whether the home command centre has ever heard from the camera's craft; `null` when not known. */
+  craftHeard: boolean | null;
+  /** The camera has waited, for its first instant or for the ground to be built, longer than {@link WAITING_LABEL_AFTER_SECONDS}. */
+  waitingLong: boolean;
+}
+
+/** A rebuilt camera's static carries CAMERA: WAITING, and a picture held while the ground is built carries its RECORD message, once it has waited this many real seconds. */
+export const WAITING_LABEL_AFTER_SECONDS = 5;
+
+/** The label every picture Kerbcast cannot draw from its record carries; the reason goes to the log. */
+export const RECORD_CANNOT_DISPLAY = "RECORD: CANNOT DISPLAY THIS CRAFT'S FEED";
+
+/** The label each reason for a black picture carries. */
+export const UNDRAWN_LABEL: Record<UndrawnReason, string> = {
+  "no-record": RECORD_CANNOT_DISPLAY,
+  "near-terrain": RECORD_CANNOT_DISPLAY,
+  "in-atmosphere": RECORD_CANNOT_DISPLAY,
+  "no-light-speed": RECORD_CANNOT_DISPLAY,
+  unknown: RECORD_CANNOT_DISPLAY,
+  "part-absent": "PART NOT FITTED",
+  "part-ended": "NO SIGNAL",
+  withheld: "CAMERA: WAITING",
+};
+
+function heldFor(seconds: number): string {
+  return seconds < 60
+    ? writeQuantity(value("s", Math.round(seconds)))
+    : writeQuantity(value("min", Math.floor(seconds / 60)));
 }
 
 /**
@@ -71,6 +115,13 @@ export function drawsStatic(fault: FeedFault | null): boolean {
 }
 
 const NO_SIGNAL: FeedFault = { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+
+const LOST: FeedFault = { side: "camera", label: "LOST", tone: "nogo", black: true };
+
+/** Whether the fault's label is shown; a camera rebuilt moments ago shows its static with no words. */
+export function hasLabel(fault: FeedFault | null): fault is FeedFault {
+  return fault !== null && fault.label !== "";
+}
 
 /** Telemetry is reported late from this many seconds behind. */
 export const TELEMETRY_LATE_SECONDS = 2;
@@ -89,8 +140,13 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
     return { side: "browser", label: "BROWSER: CANNOT DELAY VIDEO", tone: "nogo" };
   }
   /* A camera known to be lost outranks the link to where it was: no link can
-     bring its picture back. */
-  if (facts.cameraLost) return NO_SIGNAL;
+     bring its picture back. Its part destroyed reads LOST, whether the record
+     or the camera list showed the end; any other end (unloaded, left the
+     list, the game left flight) only says the camera is out of reach, so it
+     reads NO SIGNAL. */
+  const ended = facts.cameraLost || facts.undrawn === "part-ended";
+  if (ended && facts.cameraDestroyed) return LOST;
+  if (ended) return NO_SIGNAL;
   if (facts.linkLost) {
     return { side: "signal", label: "SIGNAL: NO LINK", tone: "nogo" };
   }
@@ -99,6 +155,43 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   }
   if (facts.reacquiring) {
     return { side: "camera", label: "RE-ACQUIRING CAMERA", tone: "info" };
+  }
+  /* A camera withheld on a craft home has never heard from is black because
+     no signal from it has ever arrived: the same NO SIGNAL, and the same
+     static, as a picture still in transit. */
+  if (facts.undrawn === "withheld" && facts.craftHeard === false) {
+    return { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+  }
+  /* A camera rebuilt after a craft switch or a scene load has no instant
+     yet. It shows static, and names the wait only once it has gone on. */
+  if (facts.undrawn === "withheld") {
+    return {
+      side: "camera",
+      label: facts.waitingLong ? UNDRAWN_LABEL.withheld : "",
+      tone: "info",
+      rebuilding: true,
+    };
+  }
+  /* Kerbcast builds the ground along the path ahead, so a few black seconds
+     near it are the ground still loading: the last picture is held, and the
+     message shows only once the wait has gone on. */
+  if (facts.undrawn === "near-terrain" && !facts.waitingLong) {
+    return { side: "record", label: "", tone: "info", loading: true };
+  }
+  if (facts.undrawn !== null) {
+    return {
+      side: facts.undrawn === "part-absent" ? "camera" : "record",
+      label: UNDRAWN_LABEL[facts.undrawn],
+      tone: "info",
+      black: true,
+    };
+  }
+  if (facts.heldSeconds !== null) {
+    return {
+      side: "record",
+      label: `PICTURE HELD: ${heldFor(facts.heldSeconds)} OLD`,
+      tone: "warn",
+    };
   }
   const lateBy = facts.telemetryLateSeconds;
   const telemetryLate: FeedFault | null =

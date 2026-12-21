@@ -8,7 +8,7 @@
  * change before T plus the delay.
  */
 
-import { CameraLifecycle } from "@ksp-gonogo/kerbcast";
+import { CameraLifecycle, type CameraState } from "@ksp-gonogo/kerbcast";
 import { isCameraDestroyed } from "@ksp-gonogo/kerbcast-react";
 import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { registerUplinkHandle } from "@ksp-gonogo/sitrep-sdk";
@@ -25,6 +25,8 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Registers the camera-feed widget `renderWidget` looks up.
 import "./CameraFeed/index.js";
+import { HELD_FRAME_SAMPLE_MS } from "./CameraFeed/HeldFrame.js";
+import { noteHistoryFrame } from "./CameraFeed/historyFrame.js";
 import { resetUnheardCameras } from "./CameraFeed/unheardCameras.js";
 import { CameraEndKeeper, END_CHECK_MS } from "./CameraEndKeeper.js";
 import { END_REVEAL_MARGIN_SECONDS } from "./cameraEndDue.js";
@@ -247,11 +249,28 @@ describe("a camera's end under signal delay", () => {
         config: { flightId: 42, showDebugInfo: false },
         wrapper: r.Wrapper,
       });
+      /* Cleared after the feed unmounts, so no mounted feed hears it. */
+      cleanups.push(() => noteHistoryFrame(42, null));
       cleanups.push(tree.unmount);
       await r.advance(0);
       /* Past the first signal delay of the feed, where every feed reads no signal. */
       await r.advance(DELAY + 1);
       return { r, text: () => visibleText(tree.container) };
+    }
+
+    async function feedIn() {
+      const r = (await rig()) as Rig & { connect(): Promise<void> };
+      await r.connect();
+      const tree = renderWidget("camera-feed", {
+        instanceId: "camera-feed-end",
+        config: { flightId: 42, showDebugInfo: false },
+        wrapper: r.Wrapper,
+      });
+      /* Cleared after the feed unmounts, so no mounted feed hears it. */
+      cleanups.push(() => noteHistoryFrame(42, null));
+      cleanups.push(tree.unmount);
+      await r.advance(DELAY + 1);
+      return { r, container: tree.container, text: () => visibleText(tree.container) };
     }
 
     it("changes nothing on screen when the camera is destroyed, until the delay has passed", async () => {
@@ -267,8 +286,173 @@ describe("a camera's end under signal delay", () => {
 
       await r.advance(1 + END_REVEAL_MARGIN_SECONDS);
       await r.advance(0);
+      expect(text()).toContain("LOST");
+      expect(text()).not.toMatch(/NO SIGNAL|KERBCAST|NO CAMERA/);
+    });
+
+    it("reads LOST for a destroyed camera that then leaves Kerbcast's list", async () => {
+      const { r, text } = await feed();
+
+      await act(async () => r.sidecar.destroyCamera(42));
+      await act(async () => r.sidecar.setCameras([OTHER]));
+      await r.advance(DELAY + END_REVEAL_MARGIN_SECONDS);
+      await r.advance(0);
+      expect(text()).toContain("LOST");
+      expect(text()).not.toContain("NO SIGNAL");
+    });
+
+    it("reads NO SIGNAL once the delay has shown the camera leave Kerbcast's list, as when its craft unloads", async () => {
+      const { r, text } = await feed();
+
+      await act(async () => r.sidecar.setCameras([OTHER]));
+      await r.advance(DELAY + END_REVEAL_MARGIN_SECONDS);
+      await r.advance(0);
       expect(text()).toContain("NO SIGNAL");
-      expect(text()).not.toMatch(/KERBCAST|NO CAMERA/);
+      expect(text()).not.toContain("LOST");
+    });
+
+    it("reads NO SIGNAL once the delay has shown the game leave flight", async () => {
+      const { r, text } = await feed();
+
+      await act(async () => {
+        r.sidecar.setCameras([]);
+        r.sidecar.fireSceneState(false);
+      });
+      await r.advance(DELAY + END_REVEAL_MARGIN_SECONDS);
+      await r.advance(0);
+      expect(text()).not.toContain("LOST");
+    });
+
+    describe("a camera Kerbcast keeps past its part, drawn from the record", () => {
+      /* Where feed() leaves the game. */
+      const NOW = START + DELAY + 1;
+
+      async function partEnds(partDestroyed: boolean | undefined) {
+        const f = await feed();
+        await act(async () =>
+          f.r.sidecar.updateCamera(42, {
+            partDestroyed,
+            partEndUt: NOW,
+          } as Partial<CameraState>),
+        );
+        await f.r.advance(0);
+        /* What the record shows once its shown time passes the part's end. */
+        const showRecordEnd = () =>
+          act(async () =>
+            noteHistoryFrame(42, {
+              fromRecord: true,
+              undrawn: "part-ended",
+              heldSeconds: null,
+            }),
+          );
+        return { ...f, showRecordEnd };
+      }
+
+      it("reads LOST when Kerbcast flags the part destroyed, once the delay has reached it", async () => {
+        const { r, text, showRecordEnd } = await partEnds(true);
+        await showRecordEnd();
+        expect(text()).not.toContain("LOST");
+        expect(text()).toContain("NO SIGNAL");
+
+        await r.advance(DELAY + 1);
+        await r.advance(0);
+        expect(text()).toContain("LOST");
+        expect(text()).not.toContain("NO SIGNAL");
+      });
+
+      it("reads NO SIGNAL when the part ended another way, as when its craft unloads", async () => {
+        const { r, text, showRecordEnd } = await partEnds(false);
+        await r.advance(DELAY + 1);
+        await showRecordEnd();
+        await r.advance(0);
+        expect(text()).toContain("NO SIGNAL");
+        expect(text()).not.toContain("LOST");
+      });
+
+      it("reads NO SIGNAL from a Kerbcast that sends no such flag", async () => {
+        const { r, text, showRecordEnd } = await partEnds(undefined);
+        await r.advance(DELAY + 1);
+        await showRecordEnd();
+        await r.advance(0);
+        expect(text()).toContain("NO SIGNAL");
+        expect(text()).not.toContain("LOST");
+      });
+    });
+
+    describe("a past frame near ground Kerbcast is still building", () => {
+      const nearTerrain = () =>
+        act(async () =>
+          noteHistoryFrame(42, { fromRecord: true, undrawn: "near-terrain", heldSeconds: null }),
+        );
+      const statics = (c: HTMLElement) => c.querySelectorAll("[data-kc-lost-signal]").length;
+      const blacks = (c: HTMLElement) => c.querySelectorAll("[data-kc-undrawn]").length;
+
+      it("holds static with no words, not the record's message, for a short wait", async () => {
+        const { text, container } = await feedIn();
+        await nearTerrain();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4000);
+        });
+        expect(text()).not.toContain("RECORD");
+        expect(statics(container)).toBe(1);
+        expect(blacks(container)).toBe(0);
+      });
+
+      it("holds the last drawn picture, not static, when the feed has shown one", async () => {
+        vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+          () =>
+            ({
+              drawImage: () => {},
+              createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+              putImageData: () => {},
+            }) as unknown as CanvasRenderingContext2D,
+        );
+        vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+        vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(384);
+        vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(216);
+        const { text, container } = await feedIn();
+        /* What Kerbcast's feed says while its video plays, which jsdom's never does. */
+        const signal = container.querySelector("[data-kc-signal]");
+        await act(async () => signal?.setAttribute("data-kc-signal", "live"));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(HELD_FRAME_SAMPLE_MS * 2);
+        });
+        await nearTerrain();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(HELD_FRAME_SAMPLE_MS * 2);
+        });
+        expect(text()).not.toContain("RECORD");
+        expect(container.querySelectorAll("[data-kc-held-frame]").length).toBe(1);
+        expect(statics(container)).toBe(0);
+        expect(blacks(container)).toBe(0);
+      });
+
+      it("gives the record's message over black once the wait passes 5 s", async () => {
+        const { text, container } = await feedIn();
+        await nearTerrain();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5500);
+        });
+        expect(text()).toContain("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED");
+        expect(blacks(container)).toBe(1);
+        expect(statics(container)).toBe(0);
+      });
+
+      it("starts the wait again after a drawn frame", async () => {
+        const { text } = await feedIn();
+        await nearTerrain();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4000);
+        });
+        await act(async () =>
+          noteHistoryFrame(42, { fromRecord: true, undrawn: null, heldSeconds: null }),
+        );
+        await nearTerrain();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4000);
+        });
+        expect(text()).not.toContain("RECORD");
+      });
     });
 
     it("changes nothing on screen when the camera leaves Kerbcast's list, until the delay has passed", async () => {

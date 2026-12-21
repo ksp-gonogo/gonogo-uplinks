@@ -169,6 +169,7 @@ namespace Gonogo.KerbcastUplink
             _host = host;
             _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
+            GameEvents.onGameStateSave.Add(OnGameStateSave);
 
             host.AddChannelSource(AvailableTopic, _ => true);
             _cameras = host.Publisher(CamerasTopic);
@@ -210,7 +211,23 @@ namespace Gonogo.KerbcastUplink
                 KerbcastApiMinor1.Supported,
                 onFollowing,
                 KerbcastApiMinor2.Supported,
-                onKnowledge);
+                onKnowledge,
+                loadedCraft: ReadLoadedCraft,
+                warp: ReadWarp);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IReadOnlyList<Guid> ReadLoadedCraft()
+        {
+            var loaded = FlightGlobals.VesselsLoaded;
+            if (loaded == null) return Array.Empty<Guid>();
+            var ids = new List<Guid>(loaded.Count);
+            foreach (var vessel in loaded)
+                if (vessel != null) ids.Add(vessel.id);
+            return ids;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static double ReadWarp() => TimeWarp.CurrentRate;
 
         /**
          * A command feed that follows a craft aims at the place the host's craft knowledge
@@ -408,7 +425,17 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Forgets the craft knowledge already sent, so the next tick publishes it again.</summary>
         public void OnTimelineReset(bool saveChanged) => _craftKnowledgeFeed.Reset();
 
-        private void OnGameStateLoad(ConfigNode node) => _governor?.OnGameLoaded();
+        /* The camera history a save keeps is only what was asked for when it was made, so the
+           longest delay rides in the save and is asked for again before the next save. */
+        private void OnGameStateLoad(ConfigNode node) =>
+            _governor?.OnGameLoaded(KeptHistoryRecord.Read(node?.GetNode(KeptHistoryRecord.NodeName)?.GetValue(KeptHistoryRecord.LongestDelayKey)));
+
+        private void OnGameStateSave(ConfigNode node)
+        {
+            if (_governor == null || node == null) return;
+            node.RemoveNodes(KeptHistoryRecord.NodeName);
+            node.AddNode(KeptHistoryRecord.NodeName).AddValue(KeptHistoryRecord.LongestDelayKey, KeptHistoryRecord.Write(_governor.LongestDelay));
+        }
 
         /// <summary>
         /// Declares the namespace the lens commands name as Subject, which also

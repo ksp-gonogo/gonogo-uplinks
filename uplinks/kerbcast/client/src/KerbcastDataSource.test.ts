@@ -13,8 +13,9 @@ import {
   type StationBroker,
   setSetting,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, watchStationBrokers } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, renderHook, watchStationBrokers } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useHistoryFrame } from "./CameraFeed/historyFrame.js";
 import {
   attachStationBroker,
   BrowserRTCTransport,
@@ -1789,5 +1790,107 @@ describe("KerbcastDataSource: per-frame capture stamps", () => {
       captureEpoch: 3,
     });
     expect(seen).toHaveLength(1);
+  });
+  type StampFields = Parameters<MockSidecar["fireFrameStamp"]>[0] & {
+    fromRecord?: boolean;
+    undrawnReason?: string;
+    restartCounter?: number;
+  };
+  const stamp = (fields: Partial<StampFields>): StampFields => ({
+    flightId: 42,
+    rtpTimestamp: 9000,
+    captureUt: 100,
+    captureEpoch: 1,
+    ...fields,
+  });
+
+  it("never dates a frame by a withheld stamp, which carries the present", async () => {
+    const { ds, sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const seen: number[] = [];
+    ds.frameStampFeed(42)?.subscribe((s) => seen.push(s.ut));
+
+    sidecar.fireFrameStamp(stamp({ captureUt: 100, fromRecord: true }));
+    sidecar.fireFrameStamp(
+      stamp({ captureUt: 2000, fromRecord: true, undrawnReason: "withheld" }),
+    );
+    sidecar.fireFrameStamp(stamp({ captureUt: 101, fromRecord: true }));
+
+    expect(seen).toEqual([100, 101]);
+  });
+
+  it("names a part absent after the same run drew it ended, and one absent before it not fitted", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-absent");
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true }));
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-ended");
+
+    act(() => {
+      sidecar.fireFrameStamp(
+        stamp({ fromRecord: true, undrawnReason: "partAbsent", restartCounter: 1 }),
+      );
+    });
+    expect(result.current.undrawn).toBe("part-absent");
+  });
+
+  it("calls a restart on any change of the counter, a drop to 0 included", async () => {
+    const { ds, sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    let restarts = 0;
+    ds.onRestart(42, () => restarts++);
+
+    sidecar.fireFrameStamp(stamp({ restartCounter: 3 }));
+    expect(restarts).toBe(0);
+    sidecar.fireFrameStamp(stamp({ restartCounter: 3 }));
+    expect(restarts).toBe(0);
+    sidecar.fireFrameStamp(stamp({ restartCounter: 4 }));
+    expect(restarts).toBe(1);
+    sidecar.fireFrameStamp(stamp({}));
+    expect(restarts).toBe(2);
+  });
+
+  it("notes each camera's record and black-frame facts, reading an unknown reason as unknown", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(
+        stamp({ fromRecord: true, undrawnReason: "nearTerrain" }),
+      );
+    });
+    expect(result.current).toEqual({
+      fromRecord: true,
+      undrawn: "near-terrain",
+      heldSeconds: null,
+    });
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "somethingNew" }));
+    });
+    expect(result.current.undrawn).toBe("unknown");
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({}));
+    });
+    expect(result.current).toEqual({
+      fromRecord: false,
+      undrawn: null,
+      heldSeconds: null,
+    });
   });
 });

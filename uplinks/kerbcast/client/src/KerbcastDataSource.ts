@@ -29,6 +29,13 @@ import {
   subscribeSetting,
 } from "@ksp-gonogo/sitrep-sdk";
 import { CameraEndGate, type ControlMessage } from "./cameraEndGate.js";
+import { noteHistoryFrame } from "./CameraFeed/historyFrame.js";
+import {
+  type FrameStampHistoryFields,
+  RestartCounters,
+  stampDatesFrame,
+  undrawnOf,
+} from "./CameraFeed/frameStampMeta.js";
 import {
   type KerbcastEventKind,
   KerbcastEventProducer,
@@ -472,6 +479,12 @@ export class KerbcastDataSource {
   private frameStampsOffered = false;
   private readonly stampListeners = new Map<number, Set<(stamp: FrameStamp) => void>>();
   private readonly stampFeeds = new Map<number, FrameStampFeed>();
+  private readonly restarts = new RestartCounters();
+  private readonly restartListeners = new Map<number, Set<() => void>>();
+  /* The history facts last noted per camera, so a steady feed notes nothing per frame. */
+  private readonly historyNoted = new Map<number, string>();
+  /* Cameras with a drawn frame since their last restart. */
+  private readonly drawnSinceRestart = new Set<number>();
 
   private refusalListeners = new Set<() => void>();
 
@@ -570,6 +583,53 @@ export class KerbcastDataSource {
       this.stampFeeds.set(flightId, feed);
     }
     return feed;
+  }
+
+  /**
+   * Calls `listener` each time camera `flightId`'s picture starts again from
+   * another instant, as its frame stamps' restart counter changes. Its frames
+   * may then step back in time, so a delay holding the earlier run flushes.
+   * Returns the function that stops it.
+   */
+  onRestart(flightId: number, listener: () => void): () => void {
+    let listeners = this.restartListeners.get(flightId);
+    if (!listeners) {
+      listeners = new Set();
+      this.restartListeners.set(flightId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  /* Restart, record and black-frame facts from one stamp. */
+  private noteStampHistory(flightId: number, stamp: FrameStampHistoryFields): void {
+    if (this.restarts.note(flightId, stamp)) {
+      this.drawnSinceRestart.delete(flightId);
+      for (const listener of [...(this.restartListeners.get(flightId) ?? [])]) listener();
+    }
+    const fromRecord = stamp.fromRecord === true;
+    const undrawn = this.lostOrUndrawn(flightId, undrawnOf(stamp));
+    const key = `${fromRecord}|${undrawn}`;
+    if (this.historyNoted.get(flightId) === key) return;
+    this.historyNoted.set(flightId, key);
+    noteHistoryFrame(flightId, { fromRecord, undrawn, heldSeconds: null });
+  }
+
+  /* A part absent from a frame after the same run drew it has ended,
+     destroyed or unloaded, where one absent before it was ever drawn is not
+     fitted yet. */
+  private lostOrUndrawn(
+    flightId: number,
+    undrawn: ReturnType<typeof undrawnOf>,
+  ): ReturnType<typeof undrawnOf> {
+    if (undrawn === null) {
+      this.drawnSinceRestart.add(flightId);
+      return null;
+    }
+    if (undrawn === "part-absent" && this.drawnSinceRestart.has(flightId)) return "part-ended";
+    return undrawn;
   }
 
   /**
@@ -1327,7 +1387,10 @@ export class KerbcastDataSource {
         rtpTimestamp: number;
         captureUt: number;
         captureEpoch: number;
-      };
+      } & FrameStampHistoryFields;
+      this.noteStampHistory(stamp.flightId, stamp);
+      /* A withheld frame carries the present, not the instant shown; the frames either side date it. */
+      if (!stampDatesFrame(stamp)) return;
       for (const listener of this.stampListeners.get(stamp.flightId) ?? []) {
         listener({
           rtpTimestamp: stamp.rtpTimestamp,
@@ -1423,6 +1486,9 @@ export class KerbcastDataSource {
       this.frameStampsOffered = false;
       this.renegotiateOffered = false;
       this.stampFeeds.clear();
+      this.restarts.forget();
+      this.historyNoted.clear();
+      this.drawnSinceRestart.clear();
     }
     this.session = null;
     this.awaitingSlot = [];

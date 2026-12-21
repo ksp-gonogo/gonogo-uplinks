@@ -12,6 +12,7 @@
 import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { dispatchAction, registerUplinkHandle } from "@ksp-gonogo/sitrep-sdk";
 import { defineRenderSetup } from "@ksp-gonogo/uplink-tools/render-probe";
+import { type HistoryFrameFacts, noteHistoryFrame } from "./src/CameraFeed/historyFrame";
 import { noteFrameReceived } from "./src/CameraFeed/unheardCameras";
 import { KerbcastDataSource } from "./src/KerbcastDataSource";
 
@@ -27,6 +28,20 @@ const OTHER_CRAFT = new Set([
 
 /** The scene of a camera on another craft that delivered frames before its link went silent. */
 const STREAMED_THEN_SILENT_SCENE = "camera-feed-other-craft-no-link";
+
+/** The history scenes: what the frame on screen says about the record, and the mark's look where it shows. */
+const HISTORY: Record<
+  string,
+  HistoryFrameFacts & { waitedSeconds?: number; partDestroyed?: true }
+> = {
+  "history-mark": { fromRecord: true, undrawn: null, heldSeconds: null },
+  "history-record": { fromRecord: true, undrawn: "no-record", heldSeconds: null },
+  "history-part-absent": { fromRecord: true, undrawn: "part-absent", heldSeconds: null },
+  "history-lost": { fromRecord: true, undrawn: "part-ended", heldSeconds: null, partDestroyed: true },
+  "history-withheld": { fromRecord: false, undrawn: "withheld", heldSeconds: null },
+  "history-withheld-long": { fromRecord: false, undrawn: "withheld", heldSeconds: null, waitedSeconds: 6 },
+  "history-held": { fromRecord: true, undrawn: null, heldSeconds: 250 },
+};
 
 /**
  * The camera each scene is of, by fixture name.
@@ -106,6 +121,7 @@ const CAMERAS: Record<string, MockCameraInit> = {
       "feed-state-telemetry-late",
       "feed-state-telemetry-late-playing",
       "feed-state-cannot-delay",
+      ...Object.keys(HISTORY),
     ].map((name) => [
       name,
       { ...base(), supportsZoom: false, supportsPan: false } satisfies MockCameraInit,
@@ -399,6 +415,12 @@ export default defineRenderSetup({
 
   async afterMount({ scene, starve }) {
     if (starve) return;
+    const history = HISTORY[scene.fixture];
+    if (history) {
+      const { waitedSeconds, partDestroyed, ...frame } = history;
+      noteHistoryFrame(42, frame, performance.now() - (waitedSeconds ?? 0) * 1000);
+      if (partDestroyed) mockSidecar?.destroyCamera(42);
+    }
     // The snapshot has to reach the widget and the track has to attach before
     // there is a `<video>` to sit behind.
     /* Started here, after the mount: an interval started before it stops when
@@ -463,6 +485,7 @@ export default defineRenderSetup({
   },
 
   afterScene() {
+    noteHistoryFrame(42, null);
     if (stickReleaseTimer !== null) {
       clearTimeout(stickReleaseTimer);
       stickReleaseTimer = null;
