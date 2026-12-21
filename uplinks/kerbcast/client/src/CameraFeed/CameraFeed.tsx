@@ -1,6 +1,7 @@
 import { CameraKind, type CameraState } from "@ksp-gonogo/kerbcast";
 import {
   type CameraFeedHandle,
+  isCameraDestroyed,
   KerbcastProvider,
   type KerbcastSubscriptions,
   CameraFeed as SharedCameraFeed,
@@ -56,6 +57,7 @@ import {
   CameraSetpointSurface,
   type CameraSetpointSurfaceHandle,
 } from "../CameraSetpoint/CameraSetpointSurface.js";
+import { useCameraEndHeld } from "../hooks/useCameraEndHeld.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useReacquiring } from "../hooks/useReacquiring.js";
 import { useSidecarNote } from "../hooks/useSidecarNote.js";
@@ -603,6 +605,16 @@ function CameraFeedBody({
     viewClock,
   );
   const reacquiring = useReacquiring(effectiveFlightId);
+  const endHeld = useCameraEndHeld(effectiveFlightId);
+  /* The displayed camera, once it has been on the list: a camera that then
+     leaves the list is lost, where one never listed is not there at all. */
+  const listedOnce = useRef<number | null>(null);
+  if (activeCamera) listedOnce.current = activeCamera.flightId;
+  const cameraLost =
+    effectiveFlightId !== null &&
+    (activeCamera
+      ? isCameraDestroyed(activeCamera)
+      : listedOnce.current === effectiveFlightId);
   useFeedBindProbe(
     effectiveFlightId,
     overlayWrapEl,
@@ -750,6 +762,8 @@ function CameraFeedBody({
     status: sourceStatus,
     telemetryHeard: site.kind !== "pending",
     cameraListed: cameras.some((c) => c.flightId === effectiveFlightId),
+    cameraLost,
+    endHeld,
     delaySeconds: aimOneWay?.magnitude ?? 0,
     delayWindowOpen,
     ...measured,
