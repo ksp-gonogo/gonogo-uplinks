@@ -62,6 +62,15 @@ type EditorPart = TopicPayload<"editor.parts">["parts"][number];
 type KerbalismExperiment = NonNullable<TopicPayload<"kerbalism.editorPlan">["experiments"]>[number];
 type KerbalismDevice = NonNullable<TopicPayload<"kerbalism.editorPlan">["devices"]>[number];
 type KerbalismRule = NonNullable<TopicPayload<"kerbalism.profile">["rules"]>[number];
+/** How often a recipe runs and the game time it is counted from, as the prediction reads it on a process. */
+type Interval = { seconds: number; lastUt?: number };
+/* Named here as well as in the SDK, so the model builds against an SDK from before the prediction read `every`. */
+type TimedProcess = PredictionProcess & { every?: Interval };
+/* A factor that applies only while the route home carries data, or only while it does not, named here for the same reason. A prediction from before it read these would apply both factors of a pair at once, so the model that uses them ships only with an app that reads them. */
+type ContactFactor = PredictionFactor & {
+  inContact?: boolean;
+  whileContactNotKnown?: "in-contact" | "no-contact";
+};
 
 /* Rule.cs Execute: at each update that does not build a rule's problem, it falls to 1 / (1 + max(interval, 1) * steps * 0.002) of itself, where steps is seconds for a rule with no interval and whole intervals for one with. */
 const RECOVERY = 0.002;
@@ -245,16 +254,21 @@ export function buildSuppliesModel(
 ): PredictionModel | null {
   const spread = { used: false };
   const nominal = buildAt(topics, "nominal", spread, false);
-  if (!nominal || !spread.used) return nominal;
-  const least = buildAt(topics, "least", { used: false }, false);
-  const most = buildAt(topics, "most", { used: false }, false);
+  if (!nominal) return nominal;
+  const least = spread.used && buildAt(topics, "least", { used: false }, false);
+  const most = spread.used && buildAt(topics, "most", { used: false }, false);
   const model = least && most ? { ...nominal, bounds: { least, most } } : nominal;
-  const linked = buildAt(topics, "nominal", { used: false }, true);
-  const linkedLeast = linked && buildAt(topics, "least", { used: false }, true);
-  const linkedMost = linked && buildAt(topics, "most", { used: false }, true);
-  return linked && linkedLeast && linkedMost
-    ? { ...model, linked: { ...linked, bounds: { least: linkedLeast, most: linkedMost } } }
-    : model;
+  /* The variant for a flight that knows the route home: with the data it sends where it sends any, and otherwise only where the crew's comfort follows the route. */
+  const variant = (data: boolean) => {
+    const contact = { used: false };
+    const centre = buildAt(topics, "nominal", { used: false }, data, contact);
+    if (!centre || !(data || contact.used)) return undefined;
+    const low = buildAt(topics, "least", { used: false }, data, { used: false });
+    const high = buildAt(topics, "most", { used: false }, data, { used: false });
+    return low && high ? { ...centre, bounds: { least: low, most: high } } : undefined;
+  };
+  const linked = (spread.used ? variant(true) : undefined) ?? variant(false);
+  return linked ? { ...model, linked } : model;
 }
 
 /**
@@ -268,6 +282,7 @@ function buildAt(
   end: DrawEnd,
   spread: { used: boolean },
   linked: boolean,
+  contact?: { used: boolean },
 ): PredictionModel | null {
   const profile = topics["kerbalism.profile"];
   const plan = topics["kerbalism.editorPlan"];
@@ -317,9 +332,12 @@ function buildAt(
   const gates: PredictionGate[] = [];
   const stores: NonNullable<PredictionModel["stores"]>[number][] = [];
 
+  const turning = { used: false };
   const environment = environmentOf(
     profile.environment,
     plan.scene === "flight" ? plan.thermal : null,
+    end,
+    turning,
   );
   const crew = finite(plan.crewCount) ?? 0;
   /* In flight each kerbal aboard has their own figures. In the editor nobody is assigned yet, so the crew is an average of kerbals with no variance. */
@@ -378,6 +396,13 @@ function buildAt(
     return problem === undefined ? undefined : Math.min(1, problem / fatal);
   };
 
+  /** The store that holds a kerbal's level of a rule through the flight, from 0 to 1 of the rule's fatal threshold, declared on first use. */
+  const levelStore = (rule: string | null | undefined, kerbal: string | null | undefined) => {
+    const resource = `kerbalism.level.${rule}.${kerbal}`;
+    if (!stores.some((s) => s.resource === resource)) stores.push({ resource, capacity: 1 });
+    return resource;
+  };
+
   /* What a rule builds toward its fatal threshold: once per interval for a rule with one, else each second, times its modifiers' product (Rule.cs Execute). */
   const buildsTo = (
     rule: KerbalismRule,
@@ -419,7 +444,9 @@ function buildAt(
       recoversPerStep: RECOVERY,
       ...(interval > 0 ? { recoveryStepAtLeast: interval } : {}),
       ...(marks.length > 0 ? { marks } : {}),
-      ...(level !== undefined ? { startsAt: level } : {}),
+      ...(level !== undefined
+        ? { startsAt: level, store: levelStore(rule.name, kerbal?.name) }
+        : {}),
     };
   };
 
@@ -432,28 +459,87 @@ function buildAt(
    * the build says a spread was used. Absent, and the rule left out as a named
    * gap, where the rule's individuality was not read either.
    */
+  const drawOf = (
+    rule: KerbalismRule,
+    kerbal: NonNullable<typeof roster>[number],
+  ): number | undefined => {
+    const factor = finite(
+      kerbal.rules?.find((r) => r.name === rule.name)?.drawFactor,
+    );
+    if (factor !== undefined) return factor;
+    const individuality = finite(rule.individuality);
+    if (individuality === undefined) return undefined;
+    spread.used = true;
+    return end === "least"
+      ? 1 - individuality
+      : end === "most"
+        ? 1 + individuality
+        : 1;
+  };
+
+  /** The crew's draw of a rule's input as a number of kerbals, absent where a kerbal's share is not known. */
   const drawers = (rule: KerbalismRule): number | undefined => {
     if (!roster) return crew;
     let total = 0;
     for (const kerbal of roster) {
-      const factor = finite(
-        kerbal.rules?.find((r) => r.name === rule.name)?.drawFactor,
-      );
-      if (factor !== undefined) {
-        total += factor;
-        continue;
-      }
-      const individuality = finite(rule.individuality);
-      if (individuality === undefined) return undefined;
-      spread.used = true;
-      total +=
-        end === "least"
-          ? 1 - individuality
-          : end === "most"
-            ? 1 + individuality
-            : 1;
+      const factor = drawOf(rule, kerbal);
+      if (factor === undefined) return undefined;
+      total += factor;
     }
     return total;
+  };
+
+  /**
+   * A rule with an interval as the recipes that run once each interval
+   * (Rule.cs Execute: each kerbal counts the seconds since their own last time
+   * and takes a whole interval's worth when the count reaches the interval).
+   * In the editor nobody has a count yet, so the crew is one recipe counted
+   * from the start of the flight. In flight each kerbal is a recipe counted
+   * from their own last time. Absent where a kerbal's draw or last time was
+   * not read, with the gap named.
+   */
+  const taken = (
+    rule: KerbalismRule,
+    interval: number,
+    perKerbal: number,
+  ): { draw: number; every: Interval }[] | undefined => {
+    if (!roster) return [{ draw: perKerbal * crew, every: { seconds: interval } }];
+    const each: { draw: number; every: Interval }[] = [];
+    for (const kerbal of roster) {
+      const factor = drawOf(rule, kerbal);
+      if (factor === undefined) {
+        const label = `${titled(rule.title || rule.name || "A rule")} is not known, as a kerbal's own draw and the rule's spread were not read`;
+        gaps.set(label, { id: `draw-not-read.${rule.name}`, label });
+        return undefined;
+      }
+      const last = finite(
+        kerbal.rules?.find((r) => r.name === rule.name)?.lastTakenUt,
+      );
+      if (last === undefined) {
+        const label =
+          rule.name === "eating"
+            ? "Food use is not known, as when each kerbal last ate was not read"
+            : rule.name === "drinking"
+              ? "Water use is not known, as when each kerbal last drank was not read"
+              : `${titled(rule.title || rule.name || "A rule")} is not known, as when each kerbal last did it was not read`;
+        gaps.set(label, { id: `last-taken-not-read.${rule.name}`, label });
+        return undefined;
+      }
+      /*
+       * Every time the kerbal took the rule is a whole number of intervals
+       * from every other, so the earliest one at or after game time 0 says
+       * when the next is due as well as the last one does, and it is the same
+       * number before and after each time. The model then stays the same
+       * model across a meal. A hundredth of a second keeps the rounding of
+       * the game's own count out of it.
+       */
+      const phase = last - Math.floor(last / interval) * interval;
+      each.push({
+        draw: perKerbal * factor,
+        every: { seconds: interval, lastUt: Math.round(phase * 100) / 100 },
+      });
+    }
+    return each;
   };
 
   /** What a rule builds toward its fatal threshold for the crew as an average in the editor, or for each kerbal in flight, where a kerbal whose own gain was not read is a named gap and is left out. */
@@ -507,6 +593,34 @@ function buildAt(
         unpredicted(rule.title || rule.name);
         continue;
       }
+      const ratio = finite(rule.ratio);
+      if (rule.output && ratio === undefined) {
+        const label = `${titled(rule.title || rule.name || "A rule")} is not known, as what it makes of its input was not read`;
+        gaps.set(label, { id: `ratio-not-read.${rule.name}`, label });
+        continue;
+      }
+      const interval = finite(rule.interval) ?? 0;
+      if (interval > 0) {
+        const runs = taken(rule, interval, rate * k.scale);
+        if (runs === undefined) continue;
+        const made = rule.output && ratio !== undefined && ratio > 0 ? ratio : 0;
+        for (const run of runs) {
+          const recipe: TimedProcess = {
+            partId: carrier.id,
+            inputs: { [rule.input]: run.draw },
+            outputs: made > 0 && rule.output ? { [rule.output]: run.draw * made } : {},
+            ...(made > 0 && rule.output ? { dumps: [rule.output] } : {}),
+            ...(k.factors.length > 0 ? { factors: k.factors } : {}),
+            every: run.every,
+          };
+          processes.push(recipe);
+        }
+        watched.add(rule.input);
+        const builds = consequencesOf(rule, k);
+        if (builds.length > 0 && !lethal.has(rule.input))
+          lethal.set(rule.input, builds);
+        continue;
+      }
       const drawing = drawers(rule);
       if (drawing === undefined) {
         const label = `${titled(rule.title || rule.name || "A rule")} is not known, as a kerbal's own draw and the rule's spread were not read`;
@@ -514,12 +628,6 @@ function buildAt(
         continue;
       }
       const draw = rate * drawing * k.scale;
-      const ratio = finite(rule.ratio);
-      if (rule.output && ratio === undefined) {
-        const label = `${titled(rule.title || rule.name || "A rule")} is not known, as what it makes of its input was not read`;
-        gaps.set(label, { id: `ratio-not-read.${rule.name}`, label });
-        continue;
-      }
       if (rule.output && ratio !== undefined && ratio > 0)
         /* A rule with an output is a recipe whose output is always thrown overboard, and is still made for the recipes after it. */
         processes.push({
@@ -609,17 +717,41 @@ function buildAt(
       if (!bonuses || hasComms === undefined || hasComms === null || ring === undefined || ring === null)
         return notKnown("the craft's comfort modules", "were");
       const has = (b: string) => bonuses.includes(b);
-      const base =
+      const callHome = weights.callHome ?? 0;
+      const apart =
         0.1 +
         ((roster?.length ?? crew) > 1 ? (weights.notAlone ?? 0) : 0) +
-        (hasComms || has("call-home") ? (weights.callHome ?? 0) : 0) +
         (has("exercise") ? (weights.exercise ?? 0) : 0) +
         (has("panorama") ? (weights.panorama ?? 0) : 0) +
         (has("plants") ? (weights.plants ?? 0) : 0);
+      const base = apart + (hasComms || has("call-home") ? callHome : 0);
       const clamp = (c: number) => Math.min(1, Math.max(0.1, c));
       const firm = has("firm-ground") || ring === true;
       const flying = clamp(base + (firm ? (weights.firmGround ?? 0) : 0));
-      if (firm) scale /= flying;
+      if (contact && !has("call-home") && callHome > 0) {
+        /*
+         * Comfort is one over a sum, so the call home and the firm floor do
+         * not multiply apart: each case of the route gets a factor of its own
+         * that holds the landed and the flying figure for that case. Where the
+         * route is not known the model itself goes by the reading's flag, and
+         * the two ends by no call home and by one throughout.
+         */
+        contact.used = true;
+        const whileContactNotKnown =
+          end === "least" || (end === "nominal" && !hasComms) ? "no-contact" : "in-contact";
+        for (const inContact of [true, false]) {
+          const sum = apart + (inContact ? callHome : 0);
+          const landed = 1 / clamp(sum + (weights.firmGround ?? 0));
+          const factor: ContactFactor = {
+            kind: "landed",
+            valueWhere: landed,
+            valueElsewhere: firm ? landed : 1 / clamp(sum),
+            inContact,
+            whileContactNotKnown,
+          };
+          factors.push(factor);
+        }
+      } else if (firm) scale /= flying;
       else
         factors.push({
           kind: "landed",
@@ -715,7 +847,9 @@ function buildAt(
         followedBy: {
           afterSeconds: (fatal / (degeneration * scale * gain)) * every,
           ...(factors.length > 0 ? { scaledBy: factors } : {}),
-          ...(level !== undefined ? { startsAt: level } : {}),
+          ...(level !== undefined
+            ? { startsAt: level, store: levelStore(rule.name, kerbal) }
+            : {}),
           marks: [
             ...(warning !== undefined && warning > 0 && warning < fatal
               ? [{ at: warning / fatal, mark: said(STRESS_RISING) }]
@@ -1595,10 +1729,15 @@ function buildAt(
       linkRate !== undefined &&
       linkRate > 0
     ) {
+      /* The store only drains, so its size holds nothing back: it is the drives' own where that is read and holds what waits, which does not change as the data is sent. */
+      const drives = finite(plan?.driveFileCapacity);
       if (!stores.some((s) => s.resource === FLAGGED_DATA))
         stores.push({
           resource: FLAGGED_DATA,
-          capacity: flagged,
+          capacity:
+            plan?.driveFileUnlimited !== true && drives !== undefined && drives >= flagged
+              ? drives
+              : Number.MAX_SAFE_INTEGER,
           amount: flagged,
           label: "Data waiting to be sent",
         });
@@ -1936,6 +2075,16 @@ function buildAt(
         });
   }
 
+  /* The range of areas the craft can show is a range of the forecast only where something follows the craft's temperature. */
+  const byTemperature = (factors: readonly PredictionFactor[] | undefined) =>
+    factors?.some((f) => f.kind === "temperature-difference") === true;
+  if (
+    turning.used &&
+    (processes.some((p) => byTemperature(p.factors)) ||
+      conditions.some((c) => byTemperature(c.followedBy?.scaledBy)))
+  )
+    spread.used = true;
+
   /* The pinned sitrep-sdk does not declare `settles` on PredictionModel yet, so the model is typed with it added. */
   const model: PredictionModel & { settles?: readonly string[] } = {
     id: KERBALISM_PLAN_MODEL,
@@ -1980,21 +2129,46 @@ type Environment = PredictionEnvironment & {
  * every figure was read. Kerbalism works a loaded craft's temperature from the
  * area it shows the body now, never the orbit's average, and the forecast is
  * of the active craft, which is loaded.
+ *
+ * The area a craft shows the star and the body moves as it turns, and the
+ * forecast cannot know how it will be turned later. Where the area was
+ * measured over every direction, the forecast takes the mean toward both, and
+ * the least and the most at the two `end`s, which marks `turning` as used.
+ * Those figures hold for the craft as built, so a craft that turns stays the
+ * same model. Where they were not read, the areas are the ones it shows now.
  */
 function craftShape(
   thermal: TopicPayload<"kerbalism.editorPlan">["thermal"],
+  end: "nominal" | "least" | "most",
+  turning: { used: boolean },
 ): CraftShape | undefined {
   if (!thermal) return undefined;
-  const solarCrossSection = finite(thermal.solarCrossSection);
-  const bodyCrossSection = finite(thermal.bodyCrossSection);
   const surfaceArea = finite(thermal.surfaceArea);
   const emissivity = finite(thermal.emissivity);
+  if (surfaceArea === undefined || emissivity === undefined) return undefined;
+  const least = finite(thermal.crossSectionLeast);
+  const most = finite(thermal.crossSectionMost);
+  const mean = finite(thermal.crossSectionMean);
   if (
-    solarCrossSection === undefined ||
-    bodyCrossSection === undefined ||
-    surfaceArea === undefined ||
-    emissivity === undefined
-  )
+    least !== undefined &&
+    most !== undefined &&
+    mean !== undefined &&
+    least > 0 &&
+    least <= mean &&
+    mean <= most
+  ) {
+    turning.used = true;
+    const area = end === "least" ? least : end === "most" ? most : mean;
+    return {
+      solarCrossSection: area,
+      bodyCrossSection: area,
+      surfaceArea,
+      emissivity,
+    };
+  }
+  const solarCrossSection = finite(thermal.solarCrossSection);
+  const bodyCrossSection = finite(thermal.bodyCrossSection);
+  if (solarCrossSection === undefined || bodyCrossSection === undefined)
     return undefined;
   return { solarCrossSection, bodyCrossSection, surfaceArea, emissivity };
 }
@@ -2008,6 +2182,8 @@ function craftShape(
 function environmentOf(
   env: TopicPayload<"kerbalism.profile">["environment"],
   thermal: TopicPayload<"kerbalism.editorPlan">["thermal"],
+  end: "nominal" | "least" | "most",
+  turning: { used: boolean },
 ): Environment | undefined {
   if (!env) return undefined;
   const survivalTemperature = finite(env.survivalTemperature);
@@ -2063,7 +2239,7 @@ function environmentOf(
       ...(dense ? { airDensity: densities as number[] } : {}),
     };
   }
-  const craft = craftShape(thermal);
+  const craft = craftShape(thermal, end, turning);
   return {
     survivalTemperature,
     homeBody: env.homeBody,

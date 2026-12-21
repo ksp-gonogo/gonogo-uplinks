@@ -127,6 +127,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     factorsNotRead: "text",
     fatalThreshold: "units",
     gainFactor: "1",
+    lastTakenUt: "ut",
     name: "text",
     problem: "units",
   },
@@ -524,6 +525,9 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KerbalismVesselThermal": {
     bodyCrossSection: "m²",
     bodyCrossSectionOrbitAverage: "m²",
+    crossSectionLeast: "m²",
+    crossSectionMean: "m²",
+    crossSectionMost: "m²",
     emissivity: "ratio",
     solarCrossSection: "m²",
     surfaceArea: "m²",

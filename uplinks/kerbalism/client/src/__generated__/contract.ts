@@ -729,6 +729,22 @@ export interface KerbalismVesselThermal
 	* Kerbalism uses for a craft on rails. Null until Kerbalism has measured it.
 	*/
 	bodyCrossSectionOrbitAverage?: Value<"m²"> | null;
+	/**
+	* The least area the craft shows a star or a body from any direction, with the
+	* parts that shade each other counted. Null when it could not be measured.
+	*/
+	crossSectionLeast?: Value<"m²"> | null;
+	/**
+	* The most area the craft shows a star or a body from any direction, with no
+	* part shading another. Null when it could not be measured.
+	*/
+	crossSectionMost?: Value<"m²"> | null;
+	/**
+	* The area the craft shows a star or a body, averaged over every direction,
+	* with the parts that shade each other counted. Null when it could not be
+	* measured.
+	*/
+	crossSectionMean?: Value<"m²"> | null;
 	/** The craft's whole surface. */
 	surfaceArea: Value<"m²">;
 	/** How well the craft radiates its heat, from 0 to 1. */
@@ -1597,6 +1613,14 @@ export interface KerbalismCrewRule
 	* was not read. `null` when both were read.
 	*/
 	factorsNotRead?: string | null;
+	/**
+	* The game time this kerbal last took the rule, for a rule the profile runs
+	* once every so often, such as a meal: the next is one interval of the rule
+	* after it. `null` for a rule that runs all the time, and when the rule's
+	* interval, the kerbal's time since the last, or the game time could not be
+	* read.
+	*/
+	lastTakenUt?: Value<"ut"> | null;
 }
 /** Per-kerbal survival state (dose is the rule named "radiation"). */
 export interface KerbalismCrewEntry

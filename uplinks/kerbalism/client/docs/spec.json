@@ -599,6 +599,10 @@
           "unit": "1"
         },
         {
+          "name": "lastTakenUt",
+          "unit": "ut"
+        },
+        {
           "name": "name",
           "unit": "text"
         },
@@ -1434,6 +1438,18 @@
         },
         {
           "name": "bodyCrossSectionOrbitAverage",
+          "unit": "m²"
+        },
+        {
+          "name": "crossSectionLeast",
+          "unit": "m²"
+        },
+        {
+          "name": "crossSectionMean",
+          "unit": "m²"
+        },
+        {
+          "name": "crossSectionMost",
           "unit": "m²"
         },
         {

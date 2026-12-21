@@ -659,6 +659,23 @@ public class KerbalismVesselThermal
     [SitrepUnit(Units.SquareMetres)]
     public double? BodyCrossSectionOrbitAverage { get; set; }
 
+    /// <summary>
+    /// The least area the craft shows a star or a body from any direction, with the parts that shade each other counted. Null when it could not be measured.
+    /// <internal>
+    /// Measured by this Uplink over a fixed set of directions (KerbalismCrossSections), so it holds for the craft as built and does not move as the craft turns.
+    /// </internal>
+    /// </summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double? CrossSectionLeast { get; set; }
+
+    /// <summary>The most area the craft shows a star or a body from any direction, with no part shading another. Null when it could not be measured.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double? CrossSectionMost { get; set; }
+
+    /// <summary>The area the craft shows a star or a body, averaged over every direction, with the parts that shade each other counted. Null when it could not be measured.</summary>
+    [SitrepUnit(Units.SquareMetres)]
+    public double? CrossSectionMean { get; set; }
+
     /// <summary>The craft's whole surface.</summary>
     [SitrepUnit(Units.SquareMetres)]
     public double SurfaceArea { get; set; }
@@ -1500,6 +1517,14 @@ public class KerbalismCrewRule
     /// </summary>
     [SitrepUnit(Units.Text)]
     public string? FactorsNotRead { get; set; }
+    /// <summary>
+    /// The game time this kerbal last took the rule, for a rule the profile runs once
+    /// every so often, such as a meal: the next is one interval of the rule after it.
+    /// <c>null</c> for a rule that runs all the time, and when the rule's interval, the
+    /// kerbal's time since the last, or the game time could not be read.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? LastTakenUt { get; set; }
 }
 
 /// <summary>Per-kerbal survival state (dose is the rule named "radiation").</summary>

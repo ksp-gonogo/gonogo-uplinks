@@ -12,6 +12,7 @@ public class KerbalismEditorPlanHoldTests
     private sealed class Craft
     {
         public double Solar = 5, Body = 4, Average = 3, Area = 20, Emissivity = 0.5;
+        public double? Least = 2, Most = 8, Mean = 4;
         public double ScienceLeft = 12, BiomeLeft = 6, FileSpace = 500;
         public int Habitats = 1;
 
@@ -37,7 +38,7 @@ public class KerbalismEditorPlanHoldTests
                 "flight", 1, 1,
                 experiments: new[] { new KeyValuePair<string, EditorExperimentRaw>("7", experiment) },
                 drives: new EditorDrivesRaw { FileCapacity = FileSpace, SampleCapacity = 200, FileUnlimited = false, SampleUnlimited = false },
-                thermal: new VesselThermalRaw { SolarCrossSection = Solar, BodyCrossSection = Body, BodyCrossSectionOrbitAverage = Average, SurfaceArea = Area, Emissivity = Emissivity },
+                thermal: new VesselThermalRaw { SolarCrossSection = Solar, BodyCrossSection = Body, BodyCrossSectionOrbitAverage = Average, SurfaceArea = Area, Emissivity = Emissivity, CrossSectionLeast = Least, CrossSectionMost = Most, CrossSectionMean = Mean },
                 habitats: habitats);
         }
     }
@@ -181,6 +182,27 @@ public class KerbalismEditorPlanHoldTests
         channel.Capture(craft.Read());
         Assert.Equal(2, channel.Sends);
         Assert.Equal(5, Thermal(channel.LastSent, "solarCrossSection"));
+    }
+
+    [Fact]
+    public void A_measured_area_that_barely_moves_is_held_and_one_that_stops_being_measured_is_sent()
+    {
+        var craft = new Craft();
+        var channel = new Channel();
+        channel.Capture(craft.Read());
+        channel.Subscribe();
+        craft.Least += 0.001;
+        craft.Most += 0.001;
+        craft.Mean += 0.001;
+        channel.Capture(craft.Read());
+        Assert.Equal(2, Thermal(channel.LastSent, "crossSectionLeast"));
+        Assert.Equal(8, Thermal(channel.LastSent, "crossSectionMost"));
+        Assert.Equal(4, Thermal(channel.LastSent, "crossSectionMean"));
+        var sends = channel.Sends;
+        craft.Least = craft.Most = craft.Mean = null;
+        channel.Capture(craft.Read());
+        Assert.Equal(sends + 1, channel.Sends);
+        Assert.Null(((Dictionary<string, object?>)channel.LastSent!["thermal"]!)["crossSectionMean"]);
     }
 
     [Fact]

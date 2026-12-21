@@ -103,7 +103,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | --- | --- |
 | `KerbalismBodyThermal` | `airAltitudes` m, `airDensities` kg/m³, `airTemperatures` K, `albedo` ratio, `atmosphereDepth` m, `bodyFlux` W/m², `flyingAltitudeThreshold` m, `ocean` flag, `spaceAltitudeThreshold` m, `surfaceTemperature` K |
 | `KerbalismBrokerRate` | `category` text, `id` text, `ratePerSecond` units/s, `title` text |
-| `KerbalismCrewRule` | `degenPerSec` units/s, `drawFactor` 1, `factorsNotRead` text, `fatalThreshold` units, `gainFactor` 1, `name` text, `problem` units |
+| `KerbalismCrewRule` | `degenPerSec` units/s, `drawFactor` 1, `factorsNotRead` text, `fatalThreshold` units, `gainFactor` 1, `lastTakenUt` ut, `name` text, `problem` units |
 | `KerbalismDevice` | `id` text, `name` text, `partName` text, `status` text |
 | `KerbalismEditorAction` | `label` text, `sets` text |
 | `KerbalismEditorDevice` | `actionLabel` text, `deployActions` KerbalismEditorAction[], `deployDevice` text, `deployOrdinal` count, `deployed` flag, `device` text, `ecRate` units/s, `harvestType` count, `minPressure` kPa, `module` text, `ordinal` count, `partId` text, `researcherAboard` flag, `running` flag, `scanDataSize` MB, `scanType` count, `title` text |
@@ -136,7 +136,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | `KerbalismScriptState` | `deviceId` id, `on` flag |
 | `KerbalismStarInfo` | `direction.x` 1, `direction.y` 1, `direction.z` 1, `distance` m, `star` text |
 | `KerbalismStormEntry` | `dist` m, `star` text, `stormDuration` s, `stormState` count, `stormTime` ut, `targetKind` enum, `targetName` text |
-| `KerbalismVesselThermal` | `bodyCrossSection` m², `bodyCrossSectionOrbitAverage` m², `emissivity` ratio, `solarCrossSection` m², `surfaceArea` m² |
+| `KerbalismVesselThermal` | `bodyCrossSection` m², `bodyCrossSectionOrbitAverage` m², `crossSectionLeast` m², `crossSectionMean` m², `crossSectionMost` m², `emissivity` ratio, `solarCrossSection` m², `surfaceArea` m² |
 
 </details>
 

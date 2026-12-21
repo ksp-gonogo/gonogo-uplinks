@@ -1,4 +1,4 @@
-import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
+import type { PredictionModel, TopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import {
@@ -114,14 +114,111 @@ describe("Kerbalism's model of a craft in the editor", () => {
   it("draws a crew rule's input for the crew assigned, from the command part, and runs one with an output as a recipe whose output is dumped", () => {
     const model = build(2);
     expect(model?.resources).toEqual([
-      { partId: "pod", resource: "Food", perSecond: -0.002 },
       { partId: "pod", resource: "Water", perSecond: -0.001 },
     ]);
-    expect(model?.processes?.[0]).toEqual({
+    expect(model?.processes?.[1]).toEqual({
       partId: "pod",
       inputs: { Oxygen: 0.004 },
       outputs: { WasteAtmosphere: 0.004 * 1.2 },
       dumps: ["WasteAtmosphere"],
+    });
+  });
+
+  describe("a rule the crew takes once every so often, such as a meal", () => {
+    const meals = (model: ReturnType<typeof build>) =>
+      (model?.processes ?? []).filter((p) => "Food" in p.inputs);
+    const flying = (
+      kerbals: { drawFactor?: number | null; lastTakenUt?: number | null }[],
+    ) =>
+      buildSuppliesModel({
+        "kerbalism.profile": profile,
+        "editor.parts": craft,
+        "vessel.parts": craft as never,
+        "kerbalism.editorPlan": { ...plan(kerbals.length), scene: "flight" } as never,
+        "kerbalism.crew": kerbals.map((k, i) => ({
+          name: `Kerbal${i}`,
+          rules: [
+            { name: "eating", problem: 0, gainFactor: 1, drawFactor: 1, ...k },
+            { name: "drinking", problem: 0, gainFactor: 1, drawFactor: 1 },
+          ],
+        })) as never,
+      });
+
+    it("is one recipe for the crew in the editor that runs each interval, counted from the start of the flight", () => {
+      const model = build(2);
+      expect(meals(model)).toEqual([
+        {
+          partId: "pod",
+          inputs: { Food: 0.002 },
+          outputs: {},
+          every: { seconds: 10_800 },
+        },
+      ]);
+      expect(model?.resources?.some((r) => r.resource === "Food")).toBe(false);
+    });
+
+    it("is one recipe for each kerbal in flight, at their own draw and counted from their own last time", () => {
+      const model = flying([
+        { drawFactor: 1.1, lastTakenUt: 3 * 10_800 + 7_200.004 },
+        { drawFactor: 1, lastTakenUt: 3 * 10_800 + 30 },
+      ]);
+      expect(meals(model)).toEqual([
+        {
+          partId: "pod",
+          inputs: { Food: expect.closeTo(0.0011, 12) },
+          outputs: {},
+          every: { seconds: 10_800, lastUt: 7_200 },
+        },
+        {
+          partId: "pod",
+          inputs: { Food: 0.001 },
+          outputs: {},
+          every: { seconds: 10_800, lastUt: 30 },
+        },
+      ]);
+    });
+
+    it("builds the same model before and after a kerbal's meal, so the meal itself starts no new prediction", () => {
+      const before = flying([{ lastTakenUt: 50_000.26 }]);
+      const after = flying([{ lastTakenUt: 50_000.26 + 10_800 }]);
+      expect(meals(after)).toEqual(meals(before));
+    });
+
+    it("leaves the rule out and says so where a kerbal's last time was not read, rather than drawing it all the time", () => {
+      const model = flying([{ lastTakenUt: 40_000 }, { lastTakenUt: null }]);
+      expect(meals(model)).toEqual([]);
+      expect(model?.resources?.some((r) => r.resource === "Food")).toBe(false);
+      expect(model?.conditions?.some((c) => c.id.startsWith("out.Food"))).toBe(false);
+      expect(model?.gaps?.map((g) => g.label)).toContain(
+        "Food use is not known, as when each kerbal last ate was not read",
+      );
+    });
+
+    it("names the gap by the rule itself, whatever title the save shows for it", () => {
+      const gapsOf = (name: string, title?: string) =>
+        buildSuppliesModel({
+          "kerbalism.profile": {
+            ...profile,
+            rules: [
+              { ...profile.rules?.[0], name, ...(title ? { title } : {}) },
+            ],
+          } as never,
+          "editor.parts": craft,
+          "vessel.parts": craft as never,
+          "kerbalism.editorPlan": { ...plan(1), scene: "flight" } as never,
+          "kerbalism.crew": [
+            { name: "Kerbal0", rules: [{ name, problem: 0, gainFactor: 1, drawFactor: 1 }] },
+          ] as never,
+        })?.gaps?.map((g) => g.label);
+      expect(gapsOf("eating", "Snacking")).toContain(
+        "Food use is not known, as when each kerbal last ate was not read",
+      );
+      expect(gapsOf("drinking", "Eating")).toContain(
+        "Water use is not known, as when each kerbal last drank was not read",
+      );
+      expect(gapsOf("praying", "Quiet time")).toContain(
+        "Quiet time is not known, as when each kerbal last did it was not read",
+      );
     });
   });
 
@@ -597,6 +694,28 @@ describe("Kerbalism's model of a craft in the editor", () => {
     const consequence = (m: ReturnType<typeof aboard>, id: string) =>
       m?.conditions?.find((c) => c.id === id)?.followedBy;
 
+    it("names a store for every level a kerbal starts the flight at, in the model and in both ends of its range", () => {
+      const m = aboard(
+        [
+          { problem: 0.2, gainFactor: 1, drawFactor: 1 },
+          { problem: 0, gainFactor: 1 },
+        ],
+        spreading(0.1),
+      );
+      expect(m?.bounds).toBeDefined();
+      for (const built of [m, m?.bounds?.least, m?.bounds?.most]) {
+        const levels = (built?.conditions ?? []).filter(
+          (c) => c.followedBy?.startsAt !== undefined,
+        );
+        expect(levels.length).toBeGreaterThan(0);
+        const named = levels.map((c) => c.followedBy?.store);
+        expect(new Set(named).size).toBe(named.length);
+        for (const store of named)
+          expect(built?.stores).toContainEqual({ resource: store, capacity: 1 });
+      }
+      expect(consequence(m, "out.Water.Kerbal0")?.store).toBe("kerbalism.level.drinking.Kerbal0");
+    });
+
     it("names the kerbal first in the warning and the danger as well, and leaves the editor's average crew unnamed", () => {
       const warned = {
         ...profile,
@@ -784,11 +903,31 @@ describe("Kerbalism's model of a craft in the editor", () => {
         /* The link's 15,750 bits a second is 0.00196875 megabytes a second, and the store holds the 3.5 flagged. */
         expect(process?.inputs["kerbalism.drive.flagged"]).toBeCloseTo(15_750 / 8e6, 12);
         expect(end?.stores?.find((s) => s.resource === "kerbalism.drive.flagged")).toMatchObject({
-          capacity: 3.5,
           amount: 3.5,
         });
       }
       expect(charge(m?.bounds?.least).some((r) => r.perSecond === -0.084)).toBe(true);
+    });
+
+    it("gives the data that waits as the store's amount alone, so the model is the same as the data drains", () => {
+      /* The live prediction leaves a store's amount out when it asks whether the model changed, and nothing else. */
+      const withoutAmounts = (m: ReturnType<typeof flying>) =>
+        JSON.stringify(m, (key, v) => (key === "amount" ? undefined : v));
+      const drives = { driveFileCapacity: value("MB", 100), driveFileUnlimited: false };
+      const full = flying(figures, drives);
+      const less = flying({ ...figures, flaggedData: value("MB", 1.25) }, drives);
+      expect(withoutAmounts(less)).toBe(withoutAmounts(full));
+      expect(less?.stores?.find((s) => s.resource === "kerbalism.drive.flagged")).toEqual({
+        resource: "kerbalism.drive.flagged",
+        capacity: 100,
+        amount: 1.25,
+        label: "Data waiting to be sent",
+      });
+      /* The store only drains, so drives of no stated size need no size of their own. */
+      for (const over of [{ driveFileUnlimited: true, driveFileCapacity: null }, {}])
+        expect(
+          flying(figures, over)?.stores?.find((s) => s.resource === "kerbalism.drive.flagged")?.capacity,
+        ).toBe(Number.MAX_SAFE_INTEGER);
     });
 
     it("draws the whole difference with no end to it where something on the craft records more, the data on the drives unread, or the rate not known", () => {
@@ -1184,6 +1323,53 @@ describe("Kerbalism's model of a craft in the editor", () => {
       expect(stressOf(m)?.followedBy?.startsAt).toBeUndefined();
     });
 
+    describe("where the flight knows the route home along its path", () => {
+      const comfortOf = (m: ReturnType<typeof stressed> | PredictionModel | undefined) =>
+        (stressOf(m as ReturnType<typeof stressed>)?.followedBy?.scaledBy ?? []).filter(
+          (f) => f.kind === "landed",
+        );
+
+      it("takes the call home from the flight's own contact, with the reading's flag only where the route is not known", () => {
+        const m = stressed();
+        /* The model for a flight with no route swept is as before, by the reading's flag. */
+        expect(comfortOf(m)).toEqual([{ kind: "landed", valueWhere: 1 / 0.5, valueElsewhere: 1 / 0.4 }]);
+        /* Comfort is 0.4 flying and 0.5 landed, and 0.2 more of each with a call home. */
+        expect(comfortOf(m?.linked)).toEqual([
+          { kind: "landed", valueWhere: 1 / (0.4 + 0.2 + 0.1), valueElsewhere: 1 / (0.4 + 0.2), inContact: true, whileContactNotKnown: "no-contact" },
+          { kind: "landed", valueWhere: 1 / 0.5, valueElsewhere: 1 / 0.4, inContact: false, whileContactNotKnown: "no-contact" },
+        ]);
+        const linked = stressed({ plan: { hasComms: true } })?.linked;
+        expect(comfortOf(linked).map((f) => (f as { whileContactNotKnown?: string }).whileContactNotKnown)).toEqual([
+          "in-contact",
+          "in-contact",
+        ]);
+        expect(stressOf(linked as never)?.followedBy?.afterSeconds).toBe(
+          stressOf(m?.linked as never)?.followedBy?.afterSeconds,
+        );
+      });
+
+      it("gives the stretch where the route is not known as a range, from no call home to one throughout", () => {
+        const linked = stressed()?.linked;
+        const taken = (end: PredictionModel | undefined) =>
+          comfortOf(end).map((f) => (f as { whileContactNotKnown?: string }).whileContactNotKnown);
+        expect(taken(linked?.bounds?.least)).toEqual(["no-contact", "no-contact"]);
+        expect(taken(linked?.bounds?.most)).toEqual(["in-contact", "in-contact"]);
+      });
+
+      it("keeps a firm floor that is always there in both cases of the route", () => {
+        const linked = stressed({ plan: { gravityRingDeployed: true } })?.linked;
+        expect(comfortOf(linked)).toEqual([
+          { kind: "landed", valueWhere: 1 / (0.4 + 0.2 + 0.1), valueElsewhere: 1 / (0.4 + 0.2 + 0.1), inContact: true, whileContactNotKnown: "no-contact" },
+          { kind: "landed", valueWhere: 1 / 0.5, valueElsewhere: 1 / 0.5, inContact: false, whileContactNotKnown: "no-contact" },
+        ]);
+      });
+
+      it("has no such variant where the craft's own module gives the call home, or the save gives it no weight", () => {
+        expect(stressed({ plan: { comfortBonuses: ["call-home"] } })?.linked).toBeUndefined();
+        expect(stressed({ environment: { comfortCallHome: 0 } })?.linked).toBeUndefined();
+      });
+    });
+
     it("takes a firm floor under a deployed gravity ring as always there, and no pressure factor where a running process makes air", () => {
       const m = stressed({
         plan: { gravityRingDeployed: true },
@@ -1274,6 +1460,23 @@ describe("Kerbalism's model of a craft in the editor", () => {
       expect((val?.afterSeconds ?? 0) / (jeb?.afterSeconds ?? 1)).toBeCloseTo(1.2 / 0.8, 9);
       expect(jeb?.mark).toBe("Jeb: stress at its limit, a breakdown follows");
       expect(jeb?.marks?.[1].mark).toBe("Jeb: high stress, breakdowns likely");
+    });
+
+    it("holds each kerbal's level in a store of its own, which the level's condition names", () => {
+      const m = stressed({
+        plan: { scene: "flight" },
+        crew: [
+          { name: "Jeb", rules: [{ name: "stress", problem: 0.4, gainFactor: 1.2 }] },
+          { name: "Val", rules: [{ name: "stress", problem: 0.1, gainFactor: 0.8 }] },
+        ],
+      });
+      expect(stressOf(m, "stress.Jeb")?.followedBy?.store).toBe("kerbalism.level.stress.Jeb");
+      expect(stressOf(m, "stress.Val")?.followedBy?.store).toBe("kerbalism.level.stress.Val");
+      expect(m?.stores).toContainEqual({ resource: "kerbalism.level.stress.Jeb", capacity: 1 });
+      expect(m?.stores).toContainEqual({ resource: "kerbalism.level.stress.Val", capacity: 1 });
+      /* In the editor nobody is aboard, so there is no level to hold. */
+      expect(stressOf(stressed())?.followedBy?.store).toBeUndefined();
+      expect((stressed()?.stores ?? []).filter((s) => s.resource.startsWith("kerbalism.level."))).toEqual([]);
     });
   });
 
@@ -1654,6 +1857,53 @@ describe("Kerbalism's model of a craft in the editor", () => {
           bodyCrossSection: 1.1,
           surfaceArea: 6.5,
           emissivity: 0.4,
+        });
+      });
+
+      describe("with the area it shows measured over every direction", () => {
+        const ranged = {
+          ...thermal,
+          crossSectionLeast: value("m²", 0.8),
+          crossSectionMost: value("m²", 2.4),
+          crossSectionMean: value("m²", 1.5),
+        };
+        const shown = (model: unknown) => {
+          const craft = environmentOf(model as ReturnType<typeof fly>)?.craft as
+            | { solarCrossSection: number; bodyCrossSection: number; surfaceArea: number }
+            | undefined;
+          return [craft?.solarCrossSection, craft?.bodyCrossSection, craft?.surfaceArea];
+        };
+
+        it("takes the mean toward the star and the body, with the least and the most as the two ends", () => {
+          const m = fly(dense, "flight", ranged);
+          expect(shown(m)).toEqual([1.5, 1.5, 6.5]);
+          expect(shown(m?.bounds?.least)).toEqual([0.8, 0.8, 6.5]);
+          expect(shown(m?.bounds?.most)).toEqual([2.4, 2.4, 6.5]);
+        });
+
+        it("is the same model however the craft is turned", () => {
+          const turned = { ...ranged, solarCrossSection: value("m²", 2.1), bodyCrossSection: value("m²", 0.85) };
+          expect(fly(dense, "flight", turned)).toEqual(fly(dense, "flight", ranged));
+        });
+
+        it("gives no range where nothing follows the craft's temperature", () => {
+          const m = fly(dense, "flight", ranged, { Food: [1, 1] });
+          expect(shown(m)).toEqual([1.5, 1.5, 6.5]);
+          expect(m?.bounds).toBeUndefined();
+        });
+
+        it("keeps the areas as the craft shows them now where a figure of the range was not read, or they are out of order", () => {
+          const now = [1.274, 1.1, 6.5];
+          for (const broken of [
+            { ...ranged, crossSectionMean: null },
+            { ...ranged, crossSectionLeast: undefined },
+            { ...ranged, crossSectionMost: value("m²", 1.2) },
+            { ...ranged, crossSectionLeast: value("m²", 0) },
+          ]) {
+            const m = fly(dense, "flight", broken);
+            expect(shown(m)).toEqual(now);
+            expect(m?.bounds).toBeUndefined();
+          }
         });
       });
 

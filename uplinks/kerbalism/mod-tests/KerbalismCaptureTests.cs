@@ -713,6 +713,49 @@ public class KerbalismCaptureTests
             crew, new Dictionary<string, RuleConstants>())[0];
         Assert.Null(unstamped["rulesAsOfKerbalismUt"]);
     }
+
+    [Fact]
+    public void BuildCrew_gives_the_game_time_a_kerbal_last_took_each_rule_that_runs_at_an_interval()
+    {
+        var crew = new[]
+        {
+            new KerbalRulesRaw
+            {
+                Name = "Bob Kerman",
+                Trait = "Engineer",
+                Rules = new() { ["eating"] = 0.0, ["drinking"] = 0.0, ["breathing"] = 0.0, ["stress"] = 0.0 },
+                RuleSecondsSinceTaken = new() { ["eating"] = 7_200.5, ["breathing"] = 0.0, ["stress"] = 12.0 },
+            },
+        };
+        var constants = new Dictionary<string, RuleConstants>
+        {
+            ["eating"] = new RuleConstants { Interval = 10_800.0 },
+            // an interval rule whose time since the last was not read
+            ["drinking"] = new RuleConstants { Interval = 5_400.0 },
+            // a rule that runs all the time has no last time
+            ["breathing"] = new RuleConstants { Interval = 0.0 },
+            // the profile's interval was not read
+            ["stress"] = new RuleConstants(),
+        };
+
+        Dictionary<string, Dictionary<string, object?>> RulesOf(double? asOfUt, double? ut) =>
+            ((List<object>)((Dictionary<string, object?>)KerbalismCapture.BuildCrew(
+                crew, constants, asOfUt, null, ut)[0])["rules"]!)
+            .Cast<Dictionary<string, object?>>()
+            .ToDictionary(r => (string)r["name"]!);
+
+        // counted back from the game time Kerbalism last advanced the rules at
+        var rules = RulesOf(asOfUt: 50_000.0, ut: 50_000.5);
+        Assert.Equal(42_799.5, (double)rules["eating"]["lastTakenUt"]!, 6);
+        Assert.Null(rules["drinking"]["lastTakenUt"]);
+        Assert.Null(rules["breathing"]["lastTakenUt"]);
+        Assert.Null(rules["stress"]["lastTakenUt"]);
+
+        // and from the time of the reading where that was not read
+        Assert.Equal(42_800.0, (double)RulesOf(asOfUt: null, ut: 50_000.5)["eating"]["lastTakenUt"]!, 6);
+        // with neither there is nothing to count back from
+        Assert.Null(RulesOf(asOfUt: null, ut: null)["eating"]["lastTakenUt"]);
+    }
 }
 
 public class KerbalismReliabilityMapTests

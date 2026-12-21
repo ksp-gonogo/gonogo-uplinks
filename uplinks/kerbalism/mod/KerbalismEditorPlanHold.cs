@@ -66,6 +66,9 @@ namespace Gonogo.KerbalismUplink
                 case "solarCrossSection":
                 case "bodyCrossSection":
                 case "bodyCrossSectionOrbitAverage":
+                case "crossSectionLeast":
+                case "crossSectionMost":
+                case "crossSectionMean":
                 case "surfaceArea":
                     return Math.Max(AreaFloor, AreaShare * Math.Abs(held));
                 case "emissivity":

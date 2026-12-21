@@ -84,7 +84,7 @@ namespace Gonogo.KerbalismUplink
                 read.Id,
                 KerbalismCapture.BuildLifeSupport(c.Snapshot, c.Processes, c.Snapshot.Rates, c.RuleEnvModifiers, c.AsOfUt),
                 c.Ut);
-            _crew!.PublishFor(read.Id, KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks()), c.Ut);
+            _crew!.PublishFor(read.Id, KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut), c.Ut);
             if (c.Transmission != null)
             {
                 _transmission!.PublishFor(read.Id, KerbalismCapture.BuildTransmission(c.Transmission), c.Ut);

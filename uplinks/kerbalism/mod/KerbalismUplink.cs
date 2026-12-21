@@ -537,7 +537,7 @@ namespace Gonogo.KerbalismUplink
                         _k.EditorDevices(vessel.parts, inFlight: true),
                         _k.EditorExperiments(vessel.parts, inFlight: true),
                         _k.EditorDrives(vessel.parts),
-                        _k.VesselThermal(vessel),
+                        _crossSections.Fill(_k.VesselThermal(vessel), vessel),
                         _k.EditorComfort(vessel.parts),
                         habitats: _k.EditorHabitats(vessel.parts, inFlight: true)),
                 };
@@ -583,6 +583,7 @@ namespace Gonogo.KerbalismUplink
 
         private bool _editorPlanLive;
         private readonly EditorPlanHold _editorPlanHold = new();
+        private readonly CrossSectionReader _crossSections = new();
 
         private sealed class EditorPlanSample
         {
@@ -761,7 +762,7 @@ namespace Gonogo.KerbalismUplink
                 KerbalismCapture.BuildLifeSupport(c.Snapshot, c.Processes, c.Snapshot.Rates, c.RuleEnvModifiers, c.AsOfUt),
                 c.Ut);
             _crew?.Publish(
-                KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks()), c.Ut);
+                KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut), c.Ut);
             if (c.Transmission != null)
                 _transmission?.Publish(KerbalismCapture.BuildTransmission(c.Transmission), c.Ut);
         }

@@ -724,6 +724,9 @@ namespace Gonogo.KerbalismUplink
                     ["solarCrossSection"] = thermal.SolarCrossSection,
                     ["bodyCrossSection"] = thermal.BodyCrossSection,
                     ["bodyCrossSectionOrbitAverage"] = thermal.BodyCrossSectionOrbitAverage,
+                    ["crossSectionLeast"] = thermal.CrossSectionLeast,
+                    ["crossSectionMost"] = thermal.CrossSectionMost,
+                    ["crossSectionMean"] = thermal.CrossSectionMean,
                     ["surfaceArea"] = thermal.SurfaceArea,
                     ["emissivity"] = thermal.Emissivity,
                 },
@@ -829,11 +832,26 @@ namespace Gonogo.KerbalismUplink
             return null;
         }
 
+        /*
+         * The game time a kerbal last took a rule that runs at an interval.
+         * Kerbalism counts the seconds since on each update of the rules, so
+         * the time that count was true at is the one the rules last advanced
+         * at, and the time of the reading stands in where that was not read.
+         */
+        private static double? LastTakenUt(RuleConstants c, KerbalRulesRaw k, string rule, double? at)
+        {
+            if (!(c.Interval > 0) || at is null) return null;
+            if (!k.RuleSecondsSinceTaken.TryGetValue(rule, out var since)) return null;
+            if (double.IsNaN(since) || double.IsInfinity(since)) return null;
+            return at.Value - since;
+        }
+
         public static List<object> BuildCrew(
             IEnumerable<KerbalRulesRaw> crew,
             IReadOnlyDictionary<string, RuleConstants> constants,
             double? asOfUt = null,
-            IReadOnlyDictionary<string, double?>? deathClockSecByKerbal = null)
+            IReadOnlyDictionary<string, double?>? deathClockSecByKerbal = null,
+            double? ut = null)
         {
             var list = new List<object>();
             foreach (var k in crew)
@@ -851,6 +869,7 @@ namespace Gonogo.KerbalismUplink
                         ["gainFactor"] = GainOf(c, k, kv.Key),
                         ["drawFactor"] = FactorOf(c.Individuality, k.RuleIndividualityFactors, kv.Key),
                         ["factorsNotRead"] = FactorsNotRead(c, k, kv.Key),
+                        ["lastTakenUt"] = LastTakenUt(c, k, kv.Key, asOfUt ?? ut),
                     });
                 }
                 double? deathClockSec = null;

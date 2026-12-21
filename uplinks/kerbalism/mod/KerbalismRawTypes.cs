@@ -19,6 +19,14 @@ namespace Gonogo.KerbalismUplink
         public Dictionary<string, double> Rules = new();   // rule name -> accumulator value
 
         /// <summary>
+        /// Rule name -> the seconds of game time since this kerbal last took the
+        /// rule, from Kerbalism's own <c>RuleData.time_since</c>. An entry missing
+        /// means the read failed, which is not 0: 0 is the answer for a kerbal
+        /// who took the rule this very update.
+        /// </summary>
+        public Dictionary<string, double> RuleSecondsSinceTaken = new();
+
+        /// <summary>
         /// Rule name -> this kerbal's own degeneration multiplier, read from
         /// Kerbalism's own <c>Rule.Variance</c> rather than recomputed. Only
         /// filled for rules that have a variance (most have none, where the
@@ -110,6 +118,8 @@ namespace Gonogo.KerbalismUplink
         public double? Individuality;
         /// <summary>Profile.rules[].breakdown. Null when unread, which is not false: a breakdown rule's gain is divided by the kerbal's experience resistance.</summary>
         public bool? Breakdown;
+        /// <summary>Profile.rules[].interval, in seconds. Null when unread, which is not 0: 0 is the answer for a rule that runs all the time.</summary>
+        public double? Interval;
     }
 
     /// <summary>A Kerbalism experiment on a craft in the editor.</summary>
@@ -147,6 +157,9 @@ namespace Gonogo.KerbalismUplink
     {
         public double SolarCrossSection, BodyCrossSection, SurfaceArea, Emissivity;
         public double? BodyCrossSectionOrbitAverage;
+
+        /// <summary>The absorbing area the craft shows over every direction, as this Uplink measures it; null when it could not be measured.</summary>
+        public double? CrossSectionLeast, CrossSectionMost, CrossSectionMean;
     }
 
     /// <summary>One Kerbalism <c>Habitat</c> module on a craft: whether it can hold air pressure (<c>!Habitat.nonPressurizable</c>). Null when unread.</summary>

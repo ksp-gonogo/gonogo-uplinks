@@ -366,6 +366,7 @@ namespace Gonogo.KerbalismUplink
             foreach (var c in v.GetVesselCrew())
             {
                 var rules = new Dictionary<string, double>();
+                var sinceTaken = new Dictionary<string, double>();
                 object? kd = null;
                 try { kd = H._dbKerbal?.Invoke(null, new object[] { c.name }); } catch { }
                 if (kd != null)
@@ -379,12 +380,15 @@ namespace Gonogo.KerbalismUplink
                             object? problem = null;
                             try { problem = e.Value?.GetType().GetField("problem")?.GetValue(e.Value); } catch { }
                             if (AsDouble(problem) is double d) rules[Convert.ToString(e.Key) ?? ""] = d;
+                            object? since = null;
+                            try { since = e.Value?.GetType().GetField("time_since")?.GetValue(e.Value); } catch { }
+                            if (AsDouble(since) is double s) sinceTaken[Convert.ToString(e.Key) ?? ""] = s;
                         }
                     }
                 }
                 int? level = null;
                 try { level = (int)Math.Round(Convert.ToDouble(c.experienceLevel, CultureInfo.InvariantCulture)); } catch { }
-                yield return new KerbalRulesRaw { Name = c.name, Trait = c.trait, Rules = rules, ExperienceLevel = level };
+                yield return new KerbalRulesRaw { Name = c.name, Trait = c.trait, Rules = rules, RuleSecondsSinceTaken = sinceTaken, ExperienceLevel = level };
             }
         }
 
@@ -433,6 +437,7 @@ namespace Gonogo.KerbalismUplink
                         Variance = FieldNullable(rule, t, "variance"),
                         Individuality = FieldNullable(rule, t, "individuality"),
                         Breakdown = Field<bool?>(rule, t, "breakdown"),
+                        Interval = FieldNullable(rule, t, "interval"),
                     };
                 }
             }
