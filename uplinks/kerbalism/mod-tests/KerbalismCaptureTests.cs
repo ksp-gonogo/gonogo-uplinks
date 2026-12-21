@@ -756,6 +756,45 @@ public class KerbalismCaptureTests
         // with neither there is nothing to count back from
         Assert.Null(RulesOf(asOfUt: null, ut: null)["eating"]["lastTakenUt"]);
     }
+
+    [Fact]
+    public void A_last_time_holds_between_meals_and_moves_by_whole_intervals()
+    {
+        var hold = new LastTakenHold();
+        Assert.Equal(77_274.94, hold.Held("Val", "eating", 77_274.94, 10_800));
+        // the count and the clock are read a few steps apart, so the difference wanders by a tenth of a second
+        Assert.Equal(77_274.94, hold.Held("Val", "eating", 77_275.04, 10_800));
+        Assert.Equal(77_274.94, hold.Held("Val", "eating", 77_274.98, 10_800));
+        // the next meal is one interval on from the held time
+        Assert.Equal(77_274.94 + 10_800, hold.Held("Val", "eating", 88_075.01, 10_800));
+        // a time that is not a whole number of intervals from the held one replaces it
+        Assert.Equal(90_000.0, hold.Held("Val", "eating", 90_000.0, 10_800));
+        // each kerbal and each rule is held apart
+        Assert.Equal(500.0, hold.Held("Bob", "eating", 500.0, 10_800));
+        Assert.Equal(700.0, hold.Held("Val", "drinking", 700.0, 5_400));
+    }
+
+    [Fact]
+    public void The_crew_Topic_gives_the_held_last_time_where_a_hold_is_kept()
+    {
+        var crew = new[]
+        {
+            new KerbalRulesRaw
+            {
+                Name = "Val",
+                Rules = new() { ["eating"] = 0.0 },
+                RuleSecondsSinceTaken = new() { ["eating"] = 100.0 },
+            },
+        };
+        var constants = new Dictionary<string, RuleConstants> { ["eating"] = new RuleConstants { Interval = 10_800.0 } };
+        var hold = new LastTakenHold();
+        double Last(double ut) =>
+            (double)((List<object>)((Dictionary<string, object?>)KerbalismCapture.BuildCrew(
+                crew, constants, null, null, ut, hold)[0])["rules"]!)
+            .Cast<Dictionary<string, object?>>().Single()["lastTakenUt"]!;
+        Assert.Equal(900.0, Last(1_000.0));
+        Assert.Equal(900.0, Last(1_000.06));
+    }
 }
 
 public class KerbalismReliabilityMapTests

@@ -92,8 +92,8 @@ namespace Gonogo.KerbalismUplink
 
         public KerbalismUplink()
         {
-            _fleet = new KerbalismFleetChannels(_k, CaptureVessel);
-            _lanes = new KerbalismLaneFeed(_k, CaptureVessel);
+            _fleet = new KerbalismFleetChannels(_k, CaptureVessel, _lastTaken);
+            _lanes = new KerbalismLaneFeed(_k, CaptureVessel, _lastTaken);
             _modSettings = new KerbalismModSettings(
                 () => KerbalismHealth.SettingsUnavailableReason(_k.IsLoaded, _k.IsAvailable, _k.IsMissingFromGame, _k.IsStalled),
                 _k.Features,
@@ -585,6 +585,9 @@ namespace Gonogo.KerbalismUplink
         private readonly EditorPlanHold _editorPlanHold = new();
         private readonly CrossSectionReader _crossSections = new();
 
+        /* One hold for every reading of a kerbal, whichever Topic carries it. */
+        private readonly LastTakenHold _lastTaken = new();
+
         private sealed class EditorPlanSample
         {
             public double Ut;
@@ -762,7 +765,7 @@ namespace Gonogo.KerbalismUplink
                 KerbalismCapture.BuildLifeSupport(c.Snapshot, c.Processes, c.Snapshot.Rates, c.RuleEnvModifiers, c.AsOfUt),
                 c.Ut);
             _crew?.Publish(
-                KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut), c.Ut);
+                KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut, _lastTaken), c.Ut);
             if (c.Transmission != null)
                 _transmission?.Publish(KerbalismCapture.BuildTransmission(c.Transmission), c.Ut);
         }

@@ -24,6 +24,7 @@ namespace Gonogo.KerbalismUplink
 
         private readonly KerbalismReflection _k;
         private readonly Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> _capture;
+        private readonly LastTakenHold _lastTaken;
 
         private ICraftReadingPublisher? _lifeSupport;
         private ICraftReadingPublisher? _crew;
@@ -33,10 +34,11 @@ namespace Gonogo.KerbalismUplink
         private readonly Dictionary<string, double> _lastReadUt = new Dictionary<string, double>(StringComparer.Ordinal);
         private int _cursor = -1;
 
-        internal KerbalismLaneFeed(KerbalismReflection k, Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> capture)
+        internal KerbalismLaneFeed(KerbalismReflection k, Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> capture, LastTakenHold lastTaken)
         {
             _k = k;
             _capture = capture;
+            _lastTaken = lastTaken;
         }
 
         public void RegisterInto(IUplinkHost host, IChannelPublisher lifeSupport, IChannelPublisher crew, IChannelPublisher transmission)
@@ -84,7 +86,7 @@ namespace Gonogo.KerbalismUplink
                 read.Id,
                 KerbalismCapture.BuildLifeSupport(c.Snapshot, c.Processes, c.Snapshot.Rates, c.RuleEnvModifiers, c.AsOfUt),
                 c.Ut);
-            _crew!.PublishFor(read.Id, KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut), c.Ut);
+            _crew!.PublishFor(read.Id, KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut, _lastTaken), c.Ut);
             if (c.Transmission != null)
             {
                 _transmission!.PublishFor(read.Id, KerbalismCapture.BuildTransmission(c.Transmission), c.Ut);

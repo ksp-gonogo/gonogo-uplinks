@@ -730,19 +730,24 @@ export interface KerbalismVesselThermal
 	*/
 	bodyCrossSectionOrbitAverage?: Value<"m²"> | null;
 	/**
-	* The least area the craft shows a star or a body from any direction, with the
-	* parts that shade each other counted. Null when it could not be measured.
+	* The least area found that the craft shows a star or a body from any
+	* direction, with its parts shading each other as the game shades them in
+	* flight. It is the smallest of the directions tried, so the craft can show a
+	* little less at one that was not, or while it turns quickly. Null when it
+	* could not be measured, and while a craft whose parts have changed is being
+	* measured.
 	*/
 	crossSectionLeast?: Value<"m²"> | null;
 	/**
 	* The most area the craft shows a star or a body from any direction, with no
-	* part shading another. Null when it could not be measured.
+	* part shading another. Null when it could not be measured, and while a craft
+	* whose parts have changed is being measured.
 	*/
 	crossSectionMost?: Value<"m²"> | null;
 	/**
 	* The area the craft shows a star or a body, averaged over every direction,
 	* with the parts that shade each other counted. Null when it could not be
-	* measured.
+	* measured, and while a craft whose parts have changed is being measured.
 	*/
 	crossSectionMean?: Value<"m²"> | null;
 	/** The craft's whole surface. */

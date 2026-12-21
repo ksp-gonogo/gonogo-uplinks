@@ -838,12 +838,13 @@ namespace Gonogo.KerbalismUplink
          * the time that count was true at is the one the rules last advanced
          * at, and the time of the reading stands in where that was not read.
          */
-        private static double? LastTakenUt(RuleConstants c, KerbalRulesRaw k, string rule, double? at)
+        private static double? LastTakenUt(RuleConstants c, KerbalRulesRaw k, string rule, double? at, LastTakenHold? hold)
         {
             if (!(c.Interval > 0) || at is null) return null;
             if (!k.RuleSecondsSinceTaken.TryGetValue(rule, out var since)) return null;
             if (double.IsNaN(since) || double.IsInfinity(since)) return null;
-            return at.Value - since;
+            var last = at.Value - since;
+            return hold == null ? last : hold.Held(k.Name, rule, last, c.Interval!.Value);
         }
 
         public static List<object> BuildCrew(
@@ -851,7 +852,8 @@ namespace Gonogo.KerbalismUplink
             IReadOnlyDictionary<string, RuleConstants> constants,
             double? asOfUt = null,
             IReadOnlyDictionary<string, double?>? deathClockSecByKerbal = null,
-            double? ut = null)
+            double? ut = null,
+            LastTakenHold? lastTaken = null)
         {
             var list = new List<object>();
             foreach (var k in crew)
@@ -869,7 +871,7 @@ namespace Gonogo.KerbalismUplink
                         ["gainFactor"] = GainOf(c, k, kv.Key),
                         ["drawFactor"] = FactorOf(c.Individuality, k.RuleIndividualityFactors, kv.Key),
                         ["factorsNotRead"] = FactorsNotRead(c, k, kv.Key),
-                        ["lastTakenUt"] = LastTakenUt(c, k, kv.Key, asOfUt ?? ut),
+                        ["lastTakenUt"] = LastTakenUt(c, k, kv.Key, asOfUt ?? ut, lastTaken),
                     });
                 }
                 double? deathClockSec = null;

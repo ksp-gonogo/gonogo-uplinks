@@ -41,15 +41,18 @@ namespace Gonogo.KerbalismUplink
         private readonly KerbalismReflection _k;
         private readonly Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> _captureVessel;
 
+        private readonly LastTakenHold _lastTaken;
         private IDynamicChannelSource? _source;
         private IUplinkHost? _host;
 
         internal KerbalismFleetChannels(
             KerbalismReflection k,
-            Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> captureVessel)
+            Func<Vessel, double, KerbalismUplink.KerbalismCaptured?> captureVessel,
+            LastTakenHold lastTaken)
         {
             _k = k;
             _captureVessel = captureVessel;
+            _lastTaken = lastTaken;
         }
 
         public void RegisterInto(IUplinkHost host)
@@ -129,7 +132,7 @@ namespace Gonogo.KerbalismUplink
                         c.Snapshot, c.Processes, c.Snapshot.Rates, c.RuleEnvModifiers, c.AsOfUt),
                     cap.Ut);
                 _source.Publisher(KerbalismFleetScope.CrewSubTopic(v.Id)).Publish(
-                    KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut),
+                    KerbalismCapture.BuildCrew(c.Crew, c.RuleConstants, c.AsOfUt, c.DeathClocks(), c.Ut, _lastTaken),
                     cap.Ut);
             }
         }
