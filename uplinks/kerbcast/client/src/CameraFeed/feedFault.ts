@@ -40,6 +40,10 @@ export interface FeedFacts {
   telemetryHeard: boolean;
   /** Whether Kerbcast lists the camera. */
   cameraListed: boolean;
+  /** The camera was destroyed or has left the camera list after being on it, as far as the signal delay has shown. */
+  cameraLost: boolean;
+  /** Kerbcast has reported the camera's end and the signal delay has not shown it yet. */
+  endHeld: boolean;
   /** Whether video packets are arriving for the camera; `null` when the browser does not say. */
   videoArriving: boolean | null;
   /** How many seconds ago video packets last arrived; `null` while they arrive or when the browser does not say. */
@@ -66,6 +70,8 @@ export function drawsStatic(fault: FeedFault | null): boolean {
   return fault?.side === "signal" || fault?.side === "craft";
 }
 
+const NO_SIGNAL: FeedFault = { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+
 /** Telemetry is reported late from this many seconds behind. */
 export const TELEMETRY_LATE_SECONDS = 2;
 
@@ -82,6 +88,9 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   if (facts.cannotDelay) {
     return { side: "browser", label: "BROWSER: CANNOT DELAY VIDEO", tone: "nogo" };
   }
+  /* A camera known to be lost outranks the link to where it was: no link can
+     bring its picture back. */
+  if (facts.cameraLost) return NO_SIGNAL;
   if (facts.linkLost) {
     return { side: "signal", label: "SIGNAL: NO LINK", tone: "nogo" };
   }
@@ -126,6 +135,9 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
     facts.videoArriving === false &&
     (facts.videoAbsentSeconds ?? 0) >= facts.delaySeconds;
   if (stoppedInPicture) {
+    /* The picture ran out where Kerbcast reported the camera's end, so the
+       loss has reached the screen and Kerbcast is not at fault. */
+    if (facts.endHeld) return NO_SIGNAL;
     return facts.clockHeard
       ? { side: "kerbcast", label: "KERBCAST: NOT SENDING VIDEO", tone: "warn" }
       : { side: "network", label: "NETWORK: NOTHING FROM KERBCAST", tone: "warn" };
@@ -137,9 +149,7 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   /* Within the first signal delay of the link, the picture is still in transit
      and nothing newer has reached the command centre: no signal, on the
      game's side. */
-  if (facts.delayWindowOpen) {
-    return { side: "signal", label: "NO SIGNAL", tone: "nogo" };
-  }
+  if (facts.delayWindowOpen) return NO_SIGNAL;
   /* Delayed video still arrives continuously, so past that window a stopped
      picture with the in-game link up and nothing measured against Kerbcast is
      the real network: its connection status and video counters can keep

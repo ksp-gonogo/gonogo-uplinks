@@ -17,6 +17,8 @@ const playing: FeedFacts = {
   status: "connected",
   telemetryHeard: true,
   cameraListed: true,
+  cameraLost: false,
+  endHeld: false,
   videoArriving: true,
   videoAbsentSeconds: null,
   delaySeconds: 0,
@@ -204,5 +206,32 @@ describe("drawsStatic", () => {
 
   it("draws nothing for a picture that is playing", () => {
     expect(draws({})).toBe(false);
+  });
+
+  describe("a camera that has ended", () => {
+    it("reads no signal once the delay has shown the camera lost", () => {
+      const fault = feedFault({ ...playing, cameraLost: true, picture: "none" });
+      expect(fault).toEqual({ side: "signal", label: "NO SIGNAL", tone: "nogo" });
+      expect(drawsStatic(fault)).toBe(true);
+    });
+
+    it("says nothing of an end that is still held while the picture plays", () => {
+      expect(label({ endHeld: true })).toBeNull();
+    });
+
+    it("keeps the label of a stopped picture unchanged until the delay has passed the moment video stopped", () => {
+      const stopped = {
+        picture: "stalled" as const,
+        videoArriving: false,
+        delaySeconds: 1200,
+      };
+      const before = label({ ...stopped, videoAbsentSeconds: 1199 });
+      expect(label({ ...stopped, videoAbsentSeconds: 1199, endHeld: true })).toBe(
+        before,
+      );
+      expect(label({ ...stopped, videoAbsentSeconds: 1200, endHeld: true })).toBe(
+        "NO SIGNAL",
+      );
+    });
   });
 });
