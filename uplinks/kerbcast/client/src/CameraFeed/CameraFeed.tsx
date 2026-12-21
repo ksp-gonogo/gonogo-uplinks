@@ -79,6 +79,7 @@ import {
   unreachableLabel,
 } from "./feedFault.js";
 import { FEED_LOADING_TEXT, feedLoading } from "./feedLoading.js";
+import { useDelayWindow } from "./useDelayWindow.js";
 import { useFeedFaultFacts } from "./useFeedFaultFacts.js";
 import { OnScreenOnly } from "./OnScreenOnly.js";
 import { LostCameraMenu } from "./LostCameraMenu.js";
@@ -595,10 +596,11 @@ function CameraFeedBody({
   const sidecarNote = useSidecarNote();
   const sourceStatus = useSourceStatus();
   const loading = feedLoading(sourceStatus, sidecarNote);
+  const viewClock = useViewClockOptional();
   const measured = useFeedFaultFacts(
     effectiveFlightId,
     dsClient ?? null,
-    useViewClockOptional(),
+    viewClock,
   );
   const reacquiring = useReacquiring(effectiveFlightId);
   useFeedBindProbe(
@@ -625,6 +627,12 @@ function CameraFeedBody({
       : cameras.find((c) => c.flightId === effectiveFlightId),
   );
   const covered = linkLost || powerLost;
+  const delayWindowOpen = useDelayWindow(
+    effectiveFlightId,
+    !linkLost,
+    aimOneWay?.magnitude ?? 0,
+    viewClock,
+  );
   useEffect(() => {
     const video = overlayWrapRef.current?.querySelector("video");
     if (!video) return;
@@ -743,6 +751,7 @@ function CameraFeedBody({
     telemetryHeard: site.kind !== "pending",
     cameraListed: cameras.some((c) => c.flightId === effectiveFlightId),
     delaySeconds: aimOneWay?.magnitude ?? 0,
+    delayWindowOpen,
     ...measured,
   });
   /*

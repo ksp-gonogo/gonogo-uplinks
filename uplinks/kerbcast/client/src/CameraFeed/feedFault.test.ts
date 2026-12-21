@@ -20,6 +20,7 @@ const playing: FeedFacts = {
   videoArriving: true,
   videoAbsentSeconds: null,
   delaySeconds: 0,
+  delayWindowOpen: false,
   clockHeard: true,
   telemetryLateSeconds: 0,
 };
@@ -119,8 +120,21 @@ describe("feedFault", () => {
     );
   });
 
-  it("names the network for a picture held while the signal delay runs and the link is up", () => {
-    expect(label({ picture: "stalled", delaySeconds: 500 })).toBe("NETWORK: VIDEO STALLED");
+  it("names the signal for a picture that has not arrived yet within the first signal delay of the link", () => {
+    expect(
+      feedFault({ ...playing, picture: "stalled", delaySeconds: 500, delayWindowOpen: true }),
+    ).toEqual({ side: "signal", label: "NO SIGNAL", tone: "nogo" });
+    expect(
+      drawsStatic(
+        feedFault({ ...playing, picture: "stalled", delaySeconds: 500, delayWindowOpen: true }),
+      ),
+    ).toBe(true);
+  });
+
+  it("names the network for a picture that stops after the first signal delay of the link has passed", () => {
+    expect(label({ picture: "stalled", delaySeconds: 500, delayWindowOpen: false })).toBe(
+      "NETWORK: VIDEO STALLED",
+    );
   });
 
   it("names no side for a stopped picture whose video cannot be measured", () => {

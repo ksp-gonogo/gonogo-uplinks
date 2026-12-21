@@ -46,6 +46,8 @@ export interface FeedFacts {
   videoAbsentSeconds: number | null;
   /** The one-way signal delay the picture is shown at, in seconds; 0 with none. */
   delaySeconds: number;
+  /** Less than one signal delay has passed since the link came up or the feed started, so no picture taken after that can have reached the command centre yet. */
+  delayWindowOpen: boolean;
   /** Whether Kerbcast's clock has been heard in the last few seconds. */
   clockHeard: boolean;
   /** How many seconds behind the game the telemetry on this screen runs; `null` when it cannot be measured. */
@@ -54,8 +56,9 @@ export interface FeedFacts {
 
 /**
  * Whether a feed with this fault draws static over its picture. Static is the
- * look of a cause inside the game, the link to the craft or the craft's power;
- * every other fault leaves the last picture still on
+ * look of a cause inside the game: the link to the craft, the craft's power, or
+ * a picture still within its first signal delay; every other fault leaves the
+ * last picture still on
  * screen, so the operator can tell a fault of the real network from one of the
  * game. Used by the camera feed.
  */
@@ -131,11 +134,17 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   if (facts.videoArriving === null) {
     return { side: "camera", label: "FEED STALLED", tone: "warn" };
   }
-  /* A stopped picture with the in-game link up and nothing measured against
-     Kerbcast: its connection status and video counters can keep reading live
-     while the network between this screen and the game has stopped carrying
-     the picture. Static needs a positive cause from the game, so this holds
-     the last frame. */
+  /* Within the first signal delay of the link, the picture is still in transit
+     and nothing newer has reached the command centre: no signal, on the
+     game's side. */
+  if (facts.delayWindowOpen) {
+    return { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+  }
+  /* Delayed video still arrives continuously, so past that window a stopped
+     picture with the in-game link up and nothing measured against Kerbcast is
+     the real network: its connection status and video counters can keep
+     reading live while it has stopped carrying the picture. Static needs a
+     positive cause from the game, so this holds the last frame. */
   return { side: "network", label: "NETWORK: VIDEO STALLED", tone: "warn" };
 }
 

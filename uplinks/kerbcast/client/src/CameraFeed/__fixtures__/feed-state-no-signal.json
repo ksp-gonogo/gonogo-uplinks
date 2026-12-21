@@ -7,7 +7,7 @@
     "config": {
       "flightId": 42
     },
-    "caption": "Nothing newer than the in-game signal delay has reached the command centre"
+    "caption": "The link has been up for less than the signal delay, so no picture taken since it opened has reached the command centre"
   },
   "_stream": {
     "pinnedUt": 1000000,
