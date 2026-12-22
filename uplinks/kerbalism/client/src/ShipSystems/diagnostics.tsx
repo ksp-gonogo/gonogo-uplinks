@@ -228,12 +228,52 @@ const scriptColumns: ReadonlyArray<DataTableColumn<KerbalismScript>> = [
   },
 ];
 
-function stateWords(state: boolean | null | undefined): string {
-  if (state == null) return "not set";
-  return state ? "on" : "off";
+/** What one script does to one device. A script that does not set the device lights neither side, and either can still be pressed. */
+function ScriptDeviceSwitch({
+  script,
+  device,
+  on,
+}: {
+  script: string;
+  device: KerbalismDevice;
+  on: boolean | null | undefined;
+}) {
+  const { scriptSet } = useDiagnostics();
+  const isUnset = on == null;
+  const unset = isUnset ? <Text level="muted">{"not\u00a0set"}</Text> : null;
+  if (!scriptSet || !device.id) {
+    return unset ?? <Text>{on ? "on" : "off"}</Text>;
+  }
+  const deviceId = device.id;
+  const name = device.name ?? "device";
+  const label = scriptLabel(script);
+  return (
+    <Cluster justify="end" wrap={false}>
+      {unset}
+      <CommandedPaddle
+        command={scriptSet.toArgs(
+          (state: boolean) => ({ scriptType: script, deviceId, state }),
+          { label: `${label} script: set ${name}` },
+        )}
+        state={on}
+        name={`${label} script, ${name}`}
+        pressableUnlit
+        // One handle serves every script and device, and Remove sends no state
+        rows={(row) => {
+          const args = argsOf(row);
+          return (
+            args.scriptType === script &&
+            args.deviceId === deviceId &&
+            typeof args.state === "boolean"
+          );
+        }}
+        aria-label={`${label} script: ${name}`}
+      />
+    </Cluster>
+  );
 }
 
-function ScriptDeviceControls({
+function ScriptDeviceRemove({
   script,
   device,
 }: {
@@ -242,31 +282,19 @@ function ScriptDeviceControls({
 }) {
   const { scriptSet } = useDiagnostics();
   if (!scriptSet || !device.id) return null;
-  const name = device.name ?? "device";
-  const label = scriptLabel(script);
-  const setTo = (state: boolean | null, words: string) => (
+  const words = `${scriptLabel(script)} script: remove ${device.name ?? "device"}`;
+  return (
     <Button
       command={scriptSet.with(
-        {
-          scriptType: script,
-          deviceId: device.id as string,
-          state: state ?? undefined,
-        },
-        { label: `${label} script: ${words} ${name}` },
+        { scriptType: script, deviceId: device.id, state: undefined },
+        { label: words },
       )}
       variant="ghost"
       size="sm"
-      aria-label={`${label} script: ${words} ${name}`}
+      aria-label={words}
     >
-      {words === "remove" ? "Remove" : words === "on" ? "On" : "Off"}
+      Remove
     </Button>
-  );
-  return (
-    <Cluster justify="end" wrap={false}>
-      {setTo(true, "on")}
-      {setTo(false, "off")}
-      {setTo(null, "remove")}
-    </Cluster>
   );
 }
 
@@ -303,15 +331,19 @@ function ScriptEditor({
                   header: "Sets",
                   align: "end",
                   render: (d: KerbalismDevice) => (
-                    <Badge size="sm">{stateWords(states.get(d.id))}</Badge>
+                    <ScriptDeviceSwitch
+                      script={type}
+                      device={d}
+                      on={states.get(d.id)}
+                    />
                   ),
                 },
                 {
-                  key: "set",
-                  header: "Change",
+                  key: "remove",
+                  header: "Remove",
                   align: "end",
                   render: (d: KerbalismDevice) => (
-                    <ScriptDeviceControls script={type} device={d} />
+                    <ScriptDeviceRemove script={type} device={d} />
                   ),
                 },
               ]}

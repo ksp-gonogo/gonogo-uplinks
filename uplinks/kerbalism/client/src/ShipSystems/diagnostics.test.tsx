@@ -151,11 +151,14 @@ describe("diagnostics windows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Auto" }));
 
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(
-      within(dialog).getByRole("button", {
-        name: "Power low script: off Fission Reactor",
-      }),
-    );
+    // Power low does not set the reactor: neither side is lit, and either can be pressed
+    const reactor = within(dialog).getByRole("group", {
+      name: "Power low script: Fission Reactor",
+    });
+    const off = within(reactor).getByRole("button", { name: "OFF" });
+    expect(off).not.toHaveAttribute("aria-pressed");
+    expect(within(dialog).getByText("not set")).toBeVisible();
+    fireEvent.click(off);
     fireEvent.click(
       within(dialog).getByRole("button", {
         name: "Sunlight script: remove Cabin Light",

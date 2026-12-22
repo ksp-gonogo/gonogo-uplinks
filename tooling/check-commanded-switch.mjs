@@ -21,10 +21,6 @@ import { ALLOWED, commandedButtonsIn, PLANTED } from "./commanded-switch-scan.mj
 
 /** Uses that stay, as { count, why } by file. It only shrinks. */
 const ALLOWED_USES = {
-  "uplinks/kerbalism/client/src/ShipSystems/diagnostics.tsx": {
-    count: 1,
-    why: "a script can leave a device alone, which needs a switch that stays pressable with neither side lit; the vendored ui-kit has none",
-  },
   "uplinks/kerbalism/client/src/VesselSchematic/partActions.ts": {
     count: 1,
     why: "a contributed part action can be a switch only from the sdk after the vendored one",
