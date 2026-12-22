@@ -27,6 +27,7 @@
     <Compile Include="..\mod\AeroCapture.cs" />
     <Compile Include="..\mod\AeroReflection.cs" />
     <Compile Include="..\mod\FarAerodynamics.cs" />
+    <Compile Include="..\mod\FarCanopies.cs" />
     <Compile Include="..\mod\AeroConfigurations.cs" />
     <Compile Include="..\mod\AeroFrame.cs" />
     <Compile Include="..\mod\AeroStateRestore.cs" />

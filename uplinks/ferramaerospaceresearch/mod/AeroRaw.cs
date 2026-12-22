@@ -51,6 +51,9 @@ namespace GonogoFerramAerospaceResearchUplink
         public double ReferenceAreaSqM;
 
         public double LiftForceKn;
+
+        /// <summary>The force across the path that lift leaves out, positive to the craft's right. Never published.</summary>
+        public double SideForceKn;
         public double DragForceKn;
 
         /// <summary>Kilopascals, the floor test the mapper reads. Never published.</summary>

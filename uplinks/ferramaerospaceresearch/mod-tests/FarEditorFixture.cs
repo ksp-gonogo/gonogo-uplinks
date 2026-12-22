@@ -70,6 +70,22 @@ namespace FerramAerospaceResearch
         public float deployAltitude = 700;
         public float PreDeployedArea => 0.785f;
         public float DeployedArea => 490.625f;
+
+        public enum DeploymentStates
+        {
+            NONE,
+            STOWED,
+            PREDEPLOYED,
+            DEPLOYED,
+            CUT
+        }
+
+        public float semiDeploymentSpeed = 0.5f, deploymentSpeed = 0.16667f;
+        public float time;
+        public float currentArea;
+        public bool armed, staged;
+        public string depState = "STOWED";
+        public DeploymentStates DeploymentState { get; set; } = DeploymentStates.STOWED;
     }
 }
 

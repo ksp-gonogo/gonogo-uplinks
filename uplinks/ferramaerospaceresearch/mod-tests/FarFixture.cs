@@ -105,5 +105,12 @@ namespace GonogoFerramAerospaceResearchUplink.Tests
     public sealed class FakeVessel
     {
         public List<object> vesselModules = new();
+        public List<FakePart>? parts = new();
+    }
+
+    /// <summary>A stand-in part: KSP's own <c>Part</c> exposes its modules as a public property that enumerates.</summary>
+    public sealed class FakePart
+    {
+        public List<object> Modules { get; } = new();
     }
 }

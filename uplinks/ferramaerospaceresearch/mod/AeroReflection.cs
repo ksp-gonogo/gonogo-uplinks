@@ -89,6 +89,7 @@ namespace GonogoFerramAerospaceResearchUplink
         private readonly FieldInfo? _liftToDragRatio;
         private readonly FieldInfo? _refArea;
         private readonly FieldInfo? _liftForce;
+        private readonly FieldInfo? _sideForce;
         private readonly FieldInfo? _dragForce;
         private readonly FieldInfo? _dynPres;
         private readonly FieldInfo? _termVelEst;
@@ -149,6 +150,7 @@ namespace GonogoFerramAerospaceResearchUplink
             _liftToDragRatio = Field(info, "liftToDragRatio");
             _refArea = Field(info, "refArea");
             _liftForce = Field(info, "liftForce");
+            _sideForce = Field(info, "sideForce");
             _dragForce = Field(info, "dragForce");
             _dynPres = Field(info, "dynPres");
             _termVelEst = Field(info, "termVelEst");
@@ -200,6 +202,7 @@ namespace GonogoFerramAerospaceResearchUplink
                 LiftToDragRatio = ReadDouble(_liftToDragRatio, info),
                 ReferenceAreaSqM = ReadDouble(_refArea, info),
                 LiftForceKn = ReadDouble(_liftForce, info),
+                SideForceKn = ReadDouble(_sideForce, info),
                 DragForceKn = ReadDouble(_dragForce, info),
                 DynamicPressureKpa = ReadDouble(_dynPres, info),
                 TerminalVelocity = ReadDouble(_termVelEst, info),
