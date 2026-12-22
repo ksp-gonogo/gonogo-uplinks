@@ -4,13 +4,13 @@ import {
   type ComponentProps,
   type ControlFrame,
   type OrbitElements,
+  type SystemPoses,
   stillTrue,
   useActionInput,
   useProcessor,
   useStream,
   useSystemInstant,
   useTelemetry,
-  useViewUt,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   CONTROL_FRAME_TOPIC,
@@ -19,7 +19,7 @@ import {
   librationPairLabel,
   librationPairsOf,
   type OrbitTrajectory,
-  systemInstantAt,
+  systemInstantOf,
   TRAJECTORY_SCALE_CONVENTIONS,
   TrajectoryFrameKindLike,
   trajectoryFrameLabel,
@@ -52,8 +52,21 @@ import {
   vesselInertialAt,
 } from "./pairResolution.js";
 
-/** Bucket the view instant so the points recompute about once a second, not once a render. */
+/** Bucket the instant shown so the points recompute about once a second, not once a render. */
 const UT_BUCKET_SECONDS = 1;
+
+/**
+ * Which second `poses` are in and how many bodies are placed there, as one
+ * string. The count changes when the provider's answer arrives, which on a
+ * paused game is the only thing that does.
+ */
+function instantKey(poses: SystemPoses | undefined): string | null {
+  if (poses === undefined || !Number.isFinite(poses.ut)) return null;
+  const placed = Object.values(poses.poseByIndex).filter(
+    (pose) => pose.position !== null && pose.atUt === poses.ut,
+  ).length;
+  return `${Math.floor(poses.ut / UT_BUCKET_SECONDS)}|${placed}`;
+}
 
 type OrbitReading = ReturnType<typeof useTelemetry<"vessel.orbit">>;
 
@@ -94,11 +107,6 @@ export function LibrationPointsComponent({
     catalogue?.state === "observed" || catalogue?.state === "held"
       ? catalogue.value
       : undefined;
-  const viewUt = useViewUt()?.magnitude;
-  const ut =
-    typeof viewUt === "number" && Number.isFinite(viewUt)
-      ? Math.floor(viewUt / UT_BUCKET_SECONDS) * UT_BUCKET_SECONDS
-      : 0;
 
   const orbitReading = useTelemetry("vessel.orbit");
   const orbit = orbitOfNow(orbitReading);
@@ -140,11 +148,17 @@ export function LibrationPointsComponent({
     },
   });
 
+  const shownAt = instantKey(poses);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shownAt` stands for the poses, which are a new object every frame
   const system = useMemo(
     () =>
-      facts === undefined || ut == null ? null : systemInstantAt(facts, ut),
-    [facts, ut],
+      facts === undefined || poses === undefined || shownAt === null
+        ? null
+        : systemInstantOf(facts, poses),
+    [facts, shownAt],
   );
+  // The points are solved at the instant the bodies were placed at, so the two never disagree.
+  const ut = system?.ut ?? Number.NaN;
 
   // The SDK's conversion is the one place `vessel.orbit`'s degree/radian mix is normalised.
   const elements = useMemo<OrbitElements | null>(
@@ -168,7 +182,6 @@ export function LibrationPointsComponent({
 
   const secondaryIndex = useMemo(() => {
     if (chosen !== AUTO_PAIR) return chosenIndex;
-    if (ut == null) return null;
     return autoPair(
       facts,
       candidates,
@@ -197,7 +210,7 @@ export function LibrationPointsComponent({
       resolveFor(
         facts,
         secondaryIndex,
-        ut ?? Number.NaN,
+        ut,
         system,
         vesselState,
         answerOf,

@@ -13,13 +13,6 @@
       "symbol": "vesselInertialAt",
       "kind": "reckoning",
       "note": "The vessel's inertial position moved to the instant shown by its own elements"
-    },
-    {
-      "detector": "R3",
-      "file": "src/LibrationPoints/LibrationPointsView.tsx",
-      "symbol": "LibrationPointsComponent",
-      "kind": "reckoning",
-      "note": "The bodies placed at the instant shown for the libration points"
     }
   ]
 }
