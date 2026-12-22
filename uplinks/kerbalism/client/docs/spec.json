@@ -624,6 +624,10 @@
           "unit": "text"
         },
         {
+          "name": "on",
+          "unit": "flag"
+        },
+        {
           "name": "partName",
           "unit": "text"
         },

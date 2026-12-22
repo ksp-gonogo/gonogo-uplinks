@@ -474,6 +474,7 @@ namespace Gonogo.KerbalismUplink
                 ["name"] = d.Name,
                 ["partName"] = d.PartName,
                 ["status"] = d.Status,
+                ["on"] = d.On,
             }).ToList(),
             ["scripts"] = raw.Scripts?.Select(sc => (object)new Dictionary<string, object?>
             {

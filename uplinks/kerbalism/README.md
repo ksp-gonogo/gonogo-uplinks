@@ -104,7 +104,7 @@ Solar activity, coronal mass ejections and your craft's radiation dose.
 | `KerbalismBodyThermal` | `airAltitudes` m, `airDensities` kg/m³, `airTemperatures` K, `albedo` ratio, `atmosphereDepth` m, `bodyFlux` W/m², `flyingAltitudeThreshold` m, `ocean` flag, `spaceAltitudeThreshold` m, `surfaceTemperature` K |
 | `KerbalismBrokerRate` | `category` text, `id` text, `ratePerSecond` units/s, `title` text |
 | `KerbalismCrewRule` | `degenPerSec` units/s, `drawFactor` 1, `factorsNotRead` text, `fatalThreshold` units, `gainFactor` 1, `lastTakenUt` ut, `name` text, `problem` units |
-| `KerbalismDevice` | `id` text, `name` text, `partName` text, `status` text |
+| `KerbalismDevice` | `id` text, `name` text, `on` flag, `partName` text, `status` text |
 | `KerbalismEditorAction` | `label` text, `sets` text |
 | `KerbalismEditorDevice` | `actionLabel` text, `deployActions` KerbalismEditorAction[], `deployDevice` text, `deployOrdinal` count, `deployed` flag, `device` text, `ecRate` units/s, `harvestType` count, `minPressure` kPa, `module` text, `ordinal` count, `partId` text, `researcherAboard` flag, `running` flag, `scanDataSize` MB, `scanType` count, `title` text |
 | `KerbalismEditorExperiment` | `actions` KerbalismEditorAction[], `bodies` text, `dataSize` MB, `ecRate` units/s, `fullResultSeconds` s, `isSample` flag, `ordinal` count, `partId` text, `requirements` KerbalismRequirement[], `situations` text, `state` text, `subjects` KerbalismExperimentSubject[], `title` text |

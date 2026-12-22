@@ -54,6 +54,15 @@ public class KerbalismDevice
     /// <summary>The device's state in Kerbalism's own words, with its colouring removed ("on", "off", "always on").</summary>
     [SitrepUnit(Units.Text)]
     public string? Status { get; set; }
+
+    /// <summary>
+    /// Whether the device is switched on, whatever <c>status</c> says about how it is
+    /// doing: an experiment waiting for the right situation is on. For a device that
+    /// deploys, whether it is out. Null when it is neither, such as one still moving,
+    /// one that is always on, or one whose state cannot be read.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? On { get; set; }
 }
 
 /// <summary>One event script and how many devices it sets.</summary>

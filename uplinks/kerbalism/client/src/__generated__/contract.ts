@@ -75,6 +75,13 @@ export interface KerbalismDevice
 	* ("on", "off", "always on").
 	*/
 	status?: string | null;
+	/**
+	* Whether the device is switched on, whatever `status` says about how it is
+	* doing: an experiment waiting for the right situation is on. For a device
+	* that deploys, whether it is out. Null when it is neither, such as one still
+	* moving, one that is always on, or one whose state cannot be read.
+	*/
+	on?: boolean | null;
 }
 /** One event script and how many devices it sets. */
 export interface KerbalismScript

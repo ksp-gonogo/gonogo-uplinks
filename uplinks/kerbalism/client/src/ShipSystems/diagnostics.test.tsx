@@ -34,8 +34,8 @@ function mount() {
 
 const diagnostics = () => ({
   devices: [
-    { id: "11", name: "Fission Reactor", partName: "Reactor", status: "on" },
-    { id: "12", name: "Cabin Light", partName: "Light", status: "off" },
+    { id: "11", name: "Fission Reactor", partName: "Reactor", status: "on", on: true },
+    { id: "12", name: "Cabin Light", partName: "Light", status: "off", on: false },
   ],
   scripts: [
     {
@@ -125,9 +125,14 @@ describe("diagnostics windows", () => {
     fireEvent.click(screen.getByRole("button", { name: "Auto" }));
 
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Switch Cabin Light on" }),
+    const light = within(dialog).getByRole("group", {
+      name: "Switch Cabin Light",
+    });
+    expect(within(light).getByRole("button", { name: "OFF" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
+    fireEvent.click(within(light).getByRole("button", { name: "ON" }));
 
     await waitFor(() => {
       const sent = fixture.transport.sentCommands.find(
@@ -168,6 +173,30 @@ describe("diagnostics windows", () => {
     });
   });
 
+  it("lights neither side for a device that is neither on nor off, and sends nothing", async () => {
+    const { fixture } = mount();
+    act(() => {
+      fixture.emit("kerbalism.diagnostics", {
+        ...diagnostics(),
+        devices: [
+          { id: "13", name: "Solar Panel", status: "extending", on: null },
+        ],
+      });
+    });
+    await screen.findByRole("button", { name: "Log 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
+
+    const panel = within(await screen.findByRole("dialog")).getByRole("group", {
+      name: "Switch Solar Panel",
+    });
+    for (const name of ["ON", "OFF"]) {
+      const side = within(panel).getByRole("button", { name });
+      expect(side).not.toHaveAttribute("aria-pressed");
+      fireEvent.click(side);
+    }
+    expect(fixture.transport.sentCommands).toEqual([]);
+  });
+
   it("offers no switches until the craft has listed its devices", async () => {
     const { fixture } = mount();
     act(() => {
@@ -177,7 +206,7 @@ describe("diagnostics windows", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Auto" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).queryByRole("button", { name: /Switch/ })).toBeNull();
+    expect(within(dialog).queryByRole("group", { name: /Switch/ })).toBeNull();
   });
 
   it("groups the failures window by Kerbalism's group name", async () => {

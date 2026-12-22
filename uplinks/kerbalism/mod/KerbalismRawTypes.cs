@@ -448,6 +448,9 @@ namespace Gonogo.KerbalismUplink
 
         /// <summary>Kerbalism's status text with its colour tags removed.</summary>
         public string? Status;
+
+        /// <summary>Whether the device is switched on, or null when it is neither on nor off.</summary>
+        public bool? On;
     }
 
     /// <summary>One event script and the number of devices it sets.</summary>

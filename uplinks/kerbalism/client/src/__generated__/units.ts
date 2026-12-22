@@ -134,6 +134,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KerbalismDevice": {
     id: "text",
     name: "text",
+    on: "flag",
     partName: "text",
     status: "text",
   },

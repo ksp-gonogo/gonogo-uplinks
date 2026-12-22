@@ -94,6 +94,7 @@
     "KerbalismDevice": {
       "id": "text",
       "name": "text",
+      "on": "flag",
       "partName": "text",
       "status": "text"
     },

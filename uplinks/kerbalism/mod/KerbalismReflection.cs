@@ -2242,6 +2242,7 @@ namespace Gonogo.KerbalismUplink
             var list = LoadedDevices(v);
             if (list == null) return raw;
 
+            var words = DeviceWords();
             var deviceRows = new List<DeviceRaw>();
             foreach (var d in list)
             {
@@ -2251,12 +2252,14 @@ namespace Gonogo.KerbalismUplink
                 var id = Member(d, "Id");
                 var name = MemberString(d, "DisplayName") ?? MemberString(d, "Name");
                 if (id == null || name == null) continue;
+                var status = MemberString(d, "Status") is { } text ? StripMarkup(text) : null;
                 deviceRows.Add(new DeviceRaw
                 {
                     Id = Convert.ToString(id, System.Globalization.CultureInfo.InvariantCulture) ?? "",
                     Name = StripMarkup(name),
                     PartName = StripMarkup(MemberString(d, "PartName") ?? ""),
-                    Status = MemberString(d, "Status") is { } status ? StripMarkup(status) : null,
+                    Status = status,
+                    On = DeviceOn(d, status, words),
                 });
             }
             raw.Devices = deviceRows;
@@ -2291,6 +2294,31 @@ namespace Gonogo.KerbalismUplink
             }
             raw.Scripts = scripts;
             return raw;
+        }
+
+        /// <summary>
+        /// Whether a device from Kerbalism's computer is switched on, see
+        /// <see cref="KerbalismDeviceState.On"/>. The device keeps its part module in
+        /// a protected field, which is the only way to that module's own flag.
+        /// </summary>
+        private static bool? DeviceOn(object device, string? status, IReadOnlyDictionary<string, bool> words)
+        {
+            var flag = KerbalismDeviceState.FlagOf(device.GetType().Name);
+            var module = flag == null ? null : HiddenMember(device, "module");
+            return KerbalismDeviceState.On(module == null ? null : MemberBool(module, flag!), status, words);
+        }
+
+        /// <summary>Kerbalism's localized words for a device that is on and one that is off.</summary>
+        private IReadOnlyDictionary<string, bool> DeviceWords()
+        {
+            var local = FindType("KERBALISM.Local");
+            string? Word(string field) =>
+                local?.GetField(field, BindingFlags.Public | BindingFlags.Static)?.GetValue(null) is string w
+                    ? StripMarkup(w)
+                    : null;
+            return KerbalismDeviceState.Words(
+                KerbalismDeviceState.OnFields.Select(Word),
+                KerbalismDeviceState.OffFields.Select(Word));
         }
 
         /// <summary>Kerbalism's device list for a loaded craft, or null when its <c>Computer</c> cannot be asked.</summary>

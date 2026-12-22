@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Cluster,
+  CommandedPaddle,
   DataTable,
   type DataTableColumn,
   EmptyState,
@@ -145,36 +146,35 @@ function levelTone(level: string | null | undefined) {
   }
 }
 
+/** The arguments an in-flight command was sent with, to tell whose switch it belongs to. */
+function argsOf(row: { args?: unknown }): Record<string, unknown> {
+  return typeof row.args === "object" && row.args !== null
+    ? { ...row.args }
+    : {};
+}
+
 function DeviceSwitch({ device }: { device: KerbalismDevice }) {
   const { deviceSet } = useDiagnostics();
   if (!deviceSet || !device.id) return null;
+  const { id } = device;
   const name = device.name ?? "device";
   return (
-    <Cluster justify="end" wrap={false}>
-      <Button
-        command={deviceSet.with(
-          { deviceId: device.id, on: true },
-          { label: `Switch ${name} on` },
-        )}
-        variant="ghost"
-        size="sm"
-        tone="go"
-        aria-label={`Switch ${name} on`}
-      >
-        On
-      </Button>
-      <Button
-        command={deviceSet.with(
-          { deviceId: device.id, on: false },
-          { label: `Switch ${name} off` },
-        )}
-        variant="ghost"
-        size="sm"
-        aria-label={`Switch ${name} off`}
-      >
-        Off
-      </Button>
-    </Cluster>
+    <CommandedPaddle
+      command={deviceSet.toArgs((on: boolean) => ({ deviceId: id, on }), {
+        label: `Switch ${name}`,
+      })}
+      state={device.on}
+      name={name}
+      // One handle serves every device, so each switch follows only its own
+      rows={(row) => argsOf(row).deviceId === id}
+      // A device that is moving or always on has a status and is neither on nor off
+      unavailable={
+        device.on == null && device.status
+          ? `Neither on nor off: ${device.status}`
+          : null
+      }
+      aria-label={`Switch ${name}`}
+    />
   );
 }
 

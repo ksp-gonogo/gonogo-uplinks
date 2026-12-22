@@ -157,7 +157,7 @@ public class KerbalismWireParityTests
 
         var diagnostics = KerbalismCapture.BuildDiagnostics(new DiagnosticsRaw
         {
-            Devices = new List<DeviceRaw> { new DeviceRaw { Id = "1", Name = "Scrubber", PartName = "hab", Status = "on" } },
+            Devices = new List<DeviceRaw> { new DeviceRaw { Id = "1", Name = "Scrubber", PartName = "hab", Status = "on", On = true } },
             Scripts = new List<ScriptRaw>
             {
                 new ScriptRaw
