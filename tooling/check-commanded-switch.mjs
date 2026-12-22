@@ -20,12 +20,7 @@ import { fileURLToPath } from "node:url";
 import { ALLOWED, commandedButtonsIn, PLANTED } from "./commanded-switch-scan.mjs";
 
 /** Uses that stay, as { count, why } by file. It only shrinks. */
-const ALLOWED_USES = {
-  "uplinks/kerbalism/client/src/VesselSchematic/partActions.ts": {
-    count: 1,
-    why: "a contributed part action can be a switch only from the sdk after the vendored one",
-  },
-};
+const ALLOWED_USES = {};
 
 /** Held well under the live number, so only a broken walk trips it. */
 const MINIMUM_FILES = 150;

@@ -28,39 +28,47 @@ function instrument(
 }
 
 describe("computeKerbalismPartActions", () => {
-  it("offers Start for a stopped experiment, keyed by its part", () => {
+  it("gives an experiment one switch, keyed by its part", () => {
     expect(computeKerbalismPartActions([instrument({})])).toEqual([
       {
         partId: "42",
-        name: "mysteryGoo.start",
-        label: "Start Mystery Goo Observation",
+        name: "mysteryGoo.running",
+        label: "Mystery Goo Observation",
         group: "Science",
         active: true,
         command: "science.experiment.start",
         args: { partId: "42", experimentId: "mysteryGoo" },
+        switch: {
+          state: false,
+          off: {
+            command: "science.experiment.stop",
+            args: { partId: "42", experimentId: "mysteryGoo" },
+          },
+          onWord: "Running",
+          offWord: "Stopped",
+        },
       },
     ]);
   });
 
-  it("offers Stop for a running experiment", () => {
+  it("reads on while the experiment runs", () => {
     const [entry] = computeKerbalismPartActions([
       instrument(
         { running: true },
         { kind: "experiment", runningState: "Running" },
       ),
     ]);
-    expect(entry.label).toBe("Stop Mystery Goo Observation");
-    expect(entry.command).toBe("science.experiment.stop");
+    expect(entry.switch?.state).toBe(true);
   });
 
-  it("draws a broken experiment's button disabled rather than dropping it", () => {
+  it("draws a broken experiment's switch disabled rather than dropping it", () => {
     const [entry] = computeKerbalismPartActions([
       instrument({}, { kind: "experiment", runningState: "Broken" }),
     ]);
     expect(entry.active).toBe(false);
   });
 
-  it("draws a button disabled when only the derived status says broken", () => {
+  it("draws a switch disabled when only the derived status says broken", () => {
     const [entry] = computeKerbalismPartActions([
       instrument(
         {},
@@ -72,13 +80,14 @@ describe("computeKerbalismPartActions", () => {
 
   it("names the experiment by its id when the title did not resolve", () => {
     const [entry] = computeKerbalismPartActions([instrument({ title: null })]);
-    expect(entry.label).toBe("Start mysteryGoo");
+    expect(entry.label).toBe("mysteryGoo");
   });
 
-  it("offers nothing for a state that is unknown", () => {
-    expect(
-      computeKerbalismPartActions([instrument({ running: null })]),
-    ).toEqual([]);
+  it("keeps the switch with no state while the experiment is unread", () => {
+    const [entry] = computeKerbalismPartActions([
+      instrument({ running: null }),
+    ]);
+    expect(entry.switch?.state).toBeNull();
   });
 
   it("leaves a stock instrument, a scanner and an unkeyed row alone", () => {
