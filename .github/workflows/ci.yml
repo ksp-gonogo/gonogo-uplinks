@@ -192,6 +192,11 @@ jobs:
       - name: Install the sibling's client dependencies
         working-directory: uplinks/${{ needs.discover.outputs.scaffold_sibling }}/client
         run: npm ci --no-audit --no-fund
+      # Does any Uplink client draw an on and off command as a button. A question
+      # about the SET, and here because it parses source with the TypeScript the
+      # step above installed. Plants each shape and fails as BLIND if one is unseen.
+      - name: Commanded switches
+        run: node tooling/check-commanded-switch.mjs
       - name: Scaffold proof
         run: tooling/scaffold-proof.sh "${{ needs.discover.outputs.scaffold_sibling }}"
 
