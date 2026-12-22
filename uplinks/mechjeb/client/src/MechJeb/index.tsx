@@ -19,13 +19,14 @@ import {
   Field,
   FieldLabel,
   Input,
+  LockScope,
   Panel,
   Section,
   Text,
   Unit,
   writeQuantity,
 } from "@ksp-gonogo/ui-kit";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { MECHJEB } from "../uplink.js";
 
 /**
@@ -137,30 +138,22 @@ function CommandRow({
   );
 }
 
-function MechJebComponent({ config }: Readonly<ComponentProps<MechJebConfig>>) {
+/*
+ * Each command is held by the control that sends it, inside a lock scope of its
+ * own, so a save that has not unlocked one autopilot keeps the others. A command
+ * held by the widget's own body would lock the whole widget.
+ */
+type ControlProps = Readonly<{
+  unavailable: string | null;
+  onPressReady: (press: (() => void) | null) => void;
+}>;
+
+function AscentControls({
+  config,
+  unavailable,
+  onPressReady,
+}: ControlProps & Readonly<{ config: MechJebConfig | undefined }>) {
   const engage = useCommand("mechjeb.engageAscentAutopilot");
-  const executeNode = useCommand("mechjeb.executeNextNode");
-  const land = useCommand("mechjeb.landAtTarget");
-
-  // The delay sets how long a command takes to arrive, so it is a judgement: a
-  // held value would time an uplink against a link that has since changed.
-  //
-  // Read straight off the Topic, with no cast: the payload declares
-  // `oneWaySeconds` as a `Value<"s">`, and it arrives as one. Asserting it was
-  // a bare number and re-wrapping it in `value("s", ...)` built a value whose
-  // magnitude was an object, which every formatter renders as the null dash, so
-  // a Duna-distance link read as no delay model at all.
-  const delay = useTelemetry("comms.delay");
-  const oneWay =
-    delay.state === "observed" ? delay.value.oneWaySeconds : undefined;
-
-  // A held roster is still the roster: uplinks do not come and go with the link.
-  const healthReading = useStream<SystemUplinkHealth>("system.uplinkHealth");
-  const unavailable = unavailableReason(
-    healthReading.state === "observed" || healthReading.state === "held"
-      ? healthReading.value
-      : undefined,
-  );
 
   // Held as the RAW string, not as a number, because `Number("")` is 0 and
   // `Number("what")` is NaN: parsing on every keystroke turns "the operator has
@@ -185,6 +178,119 @@ function MechJebComponent({ config }: Readonly<ComponentProps<MechJebConfig>>) {
     parsedAltitude > 0
       ? parsedAltitude
       : undefined;
+
+  return (
+    <>
+      {/* Label above the field rather than beside it, so the field gets the
+          section's full width: beside its label a 3-column tile leaves too
+          little room to read back the altitude about to be flown. */}
+      <Field>
+        <FieldLabel htmlFor={altitudeInputId}>Target altitude (km)</FieldLabel>
+        <Input
+          id={altitudeInputId}
+          type="number"
+          min={0}
+          step={5}
+          value={altitudeText}
+          aria-invalid={altitudeKm == null ? true : undefined}
+          aria-describedby={altitudeKm == null ? altitudeNoteId : undefined}
+          onChange={(e) => setAltitudeText(e.target.value)}
+        />
+      </Field>
+      {altitudeKm == null ? (
+        <Text id={altitudeNoteId} tone="warn" size="xs">
+          No target altitude read from the field, so there is nothing to engage
+          to
+        </Text>
+      ) : null}
+      <CommandRow
+        label="Engage ascent autopilot"
+        command={engage.with(
+          { targetAltitudeKm: altitudeKm ?? 0 },
+          {
+            label:
+              altitudeKm == null
+                ? "Engage ascent"
+                : `Engage ascent to ${writeQuantity(value("km", altitudeKm))}`,
+          },
+        )}
+        unavailable={
+          unavailable ??
+          (altitudeKm == null ? "No target altitude read from the field" : null)
+        }
+        onPressReady={onPressReady}
+      />
+    </>
+  );
+}
+
+function ExecuteNodeRow({ unavailable, onPressReady }: ControlProps) {
+  const executeNode = useCommand("mechjeb.executeNextNode");
+  return (
+    <CommandRow
+      label="Execute next node"
+      command={executeNode.with({}, { label: "Execute next node" })}
+      unavailable={unavailable}
+      onPressReady={onPressReady}
+    />
+  );
+}
+
+function LandRow({ unavailable, onPressReady }: ControlProps) {
+  const land = useCommand("mechjeb.landAtTarget");
+  return (
+    <CommandRow
+      label="Land at target"
+      command={land.with({}, { label: "Land at target" })}
+      unavailable={unavailable}
+      onPressReady={onPressReady}
+    />
+  );
+}
+
+/** One control that, where the save has not unlocked its command, stays in place disabled with the unlock it needs as its tip. */
+function LockedAlone({
+  label,
+  children,
+}: Readonly<{ label: string; children: ReactNode }>) {
+  return (
+    <LockScope
+      fallback={(lock) => (
+        <Button
+          disabled
+          disabledReason={
+            lock.hint === undefined ? lock.reason : `${lock.reason}. ${lock.hint}`
+          }
+        >
+          {label}
+        </Button>
+      )}
+    >
+      {children}
+    </LockScope>
+  );
+}
+
+function MechJebComponent({ config }: Readonly<ComponentProps<MechJebConfig>>) {
+  // The delay sets how long a command takes to arrive, so it is a judgement: a
+  // held value would time an uplink against a link that has since changed.
+  //
+  // Read straight off the Topic, with no cast: the payload declares
+  // `oneWaySeconds` as a `Value<"s">`, and it arrives as one. Asserting it was
+  // a bare number and re-wrapping it in `value("s", ...)` built a value whose
+  // magnitude was an object, which every formatter renders as the null dash, so
+  // a Duna-distance link read as no delay model at all.
+  const delay = useTelemetry("comms.delay");
+  const oneWay =
+    delay.state === "observed" ? delay.value.oneWaySeconds : undefined;
+
+  // A held roster is still the roster: uplinks do not come and go with the link.
+  const healthReading = useStream<SystemUplinkHealth>("system.uplinkHealth");
+  const unavailable = unavailableReason(
+    healthReading.state === "observed" || healthReading.state === "held"
+      ? healthReading.value
+      : undefined,
+  );
 
   // A bound serial or keyboard input presses the same control a click does, so
   // the refusals live on the controls and a press is null while one applies.
@@ -241,63 +347,25 @@ function MechJebComponent({ config }: Readonly<ComponentProps<MechJebConfig>>) {
           ) : null}
         </Section>,
         <Section key="ascent" title="Ascent">
-          {/* Label above the field rather than beside it, so the field gets the
-              section's full width: beside its label a 3-column tile leaves too
-              little room to read back the altitude about to be flown. */}
-          <Field>
-            <FieldLabel htmlFor={altitudeInputId}>
-              Target altitude (km)
-            </FieldLabel>
-            <Input
-              id={altitudeInputId}
-              type="number"
-              min={0}
-              step={5}
-              value={altitudeText}
-              aria-invalid={altitudeKm == null ? true : undefined}
-              aria-describedby={altitudeKm == null ? altitudeNoteId : undefined}
-              onChange={(e) => setAltitudeText(e.target.value)}
-            />
-          </Field>
-          {altitudeKm == null ? (
-            <Text id={altitudeNoteId} tone="warn" size="xs">
-              No target altitude read from the field, so there is nothing to
-              engage to
-            </Text>
-          ) : null}
-          <CommandRow
-            label="Engage ascent autopilot"
-            command={engage.with(
-              { targetAltitudeKm: altitudeKm ?? 0 },
-              {
-                label:
-                  altitudeKm == null
-                    ? "Engage ascent"
-                    : `Engage ascent to ${writeQuantity(value("km", altitudeKm))}`,
-              },
-            )}
-            unavailable={
-              unavailable ??
-              (altitudeKm == null
-                ? "No target altitude read from the field"
-                : null)
-            }
+          <AscentControls
+            config={config}
+            unavailable={unavailable}
             onPressReady={pressReady("engage")}
           />
         </Section>,
         <Section key="maneuvers" title="Maneuvers">
-          <CommandRow
-            label="Execute next node"
-            command={executeNode.with({}, { label: "Execute next node" })}
-            unavailable={unavailable}
-            onPressReady={pressReady("execute")}
-          />
-          <CommandRow
-            label="Land at target"
-            command={land.with({}, { label: "Land at target" })}
-            unavailable={unavailable}
-            onPressReady={pressReady("land")}
-          />
+          <LockedAlone label="Execute next node">
+            <ExecuteNodeRow
+              unavailable={unavailable}
+              onPressReady={pressReady("execute")}
+            />
+          </LockedAlone>
+          <LockedAlone label="Land at target">
+            <LandRow
+              unavailable={unavailable}
+              onPressReady={pressReady("land")}
+            />
+          </LockedAlone>
         </Section>,
       ]}
     />
