@@ -583,3 +583,48 @@ describe("requests to a kOS simulation whose stream to the game drops", () => {
     expect(await answers).toEqual([{ held: 0 }]);
   });
 });
+
+/** A game that takes every `kos.sim` and answers only what the test sends. */
+function listeningGame() {
+  const transport = new StubTransport();
+  transport.setCommandHandler(() => ({ success: true }));
+  setActiveTelemetryClientForTests(createTestTelemetryClient(transport));
+  const sent = () => transport.sentCommands.map((c) => (c.args as { requestId: string }).requestId);
+  const answer = (requestId: string, from: string) =>
+    transport.emit("kos.sim.result", { requestId, body: JSON.stringify({ from }) });
+  return { sent, answer };
+}
+
+/** The relay as another page, or another screen, loads it. */
+async function relayOfAnotherPage() {
+  vi.resetModules();
+  return (await import("./relay.js")).relay;
+}
+
+describe("the answers on kos.sim.result, which every page is sent", () => {
+  it("never takes one meant for another page's request", async () => {
+    const game = listeningGame();
+    const abandoned = await relayOfAnotherPage();
+    const reloaded = await relayOfAnotherPage();
+
+    void abandoned({ op: "open" });
+    const asked = reloaded({ op: "open" });
+    const [theirs, ours] = game.sent();
+
+    expect(ours).not.toBe(theirs);
+    game.answer(theirs as string, "the abandoned page");
+    game.answer(ours as string, "this page");
+
+    await expect(asked).resolves.toEqual({ from: "this page" });
+  });
+
+  it("gives each request of one page an id of its own", async () => {
+    const game = listeningGame();
+
+    void relay({ op: "open" });
+    void relay({ op: "open" });
+    const [first, second] = game.sent();
+
+    expect(second).not.toBe(first);
+  });
+});

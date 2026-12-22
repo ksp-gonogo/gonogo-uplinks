@@ -36,7 +36,11 @@ interface Queued {
   body: string;
 }
 
+/* Every screen is sent every answer, so each page's request ids carry a token no other page has. */
+const page = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
 let nextRequest = 1;
+/* The id of the next request or command this page sends. */
+const newRequestId = (): string => `kos-sim-${page}-${nextRequest++}`;
 /* `batches` and `sessions` are what the game's simulation last said of itself when it opened one. `takes` is whether it has ever said it took a command. */
 let listening: { client: TelemetryClient; stop: () => void; batches: boolean; sessions: boolean; takes: boolean } | undefined;
 interface Waiting {
@@ -242,7 +246,7 @@ async function sendQueued(): Promise<void> {
     await dispatch(
       client,
       listen(client).sessions ? "kos.sim.session" : "kos.sim",
-      `kos-sim-${nextRequest++}`,
+      newRequestId(),
       `{"op":"batch","taken":true,"requests":[${requests.join(",")}]}`,
       ids,
     );
@@ -316,7 +320,7 @@ async function send(message: unknown, sent?: (requestId: string) => void): Promi
   const client = getActiveTelemetryClient();
   if (!client) throw new Error("No game is connected");
   const heard = listen(client);
-  const requestId = `kos-sim-${nextRequest++}`;
+  const requestId = newRequestId();
   const opens = sent !== undefined;
   sent?.(requestId);
   const answered = new Promise<unknown>((resolve, reject) => {
