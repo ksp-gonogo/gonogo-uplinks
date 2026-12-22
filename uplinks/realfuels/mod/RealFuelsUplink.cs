@@ -99,6 +99,7 @@ namespace GonogoRealFuelsUplink
         public void Register(IUplinkHost host)
         {
             _kernel = host.Kernel;
+            RealFuelsThrottleResponseProvider.Register(host.Kernel, _rf);
 
             // The presence primitive carries the real availability whether or not
             // RealFuels is loaded, so a client can gate on it definitively rather

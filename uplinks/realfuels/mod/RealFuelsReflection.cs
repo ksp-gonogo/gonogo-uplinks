@@ -9,7 +9,10 @@
 //   - RealFuels.ModuleEnginesRF carries the live ignition budget as the public
 //     persistent int field `ignitions`, and `ullage`/`pressureFed`/
 //     `ratedBurnTime`/`ratedContinuousBurnTime`/`predictedMaximumResiduals` as
-//     public fields beside it.
+//     public fields beside it. How its throttle opens is in the public fields
+//     `throttleClamp` and `throttlePressureFedStartupMult` of its own, and
+//     `throttleResponseRate`, `throttleIgniteLevelMult`, `throttleStartupMult`
+//     and `throttleStartedMult` inherited from the stock ModuleEngines.
 //   - RealFuels.Ullage.UllageSet is reached through ModuleEnginesRF's public
 //     `ullageSet` field, and answers GetUllageStability() / GetUllageProbability()
 //     / PressureOK() as public parameterless methods.
@@ -155,6 +158,30 @@ namespace GonogoRealFuelsUplink
                 }
             }
             return fallback;
+        }
+
+        /// <summary>
+        /// Reads how one engine opens its throttle. Null when RealFuels is absent or the engine is
+        /// not one of its own.
+        /// </summary>
+        public RealFuelsThrottleRaw? ReadThrottle(object? engine)
+        {
+            if (!IsAvailable || engine == null || !_moduleEnginesRf!.IsInstanceOfType(engine))
+            {
+                return null;
+            }
+
+            var t = engine.GetType();
+            return new RealFuelsThrottleRaw
+            {
+                ResponseRate = ReadDouble(engine, t, "throttleResponseRate"),
+                IgniteLevelMultiplier = ReadDouble(engine, t, "throttleIgniteLevelMult"),
+                StartupMultiplier = ReadDouble(engine, t, "throttleStartupMult"),
+                StartedMultiplier = ReadDouble(engine, t, "throttleStartedMult"),
+                Clamp = ReadDouble(engine, t, "throttleClamp"),
+                PressureFedStartupMultiplier = ReadDouble(engine, t, "throttlePressureFedStartupMult"),
+                PressureFed = ReadBool(engine, t, "pressureFed"),
+            };
         }
 
         /// <summary>

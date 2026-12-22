@@ -24,6 +24,7 @@
   <ItemGroup>
     <Compile Include="..\mod\RealFuelsCapture.cs" />
     <Compile Include="..\mod\RealFuelsRaw.cs" />
+    <Compile Include="..\mod\RealFuelsThrottle.cs" />
   </ItemGroup>
 
   <ItemGroup>
