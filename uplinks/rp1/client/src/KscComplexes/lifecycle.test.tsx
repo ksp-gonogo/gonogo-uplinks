@@ -592,6 +592,32 @@ describe("building a launch complex", () => {
     });
   });
 
+  it("builds at the centre chosen from the list when there are two", async () => {
+    const user = userEvent.setup();
+    const { fixture } = withCentre();
+    act(() => {
+      fixture.emit("rp1.centres", [CAPE, { ...CAPE, kscName: "Woomera" }]);
+    });
+    const [opener] = await screen.findAllByRole("button", {
+      name: "Build a new launch complex",
+    });
+    await user.click(opener);
+
+    await user.type(screen.getByLabelText("Name"), "LC-3");
+    await user.selectOptions(screen.getByLabelText("Centre"), "Woomera");
+    await user.click(
+      screen.getByRole("button", { name: "Build LC-3 at Woomera" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^Confirm building LC-3/ }),
+    );
+
+    const sent = fixture.transport.sentCommands.find(
+      (c) => c.command === RP1_COMPLEX_NEW_COMMAND,
+    );
+    expect(sent?.args).toMatchObject({ kscName: "Woomera", name: "LC-3" });
+  });
+
   it("shows the daily draw and finish date beside the price, never a refusal", async () => {
     const user = userEvent.setup();
     const { fixture } = withCentre();

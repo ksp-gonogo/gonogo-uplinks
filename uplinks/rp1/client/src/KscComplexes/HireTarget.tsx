@@ -1,21 +1,22 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
-  Cluster,
   type CommandButtonHandle,
   Disclosure,
+  Field,
+  FieldLabel,
   heldFigureOf,
   magnitudeOf,
   NULL_DISPLAY,
   Row,
   RowName,
+  Select,
   Stack,
-  Switch,
   Text,
   Unit,
   UnitInput,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   Rp1ComplexEntry,
   Rp1HireTarget,
@@ -290,6 +291,7 @@ function HireTargetForm({
   handle: CommandButtonHandle;
   personnel: Rp1Personnel | undefined;
 }>) {
+  const staffId = useId();
   const [lcId, setLcId] = useState<string | null>(null);
   const [wanted, setWanted] = useState(value("count", 0));
   const [reserve, setReserve] = useState(value("funds", 0));
@@ -332,28 +334,22 @@ function HireTargetForm({
           Researchers first, because a career hires them from the moment it has an
           R&D building and the engineer half needs a complex that exists.
         */}
-        {/*
-          `Switch` rather than a row of toggle buttons, matching the centre picker
-          in `NewComplexControl`. A toggle button carries the better semantics for
-          an exclusive choice, and a render settled it anyway: a plain button has
-          one appearance, so `aria-pressed` moved and nothing on screen did, and
-          an operator could not see which half the form was on.
-        */}
-        <Cluster gap="related-packed" wrap>
-          <Switch
-            checked={at === undefined}
-            label="researchers"
-            onChange={() => setLcId(null)}
-          />
-          {staffable.map((complex) => (
-            <Switch
-              checked={complex.lcId === lcId}
-              key={complex.lcId}
-              label={complex.name ?? NULL_DISPLAY}
-              onChange={() => setLcId(complex.lcId ?? null)}
-            />
-          ))}
-        </Cluster>
+        <Field>
+          <FieldLabel htmlFor={staffId}>Staff</FieldLabel>
+          <Select
+            fit
+            id={staffId}
+            onChange={(e) => setLcId(e.target.value || null)}
+            value={at?.lcId ?? ""}
+          >
+            <option value="">researchers</option>
+            {staffable.map((complex) => (
+              <option key={complex.lcId} value={complex.lcId ?? ""}>
+                {`engineers at ${complex.name ?? NULL_DISPLAY}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
         <Row as="div">
           <RowName>{kind} now</RowName>

@@ -1,20 +1,21 @@
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Button,
-  Cluster,
   type CommandButtonHandle,
   Disclosure,
+  Field,
+  FieldLabel,
   heldFigureOf,
   magnitudeOf,
   NULL_DISPLAY,
   Row,
+  Select,
   Stack,
-  Switch,
   Text,
   Unit,
   UnitInput,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   Rp1CentreEntry,
   Rp1Personnel,
@@ -61,6 +62,7 @@ export function HireFireControl({
   hire: CommandButtonHandle;
   personnel: Rp1Personnel | undefined;
 }>) {
+  const staffId = useId();
   const [research, setResearch] = useState(true);
   const [wanted, setWanted] = useState(value("count", 1));
 
@@ -111,20 +113,20 @@ export function HireFireControl({
       variant="inline"
     >
       <Stack gap="related-dense">
-        <Cluster gap="related-packed" wrap>
-          <Switch
-            checked={!engineers}
-            label="researchers"
-            onChange={() => setResearch(true)}
-          />
-          {active?.kscName != null && (
-            <Switch
-              checked={engineers}
-              label={`engineers at ${activeName}`}
-              onChange={() => setResearch(false)}
-            />
-          )}
-        </Cluster>
+        <Field>
+          <FieldLabel htmlFor={staffId}>Staff</FieldLabel>
+          <Select
+            fit
+            id={staffId}
+            onChange={(e) => setResearch(e.target.value === "researchers")}
+            value={kind}
+          >
+            <option value="researchers">researchers</option>
+            {active?.kscName != null && (
+              <option value="engineers">{`engineers at ${activeName}`}</option>
+            )}
+          </Select>
+        </Field>
 
         <UnitInput
           label="How many"

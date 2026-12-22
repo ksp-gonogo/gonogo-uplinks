@@ -3,11 +3,13 @@ import {
   Button,
   type CommandButtonHandle,
   Disclosure,
-  Inline,
+  Field,
+  FieldLabel,
   magnitudeOf,
   MissionDate,
   Row,
   RowName,
+  Select,
   Stack,
   Switch,
   Text,
@@ -15,7 +17,7 @@ import {
   Unit,
   UnitInput,
 } from "@ksp-gonogo/ui-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   Rp1CentreEntry,
   Rp1ConstructionRates,
@@ -72,6 +74,7 @@ export function NewComplexControl({
   const [depth, setDepth] = useState(value("m", 10));
   const [humanRated, setHumanRated] = useState(false);
   const [staffOnComplete, setStaffOnComplete] = useState(false);
+  const centreId = useId();
   const [kscName, setKscName] = useState<string | null>(null);
 
   const named = centres
@@ -125,19 +128,22 @@ export function NewComplexControl({
     >
       <Stack gap="related-dense">
         {named.length > 1 && (
-          <Inline gap="related-packed">
-            <Text size="xs" level="muted">
-              centre
-            </Text>
-            {named.map((n) => (
-              <Switch
-                checked={chosen === n}
-                key={n}
-                label={n}
-                onChange={() => setKscName(n)}
-              />
-            ))}
-          </Inline>
+          <Field>
+            <FieldLabel htmlFor={centreId}>Centre</FieldLabel>
+            <Select
+              fit
+              id={centreId}
+              onChange={(e) => setKscName(e.target.value || null)}
+              value={chosen ?? ""}
+            >
+              <option value="">Choose a centre</option>
+              {named.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </Field>
         )}
         {named.length === 1 && (
           <Row as="div">

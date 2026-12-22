@@ -137,14 +137,13 @@ describe("hiring and firing now", () => {
     const { fixture, view } = mount();
 
     await open(user, "4");
-    await user.click(
-      await screen.findByRole("checkbox", {
-        name: "engineers at Cape Canaveral",
-      }),
+    await user.selectOptions(
+      await screen.findByLabelText("Staff"),
+      "engineers at Cape Canaveral",
     );
-    // No switch for a centre that is not active: RP-1 hires only there.
+    // No choice for a centre that is not active: RP-1 hires only there.
     expect(
-      screen.queryByRole("checkbox", { name: "engineers at Vandenberg" }),
+      screen.queryByRole("option", { name: "engineers at Vandenberg" }),
     ).toBeNull();
     expect(view.container.textContent).toMatch(
       /no fee · -2\.7\s*f\/day( funds per day)? salary/,
@@ -173,10 +172,9 @@ describe("hiring and firing now", () => {
     const { view } = mount();
 
     await open(user, "7");
-    await user.click(
-      await screen.findByRole("checkbox", {
-        name: "engineers at Cape Canaveral",
-      }),
+    await user.selectOptions(
+      await screen.findByLabelText("Staff"),
+      "engineers at Cape Canaveral",
     );
 
     expect(
