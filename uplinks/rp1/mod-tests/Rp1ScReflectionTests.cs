@@ -249,6 +249,32 @@ public class Rp1ScReflectionTests : IDisposable
     }
 
     /// <summary>
+    /// A complex whose rush flag cannot be read is published as unread, with no
+    /// rate, never as one that is not rushing.
+    /// </summary>
+    [Fact]
+    public void A_rush_flag_nobody_can_read_is_absent_and_so_is_every_rate_it_decides()
+    {
+        var vp = new VesselProject { shipName = "Redstone", buildPoints = 1000.0 };
+        vp.SetBuildRate(4.0);
+        var pad = new ComplexWithNoRushFlag { Name = "Pad A", Engineers = 10 };
+        pad.BuildList.Add(vp);
+        Install(pad, efficiency: 1.0);
+
+        var raw = new Rp1ScReflection().Read(1.0);
+
+        Assert.Null(Single(raw.Complexes).IsRushing);
+        Assert.Null(Single(raw.Complexes).RushSalaryDeltaPerDay);
+        Assert.Null(Single(raw.BuildQueue).Rate);
+    }
+
+    /// <summary>A launch complex whose rush flag reads as nothing at all.</summary>
+    private sealed class ComplexWithNoRushFlag : LaunchComplex
+    {
+        public new object? IsRushing = null;
+    }
+
+    /// <summary>
     /// A rush setting nobody could read makes a rushing complex's rate absent,
     /// never a rate worked out at a multiplier of 1.0.
     ///

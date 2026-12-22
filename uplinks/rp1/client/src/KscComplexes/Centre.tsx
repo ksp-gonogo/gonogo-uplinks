@@ -1,4 +1,4 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type UseCommandResultFor, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Cluster,
@@ -62,7 +62,7 @@ export function Centre({
   pads: readonly Rp1PadEntry[];
   terms: Rp1RushTerms | undefined;
   assign: CommandButtonHandle;
-  rush: CommandButtonHandle;
+  rush: UseCommandResultFor<"rp1.complex.rush">;
   dismantle: CommandButtonHandle;
   dismantlePad: CommandButtonHandle;
   /** The career balance, threaded down so a pad quote can say if it is covered. */

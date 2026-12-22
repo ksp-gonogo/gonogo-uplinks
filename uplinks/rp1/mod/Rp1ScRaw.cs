@@ -140,7 +140,13 @@ namespace GonogoRp1Uplink
         public string? Name;
         public string? LcType;
         public bool IsOperational;
-        public bool IsRushing;
+
+        /// <summary>
+        /// Whether the complex is rushing, absent when RP-1 would not say. A
+        /// false would put a rush control at its "not rushing" side for a complex
+        /// that may be paying rush salaries.
+        /// </summary>
+        public bool? IsRushing;
 
         /// <summary>Crew on this complex, absent rather than zero when RP-1 would not say.</summary>
         public int? Engineers;

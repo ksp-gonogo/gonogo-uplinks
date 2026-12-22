@@ -4,6 +4,7 @@ import {
   screen,
   setupStreamFixture,
   waitFor,
+  within,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   expectNoA11yViolations,
@@ -363,9 +364,11 @@ describe("KscComplexes", () => {
     // difference is real: rushing spends nothing when it lands. It raises the
     // rate and multiplies the salary, so the cost arrives later as payroll.
     await user.click(
-      await screen.findByRole("button", {
-        name: "Rush work at LC-1, at 2× the crew salary",
-      }),
+      within(
+        await screen.findByRole("group", {
+          name: "Pace of work at LC-1, rushing at 2× the crew salary",
+        }),
+      ).getByRole("button", { name: "Rush" }),
     );
 
     const sent = fixture.transport.sentCommands.find(
@@ -390,8 +393,8 @@ describe("KscComplexes", () => {
     await openAllDetail(user);
 
     expect(
-      screen.getByRole("button", {
-        name: "Rush work at LC-1, at 3.5× the crew salary",
+      screen.getByRole("group", {
+        name: "Pace of work at LC-1, rushing at 3.5× the crew salary",
       }),
     ).toBeInTheDocument();
   });
@@ -408,7 +411,7 @@ describe("KscComplexes", () => {
     await openAllDetail(user);
 
     expect(
-      screen.getByRole("button", { name: "Rush work at LC-1" }),
+      screen.getByRole("group", { name: "Pace of work at LC-1" }),
     ).toBeInTheDocument();
   });
 
@@ -431,9 +434,14 @@ describe("KscComplexes", () => {
     expect(terms).toMatch(/200.*salary/);
     expect(terms).toContain("efficiency held");
 
-    await user.click(
-      screen.getByRole("button", { name: "Stop rushing work at LC-1" }),
+    const pace = within(
+      screen.getByRole("group", { name: /^Pace of work at LC-1/ }),
     );
+    expect(pace.getByRole("button", { name: "Rush" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(pace.getByRole("button", { name: "Normal" }));
 
     /*
      * A SET and not a toggle on the wire: the command carries the state asked
@@ -445,6 +453,32 @@ describe("KscComplexes", () => {
         (c) => c.command === RP1_COMPLEX_RUSH_COMMAND,
       )?.args,
     ).toEqual({ lcId: "lc-1", rushing: false });
+  });
+
+  it("lights neither side and sends nothing while the pace is unread", async () => {
+    const user = userEvent.setup();
+    const { fixture } = withCentre([
+      { ...COMPLEXES[0], isRushing: null },
+      COMPLEXES[1],
+    ]);
+
+    await waitFor(() => {
+      expect(screen.getByText("LC-1")).toBeInTheDocument();
+    });
+    await openAllDetail(user);
+    const sides = within(
+      screen.getByRole("group", { name: /^Pace of work at LC-1/ }),
+    ).getAllByRole("button");
+    for (const side of sides) {
+      expect(side).not.toHaveAttribute("aria-pressed");
+      await user.click(side);
+    }
+
+    expect(
+      fixture.transport.sentCommands.filter(
+        (c) => c.command === RP1_COMPLEX_RUSH_COMMAND,
+      ),
+    ).toEqual([]);
   });
 
   it("draws the envelope that no amount of staffing gets past", async () => {

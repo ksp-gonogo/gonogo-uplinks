@@ -499,15 +499,19 @@ namespace GonogoRp1Uplink
         /// </param>
         /// <param name="idleMult">The fraction of full salary an idle engineer draws.</param>
         /// <param name="rushMult">The multiplier a working engineer draws at while rushing.</param>
-        /// <param name="isRushing">Whether the count above was taken while rushing.</param>
+        /// <param name="isRushing">
+        /// Whether the count above was taken while rushing, or null when RP-1 would
+        /// not say, which leaves the split unrecoverable.
+        /// </param>
         public static double? RushSalaryDelta(
             double? effectiveEngineers,
             int? engineers,
             double? idleMult,
             double? rushMult,
-            bool isRushing)
+            bool? isRushing)
         {
-            if (effectiveEngineers == null || engineers == null || idleMult == null || rushMult == null)
+            if (effectiveEngineers == null || engineers == null || idleMult == null || rushMult == null
+                || isRushing == null)
             {
                 return null;
             }
@@ -523,7 +527,7 @@ namespace GonogoRp1Uplink
 
             var idle = idleMult.Value;
             var rush = rushMult.Value;
-            var current = isRushing ? rush : 1.0;
+            var current = isRushing.Value ? rush : 1.0;
             // The divisor is what separates a working engineer from an idle one,
             // so a preset that made them draw the same leaves the split
             // unrecoverable rather than infinite.

@@ -539,12 +539,14 @@ namespace GonogoRp1Uplink
         {
             var lcId = ReadGuidString(lc, "ID");
             var lcType = ReadEnumName(lc, "LCType");
-            var isRushing = ReadBool(lc, "IsRushing") == true;
+            var isRushing = ReadBool(lc, "IsRushing");
             // Null-propagating, and only while the complex is RUSHING: a complex
             // that is not rushing runs at 1.0 whatever RP-1 charges for rushing,
             // so an unreadable multiplier is no gap there. A rushing one has no
             // honest rate without it, and every rate it feeds goes absent with it.
-            double? rushRate = isRushing ? rushRateMult : 1.0;
+            // A complex nobody could read as rushing or not has no honest rate
+            // either, so everything below that turns on the answer goes absent.
+            double? rushRate = isRushing == null ? null : isRushing.Value ? rushRateMult : 1.0;
 
             // The hangar has no efficiency record of its own and RP-1 reads it as
             // the ceiling; every other complex is looked up, and a MISS is absent
@@ -1090,7 +1092,7 @@ namespace GonogoRp1Uplink
         /// </summary>
         private Func<double, double>? RampFor(
             object? efficiencySource,
-            bool isRushing,
+            bool? isRushing,
             int? engineers,
             int? maxEngineers,
             double? efficiency,
@@ -1107,6 +1109,7 @@ namespace GonogoRp1Uplink
             // is a no-op at all, so ramping against a guessed one answers a
             // question about a scale RP-1 never stated.
             if (efficiencySource == null
+                || isRushing == null
                 || efficiency == null
                 || engineers == null
                 || maxEngineers == null
@@ -1121,6 +1124,7 @@ namespace GonogoRp1Uplink
                 return null;
             }
 
+            var rushing = isRushing.Value;
             var crew = engineers.Value;
             var cap = maxEngineers.Value;
             var portionEngineers = cap > 0 ? (double)crew / cap : 0.0;
@@ -1131,7 +1135,7 @@ namespace GonogoRp1Uplink
                 try
                 {
                     // (isRushing, tdelta, portionEngineers, out newEff, startingEfficiency)
-                    var args = new object?[] { isRushing, seconds, portionEngineers, null, startingEfficiency };
+                    var args = new object?[] { rushing, seconds, portionEngineers, null, startingEfficiency };
                     var result = predict.Invoke(efficiencySource, args);
                     return result is double d ? d : double.NaN;
                 }
@@ -1147,7 +1151,7 @@ namespace GonogoRp1Uplink
                 baseSeconds,
                 startingEfficiency,
                 ceiling,
-                isRushing,
+                rushing,
                 crew,
                 cap,
                 weightedEfficiency);

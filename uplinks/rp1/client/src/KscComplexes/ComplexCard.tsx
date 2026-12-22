@@ -1,10 +1,13 @@
-import { value } from "@ksp-gonogo/sitrep-sdk";
+import { type UseCommandResultFor, value } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
   Button,
   Card,
   Cluster,
   type CommandButtonHandle,
+  CommandedPaddle,
+  ControlLine,
+  ControlLineGroup,
   Disclosure,
   Inline,
   magnitudeOf,
@@ -71,7 +74,7 @@ export function ComplexCard({
   pads: readonly Rp1PadEntry[];
   terms: Rp1RushTerms | undefined;
   assign: CommandButtonHandle;
-  rush: CommandButtonHandle;
+  rush: UseCommandResultFor<"rp1.complex.rush">;
   dismantle: CommandButtonHandle;
   dismantlePad: CommandButtonHandle;
   /** The career balance, so a pad quote can say whether it is covered. */
@@ -178,14 +181,12 @@ export function ComplexCard({
                  control that starts it. */
               <Stack gap="caption">
                 <RushTerms complex={complex} terms={terms} />
-                <Inline gap="related-packed">
-                  <RushControl
-                    complex={complex}
-                    handle={rush}
-                    name={name}
-                    terms={terms}
-                  />
-                </Inline>
+                <RushControl
+                  complex={complex}
+                  handle={rush}
+                  name={name}
+                  terms={terms}
+                />
               </Stack>
             )}
             {/* Immediately under the envelope and the costs, which are what a
@@ -609,15 +610,14 @@ function Costs({ complex }: Readonly<{ complex: Rp1ComplexEntry }>) {
  * shaped like "rush this build" would be a lie about what the game does.</para>
  *
  * <para>What it costs and what it buys is read off {@link RushTerms}, directly
- * above the press, whether or not the complex is rushing already. The press
- * itself names the salary multiplier in its accessible name, so a screen-reader
- * user is not asked to commit to terms they cannot see.</para>
+ * above the switch, whether or not the complex is rushing already. The switch
+ * also names the salary multiplier in its accessible name, so a screen-reader
+ * user is not asked to commit to terms they cannot see. The multiplier is the
+ * wire's, which RP-1 takes from the save's own settings; absent, the clause
+ * goes rather than degrading to a guess.</para>
  *
- * <para><b>The multiplier in that name is the wire's, never a word.</b> It read
- * "at double the salary" for as long as the number was not on the wire, and RP-1
- * takes it from a save's own settings: on a career that had tuned it, the label
- * stated a price nobody was going to pay. Absent, the clause goes rather than
- * degrading to a guess.</para>
+ * <para>Each side sends its own value, so a press lands on the pace it names
+ * however old the reading beside it is.</para>
  */
 function RushControl({
   complex,
@@ -628,37 +628,45 @@ function RushControl({
   complex: Rp1ComplexEntry;
   name: string;
   terms: Rp1RushTerms | undefined;
-  handle: CommandButtonHandle;
+  handle: UseCommandResultFor<"rp1.complex.rush">;
 }>) {
   const lcId = complex.lcId;
   if (lcId === undefined || lcId === null) {
     return null;
   }
-  const rushing = complex.isRushing === true;
   const salaryMult = magnitudeOf(terms?.salaryMult);
   const price =
     salaryMult === null
       ? ""
-      : `, at ${Number(salaryMult.toFixed(2))}× the crew salary`;
+      : `, rushing at ${Number(salaryMult.toFixed(2))}× the crew salary`;
 
   return (
-    <Button
-      command={handle.with(
-        { lcId, rushing: !rushing },
-        { label: rushing ? `Stop rushing ${name}` : `Rush ${name}` },
-      )}
-      variant="ghost"
-      pressed={rushing}
-      aria-label={
-        rushing
-          ? `Stop rushing work at ${name}`
-          : `Rush work at ${name}${price}`
-      }
-      size="sm"
-      tone={rushing ? "warn" : "neutral"}
-    >
-      {rushing ? "Stop rushing" : "Rush"}
-    </Button>
+    <ControlLineGroup>
+      <ControlLine label="Pace">
+        <CommandedPaddle
+          command={handle.toArgs((rushing: boolean) => ({ lcId, rushing }), {
+            label: `Set the pace at ${name}`,
+          })}
+          state={complex.isRushing}
+          name={`Pace at ${name}`}
+          onWord="Rush"
+          offWord="Normal"
+          tone="warn"
+          rows={(row) => isForComplex(row.args, lcId)}
+          aria-label={`Pace of work at ${name}${price}`}
+        />
+      </ControlLine>
+    </ControlLineGroup>
+  );
+}
+
+/** Whether an in-flight rush command is this complex's: one handle serves every card. */
+function isForComplex(args: unknown, lcId: string): boolean {
+  return (
+    typeof args === "object" &&
+    args !== null &&
+    "lcId" in args &&
+    args.lcId === lcId
   );
 }
 
