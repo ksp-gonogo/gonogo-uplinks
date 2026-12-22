@@ -37,6 +37,12 @@ function renderAugment(
   return result;
 }
 
+/** One side of the switch whose visible name is `label`. */
+async function findSide(label: string, side: "ON" | "OFF") {
+  const group = await screen.findByRole("group", { name: label });
+  return within(group).getByRole("button", { name: side });
+}
+
 afterEach(() => {
   for (const unmount of renderedTrees) unmount();
   renderedTrees.length = 0;
@@ -139,7 +145,7 @@ describe("ScienceDataAboardRowAugment", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders the file enrichment and Send reflecting sendFlagged", async () => {
+  it("renders the file enrichment and a Queued to send switch lit from sendFlagged", async () => {
     const fixture = newFixture();
     renderAugment(fixture);
     act(() => {
@@ -148,11 +154,15 @@ describe("ScienceDataAboardRowAugment", () => {
     await screen.findByLabelText("Kerbalism file manager");
     expect(visibleText()).toMatch(/12\.5\s*MB/);
     expect(visibleText()).toMatch(/Transmitting/);
-    const sendToggle = screen.getByRole("button", {
-      name: "Send file",
-    });
-    expect(sendToggle).toHaveAttribute("aria-pressed", "true");
-    expect(sendToggle).toHaveTextContent("Queued");
+    expect(visibleText()).toMatch(/Queued to send/i);
+    expect(await findSide("Queued to send", "ON")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await findSide("Queued to send", "OFF")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("names each figure and the drive that stores the file", async () => {
@@ -191,7 +201,7 @@ describe("ScienceDataAboardRowAugment", () => {
     }
   });
 
-  it("shows Send (not pressed) when sendFlagged is false", async () => {
+  it("lights the OFF side when sendFlagged is false", async () => {
     const fixture = newFixture();
     renderAugment(fixture);
     act(() => {
@@ -208,11 +218,14 @@ describe("ScienceDataAboardRowAugment", () => {
         },
       ]);
     });
-    const sendToggle = await screen.findByRole("button", {
-      name: "Send file",
-    });
-    expect(sendToggle).toHaveAttribute("aria-pressed", "false");
-    expect(sendToggle).toHaveTextContent("Send");
+    expect(await findSide("Queued to send", "OFF")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await findSide("Queued to send", "ON")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("dispatches kerbalism.file.send with the desired-state flag, not a bare toggle", async () => {
@@ -232,13 +245,29 @@ describe("ScienceDataAboardRowAugment", () => {
         },
       ]);
     });
-    await user.click(await screen.findByRole("button", { name: "Send file" }));
+    await user.click(await findSide("Queued to send", "ON"));
     await Promise.resolve();
     const sent = fixture.transport.sentCommands.find(
       (c) => c.command === "kerbalism.file.send",
     );
     expect(sent).toBeDefined();
     expect(sent?.args).toEqual({ subjectId: SUBJECT_ID, flag: true });
+  });
+
+  it.each([
+    ["Queued to send", FILE_ENTRY, "kerbalism.file.send"],
+    ["Flagged for analysis", SAMPLE_ENTRY, "kerbalism.sample.analyze"],
+  ] as const)("clears the flag from the OFF side of %s", async (label, entry, command) => {
+    const user = userEvent.setup();
+    const fixture = newFixture();
+    renderAugment(fixture);
+    act(() => {
+      fixture.emit("science.experiments", [entry]);
+    });
+    await user.click(await findSide(label, "OFF"));
+    expect(
+      fixture.transport.sentCommands.find((c) => c.command === command)?.args,
+    ).toEqual({ subjectId: SUBJECT_ID, flag: false });
   });
 
   it("disables Send and dispatches nothing when sendFlagged could not be read", async () => {
@@ -258,12 +287,13 @@ describe("ScienceDataAboardRowAugment", () => {
         },
       ]);
     });
-    const sendToggle = await screen.findByRole("button", {
-      name: "Send file",
-    });
-    expect(sendToggle).toHaveAttribute("aria-disabled", "true");
-    expect(sendToggle).toHaveTextContent("Unknown");
-    await user.click(sendToggle);
+    for (const side of ["ON", "OFF"] as const) {
+      const button = await findSide("Queued to send", side);
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).not.toHaveAttribute("aria-pressed");
+      await user.click(button);
+    }
+    expect(visibleText()).toMatch(/Unknown/);
     expect(
       fixture.transport.sentCommands.find(
         (c) => c.command === "kerbalism.file.send",
@@ -285,12 +315,13 @@ describe("ScienceDataAboardRowAugment", () => {
         },
       ]);
     });
-    const analyzeToggle = await screen.findByRole("button", {
-      name: "Flag sample for analysis",
-    });
-    expect(analyzeToggle).toHaveAttribute("aria-disabled", "true");
-    expect(analyzeToggle).toHaveTextContent("Unknown");
-    await user.click(analyzeToggle);
+    for (const side of ["ON", "OFF"] as const) {
+      const button = await findSide("Flagged for analysis", side);
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).not.toHaveAttribute("aria-pressed");
+      await user.click(button);
+    }
+    expect(visibleText()).toMatch(/Unknown/);
     expect(
       fixture.transport.sentCommands.find(
         (c) => c.command === "kerbalism.sample.analyze",
@@ -344,7 +375,7 @@ describe("ScienceDataAboardRowAugment", () => {
     expect(sent?.args).toEqual({ subjectId: SUBJECT_ID });
   });
 
-  it("renders the sample enrichment and Analyze reflecting the analyze flag", async () => {
+  it("renders the sample enrichment and a Flagged for analysis switch lit from the analyze flag", async () => {
     const fixture = newFixture();
     renderAugment(fixture);
     act(() => {
@@ -354,11 +385,11 @@ describe("ScienceDataAboardRowAugment", () => {
     // 0.0125t rungs down to a more legible "12.50 kg" through <Unit>'s own
     // laddering, the same as any other mass quantity in the app.
     expect(visibleText()).toMatch(/12\.5\d?\s*kg/);
-    const analyzeToggle = screen.getByRole("button", {
-      name: "Flag sample for analysis",
-    });
-    expect(analyzeToggle).toHaveAttribute("aria-pressed", "true");
-    expect(analyzeToggle).toHaveTextContent("Analyzing");
+    expect(visibleText()).toMatch(/Flagged for analysis/i);
+    expect(await findSide("Flagged for analysis", "ON")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("dispatches kerbalism.sample.analyze with the desired-state flag", async () => {
@@ -375,9 +406,7 @@ describe("ScienceDataAboardRowAugment", () => {
         },
       ]);
     });
-    await user.click(
-      await screen.findByRole("button", { name: "Flag sample for analysis" }),
-    );
+    await user.click(await findSide("Flagged for analysis", "ON"));
     const sent = fixture.transport.sentCommands.find(
       (c) => c.command === "kerbalism.sample.analyze",
     );
@@ -447,14 +476,14 @@ describe("ScienceDataAboardRowAugment", () => {
     act(() => {
       fixture.emit("science.experiments", [FILE_ENTRY, SAMPLE_ENTRY]);
     });
-    expect(
-      await within(container).findByRole("button", { name: "Send file" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      within(container).getByRole("button", {
-        name: "Flag sample for analysis",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(await findSide("Queued to send", "ON")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await findSide("Flagged for analysis", "ON")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(
       within(container).getByRole("button", { name: "Delete file" }),
     ).toBeInTheDocument();
@@ -470,7 +499,7 @@ describe("ScienceDataAboardRowAugment", () => {
       fixture.emit("science.experiments", [FILE_ENTRY, SAMPLE_ENTRY]);
       fixture.emit("science.lab", LAB);
     });
-    await within(container).findByRole("button", { name: "Send file" });
+    await findSide("Queued to send", "ON");
     await expectNoA11yViolations(container);
   });
 });

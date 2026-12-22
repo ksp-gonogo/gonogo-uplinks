@@ -14,13 +14,16 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
+  type BoundControlCommand,
   Button,
   Cluster,
+  CommandedPaddle,
+  ControlLine,
+  ControlLineGroup,
   Section,
-  Stack,
-  ToggleButton,
   Text,
   Unit,
+  useCommandControl,
 } from "@ksp-gonogo/ui-kit";
 import {
   type KerbalismScienceExperimentExt,
@@ -142,26 +145,68 @@ function DriveCapacity({
 const UNREAD_FLAG_TITLE =
   "Kerbalism did not report this flag, so its current state is unknown";
 
+/** What both flag commands take: the subject, and the value to set the flag to. */
+interface FlagArgs {
+  subjectId: string;
+  flag: boolean;
+}
+
 /**
- * A reversible flag's three states, and the desired next state to send.
- *
- * `!flag` reads an unread `bool?` as false, so a file whose send flag failed to
- * read got a button labelled "Send" that dispatched `flag: true`: if the file
- * was in fact already queued, the press re-affirmed the queue instead of
- * cancelling it. Both flags come off reflection that returns null on failure
+ * One of a drive entry's flags as a named switch, each side sending its own
+ * value. Both flags come off reflection that returns null on failure
  * (`Drive.GetFileSend`, `Sample.analyze`), so a null is "we could not read it",
- * never "it is off".
- *
- * An unread flag therefore disables the control rather than guessing a
- * direction, on the same terms as `ShipSystems`' `unknown` process state.
+ * never "it is off": the switch then lights neither side, sends nothing and
+ * says "Unknown" beside itself.
  */
-function flagState(flag: boolean | null | undefined): {
-  read: boolean;
-  on: boolean;
-  next: boolean;
-} {
-  if (flag == null) return { read: false, on: false, next: false };
-  return { read: true, on: flag, next: !flag };
+function FlagSwitch({
+  label,
+  name,
+  flag,
+  on,
+  off,
+}: {
+  label: string;
+  /** What the switch is called in the sentences it speaks ("Send file sent, not yet received"). */
+  name: string;
+  flag: boolean | null | undefined;
+  on: BoundControlCommand<FlagArgs>;
+  off: BoundControlCommand<FlagArgs>;
+}) {
+  const control = useCommandControl({
+    command: on,
+    toggle: {
+      state: flag,
+      name,
+      word: (shown) => (shown == null ? "" : shown ? "ON" : "OFF"),
+      words: ["ON", "OFF"],
+      unavailable: flag == null ? UNREAD_FLAG_TITLE : null,
+      // The paddle's sides send `on` and `off` themselves; this only says an unread flag has nothing to send.
+      args: (base) => {
+        if (base == null) return undefined;
+        const command = base ? off : on;
+        return typeof command.args === "function"
+          ? command.args()
+          : command.args;
+      },
+    },
+  });
+  return (
+    <ControlLine label={label}>
+      <Cluster wrap justify="start">
+        <CommandedPaddle
+          control={control}
+          on={on}
+          off={off}
+          aria-label={label}
+        />
+        {flag == null && (
+          <Text size="xs" level="muted">
+            Unknown
+          </Text>
+        )}
+      </Cluster>
+    </ControlLine>
+  );
 }
 
 /**
@@ -169,10 +214,10 @@ function flagState(flag: boolean | null | undefined): {
  * instance per Aboard subject. Joins its own `science.experiments` read
  * against the row's `subjectId` (the base widget hands over identity only,
  * never the drive data itself, matching `crew-status.row-badges`'s pattern),
- * and renders the applicable verbs per kind: a file gets Send (reversible,
- * reflects `sendFlagged`) and Delete (irreversible); a sample gets Analyze
- * (reversible, reflects the `analyze` flag), Dump (irreversible), and Move
- * to lab (one-shot, disabled when no lab part is aboard to relocate onto).
+ * and renders the applicable verbs per kind: a file gets the "Queued to send"
+ * switch (`sendFlagged`) and Delete (irreversible); a sample gets the "Flagged
+ * for analysis" switch (the `analyze` flag), Dump (irreversible), and Move to
+ * lab (one-shot, disabled when no lab part is aboard to relocate onto).
  *
  * Renders nothing when the subject backs neither a file nor a sample (a
  * stock-only subject, or one Kerbalism has already fully consumed).
@@ -220,156 +265,147 @@ function ScienceDataAboardRowAugment({
   // fail every time.
   const hasLab = (labs?.length ?? 0) > 0;
   const driveExt = file ?? sample;
-  const send = flagState(file?.sendFlagged);
-  const analyze = flagState(sample?.analyze);
 
   return (
     <Section
       style={{ paddingLeft: "var(--indent-row)" }}
       aria-label="Kerbalism file manager"
     >
-      {file && (
-        <Stack>
-          <Cluster wrap justify="start">
-            {file.dataSizeMB != null && (
-              <Text size="xs">
-                File <Unit value={dated(file.dataSizeMB)} />
-              </Text>
-            )}
-            {file.dataSizeMB != null && file.sciencePerMB != null && (
-              <Text size="xs" level="muted">
-                Worth{" "}
-                <Unit
-                  value={dated(
-                    value(
-                      "science",
-                      file.dataSizeMB.magnitude * file.sciencePerMB.magnitude,
-                    ),
-                  )}
-                />
-              </Text>
-            )}
-            {file.transmitRateMBps?.isPositive() && (
-              <Text size="xs" level="muted">
-                Sending at <Unit value={dated(file.transmitRateMBps)} />
-              </Text>
-            )}
-            {file.transmitting === true && (
-              <Badge
-                tone={held ? "info" : "go"}
-                size="sm"
-                role="status"
-                aria-live="polite"
-              >
-                {held ? "Transmitting · held" : "Transmitting"}
-              </Badge>
-            )}
-            {/* Derived from `transmitRate`, so it is null whenever that read
+      {/* One group for both, so the two switches start at the same left edge. */}
+      <ControlLineGroup>
+        {file && (
+          <>
+            <Cluster wrap justify="start">
+              {file.dataSizeMB != null && (
+                <Text size="xs">
+                  File <Unit value={dated(file.dataSizeMB)} />
+                </Text>
+              )}
+              {file.dataSizeMB != null && file.sciencePerMB != null && (
+                <Text size="xs" level="muted">
+                  Worth{" "}
+                  <Unit
+                    value={dated(
+                      value(
+                        "science",
+                        file.dataSizeMB.magnitude * file.sciencePerMB.magnitude,
+                      ),
+                    )}
+                  />
+                </Text>
+              )}
+              {file.transmitRateMBps?.isPositive() && (
+                <Text size="xs" level="muted">
+                  Sending at <Unit value={dated(file.transmitRateMBps)} />
+                </Text>
+              )}
+              {file.transmitting === true && (
+                <Badge
+                  tone={held ? "info" : "go"}
+                  size="sm"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {held ? "Transmitting · held" : "Transmitting"}
+                </Badge>
+              )}
+              {/* Derived from `transmitRate`, so it is null whenever that read
                 failed. Drawing nothing there claimed "not transmitting". */}
-            {file.transmitting == null && (
-              <Badge tone="warn" size="sm">
-                Transmit unknown
-              </Badge>
-            )}
-          </Cluster>
-          <Cluster wrap justify="start">
-            <ToggleButton
-              command={sendCmd.toArgs(
-                (flag: boolean) => ({ subjectId, flag }),
-                { label: send.on ? "Cancel send" : "Send" },
+              {file.transmitting == null && (
+                <Badge tone="warn" size="sm">
+                  Transmit unknown
+                </Badge>
               )}
-              state={file?.sendFlagged}
+            </Cluster>
+            <FlagSwitch
+              label="Queued to send"
               name="Send file"
-              size="sm"
-              tone="go"
-              unavailable={send.read ? null : UNREAD_FLAG_TITLE}
-              aria-label="Send file"
-            >
-              {(shown) =>
-                shown === true ? "Queued" : shown === false ? "Send" : "Unknown"
-              }
-            </ToggleButton>
-            <Button
-              command={deleteCmd.with({ subjectId }, { label: "Delete file" })}
-              variant="ghost"
-              size="sm"
-              confirmLabel="Confirm"
-              confirmTone="nogo"
-              aria-label="Delete file"
-              confirmAriaLabel="Confirm delete file"
-            >
-              Delete
-            </Button>
-          </Cluster>
-        </Stack>
-      )}
-      {sample && (
-        <Stack>
-          <Cluster wrap justify="start">
-            {sample.sampleMass != null && (
-              <Text size="xs">
-                Sample <Unit value={dated(sample.sampleMass)} />
-              </Text>
-            )}
-            {sample.dataSizeMB != null && sample.sciencePerMB != null && (
-              <Text size="xs" level="muted">
-                Worth{" "}
-                <Unit
-                  value={dated(
-                    value(
-                      "science",
-                      sample.dataSizeMB.magnitude *
-                        sample.sciencePerMB.magnitude,
-                    ),
-                  )}
-                />
-              </Text>
-            )}
-          </Cluster>
-          <Cluster wrap justify="start">
-            <ToggleButton
-              command={analyzeCmd.toArgs(
-                (flag: boolean) => ({ subjectId, flag }),
-                { label: analyze.on ? "Cancel analyze" : "Analyze" },
+              flag={file.sendFlagged}
+              on={sendCmd.with({ subjectId, flag: true }, { label: "Send" })}
+              off={sendCmd.with(
+                { subjectId, flag: false },
+                { label: "Cancel send" },
               )}
-              state={sample?.analyze}
+            />
+            <Cluster wrap justify="start">
+              <Button
+                command={deleteCmd.with(
+                  { subjectId },
+                  { label: "Delete file" },
+                )}
+                variant="ghost"
+                size="sm"
+                confirmLabel="Confirm"
+                confirmTone="nogo"
+                aria-label="Delete file"
+                confirmAriaLabel="Confirm delete file"
+              >
+                Delete
+              </Button>
+            </Cluster>
+          </>
+        )}
+        {sample && (
+          <>
+            <Cluster wrap justify="start">
+              {sample.sampleMass != null && (
+                <Text size="xs">
+                  Sample <Unit value={dated(sample.sampleMass)} />
+                </Text>
+              )}
+              {sample.dataSizeMB != null && sample.sciencePerMB != null && (
+                <Text size="xs" level="muted">
+                  Worth{" "}
+                  <Unit
+                    value={dated(
+                      value(
+                        "science",
+                        sample.dataSizeMB.magnitude *
+                          sample.sciencePerMB.magnitude,
+                      ),
+                    )}
+                  />
+                </Text>
+              )}
+            </Cluster>
+            <FlagSwitch
+              label="Flagged for analysis"
               name="Analyze sample"
-              size="sm"
-              tone="go"
-              unavailable={analyze.read ? null : UNREAD_FLAG_TITLE}
-              aria-label="Flag sample for analysis"
-            >
-              {(shown) =>
-                shown === true
-                  ? "Analyzing"
-                  : shown === false
-                    ? "Analyze"
-                    : "Unknown"
-              }
-            </ToggleButton>
-            <Button
-              command={moveCmd.with({ subjectId }, { label: "Move to lab" })}
-              variant="ghost"
-              size="sm"
-              unavailable={hasLab ? null : "No lab part aboard this vessel"}
-              aria-label="Move sample to lab"
-            >
-              Move to lab
-            </Button>
-            <Button
-              command={dumpCmd.with({ subjectId }, { label: "Dump sample" })}
-              variant="ghost"
-              size="sm"
-              confirmLabel="Confirm"
-              confirmTone="nogo"
-              aria-label="Dump sample"
-              confirmAriaLabel="Confirm dump sample"
-            >
-              Dump
-            </Button>
-          </Cluster>
-        </Stack>
-      )}
+              flag={sample.analyze}
+              on={analyzeCmd.with(
+                { subjectId, flag: true },
+                { label: "Analyze" },
+              )}
+              off={analyzeCmd.with(
+                { subjectId, flag: false },
+                { label: "Cancel analyze" },
+              )}
+            />
+            <Cluster wrap justify="start">
+              <Button
+                command={moveCmd.with({ subjectId }, { label: "Move to lab" })}
+                variant="ghost"
+                size="sm"
+                unavailable={hasLab ? null : "No lab part aboard this vessel"}
+                aria-label="Move sample to lab"
+              >
+                Move to lab
+              </Button>
+              <Button
+                command={dumpCmd.with({ subjectId }, { label: "Dump sample" })}
+                variant="ghost"
+                size="sm"
+                confirmLabel="Confirm"
+                confirmTone="nogo"
+                aria-label="Dump sample"
+                confirmAriaLabel="Confirm dump sample"
+              >
+                Dump
+              </Button>
+            </Cluster>
+          </>
+        )}
+      </ControlLineGroup>
       {driveExt && (
         <DriveCapacity
           ext={driveExt}
