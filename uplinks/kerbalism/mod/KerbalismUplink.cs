@@ -218,6 +218,7 @@ namespace Gonogo.KerbalismUplink
 
             RegisterScience(host);
             RegisterIsru(host);
+            RegisterSolarOutput(host);
             RegisterFileManagerCommands(host, _fileActuator);
             var deviceActuator = new KerbalismDeviceActuator(_k, host.Kernel);
             host.AddCommandHandler<KerbalismDeviceSetArgs, CommandResult>(
@@ -329,6 +330,22 @@ namespace Gonogo.KerbalismUplink
             {
                 Ut = ut;
                 Capture = capture;
+            }
+        }
+
+        /// <summary>
+        /// Registers the <c>solarPanelOutput</c> provider so a Kerbalism install lists each panel
+        /// at the rate Kerbalism charges the craft with, which the stock panel no longer carries.
+        /// </summary>
+        private void RegisterSolarOutput(IUplinkHost host)
+        {
+            try
+            {
+                KerbalismSolarOutputProvider.Register(host.Kernel, () => _k.IsAvailable);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("[KerbalismUplink] could not register solarPanelOutput provider: " + ex.Message);
             }
         }
 
