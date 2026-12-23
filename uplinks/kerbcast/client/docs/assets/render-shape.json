@@ -3,57 +3,57 @@
   "engine": "chromium",
   "assets": {
     "camera-feed-fixed--default.png": {
-      "hash": "9e3eb1b80a6c043d",
+      "hash": "c570d3de8b86afe5",
       "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--min.png": {
-      "hash": "dfb4e818f745d55f",
+      "hash": "d13df4e98eb17e22",
       "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--mobile-9x8.png": {
-      "hash": "9e3eb1b80a6c043d",
+      "hash": "c570d3de8b86afe5",
       "elements": 51,
       "text": "f99de9a3"
     },
     "camera-feed-other-craft--default.png": {
-      "hash": "0f5fecaf0151b620",
+      "hash": "f8fbbedbb1e29de7",
       "elements": 78,
       "text": "497abb31"
     },
     "camera-feed-other-craft-no-link--default.png": {
-      "hash": "f3f1bf8bbaac6723",
+      "hash": "3b8355f0a257d484",
       "elements": 64,
       "text": "fedf05fb"
     },
     "camera-feed-other-craft-unplaced--default.png": {
-      "hash": "9bfe3f4c3e70df13",
+      "hash": "77c4032caefcecb1",
       "elements": 64,
       "text": "fedf05fb"
     },
     "camera-feed-steerable--default.png": {
-      "hash": "b5f42ddfb042b628",
+      "hash": "1d1cd141eb3b7b33",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--min.png": {
-      "hash": "7844668ff45ecb08",
+      "hash": "6b6e4c46836c9046",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--mobile-9x8.png": {
-      "hash": "b5f42ddfb042b628",
+      "hash": "1d1cd141eb3b7b33",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable-locked--default.png": {
-      "hash": "358dfd5555cc2f01",
+      "hash": "0b4fd3b37b5c1045",
       "elements": 51,
       "text": "77007f60"
     },
     "camera-feed-stick-hold--default.gif": {
-      "hash": "c6e21ec9527c42a1",
+      "hash": "44af9ed27c62c329",
       "elements": 78,
       "text": "8f39be29"
     },
@@ -63,62 +63,62 @@
       "text": "7492c75f"
     },
     "feed-state-cannot-delay--default.png": {
-      "hash": "315552dc7ac0a430",
+      "hash": "787cc2175d7a178c",
       "elements": 53,
       "text": "6a6dd40f"
     },
     "feed-state-connecting--default.png": {
-      "hash": "ab6a3bf1831c4fb9",
+      "hash": "69d24a31aed9db7d",
       "elements": 53,
       "text": "2c3873f3"
     },
     "feed-state-kerbcast-unreachable--default.png": {
-      "hash": "f139abb7b9bb79c6",
+      "hash": "aacb5285e2e6a454",
       "elements": 31,
       "text": "9d618512"
     },
     "feed-state-live--default.png": {
-      "hash": "358dfd5555cc2f01",
+      "hash": "0b4fd3b37b5c1045",
       "elements": 51,
       "text": "77007f60"
     },
     "feed-state-no-link--default.png": {
-      "hash": "66456a8548f81454",
+      "hash": "8bcbadc8eddaa05a",
       "elements": 54,
       "text": "09b90043"
     },
     "feed-state-no-power--default.png": {
-      "hash": "fae00e246a087842",
+      "hash": "c698f916572d9b84",
       "elements": 54,
       "text": "8a6e7408"
     },
     "feed-state-no-signal--default.png": {
-      "hash": "336d648e4008645d",
+      "hash": "bcf0c4161c3f4def",
       "elements": 58,
       "text": "4bd3dfa1"
     },
     "feed-state-no-telemetry--default.png": {
-      "hash": "f7a3239e29c8daee",
+      "hash": "cd03a4cd3ed63915",
       "elements": 52,
       "text": "3ef92e5d"
     },
     "feed-state-no-video-yet--default.png": {
-      "hash": "1e09cfc417b5e48a",
+      "hash": "cecd7d1c2bf9a0c8",
       "elements": 52,
       "text": "04a210f3"
     },
     "feed-state-not-sending--default.png": {
-      "hash": "f005bc3b571df1bb",
+      "hash": "3f42e05be6e4aac8",
       "elements": 60,
       "text": "b10b7a87"
     },
     "feed-state-telemetry-late--default.png": {
-      "hash": "5c5d1fe1c599cf6a",
+      "hash": "fef7a32c886ae80e",
       "elements": 60,
       "text": "24bdae81"
     },
     "feed-state-telemetry-late-playing--default.png": {
-      "hash": "7339a12f83bf3b9e",
+      "hash": "a1f0574fee3a2b1f",
       "elements": 53,
       "text": "28fa140c"
     }

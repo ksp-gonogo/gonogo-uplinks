@@ -3,29 +3,29 @@
   "engine": "chromium",
   "assets": {
     "ra-antenna-targets--default.png": {
-      "hash": "1e82018c63411711",
+      "hash": "e106361371eae1e5",
       "elements": 87,
       "text": "e9c28f78"
     },
     "ra-hop-rates-bottleneck--default.png": {
-      "hash": "80976344707e1492",
+      "hash": "8d1127f1b8ab21d0",
       "elements": 100,
       "text": "13b6b7db"
     },
     "ra-installed-nothing-to-report--default.png": {
-      "hash": "b903209a6c882035",
+      "hash": "6f02f59cd113c974",
       "elements": 30,
       "text": "afdfa44a"
     },
     "ra-link-budget-closes--default.png": {
-      "hash": "c5e75e42d974c340",
+      "hash": "04c5248e55f9dea5",
       "elements": 86,
       "text": "b81b19fb"
     },
     "ra-link-budget-open--default.png": {
-      "hash": "22ec61c45f8c58d4",
+      "hash": "227a425580f2ac6d",
       "elements": 91,
-      "text": "f3f14dc7"
+      "text": "cea81937"
     }
   }
 }

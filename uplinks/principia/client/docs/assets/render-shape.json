@@ -3,97 +3,97 @@
   "engine": "chromium",
   "assets": {
     "burn-editor-armed-mid-tune--default.png": {
-      "hash": "4c693c2c2e0d3329",
+      "hash": "6133dbb46ec9d567",
       "elements": 349,
       "text": "5b482b05"
     },
     "burn-editor-spherical-frozen--default.png": {
-      "hash": "1205eb0736134ceb",
+      "hash": "439f41e4b04366fd",
       "elements": 292,
       "text": "b7236504"
     },
     "burn-editor-writes-shut--default.png": {
-      "hash": "2fa8a7d0e7a4dd8e",
+      "hash": "d0ae6925fcd7ba69",
       "elements": 213,
       "text": "3d33fda6"
     },
     "coast-analysis-expanded--default.png": {
-      "hash": "4ca73b888f8d578c",
+      "hash": "ff766df30fad6a24",
       "elements": 186,
       "text": "2d93e84b"
     },
     "coast-analysis-no-plan--default.png": {
-      "hash": "fed59901d7693c4b",
+      "hash": "d1249564c9184929",
       "elements": 40,
       "text": "614fa354"
     },
     "coast-analysis-plan--default.png": {
-      "hash": "6c0e83353ed337fb",
+      "hash": "deaf5bdae1c1d780",
       "elements": 69,
       "text": "642070e7"
     },
     "composer-composing--default.png": {
-      "hash": "a930aac92db7fb36",
+      "hash": "5abd2d5f199e46e4",
       "elements": 155,
       "text": "187af8a7"
     },
     "composer-delayed-vantage--default.png": {
-      "hash": "fdba1aa85b756e73",
+      "hash": "75259950d483505d",
       "elements": 63,
       "text": "204f84c9"
     },
     "composer-ready-to-upload--default.png": {
-      "hash": "14e1a769f1a846ee",
+      "hash": "97a7f5f58150ed37",
       "elements": 58,
       "text": "f1c89833"
     },
     "composer-upload-armed--default.png": {
-      "hash": "846e02c6575c8512",
+      "hash": "47bc6990f05b27cf",
       "elements": 59,
       "text": "7423c9f0"
     },
     "flight-plan-healthy--default.png": {
-      "hash": "9b12046227c3202f",
+      "hash": "f9fda9e4234f13f3",
       "elements": 205,
       "text": "780f3ca0"
     },
     "flight-plan-integration-failed--default.png": {
-      "hash": "71338950b8338275",
+      "hash": "c4f388de1a188be5",
       "elements": 216,
       "text": "de267c17"
     },
     "flight-plan-other-vessel--default.png": {
-      "hash": "3537d70b58258816",
+      "hash": "8a6eb35ce13ae712",
       "elements": 206,
       "text": "132c3c2a"
     },
     "flight-plan-stale-observation--default.png": {
-      "hash": "a28cb1e5376df8ec",
+      "hash": "b05395d3a3075f3d",
       "elements": 206,
       "text": "d021d711"
     },
     "flight-plan-steps-exhausted--default.png": {
-      "hash": "498e40ad8cdffe9f",
+      "hash": "33a6bf04b2bfd0d5",
       "elements": 162,
       "text": "e3bc5921"
     },
     "flight-plan-steps-held--default.png": {
-      "hash": "3e3e96893523802a",
+      "hash": "c13664903afd8561",
       "elements": 167,
       "text": "b9da7471"
     },
     "flight-plan-steps-in-flight--default.png": {
-      "hash": "a9852536bc8c774c",
+      "hash": "9f4a0dd417eaf67d",
       "elements": 166,
       "text": "9f2722c2"
     },
     "flight-plan-unobserved--default.png": {
-      "hash": "a273f82c9d232a9a",
+      "hash": "d4610e3d74a7dd51",
       "elements": 41,
       "text": "4ab5ce6d"
     },
     "jogwheel-rate-mode--default.gif": {
-      "hash": "aa75b18220268ca9",
+      "hash": "70e8505d4cd5cbe7",
       "elements": 105,
       "text": "a6eccee2"
     },
@@ -373,7 +373,7 @@
       "text": "e3f9c194"
     },
     "orbit-analysis-decaying--default.png": {
-      "hash": "7f0b6812609c99c1",
+      "hash": "83edaa69821fdb96",
       "elements": 46,
       "text": "0d3b2b8e"
     },
@@ -383,7 +383,7 @@
       "text": "df64c4cc"
     },
     "orbit-analysis-never-run--default.png": {
-      "hash": "8b4b27ad4b23959a",
+      "hash": "54bf3d223eabbfdb",
       "elements": 19,
       "text": "b7e1893b"
     },
@@ -393,27 +393,27 @@
       "text": "30008cdf"
     },
     "orbit-analysis-not-analysing--default.png": {
-      "hash": "d7ce96bcb0e01609",
+      "hash": "d908427852f37379",
       "elements": 19,
       "text": "8f55e0b8"
     },
     "orbit-analysis-unobserved--default.png": {
-      "hash": "cab39a22c36382ba",
+      "hash": "b39ea3b836c6b868",
       "elements": 19,
       "text": "7babab77"
     },
     "plan-slots-armed--default.png": {
-      "hash": "e42578c7ba95f86b",
+      "hash": "bd1573a10e66022d",
       "elements": 189,
       "text": "bbb025fa"
     },
     "plan-slots-no-plan--default.png": {
-      "hash": "6e597286e92dbda9",
+      "hash": "449ac0888cd47854",
       "elements": 139,
       "text": "fb056403"
     },
     "plan-slots-shut--default.png": {
-      "hash": "50273a3ed65e8d75",
+      "hash": "59ed7597a1aa057e",
       "elements": 172,
       "text": "99d07d1c"
     }
