@@ -10,7 +10,7 @@ import {
   Text,
   Unit,
 } from "@ksp-gonogo/ui-kit";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import type {
   Rp1BuildItemEntry,
   Rp1ComplexEntry,
