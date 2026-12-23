@@ -10,6 +10,7 @@ import {
   Text,
   Unit,
 } from "@ksp-gonogo/ui-kit";
+import styled from "styled-components";
 import type {
   Rp1BuildItemEntry,
   Rp1ComplexEntry,
@@ -303,6 +304,18 @@ function ComplexRate({
 }
 
 /**
+ * A card at the widget's smallest width is narrower than the kit's badge
+ * holding "INTEGRATING" or "ROLLING BACK", which would end in an ellipsis, so
+ * the pill gives up letter spacing and side padding there
+ */
+const LongStateBadge = styled(Badge)`
+  @container (width < 10rem) {
+    letter-spacing: 0;
+    padding-inline: var(--space-2);
+  }
+`;
+
+/**
  * Where the vehicle is. An operation on it outranks the list it sits in: a
  * rolled-out vehicle is still in the warehouse, so "BUILT" would be true and
  * useless.
@@ -320,11 +333,11 @@ function VehicleState({
     return atPad(operation) ? (
       <Badge tone="go">AT PAD</Badge>
     ) : (
-      <Badge tone="caution">ROLLING OUT</Badge>
+      <LongStateBadge tone="caution">ROLLING OUT</LongStateBadge>
     );
   }
   if (operation?.type === "Rollback") {
-    return <Badge tone="caution">ROLLING BACK</Badge>;
+    return <LongStateBadge tone="caution">ROLLING BACK</LongStateBadge>;
   }
   if (!waiting) {
     return <Badge tone="go">BUILT</Badge>;
@@ -332,7 +345,7 @@ function VehicleState({
   if ((item as Rp1BuildItemEntry).stalled === true) {
     return <Badge tone="caution">STALLED</Badge>;
   }
-  return <Badge tone="caution">INTEGRATING</Badge>;
+  return <LongStateBadge tone="caution">INTEGRATING</LongStateBadge>;
 }
 
 /**

@@ -3,32 +3,32 @@
   "engine": "chromium",
   "assets": {
     "appoint-roster--default.png": {
-      "hash": "5cd6675d2b2459fe",
+      "hash": "0e66c401ba1b2ff3",
       "elements": 142,
       "text": "d0054b17"
     },
     "assembly-crew-at-finish--default.png": {
-      "hash": "b9c06877808daf85",
+      "hash": "1367e0ae88bbb61f",
       "elements": 55,
       "text": "55d8c13f"
     },
     "assembly-crew-at-finish--landscape-18x5.png": {
-      "hash": "86c41fee05bd3092",
+      "hash": "8a625afcada6d583",
       "elements": 55,
       "text": "55d8c13f"
     },
     "assembly-crew-at-finish--min.png": {
-      "hash": "224e5eefd0fab242",
+      "hash": "8a6777c503f6afb0",
       "elements": 55,
       "text": "7fb3bd8d"
     },
     "assembly-crew-at-finish--mobile-9x8.png": {
-      "hash": "86c41fee05bd3092",
+      "hash": "8a625afcada6d583",
       "elements": 55,
       "text": "55d8c13f"
     },
     "assembly-crew-at-finish--portrait-5x18.png": {
-      "hash": "b9c06877808daf85",
+      "hash": "1367e0ae88bbb61f",
       "elements": 55,
       "text": "55d8c13f"
     },
@@ -58,77 +58,77 @@
       "text": "27d0a64d"
     },
     "assembly-pad-occupied--default.png": {
-      "hash": "ce5f1b5df214d5a2",
+      "hash": "19e30f813eef7074",
       "elements": 64,
       "text": "5db79f38"
     },
     "assembly-pad-occupied--landscape-18x5.png": {
-      "hash": "ba04a1e534f068bd",
+      "hash": "2beb922480647105",
       "elements": 64,
       "text": "5db79f38"
     },
     "assembly-pad-occupied--min.png": {
-      "hash": "a1aa1270629115d7",
+      "hash": "9bdeea9adc37b88d",
       "elements": 64,
       "text": "113e3a1d"
     },
     "assembly-pad-occupied--mobile-9x8.png": {
-      "hash": "ba04a1e534f068bd",
+      "hash": "2beb922480647105",
       "elements": 64,
       "text": "5db79f38"
     },
     "assembly-pad-occupied--portrait-5x18.png": {
-      "hash": "ba04a1e534f068bd",
+      "hash": "2beb922480647105",
       "elements": 64,
       "text": "5db79f38"
     },
     "assembly-rollout-refused--default.png": {
-      "hash": "d5fe090bd9d47e5a",
+      "hash": "c12ce7907672eb1d",
       "elements": 46,
       "text": "a75f39ab"
     },
     "assembly-rollout-refused--landscape-18x5.png": {
-      "hash": "f2e8a6b915fea42d",
+      "hash": "95b9327582f3ef6a",
       "elements": 46,
       "text": "a75f39ab"
     },
     "assembly-rollout-refused--min.png": {
-      "hash": "3672eafaf9757591",
+      "hash": "38780e523624690f",
       "elements": 46,
       "text": "6caea6ed"
     },
     "assembly-rollout-refused--mobile-9x8.png": {
-      "hash": "f2e8a6b915fea42d",
+      "hash": "95b9327582f3ef6a",
       "elements": 46,
       "text": "a75f39ab"
     },
     "assembly-rollout-refused--portrait-5x18.png": {
-      "hash": "d5fe090bd9d47e5a",
+      "hash": "c12ce7907672eb1d",
       "elements": 46,
       "text": "a75f39ab"
     },
     "assembly-rushing--default.png": {
-      "hash": "bf5ce18cf47cbe4e",
+      "hash": "204a23012889d7ff",
       "elements": 82,
       "text": "d351891a"
     },
     "assembly-rushing--landscape-18x5.png": {
-      "hash": "e0c503cbd496cd24",
+      "hash": "63a086a6d4547077",
       "elements": 82,
       "text": "d351891a"
     },
     "assembly-rushing--min.png": {
-      "hash": "ba5d7b7c244ce408",
+      "hash": "caf207e34db5d8b2",
       "elements": 82,
       "text": "153f45ea"
     },
     "assembly-rushing--mobile-9x8.png": {
-      "hash": "e0c503cbd496cd24",
+      "hash": "63a086a6d4547077",
       "elements": 82,
       "text": "d351891a"
     },
     "assembly-rushing--portrait-5x18.png": {
-      "hash": "e0c503cbd496cd24",
+      "hash": "63a086a6d4547077",
       "elements": 82,
       "text": "d351891a"
     },
@@ -158,67 +158,67 @@
       "text": "bf781d1b"
     },
     "assembly-two-complexes--default.png": {
-      "hash": "01792b501da70cce",
+      "hash": "d4385957aec27368",
       "elements": 145,
       "text": "68064799"
     },
     "assembly-two-complexes--landscape-18x5.png": {
-      "hash": "01792b501da70cce",
+      "hash": "d4385957aec27368",
       "elements": 145,
       "text": "68064799"
     },
     "assembly-two-complexes--min.png": {
-      "hash": "6a0ea8423b2070de",
+      "hash": "ffd19fe5f61e57c6",
       "elements": 145,
       "text": "f33adffd"
     },
     "assembly-two-complexes--mobile-9x8.png": {
-      "hash": "01792b501da70cce",
+      "hash": "d4385957aec27368",
       "elements": 145,
       "text": "68064799"
     },
     "assembly-two-complexes--portrait-5x18.png": {
-      "hash": "01792b501da70cce",
+      "hash": "d4385957aec27368",
       "elements": 145,
       "text": "68064799"
     },
     "assembly-unstaffed--default.png": {
-      "hash": "d050b6dd138e8397",
+      "hash": "f7f4ac8af271d85b",
       "elements": 50,
       "text": "942b1ca1"
     },
     "assembly-unstaffed--landscape-18x5.png": {
-      "hash": "bdc5cfa0a88b8811",
+      "hash": "3c270335a6ee1428",
       "elements": 50,
       "text": "942b1ca1"
     },
     "assembly-unstaffed--min.png": {
-      "hash": "e7d1c0ada2fee7e7",
+      "hash": "012947d4dcd52834",
       "elements": 50,
       "text": "510334fa"
     },
     "assembly-unstaffed--mobile-9x8.png": {
-      "hash": "bdc5cfa0a88b8811",
+      "hash": "3c270335a6ee1428",
       "elements": 50,
       "text": "942b1ca1"
     },
     "assembly-unstaffed--portrait-5x18.png": {
-      "hash": "d050b6dd138e8397",
+      "hash": "f7f4ac8af271d85b",
       "elements": 50,
       "text": "942b1ca1"
     },
     "astronaut-costs--default.png": {
-      "hash": "022df5bd23bf4c62",
+      "hash": "59200adbfa55b6d2",
       "elements": 437,
       "text": "af085cff"
     },
     "avionics-axial--default.png": {
-      "hash": "a0c7ac112a0cab7e",
+      "hash": "ad551ab93142dac2",
       "elements": 320,
       "text": "006e8af1"
     },
     "avionics-controls-locked--default.png": {
-      "hash": "06c499630c7fa5af",
+      "hash": "ac2f323ccb5e2d10",
       "elements": 320,
       "text": "707df367"
     },
@@ -228,7 +228,7 @@
       "text": "219ae63b"
     },
     "build-cost-absences-and-tech-gate--default.png": {
-      "hash": "fe500faf5789ff9c",
+      "hash": "b490a77d0253ddb3",
       "elements": 56,
       "text": "47bff3a0"
     },
@@ -258,112 +258,112 @@
       "text": "99b96ea9"
     },
     "building-three-clocks--default.png": {
-      "hash": "637b77dffdd3edaa",
+      "hash": "fd84341b8342a735",
       "elements": 109,
       "text": "e65aeddb"
     },
     "career-log--default.png": {
-      "hash": "b2269a989e00fa73",
+      "hash": "afbf9c63813178a7",
       "elements": 615,
       "text": "928693c3"
     },
     "catalogue-picker--default.png": {
-      "hash": "f98850c486a9b4fa",
+      "hash": "29fbeb0e293e8802",
       "elements": 323,
       "text": "a7dc3743"
     },
     "catalogue-picker--landscape-18x5.png": {
-      "hash": "f0b2a94c6cab20db",
+      "hash": "9f94645db0a61952",
       "elements": 342,
       "text": "0b3b1d5e"
     },
     "catalogue-picker--mobile-9x8.png": {
-      "hash": "3ed477da85f60b09",
+      "hash": "307c0f1592a94605",
       "elements": 342,
       "text": "0b3b1d5e"
     },
     "catalogue-picker--portrait-5x18.png": {
-      "hash": "f98850c486a9b4fa",
+      "hash": "29fbeb0e293e8802",
       "elements": 323,
       "text": "a7dc3743"
     },
     "completed-program--default.png": {
-      "hash": "2ebf56099fda2007",
+      "hash": "58d80915ffa5d498",
       "elements": 328,
       "text": "8affac5d"
     },
     "complexes-add-pad--default.png": {
-      "hash": "689f99df2260b2d1",
+      "hash": "ab1bdff7d8f88c72",
       "elements": 308,
       "text": "132a3ce1"
     },
     "complexes-dismantle-warnings--default.png": {
-      "hash": "e2157a875488f2ae",
+      "hash": "f024bdd786f96a59",
       "elements": 245,
       "text": "4c654eb1"
     },
     "complexes-last-pad--default.png": {
-      "hash": "7494b6061a03fb2f",
+      "hash": "bf512a76b28729d3",
       "elements": 287,
       "text": "986e4361"
     },
     "complexes-new--default.png": {
-      "hash": "f3ed4cf83d76feff",
+      "hash": "f88be5d74115b0d6",
       "elements": 264,
       "text": "2c98ae49"
     },
     "complexes-rename--default.png": {
-      "hash": "234a83d64f4029eb",
+      "hash": "ad9fc0bf925db461",
       "elements": 309,
       "text": "5525be78"
     },
     "complexes-renovate--default.png": {
-      "hash": "89aec48884288c9f",
+      "hash": "5620716775d935e9",
       "elements": 279,
       "text": "9584d004"
     },
     "complexes-rushing--default.png": {
-      "hash": "446a9f5e59b6c510",
+      "hash": "295bb2d6aa4cb357",
       "elements": 309,
       "text": "d9bdf0b4"
     },
     "construction-complex-modify--default.png": {
-      "hash": "674a16c2a7b5e8c9",
+      "hash": "343d42301ab57602",
       "elements": 192,
       "text": "5a9a28aa"
     },
     "construction-empty--default.png": {
-      "hash": "cd9186fb371348e9",
+      "hash": "2b0f2c2ab7bce71b",
       "elements": 169,
       "text": "9b27b4eb"
     },
     "construction-full-queue--default.png": {
-      "hash": "2ef3daf67555a240",
+      "hash": "c1b79027d8019d35",
       "elements": 237,
       "text": "52a90d34"
     },
     "construction-not-costed--default.png": {
-      "hash": "2505e372047cf87d",
+      "hash": "daceb4d313f264bd",
       "elements": 179,
       "text": "d912169b"
     },
     "construction-rate-and-cancel--default.png": {
-      "hash": "d6bf9d4b79864f0b",
+      "hash": "a2e818db292e9a9f",
       "elements": 307,
       "text": "c5c88f9d"
     },
     "construction-rate-held--default.png": {
-      "hash": "63e74c443eac4ff7",
+      "hash": "1137c49cd04a1935",
       "elements": 173,
       "text": "485b401e"
     },
     "construction-rate-in-flight--default.gif": {
-      "hash": "b32dc730a981f39c",
+      "hash": "d66a3253f4f68acd",
       "elements": 307,
       "text": "19ef5a91"
     },
     "construction-rushing-and-stalled--default.png": {
-      "hash": "dc0a1b0b271046b1",
+      "hash": "c3440c885b33fd0c",
       "elements": 249,
       "text": "56b81739"
     },
@@ -378,7 +378,7 @@
       "text": "83d46f1b"
     },
     "crew-enrolment-blocked--default.png": {
-      "hash": "bbb2ce2e1748e7ae",
+      "hash": "7df5f33dfbb35002",
       "elements": 74,
       "text": "37709a36"
     },
@@ -388,52 +388,52 @@
       "text": "43fc79f9"
     },
     "crew-schedule-three-states--default.png": {
-      "hash": "259a15cd99ba3adb",
+      "hash": "08ec1458adc4ba2a",
       "elements": 184,
       "text": "d199ebd7"
     },
     "crew-settings-honoured--default.png": {
-      "hash": "ab44b4eac61fe55e",
+      "hash": "ab614c0424fa189f",
       "elements": 166,
       "text": "88e472a3"
     },
     "crew-training-both-ways-out--default.png": {
-      "hash": "5476d356e753ae8c",
+      "hash": "ba6a61722f383635",
       "elements": 90,
       "text": "30de93d0"
     },
     "crew-training-corner--default.png": {
-      "hash": "3534b673afb03454",
+      "hash": "45dfab18372e4d2b",
       "elements": 196,
       "text": "0461ab88"
     },
     "crew-training-refused--default.png": {
-      "hash": "daa512f687cd9526",
+      "hash": "b77c41ea853b3180",
       "elements": 90,
       "text": "7f08b43b"
     },
     "crew-training-tab--default.png": {
-      "hash": "e124be4c25cd7547",
+      "hash": "3f51ddb66072c7a0",
       "elements": 127,
       "text": "238dcfe2"
     },
     "early-career--default.png": {
-      "hash": "9f80be4165d97b7c",
+      "hash": "4029bb2c1eea5db6",
       "elements": 405,
       "text": "545f2275"
     },
     "facilities-two-centres--default.png": {
-      "hash": "2ba0a845ac6eca58",
+      "hash": "1e504779248ea2bf",
       "elements": 423,
       "text": "bff3c1dc"
     },
     "facility-tiers-in-flight--default.png": {
-      "hash": "2687159393fcd84f",
+      "hash": "2d156b9886a1eac6",
       "elements": 139,
       "text": "0bf7519c"
     },
     "facility-upgrades-at-centre--default.png": {
-      "hash": "bc203f452a2c18af",
+      "hash": "da4d86568034151d",
       "elements": 199,
       "text": "bd8b7a29"
     },
@@ -443,77 +443,77 @@
       "text": "9a157ac4"
     },
     "facility-upgrades-away-rp1-answers--default.png": {
-      "hash": "61731feb5ec33771",
+      "hash": "e982ffeaf98352ad",
       "elements": 129,
       "text": "344b4491"
     },
     "funds-alarm--default.png": {
-      "hash": "eb75655963e20f63",
+      "hash": "f30e711d6ad1a1ab",
       "elements": 405,
       "text": "ff5227b2"
     },
     "hire-target-standing--default.png": {
-      "hash": "85eb0107cc055bc7",
+      "hash": "c9bfa824bc85d9b1",
       "elements": 174,
       "text": "ffe74708"
     },
     "hire-target-standing-order--default.png": {
-      "hash": "811eb71bb0463a70",
+      "hash": "20cad30060ed3655",
       "elements": 185,
       "text": "c729a1ee"
     },
     "link-down--default.png": {
-      "hash": "4eaaa7f8140d9915",
+      "hash": "48528129dc28a276",
       "elements": 445,
       "text": "545f2275"
     },
     "no-budget--default.png": {
-      "hash": "cc47bbb3b2885a05",
+      "hash": "add251c92ce4c028",
       "elements": 75,
       "text": "09f6aefd"
     },
     "no-curve-table--default.png": {
-      "hash": "2234908db2907a92",
+      "hash": "c9550d5abe59eec4",
       "elements": 315,
       "text": "fa01ee7a"
     },
     "offer-frontloaded--default.png": {
-      "hash": "aa46915477c89497",
+      "hash": "0f756c9fbfee769d",
       "elements": 303,
       "text": "c6d03256"
     },
     "pad-holding-a-finished-vehicle--default.png": {
-      "hash": "390a0cc698bc7c30",
-      "elements": 82,
-      "text": "5b78dcd5"
+      "hash": "12bb8baf8c362021",
+      "elements": 86,
+      "text": "2667f2d6"
     },
     "pad-rolling-out--default.png": {
-      "hash": "da285921a83fdd43",
-      "elements": 82,
-      "text": "08d64e68"
+      "hash": "0e09ab133f5bdc44",
+      "elements": 86,
+      "text": "12469b9b"
     },
     "personnel-hire-fire--default.png": {
-      "hash": "3b5f4fe7d0f09b6f",
+      "hash": "91cc750aef30ac7e",
       "elements": 239,
       "text": "146d847c"
     },
     "personnel-staffed--default.png": {
-      "hash": "99236f97606d5cf0",
+      "hash": "6dfd7b3883f86752",
       "elements": 197,
       "text": "3e2230cb"
     },
     "personnel-unanswered--default.png": {
-      "hash": "3db66fd1ad045a4a",
+      "hash": "bac943e3ae633364",
       "elements": 79,
       "text": "afcf1618"
     },
     "programs-screen--default.png": {
-      "hash": "791aca909711421d",
+      "hash": "b9bf8046c3bb40ff",
       "elements": 113,
       "text": "87ac8c92"
     },
     "research-queue-throttled-and-stalled--default.png": {
-      "hash": "61c129a48516166f",
+      "hash": "3ee581da3056ce6f",
       "elements": 95,
       "text": "e4740e55"
     },
@@ -523,22 +523,22 @@
       "text": "292bc0c4"
     },
     "rp1-full-admin-building--default.png": {
-      "hash": "958601e93fcac453",
+      "hash": "b30a4139b77180f7",
       "elements": 114,
       "text": "2b08d951"
     },
     "running-backloaded--default.png": {
-      "hash": "43083211e77371d9",
+      "hash": "f7bb38861e9d7990",
       "elements": 354,
       "text": "c8d63483"
     },
     "running-overrun-ready--default.png": {
-      "hash": "59c832671116ff71",
+      "hash": "9edff5275c5d0244",
       "elements": 264,
       "text": "ebde44e8"
     },
     "serving-leader--default.png": {
-      "hash": "cbb63272ff687b66",
+      "hash": "d7f1716b054ee362",
       "elements": 184,
       "text": "8d7b51fa"
     },
@@ -548,37 +548,37 @@
       "text": "0845bd93"
     },
     "start-research-short--default.png": {
-      "hash": "9897a0800ec11499",
+      "hash": "98d6dd98a5b81912",
       "elements": 159,
       "text": "3393129f"
     },
     "subsidy-clamped--default.png": {
-      "hash": "b5424cc2db68e3d8",
+      "hash": "359da1bc3af9ba60",
       "elements": 633,
       "text": "01e41eaf"
     },
     "tooling-nothing-outstanding--default.png": {
-      "hash": "5a08ae78fa528872",
+      "hash": "1b060219ad74b3a6",
       "elements": 37,
       "text": "9178446d"
     },
     "tooling-one-purchase-two-parts--default.png": {
-      "hash": "53b4802535709657",
+      "hash": "58c9647f08f2bc48",
       "elements": 83,
       "text": "a779cc0f"
     },
     "tooling-one-purchase-two-parts--landscape-18x5.png": {
-      "hash": "53b4802535709657",
+      "hash": "58c9647f08f2bc48",
       "elements": 83,
       "text": "a779cc0f"
     },
     "tooling-one-purchase-two-parts--mobile-9x8.png": {
-      "hash": "53b4802535709657",
+      "hash": "58c9647f08f2bc48",
       "elements": 83,
       "text": "a779cc0f"
     },
     "tooling-one-purchase-two-parts--portrait-5x18.png": {
-      "hash": "53b4802535709657",
+      "hash": "58c9647f08f2bc48",
       "elements": 83,
       "text": "a779cc0f"
     },
@@ -608,12 +608,12 @@
       "text": "e91f2657"
     },
     "two-centres-unstaffed--default.png": {
-      "hash": "1ca7d44359c3d02a",
+      "hash": "5d151f31fbc4bbe1",
       "elements": 221,
       "text": "1309d94f"
     },
     "warehouse-three-places--default.png": {
-      "hash": "3de94f3f3234e557",
+      "hash": "6fafff4e064ae034",
       "elements": 102,
       "text": "359202a9"
     },
