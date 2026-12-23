@@ -232,7 +232,6 @@ namespace GonogoFerramAerospaceResearchUplink
 
             /* The configuration in hand. */
             public object? OwnAero;
-            public object? Sim;
             public object? Wings;
             public IList? WingList;
             public AeroTableGrid? Grid;
@@ -240,7 +239,7 @@ namespace GonogoFerramAerospaceResearchUplink
             public List<SamplePoint>? Points;
             public int GridPoints;
             public Task<double[][]>? Sweep;
-            public bool Sweeping;
+            public readonly AeroSweepHold Hold = new AeroSweepHold();
 
             /* The sweep's answers being turned into a table, off the main thread. */
             public Task<BuiltTable>? Converting;
@@ -451,7 +450,7 @@ namespace GonogoFerramAerospaceResearchUplink
                     return Finish(ut);
                 }
 
-                if (b.Sweeping)
+                if (b.Hold.Held)
                 {
                     return PollSweep(b);
                 }
@@ -538,7 +537,6 @@ namespace GonogoFerramAerospaceResearchUplink
         {
             var aeroForCritical = ownAero ?? b.FarAero;
             var wings = WingsOf(kept);
-            b.Sim = sim;
             b.WingList = wings;
             b.Reference = _far.ReferenceOf(sim, wings);
             b.Grid = new AeroTableGrid(_far.CriticalMach(aeroForCritical), b.Densities);
@@ -581,7 +579,7 @@ namespace GonogoFerramAerospaceResearchUplink
                 throw;
             }
 
-            b.Sweeping = true;
+            b.Hold.Take(b.Sweep, () => _far.EndSweep(sim));
             b.StepStartedAt = Time.realtimeSinceStartup;
             return null;
         }
@@ -593,7 +591,7 @@ namespace GonogoFerramAerospaceResearchUplink
                 return null;
             }
 
-            _far.EndSweep(b.Sim!);
+            b.Hold.End();
             if (b.Sweep.IsFaulted)
             {
                 Fail("the sweep threw: " + b.Sweep.Exception?.GetBaseException().Message);
@@ -648,7 +646,6 @@ namespace GonogoFerramAerospaceResearchUplink
                 var up = AeroFrame.ToCraft(worldAxes[2], craftAxes);
                 return new BuiltTable(config, referencePoint, nose, right, up, data, error);
             });
-            b.Sweeping = false;
             return null;
         }
 
@@ -673,7 +670,6 @@ namespace GonogoFerramAerospaceResearchUplink
             }
 
             b.OwnAero = null;
-            b.Sim = null;
             b.VoxelQueued = false;
             b.Index++;
             b.StepStartedAt = Time.realtimeSinceStartup;
@@ -744,27 +740,30 @@ namespace GonogoFerramAerospaceResearchUplink
             _build = null;
             try
             {
-                if (b.Sweeping && b.Sim != null)
-                {
-                    b.Sweep?.Wait(TimeSpan.FromSeconds(30));
-                    _far.EndSweep(b.Sim);
-                }
-
-                if (b.OwnAero != null)
-                {
-                    _far.ForceCleanup(b.OwnAero);
-                }
-
-                if (restore)
-                {
-                    b.Restore.Run(_far.InvalidateWingGroups);
-                }
+                Unwind(b, restore);
             }
             catch (Exception)
             {
                 // Leaving the editor: nothing more can be done for FAR's state from here.
             }
         }
+
+        private void Unwind(Build b, bool restore) => b.Hold.Unwind(
+            TimeSpan.FromSeconds(30),
+            () =>
+            {
+                if (b.OwnAero != null)
+                {
+                    _far.ForceCleanup(b.OwnAero);
+                }
+            },
+            () =>
+            {
+                if (restore)
+                {
+                    b.Restore.Run(_far.InvalidateWingGroups);
+                }
+            });
 
         private void Fail(string why)
         {
@@ -776,18 +775,7 @@ namespace GonogoFerramAerospaceResearchUplink
             {
                 if (b != null)
                 {
-                    if (b.Sweeping && b.Sim != null)
-                    {
-                        b.Sweep?.Wait(TimeSpan.FromSeconds(30));
-                        _far.EndSweep(b.Sim);
-                    }
-
-                    if (b.OwnAero != null)
-                    {
-                        _far.ForceCleanup(b.OwnAero);
-                    }
-
-                    b.Restore.Run(_far.InvalidateWingGroups);
+                    Unwind(b, restore: true);
                 }
             }
             catch (Exception)
