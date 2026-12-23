@@ -4,7 +4,7 @@
 // in this repo uses.
 //
 // Member names are RESOLVED, not guessed: they were locked against an ilspycmd
-// dump of the installed RealFuels v15.15.0. What that dump settles, and what the
+// dump of the installed RealFuels v15.16.0. What that dump settles, and what the
 // code below therefore relies on:
 //   - RealFuels.ModuleEnginesRF carries the live ignition budget as the public
 //     persistent int field `ignitions`, and `ullage`/`pressureFed`/
