@@ -27,8 +27,8 @@
     "docs:check": "uplink-tools docs --check"
   },
   "dependencies": {
-    "@ksp-gonogo/kerbcast": "1.13.0",
-    "@ksp-gonogo/kerbcast-react": "1.13.0",
+    "@ksp-gonogo/kerbcast": "1.14.0-rc.6",
+    "@ksp-gonogo/kerbcast-react": "1.14.0-rc.6",
     "@ksp-gonogo/ui-kit": "file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.66-55581fb6bdec.tgz",
     "styled-components": "^6.6.0"
   },
