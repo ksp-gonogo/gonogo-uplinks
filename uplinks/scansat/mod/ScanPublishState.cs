@@ -56,18 +56,30 @@ namespace Gonogo.ScansatUplink
 
         public void OnTimelineReset(bool saveChanged) => RequestReset();
 
-        /// <summary>MAIN THREAD: whether the body's height and biome grids still have to be built and captured.</summary>
-        public bool NeedsHeightBiome(string bodyName)
+        /// <summary>
+        /// MAIN THREAD: whether the body's height and biome grids still have to be built and captured.
+        /// <paramref name="generation"/> is what to stamp on the capture that carries them, and has to be asked for
+        /// before the grids are taken: a reset after that makes them the abandoned timeline's.
+        /// </summary>
+        public bool NeedsHeightBiome(string bodyName, out int generation)
         {
             ApplyResetOnMain();
+            generation = _mainSeenGeneration;
             return !_heightBiomeCapturedBodies.Contains(bodyName);
         }
 
-        /// <summary>MAIN THREAD: the body's height and biome grids were built and captured.</summary>
-        public void MarkHeightBiomeCaptured(string bodyName)
+        /// <summary>
+        /// MAIN THREAD: the body's height and biome grids were built and captured, under the
+        /// <paramref name="generation"/> <see cref="NeedsHeightBiome"/> gave. After a reset since then the body still
+        /// needs them.
+        /// </summary>
+        public void MarkHeightBiomeCaptured(string bodyName, int generation)
         {
             ApplyResetOnMain();
-            _heightBiomeCapturedBodies.Add(bodyName);
+            if (generation == _mainSeenGeneration)
+            {
+                _heightBiomeCapturedBodies.Add(bodyName);
+            }
         }
 
         /// <summary>
@@ -94,6 +106,11 @@ namespace Gonogo.ScansatUplink
         public List<ScanPublication> Compute(ScanCapture capture)
         {
             ApplyResetOnCourier();
+            // The host applies a load ahead of the captures of the same tick, so grids read before it can still arrive after it.
+            if (capture.GridGeneration != _courierSeenGeneration)
+            {
+                capture.IncludeHeightBiome = false;
+            }
             var publications = ScanPublications.Compute(capture, _lastHashByBody, _lastPackedByBodyType, _lastPercentByBodyType);
             if (_lastHashByBody.TryGetValue(capture.BodyName, out var seen))
             {

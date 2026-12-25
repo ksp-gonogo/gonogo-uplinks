@@ -100,6 +100,12 @@ namespace Gonogo.ScansatUplink
         // Cleared on a timeline reset (see OnTimelineReset).
         private readonly ScanPublishState _state = new ScanPublishState();
 
+        // The height and biome grids being read, a few milliseconds a frame.
+        private readonly BodyGridWork _gridWork = new BodyGridWork(onGridRead: LogGridRead);
+
+        // Set when a frame's grid reads throw and cleared when a body's grids are finished, so a run of failures logs once.
+        private bool _gridWorkFailLogged;
+
         // One-shot guard so a capture that fails because the game isn't ready yet
         // (Planetarium/SCANsat reads throwing at early ticks) logs ONCE per
         // failure-streak rather than every tick. Reset on the next successful
@@ -224,6 +230,8 @@ namespace Gonogo.ScansatUplink
         /// </summary>
         public void OnTimelineReset(bool saveChanged)
         {
+            // Ahead of the publish state, so grids read before the reset are never taken as the ones it asks for.
+            _gridWork.RequestForget();
             _state.OnTimelineReset(saveChanged);
             _savedPlanes?.RequestForget();
         }
@@ -317,8 +325,8 @@ namespace Gonogo.ScansatUplink
             // Courier thread (the F1 fix: see
             // .superpowers/sdd/f1-main-thread-sampler-report.md).
             // Subscription-gated (F1-hardening Fix #3): the coverage-grid copy,
-            // per-type GetCoverage calls, and once-per-body stock PQS/BiomeMap
-            // grid builds in CaptureOnMain are ALL skipped on the main thread
+            // per-type GetCoverage calls, and the start of a body's stock PQS/BiomeMap
+            // grids in CaptureOnMain are ALL skipped on the main thread
             // when no client is subscribed to any topic this source produces.
             // The prefixes cover every dynamic namespace it publishes to; the
             // wire shape when subscribed is unchanged.
@@ -340,6 +348,9 @@ namespace Gonogo.ScansatUplink
             // subscribe, right after ProcessSubscribe forced a keyframe for the
             // topic: so the re-publish emits even though the value is unchanged.
             _host = host;
+            var gridWorkObject = new GameObject("Gonogo.ScansatUplink.GridWork");
+            UnityEngine.Object.DontDestroyOnLoad(gridWorkObject);
+            gridWorkObject.AddComponent<BodyGridWorkAddon>().Step = RunGridWork;
             _coverageSource.OnSubscribed(ReseedTopic);
             _maskSource.OnSubscribed(ReseedTopic);
             _heightSource.OnSubscribed(ReseedTopic);
@@ -395,8 +406,9 @@ namespace Gonogo.ScansatUplink
         /// watching (<see cref="ScanChannels.BodyWatched"/>), whichever vessel
         /// is active: scanners on unloaded craft keep scanning, and a map can
         /// show any body. Per body, reads the coverage grid + per-type coverage
-        /// percentages, and (once per body visit) builds the (expensive)
-        /// stock PQS height and BiomeMap grids. The height grid's per-cell
+        /// percentages, and (once per body visit) starts the (expensive)
+        /// stock PQS height and BiomeMap grids, which <see cref="RunGridWork"/>
+        /// reads over the following frames, and hands them over once whole. The height grid's per-cell
         /// elevation sample branches on <c>SCANUtil.isCovered(..., AltimetryHiRes)</c>
         /// per SCANsat's own <c>SCANmap.terrainElevation</c> tiering rule:
         /// see <see cref="TerrainTiering.ResolveSampleCoordinate"/>. Everything is packed into a
@@ -475,44 +487,21 @@ namespace Gonogo.ScansatUplink
             // AFTER the (Planetarium-dependent) build succeeds: otherwise an
             // early not-ready failure would mark it done and height/biome would
             // never be retried for that body.
-            if (_state.NeedsHeightBiome(bodyName))
+            if (_state.NeedsHeightBiome(bodyName, out var generation))
             {
-                // With no SCANsat controller (the editor) the tiers are read off the save's own plane.
-                var controllerMissing = SCANUtil.getData(body) == null;
-                var savedPlane = controllerMissing ? SavedPlane(bodyName) : null;
-                /*
-                 * The editor's tiers come from the save's plane. While that plane is unknown the grids are not built and
-                 * the body is left uncaptured, so they are built once it has been read: a grid built from coverage nobody
-                 * read would be published untiered, as if the save held none, and kept for the whole visit.
-                 */
-                var waitForPlane = SavedCoverage.MustWaitForPlane(controllerMissing, HighLogic.LoadedSceneIsEditor, savedPlane != null);
-                bool Covered(double lon, double lat, int bit) => savedPlane != null
-                    ? CoveragePlane.IsCovered(savedPlane, lon, lat, bit)
-                    : SCANUtil.isCovered(lon, lat, body, bit);
-                var heightGrid = waitForPlane ? null : ScanGrids.BuildHeights(ScanGrids.Width, ScanGrids.Height, (lon, lat) =>
+                if (_gridWork.TryTake(bodyName, out var grids))
                 {
-                    bool hiRes = Covered(lon, lat, AltimetryHiResBit);
-                    bool loRes = !hiRes && Covered(lon, lat, AltimetryLoResBit);
-                    var (sLon, sLat) = TerrainTiering.ResolveSampleCoordinate(lon, lat, hiRes, loRes);
-                    return SampleElevation(body, sLon, sLat);
-                });
-                // No height grid means the body's PQS controller was not
-                // reachable, which is one of the not-ready failures the
-                // once-per-body gate above is meant to survive: leave the
-                // body unmarked so the whole keyframe is retried, rather
-                // than publishing a biome legend beside no terrain and
-                // never coming back for it.
-                if (heightGrid.HasValue)
-                {
-                    var biomeEntries = BuildBiomeEntries(body);
-                    var biomeIndices = ScanGrids.BuildBiomeIndices(
-                        ScanGrids.Width, ScanGrids.Height, (lon, lat) => SampleBiomeIndex(body, lon, lat));
-
                     capture.IncludeHeightBiome = true;
-                    capture.HeightGrid = heightGrid;
-                    capture.BiomeEntries = biomeEntries;
-                    capture.BiomeIndices = biomeIndices;
-                    _state.MarkHeightBiomeCaptured(bodyName);
+                    capture.GridGeneration = generation;
+                    capture.HeightGrid = grids!.Heights;
+                    capture.BiomeEntries = BuildBiomeEntries(body);
+                    capture.BiomeIndices = grids.BiomeIndices;
+                    _state.MarkHeightBiomeCaptured(bodyName, generation);
+                    _gridWorkFailLogged = false;
+                }
+                else if (!_gridWork.Has(bodyName))
+                {
+                    StartGrids(bodyName, body);
                 }
             }
 
@@ -541,6 +530,69 @@ namespace Gonogo.ScansatUplink
             }
 
             return capture;
+        }
+
+        /// <summary>
+        /// Queues the body's height and biome grids for <see cref="RunGridWork"/>. Main thread only. A body whose PQS
+        /// controller cannot be reached abandons its grids at the first cell and is queued again by the next capture.
+        /// </summary>
+        private void StartGrids(string bodyName, CelestialBody body)
+        {
+            // With no SCANsat controller (the editor) the tiers are read off the save's own plane.
+            var controllerMissing = SCANUtil.getData(body) == null;
+            var savedPlane = controllerMissing ? SavedPlane(bodyName) : null;
+            /*
+             * The editor's tiers come from the save's plane. While that plane is unknown the grids are not started, so
+             * they are built once it has been read: a grid built from coverage nobody read would be published untiered,
+             * as if the save held none, and kept for the whole visit.
+             */
+            if (SavedCoverage.MustWaitForPlane(controllerMissing, HighLogic.LoadedSceneIsEditor, savedPlane != null))
+            {
+                return;
+            }
+
+            bool Covered(double lon, double lat, int bit) => savedPlane != null
+                ? CoveragePlane.IsCovered(savedPlane, lon, lat, bit)
+                : SCANUtil.isCovered(lon, lat, body, bit);
+            _gridWork.Start(bodyName, new BodyGridSweep(
+                ScanGrids.Width,
+                ScanGrids.Height,
+                (lon, lat) =>
+                {
+                    bool hiRes = Covered(lon, lat, AltimetryHiResBit);
+                    bool loRes = !hiRes && Covered(lon, lat, AltimetryLoResBit);
+                    var (sLon, sLat) = TerrainTiering.ResolveSampleCoordinate(lon, lat, hiRes, loRes);
+                    return SampleElevation(body, sLon, sLat);
+                },
+                (lon, lat) => SampleBiomeIndex(body, lon, lat),
+                // SCANsat's controller comes and goes with the scene, and the tiers of one grid must all come from one place.
+                () => (SCANUtil.getData(body) == null) == controllerMissing));
+        }
+
+        private static void LogGridRead(string bodyName, string grid, int cells, double readMs, int frames) =>
+            Debug.Log("[Gonogo.ScansatUplink] " + bodyName + " " + grid + " grid read: " + cells + " cells, "
+                + readMs.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " ms of reading over " + frames + " frames");
+
+        /// <summary>One frame's share of the queued grids, for the bodies a client is still watching. Main thread only.</summary>
+        private void RunGridWork()
+        {
+            var host = _host;
+            if (host == null || !HighLogic.LoadedSceneIsGame)
+            {
+                return;
+            }
+            try
+            {
+                _gridWork.RunFrame(name => ScanChannels.BodyWatched(name, host.IsAnyTopicSubscribed));
+            }
+            catch (Exception ex)
+            {
+                if (!_gridWorkFailLogged)
+                {
+                    _gridWorkFailLogged = true;
+                    Debug.LogWarning("[Gonogo.ScansatUplink] terrain and biome grids not read, will retry: " + ex.Message);
+                }
+            }
         }
 
         /// <summary>

@@ -63,42 +63,9 @@ namespace Gonogo.ScansatUplink
         /// </summary>
         public static HeightGrid? BuildHeights(int width, int height, Func<double, double, double?> sampleMetres)
         {
-            if (sampleMetres == null) throw new ArgumentNullException(nameof(sampleMetres));
-
-            var metres = new short[width * height];
-            short min = short.MaxValue;
-            short max = short.MinValue;
-            double degPerCellLon = 360.0 / width;
-            double degPerCellLat = 180.0 / height;
-
-            for (int ilon = 0; ilon < width; ilon++)
-            {
-                for (int ilat = 0; ilat < height; ilat++)
-                {
-                    double lon = ilon * degPerCellLon - 180.0;
-                    double lat = ilat * degPerCellLat - 90.0;
-                    double? m = sampleMetres(lon, lat);
-                    if (!m.HasValue)
-                    {
-                        return null;
-                    }
-                    short clamped = ClampToInt16(m.Value);
-                    metres[ilon * height + ilat] = clamped;
-                    if (clamped < min) min = clamped;
-                    if (clamped > max) max = clamped;
-                }
-            }
-
-            if (min > max)
-            {
-                // width*height is always > 0 here, so this only trips if a
-                // caller passes a zero-size grid: keep a sane, non-inverted
-                // pair rather than leaving the sentinels.
-                min = 0;
-                max = 0;
-            }
-
-            return new HeightGrid(metres, min, max);
+            var sweep = new HeightSweep(width, height, sampleMetres);
+            sweep.Advance(() => false);
+            return sweep.Grid;
         }
 
         /// <summary>
@@ -110,23 +77,107 @@ namespace Gonogo.ScansatUplink
         /// </summary>
         public static byte[] BuildBiomeIndices(int width, int height, Func<double, double, int> sampleIndex)
         {
-            if (sampleIndex == null) throw new ArgumentNullException(nameof(sampleIndex));
+            var sweep = new BiomeSweep(width, height, sampleIndex);
+            sweep.Advance(() => false);
+            return sweep.Indices!;
+        }
 
-            var indices = new byte[width * height];
-            double degPerCellLon = 360.0 / width;
-            double degPerCellLat = 180.0 / height;
-            for (int ilon = 0; ilon < width; ilon++)
+        /// <summary><see cref="BuildHeights"/> with its place kept between calls, so the reads can be spread over frames.</summary>
+        internal sealed class HeightSweep
+        {
+            private readonly int _width;
+            private readonly int _height;
+            private readonly Func<double, double, double?> _sampleMetres;
+            private readonly short[] _metres;
+            private short _min = short.MaxValue;
+            private short _max = short.MinValue;
+            private int _next;
+
+            public HeightSweep(int width, int height, Func<double, double, double?> sampleMetres)
             {
-                for (int ilat = 0; ilat < height; ilat++)
+                _width = width;
+                _height = height;
+                _sampleMetres = sampleMetres ?? throw new ArgumentNullException(nameof(sampleMetres));
+                _metres = new short[width * height];
+            }
+
+            /// <summary>Whether a cell could not be read, so there will be no grid.</summary>
+            public bool Abandoned { get; private set; }
+
+            /// <summary>The grid, or null until every cell is read.</summary>
+            public HeightGrid? Grid { get; private set; }
+
+            /// <summary>Reads cells until <paramref name="outOfTime"/>, asked after each one, answers true.</summary>
+            public void Advance(Func<bool> outOfTime)
+            {
+                while (Grid == null && !Abandoned)
                 {
-                    double lon = ilon * degPerCellLon - 180.0;
-                    double lat = ilat * degPerCellLat - 90.0;
-                    int idx = sampleIndex(lon, lat);
-                    indices[ilon * height + ilat] = idx < 0 ? (byte)0xFF : (byte)Math.Min(idx, 254);
+                    if (_next < _metres.Length)
+                    {
+                        var (lon, lat) = CellCorner(_next, _width, _height);
+                        double? m = _sampleMetres(lon, lat);
+                        if (!m.HasValue)
+                        {
+                            Abandoned = true;
+                            return;
+                        }
+                        short clamped = ClampToInt16(m.Value);
+                        _metres[_next++] = clamped;
+                        if (clamped < _min) _min = clamped;
+                        if (clamped > _max) _max = clamped;
+                    }
+
+                    if (_next >= _metres.Length)
+                    {
+                        // Only a zero-size grid leaves the sentinels inverted.
+                        Grid = _min > _max ? new HeightGrid(_metres, 0, 0) : new HeightGrid(_metres, _min, _max);
+                    }
+                    if (outOfTime())
+                    {
+                        return;
+                    }
                 }
             }
-            return indices;
         }
+
+        /// <summary><see cref="BuildBiomeIndices"/> with its place kept between calls, so the reads can be spread over frames.</summary>
+        internal sealed class BiomeSweep
+        {
+            private readonly int _width;
+            private readonly int _height;
+            private readonly Func<double, double, int> _sampleIndex;
+            private readonly byte[] _indices;
+            private int _next;
+
+            public BiomeSweep(int width, int height, Func<double, double, int> sampleIndex)
+            {
+                _width = width;
+                _height = height;
+                _sampleIndex = sampleIndex ?? throw new ArgumentNullException(nameof(sampleIndex));
+                _indices = new byte[width * height];
+            }
+
+            /// <summary>The grid, or null until every cell is read.</summary>
+            public byte[]? Indices => _next >= _indices.Length ? _indices : null;
+
+            /// <summary>Reads cells until <paramref name="outOfTime"/>, asked after each one, answers true.</summary>
+            public void Advance(Func<bool> outOfTime)
+            {
+                while (_next < _indices.Length)
+                {
+                    var (lon, lat) = CellCorner(_next, _width, _height);
+                    int idx = _sampleIndex(lon, lat);
+                    _indices[_next++] = idx < 0 ? (byte)0xFF : (byte)Math.Min(idx, 254);
+                    if (outOfTime())
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+
+        private static (double Lon, double Lat) CellCorner(int index, int width, int height) =>
+            ((index / height) * (360.0 / width) - 180.0, (index % height) * (180.0 / height) - 90.0);
 
         /// <summary>Base64 of a little-endian Int16 array: the wire shape <c>SCANHeightGrid.heights</c> decodes.</summary>
         public static string Base64Int16LittleEndian(short[] values)

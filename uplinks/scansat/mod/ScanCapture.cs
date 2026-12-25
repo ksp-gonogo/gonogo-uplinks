@@ -59,6 +59,12 @@ namespace Gonogo.ScansatUplink
         public bool IncludeHeightBiome;
 
         /// <summary>
+        /// Valid iff <see cref="IncludeHeightBiome"/>: which timeline the grids were read on, as
+        /// <see cref="ScanPublishState.NeedsHeightBiome"/> gave it. Grids of an abandoned timeline are not published.
+        /// </summary>
+        public int GridGeneration;
+
+        /// <summary>
         /// Valid iff <see cref="IncludeHeightBiome"/>: the packed stock-PQS
         /// elevation grid, or null when the body's PQS controller could not be
         /// reached (see <see cref="ScanGrids.BuildHeights"/> for why no grid

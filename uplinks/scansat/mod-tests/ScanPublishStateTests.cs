@@ -12,7 +12,7 @@ namespace GonogoScansatUplink.Tests
         {
             var coverage = new short[360, 180];
             coverage[0, 0] = 1 | 8;
-            var includeHeightBiome = state.NeedsHeightBiome("Kerbin");
+            var includeHeightBiome = state.NeedsHeightBiome("Kerbin", out var generation);
             var capture = new ScanCapture
             {
                 Ut = ut,
@@ -20,13 +20,14 @@ namespace GonogoScansatUplink.Tests
                 Coverage = coverage,
                 CoveragePercents = new Dictionary<short, double?> { [1] = 12.5, [2] = 0.0, [8] = 3.0, [16] = 0.0, [128] = 0.0, [256] = 0.0 },
                 IncludeHeightBiome = includeHeightBiome,
+                GridGeneration = generation,
             };
             if (includeHeightBiome)
             {
                 capture.HeightGrid = ScanGrids.BuildHeights(ScanGrids.Width, ScanGrids.Height, (_, _) => 0.0);
                 capture.BiomeEntries = new List<object?>();
                 capture.BiomeIndices = ScanGrids.BuildBiomeIndices(ScanGrids.Width, ScanGrids.Height, (_, _) => -1);
-                state.MarkHeightBiomeCaptured("Kerbin");
+                state.MarkHeightBiomeCaptured("Kerbin", generation);
             }
             return capture;
         }
@@ -37,6 +38,37 @@ namespace GonogoScansatUplink.Tests
             Assert.Single(publications, p => p.Kind == ScanChannelKind.Biome);
             Assert.Equal(6, publications.Count(p => p.Kind == ScanChannelKind.Coverage));
             Assert.Equal(6, publications.Count(p => p.Kind == ScanChannelKind.Mask));
+        }
+
+        private static readonly ScanChannelKind[] GridKinds =
+        {
+            ScanChannelKind.Height, ScanChannelKind.SavedHeight, ScanChannelKind.Biome, ScanChannelKind.SavedBiome,
+        };
+
+        [Fact]
+        public void GridsHandedOverBeforeAResetAreNotSentAfterItAndAreAskedForAgain()
+        {
+            var state = new ScanPublishState();
+            var before = Capture(state, 1000);
+
+            state.RequestReset();
+
+            Assert.DoesNotContain(state.Compute(before), p => GridKinds.Contains(p.Kind));
+            Assert.Equal(
+                GridKinds,
+                state.Compute(Capture(state, 1001)).Select(p => p.Kind));
+        }
+
+        [Fact]
+        public void AResetBetweenTakingTheGridsAndMarkingThemLeavesTheBodyToBeReadAgain()
+        {
+            var state = new ScanPublishState();
+            Assert.True(state.NeedsHeightBiome("Mun", out var generation));
+
+            state.RequestReset();
+            state.MarkHeightBiomeCaptured("Mun", generation);
+
+            Assert.True(state.NeedsHeightBiome("Mun", out _));
         }
 
         [Fact]
