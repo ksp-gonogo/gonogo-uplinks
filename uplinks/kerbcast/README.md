@@ -7,7 +7,7 @@ Integrates Kerbcast's camera feeds into a Camera Feed widget, as well as EVA fee
 
 An Uplink for [Gonogo](https://ksp-gonogo.github.io/), the mission-control dashboard for Kerbal Space Program that runs in a web browser on any screen.
 
-Built against kerbcast 1.13.0.
+Built against kerbcast 1.14.0-rc.7.
 
 ## Install
 
