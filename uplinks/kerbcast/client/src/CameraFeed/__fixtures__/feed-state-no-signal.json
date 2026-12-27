@@ -7,6 +7,7 @@
     "config": {
       "flightId": 42
     },
+    "paints": ["NO SIGNAL"],
     "caption": "The link has been up for less than the signal delay, so no picture taken since it opened has reached the command centre"
   },
   "_stream": {

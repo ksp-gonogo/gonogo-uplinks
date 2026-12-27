@@ -15,8 +15,23 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Main thread: one capture tick.</summary>
         void Tick(double nowUt, double realSeconds);
 
-        /// <summary>Main thread: a game state was loaded.</summary>
-        void OnGameLoaded();
+        /// <summary>Main thread: a game state was read, as a load, a revert or a craft switch does. It stored <paramref name="savedLongestDelay"/> as the longest delay its camera history covers, or null for none.</summary>
+        void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null);
+
+        /// <summary>Main thread: a game was loaded or a flight reverted, after its state was read. A craft switch never calls this.</summary>
+        void OnGameStatePostLoad();
+
+        /// <summary>Any thread: how many times a game has been loaded or a flight reverted.</summary>
+        int LoadCount { get; }
+
+        /// <summary>The longest delay the camera history covers, in game seconds, to store with the game.</summary>
+        double LongestDelay { get; }
+
+        /// <summary>The delay each camera was last shown at, for saving with the game.</summary>
+        IReadOnlyDictionary<uint, CameraDelay> CameraDelays { get; }
+
+        /// <summary>Main thread: the delay in game seconds the cameras of a craft are shown at, by its <c>Vessel.id</c>, or null when none is being shown.</summary>
+        double? DelayOf(Guid vessel);
 
         /// <summary>Any thread: a countdown to liftoff has <paramref name="remainingSeconds"/> left of its <paramref name="lengthSeconds"/>.</summary>
         void SayLaunchCountdown(double remainingSeconds, double lengthSeconds);
@@ -31,7 +46,8 @@ namespace Gonogo.KerbcastUplink
     /// <summary>
     /// <see cref="KerbcastAuthority"/> and <see cref="KerbcastWorldModel"/> fed from
     /// Gonogo's capabilities: <c>signalSpeed</c> decides whether to govern at all,
-    /// <c>lensSites</c> places each feed, and <c>craftKnowledge</c> fills its scope.
+    /// <c>lensSites</c> places each feed, <c>craftKnowledge</c> fills its scope, and
+    /// <c>craftEdges</c> sets the time each camera on a loaded craft shows.
     /// A capability this Gonogo does not offer is absence: with no signal speed
     /// nothing is governed, and with no lens sites or knowledge every governed
     /// feed reads every craft as unknown.
@@ -44,6 +60,14 @@ namespace Gonogo.KerbcastUplink
         private readonly KerbcastWorldModel _model;
         private readonly Action<bool>? _onFollowing;
         private readonly Action<IReadOnlyList<CraftKnowledgeFact>, double>? _onKnowledge;
+        private readonly Action<IReadOnlyList<RecordEnd>, double>? _onRecordEnds;
+        private readonly Func<ApiFeature, bool> _supports;
+        private readonly Func<ICraftEdges?> _edges;
+        private readonly Func<IReadOnlyList<Guid>> _loadedCraft;
+        private readonly Func<double> _warp;
+        private readonly KerbcastShownTime _shown;
+        private readonly Action<string>? _log;
+        private readonly Dictionary<string, string> _failures = new Dictionary<string, string>();
 
         /// <param name="kerbcast">Kerbcast in this scene, normally <see cref="KerbcastApi.Instance"/>.</param>
         /// <param name="supports">Which API features this Kerbcast implements, normally <see cref="KerbcastApi.Supports"/>.</param>
@@ -51,6 +75,11 @@ namespace Gonogo.KerbcastUplink
         /// <param name="kernel">The host's capability kernel.</param>
         /// <param name="supportsOcclusion">Whether this Kerbcast reports a command feed's view as blocked (API 1.2), normally <see cref="KerbcastApiMinor2.Supported"/>; null means it does not.</param>
         /// <param name="onKnowledge">Told on every governed tick how each command centre knows each craft it knows of, and the game time that describes.</param>
+        /// <param name="edges">Each craft's edge, normally Gonogo's <c>craftEdges</c> asked for on each use; with none, no camera is told a time to show.</param>
+        /// <param name="crewCameras">Every kerbal camera, normally <see cref="KerbcastApiMinor6.CrewCameras"/>; read only on a Kerbcast with <see cref="KerbcastApiMinor6.CrewStill"/>.</param>
+        /// <param name="crewAboard">The craft the game has each loaded kerbal in now, by the name their camera carries.</param>
+        /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; null means it can not be told.</param>
+        /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -66,18 +95,38 @@ namespace Gonogo.KerbcastUplink
             Func<bool>? supportsAcceleration = null,
             Action<bool>? onFollowing = null,
             Func<bool>? supportsOcclusion = null,
-            Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null)
+            Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null,
+            Func<ICraftEdges?>? edges = null,
+            Func<IReadOnlyList<Guid>>? loadedCraft = null,
+            Func<double>? warp = null,
+            Func<IKerbcast, IReadOnlyList<CameraView>?>? crewCameras = null,
+            Func<IReadOnlyDictionary<string, CrewPlace>>? crewAboard = null,
+            Func<uint, bool>? onShow = null,
+            Func<string, bool>? inContact = null,
+            Action<IReadOnlyList<RecordEnd>, double>? onRecordEnds = null)
         {
+            _log = log;
+            _onRecordEnds = onRecordEnds;
+            _supports = supports;
+            _shown = new KerbcastShownTime(crewStill: () => supports(KerbcastApiMinor6.CrewStill), crewCameras: crewCameras, crewAboard: crewAboard, onShow: onShow, log: log, inContact: inContact);
+            _edges = edges ?? (() => Query<ICraftEdges>(CraftEdgesCapability.Id));
+            _loadedCraft = loadedCraft ?? (() => Array.Empty<Guid>());
+            _warp = warp ?? (() => 1.0);
             _onFollowing = onFollowing;
             _onKnowledge = onKnowledge;
             _kerbcast = kerbcast;
             _kernel = kernel;
-            _authority = new KerbcastAuthority(kerbcast, supports);
+            _authority = new KerbcastAuthority(kerbcast, supports, () => DrivesShownTime && TellsEveryCamera);
             _model = new KerbcastWorldModel(labels, supports, places, log, onFeedSites, launchSite, activeCraft, bodyMu, supportsAcceleration, supportsOcclusion, onKnowledge, KerbcastApiMinor5.Supported);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
+        private double? _savedLongestDelay;
+        private IReadOnlyDictionary<uint, CameraDelay>? _savedCameraDelays;
+
         public AuthorityState State => _authority.State;
+
+        public double? DelayOf(Guid vessel) => _shown.DelayOf(vessel.ToString());
 
         public void Tick(double nowUt, double realSeconds)
         {
@@ -87,24 +136,87 @@ namespace Gonogo.KerbcastUplink
             var publisher = _authority.Publisher;
             if (state != AuthorityState.Governing || kerbcast == null || publisher == null)
             {
+                _shown.Idle();
                 _onFollowing?.Invoke(false);
                 // A centre that is not being governed is not known to know anything: say so, so no entry outlives its tick.
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
+                _onRecordEnds?.Invoke(_shown.RecordEnds, nowUt);
                 return;
             }
-            _model.Publish(
-                kerbcast,
-                publisher,
-                _authority.Tenure,
-                Query<ILensSites>(LensSitesCapability.Id),
-                Query<ICraftKnowledge>(CraftKnowledgeCapability.Id) as IBulkCraftKnowledge,
-                nowUt,
-                realSeconds,
-                speed);
-            _onFollowing?.Invoke(_model.Following);
+            /* Apart, because a camera told no time is black: what the command feeds
+               know must not cost the part cameras their pictures, and neither may
+               cost the caller its camera list. */
+            Attempt("telling the command feeds what mission control knows", () =>
+            {
+                _model.Publish(
+                    kerbcast,
+                    publisher,
+                    _authority.Tenure,
+                    Query<ILensSites>(LensSitesCapability.Id),
+                    Query<ICraftKnowledge>(CraftKnowledgeCapability.Id) as IBulkCraftKnowledge,
+                    nowUt,
+                    realSeconds,
+                    speed);
+                _onFollowing?.Invoke(_model.Following);
+            });
+            Attempt("telling the cameras which instant to show", () =>
+            {
+                var edges = _edges();
+                if (edges != null && DrivesShownTime)
+                    _shown.Tick(kerbcast, _authority.Tenure, _loadedCraft(), edges.EdgeOf, nowUt, _warp(), realSeconds);
+                else
+                    _shown.ForgetRecordEnds();
+            });
+            _onRecordEnds?.Invoke(_shown.RecordEnds, nowUt);
         }
 
-        public void OnGameLoaded() => _model.OnGameLoaded();
+        /* Logged when it starts failing or fails differently, never on every tick. */
+        private void Attempt(string what, Action work)
+        {
+            try
+            {
+                work();
+                _failures.Remove(what);
+            }
+            catch (Exception ex)
+            {
+                var failure = ex.GetType().Name + ": " + ex.Message;
+                var says = LogText.WithoutFigures(failure);
+                if (_failures.TryGetValue(what, out var last) && last == says)
+                {
+                    return;
+                }
+                _failures[what] = says;
+                _log?.Invoke("[Kerbcast] " + what + " failed, " + failure);
+            }
+        }
+
+        /* Only with an edge to plan from: under WithholdUnordered a camera told no time is black. */
+        private bool DrivesShownTime => _supports(ApiFeature.ShownTime) && _edges() != null;
+
+        /* The lock withholds part and kerbal cameras alike, so with kerbal cameras nobody can list it must withhold neither. */
+        private bool TellsEveryCamera => _kerbcast() is { } kerbcast && _shown.CanTellEveryCamera(kerbcast);
+
+        public double LongestDelay => _shown.LongestDelay;
+
+        public IReadOnlyDictionary<uint, CameraDelay> CameraDelays => _shown.CameraDelays;
+
+        public void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null)
+        {
+            _savedLongestDelay = savedLongestDelay;
+            _savedCameraDelays = savedCameraDelays;
+            _model.OnGameLoaded();
+        }
+
+        public void OnGameStatePostLoad()
+        {
+            _loadCount++;
+            _shown.OnGameLoaded(_savedLongestDelay, Array.Empty<double>(), _savedCameraDelays);
+        }
+
+        private volatile int _loadCount;
+
+        public int LoadCount => _loadCount;
 
         public void SayLaunchCountdown(double remainingSeconds, double lengthSeconds) => _model.SayLaunchCountdown(remainingSeconds, lengthSeconds);
 

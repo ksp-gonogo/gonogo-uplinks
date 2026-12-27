@@ -123,12 +123,14 @@ public class KerbcastAuthorityTests
         var authority = Authority(kc);
 
         authority.Tick(0.0, Light);
+        /* The first tick takes the lock again once it has reserved, which is covered by its own test. */
+        var first = kc.Calls.Count(c => c.StartsWith("TakeLock"));
         authority.Tick(0.4, Light);
         authority.Tick(0.9, Light);
-        Assert.Single(kc.Calls, c => c.StartsWith("TakeLock"));
+        Assert.Equal(first, kc.Calls.Count(c => c.StartsWith("TakeLock")));
 
         authority.Tick(1.0, Light);
-        Assert.Equal(2, kc.Calls.Count(c => c.StartsWith("TakeLock")));
+        Assert.Equal(first + 1, kc.Calls.Count(c => c.StartsWith("TakeLock")));
 
         authority.Tick(1.1, 3.0);
         Assert.Equal(3.0, kc.Command.LightSpeed);
@@ -188,5 +190,19 @@ public class KerbcastAuthorityTests
 
         Assert.Equal(AuthorityState.Absent, authority.Tick(0.0, Light));
         Assert.Null(authority.Publisher);
+    }
+
+    [Fact]
+    public void EveryNewTenureReservesTheLockAgain()
+    {
+        var kc = new RecordingKerbcast();
+        var authority = Authority(kc);
+        authority.Tick(0.0, Light);
+        kc.Command.ChangeScene();
+
+        authority.Tick(2.0, Light);
+        authority.Tick(4.0, Light);
+
+        Assert.Equal(2, kc.Calls.Count(c => c.StartsWith("Reserve")));
     }
 }

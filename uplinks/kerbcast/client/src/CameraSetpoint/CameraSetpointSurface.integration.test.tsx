@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@ksp-gonogo/sitrep-sdk/testing";
 import { DelayRailProvider, Panel, Section } from "@ksp-gonogo/ui-kit";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { renderWithCommandClient } from "../test/commandHarness.js";
 import { CameraSetpointSurface } from "./CameraSetpointSurface.js";
@@ -142,5 +143,68 @@ describe("delayed camera control, end to end", () => {
     expect(
       await screen.findByRole("button", { name: /signal-delay detail/i }),
     ).toBeTruthy();
+  });
+
+  it("staged at 240 s: the aim is sent once, travels, and the wheels keep the dialled target", async () => {
+    let cameraMoved: (yaw: number) => void = () => {};
+    function Host() {
+      const [yaw, setYaw] = useState(0);
+      cameraMoved = setYaw;
+      return (
+        <CameraSetpointSurface
+          cameraId={42}
+          bounds={bounds}
+          initial={{ yaw, pitch: 0, fov: 60 }}
+          mode="staged"
+        />
+      );
+    }
+    const { transport } = renderWithCommandClient(
+      <DelayRailProvider>
+        <Panel
+          sections={
+            <Section full>
+              <Host />
+            </Section>
+          }
+        />
+      </DelayRailProvider>,
+    );
+    act(() => {
+      transport.emit("comms.delay", { oneWaySeconds: 240 });
+    });
+    transport.holdCommands();
+    const yawWheel = () => screen.getByRole("slider", { name: /yaw/i });
+    fireEvent.keyDown(yawWheel(), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: /commit/i }));
+    const pans = () =>
+      transport.sentCommands.filter((c) => c.command === "kerbcast.setPan");
+    expect(pans()).toHaveLength(1);
+
+    act(() => {
+      transport.emit("system.uplink.pending", {
+        pending: transport.sentCommands.map((c) => ({
+          id: c.requestId,
+          clientRequestId: c.requestId,
+          command: c.command,
+          label: c.label,
+          topic: c.topic,
+          vantage: c.vantage,
+          dispatchedAt: 0,
+          oneWaySeconds: 240,
+        })),
+      });
+    });
+    expect(
+      await screen.findByRole("button", { name: /signal-delay detail/i }),
+    ).toBeTruthy();
+
+    // The camera state still reads the aim it had when the commit left.
+    act(() => cameraMoved(0));
+    expect(yawWheel().getAttribute("aria-valuenow")).toBe("1");
+    // Nor does a later reading of the camera move the wheels.
+    act(() => cameraMoved(30));
+    expect(yawWheel().getAttribute("aria-valuenow")).toBe("1");
+    expect(pans()).toHaveLength(1);
   });
 });

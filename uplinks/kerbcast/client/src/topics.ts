@@ -38,6 +38,8 @@ import {
 import type {
   KerbcastCameraEntry,
   KerbcastCraftKnowledgeEntry,
+  KerbcastFlownCraft,
+  KerbcastRecordEnd,
 } from "./__generated__/contract.js";
 import {
   GENERATED_ENUM_MEMBERS,
@@ -67,6 +69,20 @@ export const KERBCAST_CAMERAS_TOPIC = "kerbcast.cameras";
 export const KERBCAST_CRAFT_KNOWLEDGE_TOPIC = "kerbcast.craftKnowledge";
 
 /**
+ * The craft being flown now and its camera ids, ahead of the signal delay. Its
+ * value must match `KerbcastManifest.FlownCraftTopic` in
+ * ../mod/KerbcastManifest.cs: `topics.test.ts` asserts that.
+ */
+export const KERBCAST_FLOWN_CRAFT_TOPIC = "kerbcast.flownCraft";
+
+/**
+ * The cameras whose record has nothing newer coming from its craft. Its value
+ * must match `KerbcastManifest.RecordEndsTopic` in ../mod/KerbcastManifest.cs:
+ * `topics.test.ts` asserts that.
+ */
+export const KERBCAST_RECORD_ENDS_TOPIC = "kerbcast.recordEnds";
+
+/**
  * The prefix of the per-camera Topics, `kerbcast.lens.<flightId>`, which carry one
  * camera on another craft at the delay of the place it stands. Its value must
  * match `KerbcastLensSites.Prefix` in ../../mod/KerbcastLensSites.cs:
@@ -78,13 +94,17 @@ declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kerbcast.available": boolean;
     "kerbcast.cameras": KerbcastCameraEntry[];
+    "kerbcast.flownCraft": KerbcastFlownCraft;
     "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
+    "kerbcast.recordEnds": KerbcastRecordEnd[];
   }
 }
 
 registerUplinkTopic(KERBCAST_AVAILABLE_TOPIC);
 registerUplinkTopic(KERBCAST_CAMERAS_TOPIC);
 registerUplinkTopic(KERBCAST_CRAFT_KNOWLEDGE_TOPIC);
+registerUplinkTopic(KERBCAST_FLOWN_CRAFT_TOPIC);
+registerUplinkTopic(KERBCAST_RECORD_ENDS_TOPIC);
 registerDynamicTopicPrefix(CAMERA_TOPIC_PREFIX);
 
 // The runtime half. The SDK's own generated unit map knows nothing about
@@ -108,6 +128,22 @@ registerTopicUnits(
   GENERATED_TOPIC_SHAPES[KERBCAST_CRAFT_KNOWLEDGE_TOPIC] ?? {},
   GENERATED_TOPIC_STATICS[KERBCAST_CRAFT_KNOWLEDGE_TOPIC] ?? [],
   GENERATED_TOPIC_ENUMS[KERBCAST_CRAFT_KNOWLEDGE_TOPIC] ?? {},
+);
+
+registerTopicUnits(
+  KERBCAST_FLOWN_CRAFT_TOPIC,
+  GENERATED_TOPIC_UNITS[KERBCAST_FLOWN_CRAFT_TOPIC] ?? {},
+  GENERATED_TOPIC_SHAPES[KERBCAST_FLOWN_CRAFT_TOPIC] ?? {},
+  GENERATED_TOPIC_STATICS[KERBCAST_FLOWN_CRAFT_TOPIC] ?? [],
+  GENERATED_TOPIC_ENUMS[KERBCAST_FLOWN_CRAFT_TOPIC] ?? {},
+);
+
+registerTopicUnits(
+  KERBCAST_RECORD_ENDS_TOPIC,
+  GENERATED_TOPIC_UNITS[KERBCAST_RECORD_ENDS_TOPIC] ?? {},
+  GENERATED_TOPIC_SHAPES[KERBCAST_RECORD_ENDS_TOPIC] ?? {},
+  GENERATED_TOPIC_STATICS[KERBCAST_RECORD_ENDS_TOPIC] ?? [],
+  GENERATED_TOPIC_ENUMS[KERBCAST_RECORD_ENDS_TOPIC] ?? {},
 );
 
 for (const [enumName, members] of Object.entries(GENERATED_ENUM_MEMBERS)) {
@@ -142,4 +178,7 @@ export type _ResolvesKerbcastCraftKnowledge = Expect<
     TopicPayload<"kerbcast.craftKnowledge">,
     KerbcastCraftKnowledgeEntry[]
   >
+>;
+export type _ResolvesKerbcastRecordEnds = Expect<
+  Equal<TopicPayload<"kerbcast.recordEnds">, KerbcastRecordEnd[]>
 >;

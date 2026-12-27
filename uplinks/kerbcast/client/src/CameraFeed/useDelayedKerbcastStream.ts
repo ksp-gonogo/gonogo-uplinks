@@ -9,9 +9,12 @@ import type { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useGroundFeedClock } from "./groundFeedClock.js";
 import { useCaptureClockHealth } from "./useCaptureClockHealth.js";
+import { useRestartGeneration } from "./useRestartGeneration.js";
 import { useSourceGeneration } from "./useSourceGeneration.js";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { type CameraSite, isDark, useCameraSite } from "./cameraSite.js";
+import { releaseHistoryWith, useFrameReleased } from "./historyFrame.js";
+import { continuingClock } from "./continuingClock.js";
 import { useFrameWitness } from "./unheardCameras.js";
 import {
   type DelayedPlayoutResult,
@@ -92,8 +95,46 @@ function getStatusSnapshot(flightId: number): DelayedPlayoutResult {
 
 const NO_FLIGHT_STATUS: DelayedPlayoutResult = { kind: "raw", stream: null };
 
-/* What a feed shows while its camera's clock cannot date its frames, one object so the published status only changes when the state does. */
-const CLOCK_DISTRUSTED: DelayedPlayoutResult = { kind: "connecting" };
+/* What a feed shows while it has no frame it may show, one object so the published status only changes when the state does. */
+const NOTHING_TO_SHOW: DelayedPlayoutResult = { kind: "connecting" };
+
+/**
+ * Whether the picture this screen holds of a camera is newer than the instant
+ * the screen shows, or cannot be dated at all, so it must not be shown yet.
+ * Used by {@link useDelayedKerbcastStream} for every feed and by the crew face,
+ * which draws the kerbal's initial meanwhile.
+ *
+ * Frames can be decoded before the signal delay or their stamps are known, and
+ * the camera's stream keeps the last one on show. A stamped camera is therefore
+ * awaited until a stamped frame is released, and one with no stamps until its
+ * capture clock is known. Never true with no telemetry clock, or with a known
+ * delay of zero.
+ */
+export function usePictureAwaited(
+  flightId: number | null,
+  view: DelayClockLike | undefined,
+  stamped: boolean,
+  captureUt: number | null | undefined,
+): boolean {
+  const released = useFrameReleased(flightId);
+  const subscribe = useCallback(
+    (onChange: () => void) => view?.onFrame(onChange) ?? (() => {}),
+    [view],
+  );
+  const undelayed = useSyncExternalStore(subscribe, () => isUndelayed(view));
+  if (flightId === null || undelayed) return false;
+  return stamped ? !released : captureUt == null;
+}
+
+/* A clock that has heard nothing yet reads as a delay of zero, but has no instant to show. */
+function isUndelayed(view: DelayClockLike | undefined): boolean {
+  if (!view) return true;
+  const { snapshot } = view as { snapshot?: () => { delaySeconds: number } };
+  return (
+    Number.isFinite(view.confirmedEdgeUt()) &&
+    (snapshot?.call(view).delaySeconds ?? 0) <= 0
+  );
+}
 
 /**
  * Reactive read of the delayed-playout status published by
@@ -133,12 +174,12 @@ export function useDelayedPlaybackStatus(
  * UT: so a media frame and a telemetry sample stamped the same UT surface on
  * the same clock crossing.
  *
- * Passthrough (byte-for-byte live, unchanged) in two cases, both by feeding
- * `useDelayedPlayout` no delay config:
- *   - no `TelemetryProvider` in the tree (`view === undefined`), the LAN case;
- *   - no capture clock yet (`captureUt == null`, old kerbcast plugin/sidecar,
- *     or before the first ~1Hz sample), so we never hold video without knowing
- *     when it was captured.
+ * Passthrough (byte-for-byte live, unchanged) by feeding `useDelayedPlayout`
+ * no delay config, with no `TelemetryProvider` in the tree
+ * (`view === undefined`), the LAN case, or with a known delay of zero and no
+ * capture clock. Under a delay, or before the delay is known, a feed that
+ * cannot be dated is connecting instead, and so is one whose picture is newer
+ * than the instant shown (see {@link usePictureAwaited}).
  *
  * When both are present, each arriving frame is dated and released against
  * `confirmedEdgeUt()`. A sidecar that sends per-frame stamps dates each frame
@@ -175,21 +216,23 @@ export function useDelayedKerbcastStream(
   // the real `ViewClock` satisfies it (see that class's own doc).
   const sharedView = useViewClockOptional() as DelayClockLike | undefined;
   const site = useCameraSite(flightId);
-  // A ground camera releases against its own site's clock, a camera on another
-  // craft against its lens Topic's, and any other against the shared one.
-  const view = useGroundFeedClock() ?? clockFor(site, sharedView);
+  // A ground camera releases against its own site's clock. A craft's camera
+  // keeps one clock across switches, so nothing held against it is rebuilt.
+  const groundView = useGroundFeedClock();
+  const view = groundView ?? continuingClock(flightId, sharedView, site);
   // A camera on another craft is held, never shown live, while nothing is
   // arriving from its site. A camera whose craft is not yet known waits too,
   // whenever a stream is mounted to tell it.
   const held =
     isDark(site) || (site.kind === "pending" && sharedView !== undefined);
   const { captureUt, epoch, warpRate } = useKerbcastClock();
+  const restartGeneration = useRestartGeneration(flightId);
   const sourceGeneration = useSourceGeneration(
     flightId,
     useKerbcastCameras(),
     captureUt,
     epoch,
-  );
+  ) + restartGeneration;
 
   // Latch each ~1Hz clock sample with the wall-clock instant we saw it, so the
   // per-frame `liveCaptureUt` can interpolate forward between samples. Kept in
@@ -245,6 +288,12 @@ export function useDelayedKerbcastStream(
   clockFactsRef.current = clock.facts;
   const clockFacts = useCallback(() => clockFactsRef.current(), []);
 
+  const stamped = frameStamps !== undefined;
+  useEffect(() => {
+    if (flightId === null || !view || !stamped) return;
+    return releaseHistoryWith(flightId, view, sharedView);
+  }, [flightId, view, sharedView, stamped]);
+
   const result = useDelayedPlayout(
     held ? null : raw,
     view && (frameStamps !== undefined || captureUt != null)
@@ -259,8 +308,11 @@ export function useDelayedKerbcastStream(
         }
       : undefined,
   );
+  const awaited = usePictureAwaited(flightId, view, stamped, captureUt);
   const shown: DelayedPlayoutResult =
-    clock.stale && result.kind === "delayed" ? CLOCK_DISTRUSTED : result;
+    (awaited && result.kind !== "unavailable") || (clock.stale && result.kind === "delayed")
+      ? NOTHING_TO_SHOW
+      : result;
 
   useEffect(() => {
     if (flightId !== null) publishStatus(flightId, shown);
@@ -269,18 +321,4 @@ export function useDelayedKerbcastStream(
   if (held) return null;
   if (shown.kind === "raw" || shown.kind === "delayed") return shown.stream;
   return null;
-}
-
-/**
- * The clock a camera's frames are released against: the shared view clock for
- * a camera on the craft being flown (or with no stream mounted, where the
- * picture passes straight through), and the camera's own Topic's clock for one
- * standing elsewhere. A camera elsewhere never falls back to the shared clock,
- * which would delay it as the craft being flown.
- */
-function clockFor(
-  site: CameraSite,
-  shared: DelayClockLike | undefined,
-): DelayClockLike | undefined {
-  return site.kind === "elsewhere" ? site.clock : shared;
 }

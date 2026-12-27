@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -54,6 +55,8 @@ namespace Gonogo.KerbcastUplink
         public const string AvailableTopic = KerbcastManifest.AvailableTopic;
         public const string CamerasTopic = KerbcastManifest.CamerasTopic;
         public const string CraftKnowledgeTopic = KerbcastManifest.CraftKnowledgeTopic;
+        public const string FlownCraftTopic = KerbcastManifest.FlownCraftTopic;
+        public const string RecordEndsTopic = KerbcastManifest.RecordEndsTopic;
         public const string SetFieldOfViewCommand = KerbcastManifest.SetFieldOfViewCommand;
         public const string SetPanCommand = KerbcastManifest.SetPanCommand;
 
@@ -79,6 +82,9 @@ namespace Gonogo.KerbcastUplink
         private IDynamicChannelSource? _lensSource;
         private IChannelPublisher? _cameras;
         private IChannelPublisher? _craftKnowledge;
+        private IChannelPublisher? _flownCraft;
+        private IChannelPublisher? _recordEnds;
+        private readonly KerbcastRecordEndFeed _recordEndFeed = new KerbcastRecordEndFeed();
         private readonly KerbcastCraftKnowledgeFeed _craftKnowledgeFeed = new KerbcastCraftKnowledgeFeed();
         private readonly KerbcastModSettings _modSettings;
 
@@ -159,7 +165,7 @@ namespace Gonogo.KerbcastUplink
             _lensSource = RegisterLensNamespace(host);
 
             var binding = KerbcastBinding.Bind(
-                KerbcastBinding.IsKerbcastLoaded(), () => new KerbcastApiAdapter());
+                KerbcastBinding.IsKerbcastLoaded(), ReadApiMinor, () => new KerbcastApiAdapter());
             if (binding.Api == null)
             {
                 GoInert(host, binding.Reason ?? "kerbcast unavailable");
@@ -167,12 +173,17 @@ namespace Gonogo.KerbcastUplink
             }
             _kerbcast = binding.Api;
             _host = host;
-            _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge);
+            _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge,
+                cameraId => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + KerbcastLensSites.KeyFor(cameraId)), PublishRecordEnds);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
+            GameEvents.onGameStatePostLoad.Add(OnGameStatePostLoad);
+            GameEvents.onGameStateSave.Add(OnGameStateSave);
 
             host.AddChannelSource(AvailableTopic, _ => true);
             _cameras = host.Publisher(CamerasTopic);
             _craftKnowledge = host.Publisher(CraftKnowledgeTopic);
+            _flownCraft = host.Publisher(FlownCraftTopic);
+            _recordEnds = host.Publisher(RecordEndsTopic);
 
             // The UNGATED AddSampledSource overload, deliberately. The gated
             // overload skips the capture when nobody is subscribed to the
@@ -195,7 +206,10 @@ namespace Gonogo.KerbcastUplink
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge) =>
+        private static int ReadApiMinor() => Kerbcast.Api.KerbcastApi.ApiMinor;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds) =>
             new KerbcastGovernor(
                 () => Kerbcast.Api.KerbcastApi.Instance,
                 Kerbcast.Api.KerbcastApi.Supports,
@@ -210,7 +224,60 @@ namespace Gonogo.KerbcastUplink
                 KerbcastApiMinor1.Supported,
                 onFollowing,
                 KerbcastApiMinor2.Supported,
-                onKnowledge);
+                onKnowledge,
+                loadedCraft: ReadLoadedCraft,
+                warp: ReadWarp,
+                crewAboard: ReadCrewAboard,
+                onShow: onShow,
+                inContact: ReadInContact,
+                onRecordEnds: onRecordEnds);
+
+        /* With no comms network a vessel has no connection to ask, and everything it sends arrives. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool ReadInContact(string vesselId)
+        {
+            var loaded = FlightGlobals.VesselsLoaded;
+            if (loaded == null || !Guid.TryParse(vesselId, out var id)) return false;
+            foreach (var vessel in loaded)
+                if (vessel != null && vessel.id == id)
+                    return vessel.Connection == null || vessel.Connection.IsConnected;
+            return false;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IReadOnlyList<Guid> ReadLoadedCraft()
+        {
+            var loaded = FlightGlobals.VesselsLoaded;
+            if (loaded == null) return Array.Empty<Guid>();
+            var ids = new List<Guid>(loaded.Count);
+            foreach (var vessel in loaded)
+                if (vessel != null) ids.Add(vessel.id);
+            return ids;
+        }
+
+        /* Keyed as Kerbcast names a kerbal camera: the display name, or the roster name where there is none. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IReadOnlyDictionary<string, CrewPlace> ReadCrewAboard()
+        {
+            var aboard = new Dictionary<string, CrewPlace>();
+            var loaded = FlightGlobals.VesselsLoaded;
+            if (loaded == null) return aboard;
+            foreach (var vessel in loaded)
+            {
+                if (vessel == null) continue;
+                foreach (var kerbal in vessel.GetVesselCrew())
+                {
+                    if (kerbal == null) continue;
+                    var name = string.IsNullOrEmpty(kerbal.displayName) ? kerbal.name : kerbal.displayName;
+                    if (!string.IsNullOrEmpty(name) && !aboard.ContainsKey(name))
+                        aboard[name] = new CrewPlace(vessel.id, vessel.isEVA);
+                }
+            }
+            return aboard;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static double ReadWarp() => TimeWarp.CurrentRate;
 
         /**
          * A command feed that follows a craft aims at the place the host's craft knowledge
@@ -250,6 +317,15 @@ namespace Gonogo.KerbcastUplink
             if (entries != null)
             {
                 _craftKnowledge?.Publish(entries, ut);
+            }
+        }
+
+        private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut)
+        {
+            var entries = _recordEndFeed.Next(ends);
+            if (entries != null)
+            {
+                _recordEnds?.Publish(entries, ut);
             }
         }
 
@@ -405,10 +481,34 @@ namespace Gonogo.KerbcastUplink
             return vessel == null ? (uint?)null : vessel.persistentId;
         }
 
-        /// <summary>Forgets the craft knowledge already sent, so the next tick publishes it again.</summary>
-        public void OnTimelineReset(bool saveChanged) => _craftKnowledgeFeed.Reset();
+        /// <summary>Forgets the craft knowledge and record ends already sent, so the next tick publishes them again.</summary>
+        public void OnTimelineReset(bool saveChanged)
+        {
+            _craftKnowledgeFeed.Reset();
+            _recordEndFeed.Reset();
+        }
 
-        private void OnGameStateLoad(ConfigNode node) => _governor?.OnGameLoaded();
+        /* The camera history a save keeps is only what was asked for when it was made, so the
+           longest delay rides in the save and is asked for again before the next save. */
+        private void OnGameStateLoad(ConfigNode node)
+        {
+            var saved = node?.GetNode(KeptHistoryRecord.NodeName);
+            _governor?.OnGameStateLoad(
+                KeptHistoryRecord.Read(saved?.GetValue(KeptHistoryRecord.LongestDelayKey)),
+                KeptHistoryRecord.ReadCameras(saved?.GetValues(KeptHistoryRecord.CameraKey)));
+        }
+
+        private void OnGameStatePostLoad(ConfigNode node) => _governor?.OnGameStatePostLoad();
+
+        private void OnGameStateSave(ConfigNode node)
+        {
+            if (_governor == null || node == null) return;
+            node.RemoveNodes(KeptHistoryRecord.NodeName);
+            var saved = node.AddNode(KeptHistoryRecord.NodeName);
+            saved.AddValue(KeptHistoryRecord.LongestDelayKey, KeptHistoryRecord.Write(_governor.LongestDelay));
+            foreach (var camera in _governor.CameraDelays)
+                saved.AddValue(KeptHistoryRecord.CameraKey, KeptHistoryRecord.WriteCamera(camera.Key, camera.Value));
+        }
 
         /// <summary>
         /// Declares the namespace the lens commands name as Subject, which also
@@ -445,7 +545,13 @@ namespace Gonogo.KerbcastUplink
             host.AddChannelSource(AvailableTopic, _ => false);
             host.AddChannelSource(CamerasTopic, _ => new List<object>());
             host.AddChannelSource(CraftKnowledgeTopic, _ => new List<object>());
+            host.AddChannelSource(FlownCraftTopic, _ => FlownCraft(null, new List<object?>()));
+            host.AddChannelSource(RecordEndsTopic, _ => new List<object>());
         }
+
+        /* The wire shape of KerbcastFlownCraft. */
+        private Dictionary<string, object?> FlownCraft(string? vesselId, List<object?> cameraIds, double? delaySeconds = null) =>
+            new Dictionary<string, object?> { ["vesselId"] = vesselId, ["cameraIds"] = cameraIds, ["delaySeconds"] = delaySeconds, ["loadCount"] = _governor?.LoadCount ?? 0 };
 
         /// <summary>
         /// MAIN-THREAD capture: reads kerbcast's live camera views and the stock
@@ -513,6 +619,7 @@ namespace Gonogo.KerbcastUplink
                 // the same trap RaLinkDown documents for comms.
                 Volatile.Write(ref _cameraCount, 0);
                 capture.Entries = new List<object?>();
+                capture.FlownCraft = FlownCraft(null, new List<object?>());
                 return capture;
             }
 
@@ -525,7 +632,7 @@ namespace Gonogo.KerbcastUplink
             _lensSites.Replace(loaded);
 
             var vesselId = "vessel:" + reported.Value;
-            capture.Lens = ReadWatchedLenses(loaded, vesselId);
+            capture.Lens = ReadWatchedLenses(loaded);
             var views = kerbcast.CamerasFor(reported.Value);
             var entries = new List<object?>(views.Count);
 
@@ -537,15 +644,16 @@ namespace Gonogo.KerbcastUplink
 
             Volatile.Write(ref _cameraCount, entries.Count);
             capture.Entries = entries;
+            capture.FlownCraft = FlownCraft(vesselId, views.Where(v => v.FlightId.HasValue).Select(v => (object?)(long)v.FlightId!.Value).ToList(), _governor?.DelayOf(reported.Value));
             return capture;
         }
 
         /// <summary>
-        /// The reading of every camera off the craft being flown that a client
+        /// The reading of every camera on a loaded craft that a client
         /// watches, keyed by its lens key. Cameras nobody watches are not built.
         /// </summary>
         private List<KeyValuePair<string, Dictionary<string, object?>>> ReadWatchedLenses(
-            IEnumerable<KeyValuePair<string, IReadOnlyList<KerbcastView>>> loaded, string activeVesselId)
+            IEnumerable<KeyValuePair<string, IReadOnlyList<KerbcastView>>> loaded)
         {
             var lenses = new List<KeyValuePair<string, Dictionary<string, object?>>>();
             var host = _host;
@@ -553,26 +661,11 @@ namespace Gonogo.KerbcastUplink
             {
                 return lenses;
             }
-            foreach (var craft in loaded)
+            foreach (var (key, craftId, view) in KerbcastLensSites.Watched(
+                loaded, key => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + key)))
             {
-                if (craft.Key == activeVesselId)
-                {
-                    continue;
-                }
-                foreach (var view in craft.Value)
-                {
-                    if (view.FlightId is not uint id)
-                    {
-                        continue;
-                    }
-                    var key = KerbcastLensSites.KeyFor(id);
-                    if (!host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + key))
-                    {
-                        continue;
-                    }
-                    lenses.Add(new KeyValuePair<string, Dictionary<string, object?>>(
-                        key, KerbcastCameraEntryBuilder.Build(view, DockingCameraFacts.FromView(view), craft.Key)));
-                }
+                lenses.Add(new KeyValuePair<string, Dictionary<string, object?>>(
+                    key, KerbcastCameraEntryBuilder.Build(view, DockingCameraFacts.FromView(view), craftId)));
             }
             return lenses;
         }
@@ -680,6 +773,7 @@ namespace Gonogo.KerbcastUplink
                 return;
             }
             _cameras?.Publish(capture.Entries, capture.Ut);
+            _flownCraft?.Publish(capture.FlownCraft, capture.Ut);
 
             if (capture.Lens == null || _lensSource == null)
             {
@@ -819,6 +913,7 @@ namespace Gonogo.KerbcastUplink
         {
             public double Ut;
             public List<object?>? Entries;
+            public Dictionary<string, object?>? FlownCraft;
             public List<KeyValuePair<string, Dictionary<string, object?>>>? Lens;
         }
 

@@ -15,7 +15,8 @@ namespace Gonogo.KerbcastUplink
     {
         /// <summary>
         /// False is kerbcast's own refusal, and it refuses when the camera id
-        /// does not resolve, so <c>NotFound</c> is honest for it.
+        /// does not resolve or the camera is one kept after its part ended, so
+        /// <c>NotFound</c> is honest for it.
         ///
         /// <para>Null is the call never having been made (it threw), which is a
         /// fact about a different thing: answering <c>NotFound</c> would tell the

@@ -117,10 +117,20 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     knowledge: "text",
     lastKnownUt: "ut",
   },
+  "KerbcastFlownCraft": {
+    cameraIds: "id",
+    delaySeconds: "s",
+    loadCount: "count",
+    vesselId: "id",
+  },
   "KerbcastLaunchCountdownArgs": {
     lengthSeconds: "s",
     remainingSeconds: "s",
     running: "flag",
+  },
+  "KerbcastRecordEnd": {
+    endUt: "ut",
+    flightId: "id",
   },
   "KerbcastSetCommandAimArgs": {
     cameraId: "id",
@@ -172,6 +182,16 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
     craftId: "id",
     knowledge: "text",
     lastKnownUt: "ut",
+  },
+  "kerbcast.flownCraft": {
+    cameraIds: "id",
+    delaySeconds: "s",
+    loadCount: "count",
+    vesselId: "id",
+  },
+  "kerbcast.recordEnds": {
+    endUt: "ut",
+    flightId: "id",
   },
 };
 

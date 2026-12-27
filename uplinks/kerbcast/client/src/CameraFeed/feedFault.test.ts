@@ -3,6 +3,7 @@ import {
   drawsStatic,
   type FeedFacts,
   feedFault,
+  hasLabel,
   NO_DECODER_LABEL,
   unreachableLabel,
 } from "./feedFault.js";
@@ -17,14 +18,23 @@ const playing: FeedFacts = {
   status: "connected",
   telemetryHeard: true,
   cameraListed: true,
+  awaitingFirstPicture: false,
   cameraLost: false,
+  cameraDestroyed: false,
   endHeld: false,
   videoArriving: true,
   videoAbsentSeconds: null,
   delaySeconds: 0,
   delayWindowOpen: false,
+  movedCamera: false,
+  gamePaused: false,
   clockHeard: true,
   telemetryLateSeconds: 0,
+  undrawn: null,
+  heldSeconds: null,
+  craftHeard: null,
+  waitingLong: false,
+  firstPictureAwaited: false,
 };
 
 const label = (facts: Partial<FeedFacts>) =>
@@ -41,6 +51,16 @@ describe("feedFault", () => {
       label: "SIGNAL: NO LINK",
       tone: "nogo",
     });
+  });
+
+  it("names nothing while a camera just selected waits for its first picture", () => {
+    expect(label({ picture: "none", awaitingFirstPicture: true })).toBeNull();
+    expect(label({ picture: "none", awaitingFirstPicture: true, cameraListed: false })).toBe(
+      "NO CAMERA",
+    );
+    expect(label({ picture: "none", awaitingFirstPicture: true, status: "reconnecting" })).toBe(
+      "NETWORK: RECONNECTING",
+    );
   });
 
   it("names the craft for a camera with no power", () => {
@@ -114,6 +134,18 @@ describe("feedFault", () => {
     expect(label({ ...stopped, videoAbsentSeconds: 29 })).toBe("VIDEO STALLED");
     expect(label({ ...stopped, videoAbsentSeconds: null })).toBe("VIDEO STALLED");
     expect(label({ ...stopped, videoAbsentSeconds: 30 })).toBe("KERBCAST: NOT SENDING VIDEO");
+  });
+
+  it("names nothing for a picture that stops on a paused game", () => {
+    const paused = { picture: "stalled", gamePaused: true } as const;
+    const stopped = { ...paused, videoArriving: false, videoAbsentSeconds: 40 };
+    expect(label(paused)).toBeNull();
+    expect(label(stopped)).toBeNull();
+    /* Kerbcast's clock stands still with the game, so it stops being heard. */
+    expect(label({ ...stopped, clockHeard: false })).toBeNull();
+    expect(label({ ...stopped, clockHeard: false, status: "disconnected" })).toBe(
+      "NETWORK: CONNECTING",
+    );
   });
 
   it("reports late telemetry for a stopped picture whose video still arrives", () => {
@@ -215,6 +247,21 @@ describe("drawsStatic", () => {
       expect(drawsStatic(fault)).toBe(true);
     });
 
+    it("reads LOST once the delay has shown the camera's part destroyed", () => {
+      const fault = feedFault({ ...playing, cameraLost: true, cameraDestroyed: true, linkLost: true });
+      expect(fault).toEqual({ side: "camera", label: "LOST", tone: "nogo" });
+    });
+
+    it("reads LOST when the record shows the part's end and Kerbcast reported the part destroyed", () => {
+      const fault = feedFault({ ...playing, undrawn: "part-ended", cameraDestroyed: true });
+      expect(fault).toEqual({ side: "camera", label: "LOST", tone: "nogo" });
+    });
+
+    it("reads NO SIGNAL when the record shows the part's end with nothing saying it was destroyed, as when its craft unloads", () => {
+      const fault = feedFault({ ...playing, undrawn: "part-ended" });
+      expect(fault).toEqual({ side: "signal", label: "NO SIGNAL", tone: "nogo" });
+    });
+
     it("says nothing of an end that is still held while the picture plays", () => {
       expect(label({ endHeld: true })).toBeNull();
     });
@@ -233,5 +280,59 @@ describe("drawsStatic", () => {
         "NO SIGNAL",
       );
     });
+  });
+});
+
+describe("a picture drawn from the record", () => {
+  it("gives every reason the record cannot draw one message, over a black picture", () => {
+    for (const undrawn of ["no-record", "near-terrain", "in-atmosphere", "no-light-speed"] as const) {
+      const fault = feedFault({ ...playing, undrawn, waitingLong: true });
+      expect(fault?.label).toBe("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED");
+      expect(fault?.black).toBe(true);
+      expect(drawsStatic(fault)).toBe(false);
+    }
+  });
+
+  it("calls a destroyed part's camera lost, and one not yet fitted not fitted", () => {
+    expect(label({ undrawn: "part-ended", cameraDestroyed: true })).toBe("LOST");
+    expect(label({ undrawn: "part-absent", waitingLong: true })).toBe("PART NOT FITTED");
+  });
+
+  it("covers a camera being rebuilt with static and no words, then names the wait after 5 s", () => {
+    const fresh = feedFault({ ...playing, undrawn: "withheld" });
+    expect(fresh?.rebuilding).toBe(true);
+    expect(fresh?.black).toBeUndefined();
+    expect(hasLabel(fresh)).toBe(false);
+    const long = feedFault({ ...playing, undrawn: "withheld", craftHeard: true, waitingLong: true });
+    expect(long?.label).toBe("CAMERA: WAITING");
+    expect(long?.rebuilding).toBe(true);
+  });
+
+  it("holds the picture with no words while the ground loads, then gives the record's message after 5 s", () => {
+    const fresh = feedFault({ ...playing, undrawn: "near-terrain" });
+    expect(fresh?.loading).toBe(true);
+    expect(fresh?.black).toBeUndefined();
+    expect(fresh?.rebuilding).toBeUndefined();
+    expect(hasLabel(fresh)).toBe(false);
+    expect(drawsStatic(fresh)).toBe(false);
+    const long = feedFault({ ...playing, undrawn: "near-terrain", waitingLong: true });
+    expect(long?.label).toBe("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED");
+    expect(long?.black).toBe(true);
+    expect(long?.loading).toBeUndefined();
+  });
+
+  it("says NO SIGNAL for a camera withheld on a craft home has never heard from", () => {
+    const fault = feedFault({ ...playing, undrawn: "withheld", craftHeard: false });
+    expect(fault?.label).toBe("NO SIGNAL");
+    expect(drawsStatic(fault)).toBe(true);
+  });
+
+  it("gives a held picture its age, in seconds then minutes", () => {
+    expect(label({ heldSeconds: 42 })).toBe("PICTURE HELD: 42s OLD");
+    expect(label({ heldSeconds: 250 })).toBe("PICTURE HELD: 4min OLD");
+  });
+
+  it("puts the in-game link before the record", () => {
+    expect(label({ linkLost: true, undrawn: "no-record" })).toBe("SIGNAL: NO LINK");
   });
 });

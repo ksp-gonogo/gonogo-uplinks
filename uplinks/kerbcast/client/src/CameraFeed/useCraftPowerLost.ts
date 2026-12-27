@@ -3,6 +3,14 @@ import { CameraKind, type CameraState } from "@ksp-gonogo/kerbcast";
 
 const ELECTRIC_CHARGE = "ElectricCharge";
 
+/** Whether a camera's craft has no power, and the game instant of the reading that says it has some. */
+export interface CraftPower {
+  lost: boolean;
+  poweredUt: number | undefined;
+}
+
+const NOT_KNOWN: CraftPower = { lost: false, poweredUt: undefined };
+
 /**
  * Whether the part camera `camera` has no power: it is a camera on the active
  * vessel and that vessel's Electric Charge reads empty. False for a command
@@ -11,14 +19,17 @@ const ELECTRIC_CHARGE = "ElectricCharge";
  * reading is not an empty battery. Used by {@link CameraFeed} to cover the
  * picture of a camera that cannot be running.
  */
-export function useCraftPowerLost(camera: CameraState | undefined): boolean {
+export function useCraftPowerLost(camera: CameraState | undefined): CraftPower {
   const identity = observedValue(useTelemetry("vessel.identity"));
-  const resources = observedValue(useTelemetry("vessel.resources"));
+  const reading = useTelemetry("vessel.resources");
+  const resources = observedValue(reading);
   if (!camera || camera.kind === CameraKind.Command || camera.kind === CameraKind.Kerbal) {
-    return false;
+    return NOT_KNOWN;
   }
-  if (!identity || identity.name !== camera.vesselName) return false;
+  if (!identity || identity.name !== camera.vesselName) return NOT_KNOWN;
   const charge = resources?.resources?.[ELECTRIC_CHARGE];
-  if (!charge) return false;
-  return charge.current.magnitude <= 0;
+  if (!charge || reading.state !== "observed") return NOT_KNOWN;
+  return charge.current.magnitude <= 0
+    ? { lost: true, poweredUt: undefined }
+    : { lost: false, poweredUt: reading.atUt.magnitude };
 }

@@ -117,7 +117,9 @@ namespace Gonogo.KerbcastUplink
         /// type or member that moved surfaces here as a reason, not as a crash
         /// the first time a tick reaches for it.
         /// </summary>
-        public static KerbcastBinding Bind(bool kerbcastLoaded, Func<IKerbcastApi> create)
+        public const int RequiredApiMinor = 6;
+
+        public static KerbcastBinding Bind(bool kerbcastLoaded, Func<int> apiMinor, Func<IKerbcastApi> create)
         {
             if (!kerbcastLoaded)
             {
@@ -125,6 +127,11 @@ namespace Gonogo.KerbcastUplink
             }
             try
             {
+                if (apiMinor() < RequiredApiMinor)
+                {
+                    return new KerbcastBinding(null,
+                        "Kerbcast 1.14.0 or newer is required");
+                }
                 return new KerbcastBinding(create(), null);
             }
             catch (Exception e) when (e is TypeLoadException or MissingMemberException or System.IO.FileLoadException or System.IO.FileNotFoundException or TypeInitializationException)

@@ -20,6 +20,8 @@ import {
   KERBCAST_AVAILABLE_TOPIC,
   KERBCAST_CAMERAS_TOPIC,
   KERBCAST_CRAFT_KNOWLEDGE_TOPIC,
+  KERBCAST_FLOWN_CRAFT_TOPIC,
+  KERBCAST_RECORD_ENDS_TOPIC,
 } from "./topics.js";
 
 // src -> client -> uplinks/kerbcast, where `mod/` holds the C# these Topic
@@ -146,5 +148,23 @@ describe("kerbcast.craftKnowledge Topic", () => {
     });
     expect(result.current?.[0]?.lastKnownUt).toMatchObject({ magnitude: 40 });
     expect(result.current?.[0]?.knowledge).toBe("modelled");
+  });
+});
+
+describe("kerbcast.flownCraft Topic", () => {
+  it("registers the same string the C# Uplink declares", () => {
+    const src = readFileSync(join(MOD_ROOT, "KerbcastManifest.cs"), "utf8");
+    const m = src.match(/const\s+string\s+FlownCraftTopic\s*=\s*"([^"]+)"/);
+    expect(m?.[1]).toBe(KERBCAST_FLOWN_CRAFT_TOPIC);
+    expect(isTopicId(KERBCAST_FLOWN_CRAFT_TOPIC)).toBe(true);
+  });
+});
+
+describe("kerbcast.recordEnds Topic", () => {
+  it("registers the same string the C# Uplink declares", () => {
+    const src = readFileSync(join(MOD_ROOT, "KerbcastManifest.cs"), "utf8");
+    expect(src).toContain(
+      `const string RecordEndsTopic = "${KERBCAST_RECORD_ENDS_TOPIC}"`,
+    );
   });
 });

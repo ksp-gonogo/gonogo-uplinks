@@ -40,7 +40,7 @@ export function CameraFeedConfigPanel({
       <Button
         variant="primary"
         onClick={() =>
-          onSave({ flightId: config?.flightId ?? null, showDebugInfo })
+          onSave({ ...config, flightId: config?.flightId ?? null, showDebugInfo })
         }
       >
         Save

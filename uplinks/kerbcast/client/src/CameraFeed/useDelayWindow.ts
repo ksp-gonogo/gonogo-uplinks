@@ -9,14 +9,21 @@ const CHECK_MS = 1000;
  * that moment can have reached the command centre yet. False when there is no
  * delay or the game's present cannot be read. Used by the camera feed to tell
  * a picture still on its way from a feed that has stopped.
+ *
+ * `movedCamera` says the span began because the feed went from one camera to
+ * another with the link up, where a picture that has not started is no sign of
+ * a missing signal.
  */
 export function useDelayWindow(
   flightId: number | null,
   linkUp: boolean,
   delaySeconds: number,
   view: DelayClockLike | undefined,
-): boolean {
+): { delayWindowOpen: boolean; movedCamera: boolean } {
   const [open, setOpen] = useState(false);
+  const [movedCamera, setMovedCamera] = useState(false);
+  /* The camera the span was last opened for, while there is one to move from. */
+  const lastRef = useRef<{ flightId: number; moved: boolean } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
   const delayRef = useRef(delaySeconds);
@@ -25,9 +32,15 @@ export function useDelayWindow(
 
   useEffect(() => {
     if (flightId === null || !linkUp || !delayed) {
+      /* A moment with no camera between two is still a move; a lost link or no delay starts over. */
+      if (!linkUp || !delayed) lastRef.current = null;
       setOpen(false);
       return;
     }
+    const last = lastRef.current;
+    const moved = last !== null && (last.flightId !== flightId || last.moved);
+    lastRef.current = { flightId, moved };
+    setMovedCamera(moved);
     const present = (): number | null => {
       const current = viewRef.current as { utNowEstimate?: () => number } | undefined;
       const now =
@@ -48,5 +61,5 @@ export function useDelayWindow(
     return () => clearInterval(timer);
   }, [flightId, linkUp, delayed]);
 
-  return open;
+  return { delayWindowOpen: open, movedCamera };
 }

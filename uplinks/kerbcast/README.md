@@ -7,7 +7,7 @@ Integrates Kerbcast's camera feeds into a Camera Feed widget, as well as EVA fee
 
 An Uplink for [Gonogo](https://ksp-gonogo.github.io/), the mission-control dashboard for Kerbal Space Program that runs in a web browser on any screen.
 
-Built against kerbcast 1.13.0.
+Built against kerbcast 1.14.0.
 
 ## Install
 
@@ -32,7 +32,7 @@ A live view from a camera on the active craft.
 | --- | --- |
 | Widget id | `camera-feed` |
 | Reads, as dotted paths (a Topic id or a field of its payload) | `vessel.comms`, `comms.link`, `comms.delay` |
-| Also reads, if the mod publishes them | `kerbcast.cameras`, `kerbcast.lens.<flightId>` |
+| Also reads, if the mod publishes them | `kerbcast.cameras`, `kerbcast.flownCraft`, `trackingStation.catalog`, `kerbcast.lens.<flightId>` |
 | Actions an input can be bound to | Next camera (`next-camera`): Switch to the next available camera, persisting the choice to the widget config (wraps round at the end of the list); Previous camera (`prev-camera`): Switch to the previous available camera (wraps round); Zoom in (`zoom-in`): Held: zooms in, field of view falling. Live, this drives the camera; above the staged delay threshold it turns the staged zoom wheel across its whole range in six seconds and sends nothing until the commit; Zoom out (`zoom-out`): Held: zooms out, field of view rising. Live, this drives the camera; above the staged delay threshold it turns the staged zoom wheel across its whole range in six seconds and sends nothing until the commit; Pan yaw axis (`pan-yaw`): Analog yaw rate, -1..1. Positive = right. Live, this is the camera's pan rate at up to its max pan speed; above the staged delay threshold it turns the staged yaw wheel at up to 30 degrees per second, clamped to the camera's yaw envelope, and sends nothing until the commit; Pan pitch axis (`pan-pitch`): Analog pitch rate, -1..1. Positive = up. Live, this is the camera's pan rate at up to its max pan speed; above the staged delay threshold it turns the staged pitch wheel at up to 30 degrees per second, clamped to the camera's pitch envelope, and sends nothing until the commit. A camera with no pitch envelope does not move either way |
 | Slots of its own | `camera-feed.overlay` |
 | Needs | a vessel in flight |
@@ -68,6 +68,8 @@ A live view from a camera on the active craft.
 | --- | --- | --- | --- |
 | `kerbcast.cameras` | `KerbcastCameraEntry[]` | lossy-latest | delayed |
 | `kerbcast.craftKnowledge` | `KerbcastCraftKnowledgeEntry[]` | lossy-latest | true-now |
+| `kerbcast.flownCraft` | `KerbcastFlownCraft` | lossy-latest | true-now |
+| `kerbcast.recordEnds` | `KerbcastRecordEnd[]` | lossy-latest | true-now |
 | `kerbcast.available` | — | lossy-latest | true-now |
 
 </details>

@@ -7,7 +7,7 @@
     "description": "Integrates Kerbcast's camera feeds into a Camera Feed widget, as well as EVA feeds for Crew Status and a docking camera in Rendezvous.",
     "wraps": {
       "name": "kerbcast",
-      "builtAgainst": "1.13.0",
+      "builtAgainst": "1.14.0",
       "tier": "ckan"
     }
   },
@@ -138,6 +138,52 @@
         "delivery": "lossy-latest",
         "delay": "true-now"
       }
+    },
+    {
+      "id": "kerbcast.flownCraft",
+      "payload": "KerbcastFlownCraft",
+      "array": false,
+      "fields": [
+        {
+          "name": "cameraIds",
+          "unit": "id"
+        },
+        {
+          "name": "delaySeconds",
+          "unit": "s"
+        },
+        {
+          "name": "loadCount",
+          "unit": "count"
+        },
+        {
+          "name": "vesselId",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    },
+    {
+      "id": "kerbcast.recordEnds",
+      "payload": "KerbcastRecordEnd",
+      "array": true,
+      "fields": [
+        {
+          "name": "endUt",
+          "unit": "ut"
+        },
+        {
+          "name": "flightId",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
     }
   ],
   "nestedPayloads": [],
@@ -248,7 +294,9 @@
       ],
       "channels": [],
       "optionalChannels": [
-        "kerbcast.cameras"
+        "kerbcast.cameras",
+        "kerbcast.flownCraft",
+        "trackingStation.catalog"
       ],
       "commands": [],
       "channelFamilies": [],

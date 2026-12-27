@@ -1,4 +1,4 @@
-import { useViewClockOptional } from "@ksp-gonogo/sitrep-sdk";
+import { useTelemetry, useViewClockOptional } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   cameraEndDue,
@@ -37,6 +37,15 @@ export function CameraEndKeeper({ gate }: Readonly<{ gate: CameraEndGate }>) {
     gate.setHolding(true);
     return () => gate.setHolding(false);
   }, [gate]);
+
+  const reading = useTelemetry("kerbcast.flownCraft");
+  const loadCount =
+    reading.state === "observed" || reading.state === "held"
+      ? reading.value.loadCount?.magnitude
+      : undefined;
+  useEffect(() => {
+    if (loadCount !== undefined) gate.followLoads(loadCount);
+  }, [gate, loadCount]);
 
   useEffect(() => {
     if (!view && (held.length > 0 || scene)) gate.revealAll();

@@ -1,11 +1,14 @@
 import { type DataSourceStatus, value } from "@ksp-gonogo/sitrep-sdk";
 import { writeQuantity } from "@ksp-gonogo/ui-kit";
+import type { UndrawnReason } from "./historyFrame.js";
 
 /**
  * Which part of the path from a camera to this screen a feed fault lies on:
  * the in-game signal between the craft and the command centre, the real
  * network between this screen and the game, Kerbcast itself, the craft, or
  * this browser. `camera` is a fault of no side: the camera is not there.
+ * `record` is Kerbcast's record of the past, which a delayed picture is drawn
+ * from.
  */
 export type FeedFaultSide =
   | "signal"
@@ -13,13 +16,20 @@ export type FeedFaultSide =
   | "kerbcast"
   | "craft"
   | "browser"
-  | "camera";
+  | "camera"
+  | "record";
 
 /** One fault of a camera feed: the side it lies on and the label the picture carries for it. */
 export interface FeedFault {
   side: FeedFaultSide;
   label: string;
   tone: "info" | "warn" | "nogo";
+  /** Kerbcast could not draw the instant the record is at. */
+  black?: true;
+  /** The picture is covered by static: the camera is being rebuilt after a craft switch or a scene load. */
+  rebuilding?: true;
+  /** Kerbcast is still building the ground the instant needs. */
+  loading?: true;
 }
 
 /** What is known about a camera feed at one instant, as {@link feedFault} reads it. */
@@ -40,8 +50,12 @@ export interface FeedFacts {
   telemetryHeard: boolean;
   /** Whether Kerbcast lists the camera. */
   cameraListed: boolean;
+  /** The camera was selected moments ago and has had no chance to show a picture. */
+  awaitingFirstPicture: boolean;
   /** The camera was destroyed or has left the camera list after being on it, as far as the signal delay has shown. */
   cameraLost: boolean;
+  /** Kerbcast reported the camera's part destroyed, and the signal delay has shown it; the part is gone rather than out of reach. */
+  cameraDestroyed: boolean;
   /** Kerbcast has reported the camera's end and the signal delay has not shown it yet. */
   endHeld: boolean;
   /** Whether video packets are arriving for the camera; `null` when the browser does not say. */
@@ -52,10 +66,61 @@ export interface FeedFacts {
   delaySeconds: number;
   /** Less than one signal delay has passed since the link came up or the feed started, so no picture taken after that can have reached the command centre yet. */
   delayWindowOpen: boolean;
+  /** The delay window opened on a move from one camera to another. */
+  movedCamera: boolean;
+  /** The game is paused, so no new picture is being made. */
+  gamePaused: boolean;
   /** Whether Kerbcast's clock has been heard in the last few seconds. */
   clockHeard: boolean;
   /** How many seconds behind the game the telemetry on this screen runs; `null` when it cannot be measured. */
   telemetryLateSeconds: number | null;
+  /** Why the frame the screen shows is black, or `null` when it is drawn. */
+  undrawn: UndrawnReason | null;
+  /** Game seconds the picture on screen has been held past its own instant, or `null` while newer frames arrive. */
+  heldSeconds: number | null;
+  /** Whether the home command centre has ever heard from the camera's craft; `null` when not known. */
+  craftHeard: boolean | null;
+  /** The words for the reason there is no picture have applied longer than {@link WAITING_LABEL_AFTER_SECONDS}. */
+  waitingLong: boolean;
+  /** Words already on screen for an earlier reason, which stay until this one's have lasted. */
+  earlierWords?: string;
+  /**
+   * Set while the picture is still settling and video packets are arriving, so
+   * a stopped picture is a slow link and not a fault. `waited` is whether its
+   * static has lasted {@link WAITING_LABEL_AFTER_SECONDS}.
+   */
+  settling?: { waited: boolean } | null;
+  /** No picture of this camera has been on screen since it was selected, the page loaded or the game reloaded. */
+  firstPictureAwaited: boolean;
+}
+
+/** A rebuilt camera's static carries CAMERA: WAITING, and a picture held while the ground is built carries its RECORD message, once it has waited this many real seconds. */
+export const WAITING_LABEL_AFTER_SECONDS = 5;
+
+/** Before a camera's first picture, a record with no entry for it says so only after this many real seconds. */
+export const NO_RECORD_LABEL_AFTER_SECONDS = 30;
+
+/** The label every picture Kerbcast cannot draw from its record carries; the reason goes to the log. */
+export const RECORD_CANNOT_DISPLAY = "RECORD: CANNOT DISPLAY THIS CRAFT'S FEED";
+
+/** The label each reason for a black picture carries. */
+export const UNDRAWN_LABEL: Record<UndrawnReason, string> = {
+  "no-record": RECORD_CANNOT_DISPLAY,
+  "near-terrain": RECORD_CANNOT_DISPLAY,
+  "in-atmosphere": RECORD_CANNOT_DISPLAY,
+  "no-light-speed": RECORD_CANNOT_DISPLAY,
+  unknown: RECORD_CANNOT_DISPLAY,
+  "part-absent": "PART NOT FITTED",
+  "part-ended": "NO SIGNAL",
+  withheld: "CAMERA: WAITING",
+  "not-seated": RECORD_CANNOT_DISPLAY,
+  "no-still": RECORD_CANNOT_DISPLAY,
+};
+
+function heldFor(seconds: number): string {
+  return seconds < 60
+    ? writeQuantity(value("s", Math.round(seconds)))
+    : writeQuantity(value("min", Math.floor(seconds / 60)));
 }
 
 /**
@@ -71,6 +136,13 @@ export function drawsStatic(fault: FeedFault | null): boolean {
 }
 
 const NO_SIGNAL: FeedFault = { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+
+const LOST: FeedFault = { side: "camera", label: "LOST", tone: "nogo" };
+
+/** Whether the fault's label is shown; a camera rebuilt moments ago shows its static with no words. */
+export function hasLabel(fault: FeedFault | null): fault is FeedFault {
+  return fault !== null && fault.label !== "";
+}
 
 /** Telemetry is reported late from this many seconds behind. */
 export const TELEMETRY_LATE_SECONDS = 2;
@@ -89,8 +161,13 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
     return { side: "browser", label: "BROWSER: CANNOT DELAY VIDEO", tone: "nogo" };
   }
   /* A camera known to be lost outranks the link to where it was: no link can
-     bring its picture back. */
-  if (facts.cameraLost) return NO_SIGNAL;
+     bring its picture back. Its part destroyed reads LOST, whether the record
+     or the camera list showed the end; any other end (unloaded, left the
+     list, the game left flight) only says the camera is out of reach, so it
+     reads NO SIGNAL. */
+  const ended = facts.cameraLost || facts.undrawn === "part-ended";
+  if (ended && facts.cameraDestroyed) return LOST;
+  if (ended) return NO_SIGNAL;
   if (facts.linkLost) {
     return { side: "signal", label: "SIGNAL: NO LINK", tone: "nogo" };
   }
@@ -99,6 +176,53 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   }
   if (facts.reacquiring) {
     return { side: "camera", label: "RE-ACQUIRING CAMERA", tone: "info" };
+  }
+  /* A camera withheld on a craft home has never heard from is black because
+     no signal from it has ever arrived: the same NO SIGNAL, and the same
+     static, as a picture still in transit. */
+  if (facts.undrawn === "withheld" && facts.craftHeard === false) {
+    return { side: "signal", label: "NO SIGNAL", tone: "nogo" };
+  }
+  /* No reason is worth words until it has lasted: the static stays, with any
+     words already up. A camera rebuilt after a craft switch or a scene load has
+     no instant yet, and shows static however long that goes on. Ground still
+     being built, once a picture has been shown, is handled below. */
+  const earlier = facts.earlierWords ?? "";
+  if (facts.undrawn === "withheld") {
+    return {
+      side: "camera",
+      label: facts.waitingLong ? UNDRAWN_LABEL.withheld : earlier,
+      tone: "info",
+      rebuilding: true,
+    };
+  }
+  if (
+    facts.undrawn !== null &&
+    !facts.waitingLong &&
+    (facts.firstPictureAwaited || facts.undrawn !== "near-terrain")
+  ) {
+    return { side: "camera", label: earlier, tone: "info", rebuilding: true };
+  }
+  /* Kerbcast builds the ground along the path ahead, so a few black seconds
+     near it are the ground still loading: the message shows only once the
+     wait has gone on. */
+  if (facts.undrawn === "near-terrain" && !facts.waitingLong) {
+    return { side: "record", label: earlier, tone: "info", loading: true };
+  }
+  if (facts.undrawn !== null) {
+    return {
+      side: facts.undrawn === "part-absent" ? "camera" : "record",
+      label: UNDRAWN_LABEL[facts.undrawn],
+      tone: "info",
+      black: true,
+    };
+  }
+  if (facts.heldSeconds !== null) {
+    return {
+      side: "record",
+      label: `PICTURE HELD: ${heldFor(facts.heldSeconds)} OLD`,
+      tone: "warn",
+    };
   }
   const lateBy = facts.telemetryLateSeconds;
   const telemetryLate: FeedFault | null =
@@ -124,9 +248,18 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
     if (!facts.cameraListed) {
       return { side: "camera", label: "NO CAMERA", tone: "info" };
     }
+    /* A camera just selected has no video attached yet. Its picture is on the
+       way, so it names nothing, as a camera the feed has moved to does. */
+    if (facts.telemetryHeard && facts.awaitingFirstPicture) return null;
     return facts.telemetryHeard
       ? { side: "kerbcast", label: "KERBCAST: NO VIDEO", tone: "info" }
       : { side: "network", label: "NETWORK: NO TELEMETRY", tone: "info" };
+  }
+  /* A paused game sends no new picture, and Kerbcast's clock stands still with
+     it, so neither stopped video nor a silent clock says anything about the
+     network. A camera's end still holds. */
+  if (facts.gamePaused && !facts.endHeld) {
+    return telemetryLate;
   }
   /* Video that stopped arriving less than one signal delay ago has not yet
      stopped in the picture the command centre has received, so naming it
@@ -148,13 +281,22 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   }
   /* Within the first signal delay of the link, the picture is still in transit
      and nothing newer has reached the command centre: no signal, on the
-     game's side. */
-  if (facts.delayWindowOpen) return NO_SIGNAL;
+     game's side. A camera the feed has just moved to, with the link up, has a
+     signal, so it names nothing while its picture starts. */
+  if (facts.delayWindowOpen) return facts.movedCamera ? null : NO_SIGNAL;
   /* Delayed video still arrives continuously, so past that window a stopped
      picture with the in-game link up and nothing measured against Kerbcast is
      the real network: its connection status and video counters can keep
      reading live while it has stopped carrying the picture. Static needs a
      positive cause from the game, so this holds the last frame. */
+  if (facts.settling) {
+    return {
+      side: "camera",
+      label: facts.settling.waited ? UNDRAWN_LABEL.withheld : "",
+      tone: "info",
+      rebuilding: true,
+    };
+  }
   return { side: "network", label: "VIDEO STALLED", tone: "warn" };
 }
 

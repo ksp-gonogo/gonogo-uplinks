@@ -57,7 +57,10 @@ import { commandSet, useCommand } from "@ksp-gonogo/sitrep-sdk";
 import { Box } from "@ksp-gonogo/ui-kit";
 import {
   type CSSProperties,
+  createContext,
   forwardRef,
+  type ReactNode,
+  useContext,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -171,6 +174,39 @@ function previewSize(
   return { width: PREVIEW_WIDTH_PX, height };
 }
 
+function useAimCommands() {
+  return { setPan: useCommand(SET_PAN), setFov: useCommand(SET_FOV) };
+}
+
+const AimCommandsContext = createContext<ReturnType<
+  typeof useAimCommands
+> | null>(null);
+
+function HeldAimCommands({ children }: Readonly<{ children: ReactNode }>) {
+  const commands = useAimCommands();
+  return (
+    <AimCommandsContext.Provider value={commands}>
+      {children}
+    </AimCommandsContext.Provider>
+  );
+}
+
+/**
+ * Holds the pan and zoom orders of the aim controls inside it. A command's
+ * outcome is shown only while whatever sent it stays mounted, and an answer
+ * arrives a signal delay later, by when the control may have been rebuilt for
+ * another camera or taken away. So a host mounts this around the part of
+ * itself that outlives a change of camera. Nesting it inside another does
+ * nothing.
+ */
+export function AimCommands({ children }: Readonly<{ children: ReactNode }>) {
+  return useContext(AimCommandsContext) ? (
+    children
+  ) : (
+    <HeldAimCommands>{children}</HeldAimCommands>
+  );
+}
+
 /**
  * What a bound input drives when the staged surface, rather than the camera, is
  * the thing being aimed.
@@ -215,10 +251,10 @@ export interface CameraSetpointSurfaceProps {
   frame?: { width: number; height: number };
 }
 
-export const CameraSetpointSurface = forwardRef<
+const AimSurface = forwardRef<
   CameraSetpointSurfaceHandle,
   CameraSetpointSurfaceProps
->(function CameraSetpointSurface(
+>(function AimSurface(
   { cameraId, bounds, axes = BOTH_AXES, initial, mode, frame },
   ref,
 ): JSX.Element | null {
@@ -230,10 +266,9 @@ export const CameraSetpointSurface = forwardRef<
   const [committing, setCommitting] = useState(false);
   const morphTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Two delayed commands, one per axis-group. Held unconditionally (rules of
-  // hooks) even in `live` mode where the surface renders nothing.
-  const setPan = useCommand(SET_PAN);
-  const setFov = useCommand(SET_FOV);
+  const held = useContext(AimCommandsContext);
+  if (!held) throw new Error("CameraSetpointSurface has no aim commands");
+  const { setPan, setFov } = held;
 
   // The host panel's rail draws both, in the band it reserves whether or not
   // anything is in flight. This is also what marks each handle's must-consume
@@ -386,6 +421,21 @@ export const CameraSetpointSurface = forwardRef<
         </div>
       )}
     </>
+  );
+});
+
+/**
+ * The staged aim control of one camera. Its orders are held by the nearest
+ * {@link AimCommands}, or by one of its own where there is none.
+ */
+export const CameraSetpointSurface = forwardRef<
+  CameraSetpointSurfaceHandle,
+  CameraSetpointSurfaceProps
+>(function CameraSetpointSurface(props, ref) {
+  return (
+    <AimCommands>
+      <AimSurface {...props} ref={ref} />
+    </AimCommands>
   );
 });
 

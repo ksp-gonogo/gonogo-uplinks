@@ -12,12 +12,30 @@ namespace GonogoKerbcastUplink.Tests;
 /// </summary>
 public class KerbcastBindingTests
 {
+    private static int Current() => KerbcastBinding.RequiredApiMinor;
+
+    [Fact]
+    public void AKerbcastOlderThanTheOneNeededIsRefusedByNameAndNeverConstructsTheApi()
+    {
+        var constructed = false;
+
+        var binding = KerbcastBinding.Bind(true, () => 5, () =>
+        {
+            constructed = true;
+            return new FakeKerbcastApi();
+        });
+
+        Assert.False(constructed);
+        Assert.Null(binding.Api);
+        Assert.Contains("Kerbcast 1.14.0 or newer", binding.Reason);
+    }
+
     [Fact]
     public void AnAbsentKerbcastIsAReasonAndNeverConstructsTheApi()
     {
         var constructed = false;
 
-        var binding = KerbcastBinding.Bind(false, () =>
+        var binding = KerbcastBinding.Bind(false, Current, () =>
         {
             constructed = true;
             return new FakeKerbcastApi();
@@ -33,7 +51,7 @@ public class KerbcastBindingTests
     {
         var fake = new FakeKerbcastApi();
 
-        var binding = KerbcastBinding.Bind(true, () => fake);
+        var binding = KerbcastBinding.Bind(true, Current, () => fake);
 
         Assert.Same(fake, binding.Api);
         Assert.Null(binding.Reason);
@@ -46,7 +64,7 @@ public class KerbcastBindingTests
     [InlineData(typeof(System.IO.FileNotFoundException))]
     public void AKerbcastWhoseSurfaceMovedIsAReasonNotACrash(Type failure)
     {
-        var binding = KerbcastBinding.Bind(true, () => throw (Exception)Activator.CreateInstance(failure)!);
+        var binding = KerbcastBinding.Bind(true, Current, () => throw (Exception)Activator.CreateInstance(failure)!);
 
         Assert.Null(binding.Api);
         Assert.Contains("unsupported kerbcast version", binding.Reason);
@@ -57,7 +75,7 @@ public class KerbcastBindingTests
     public void AFailureThatIsNotAMovedSurfaceIsNotSwallowed()
     {
         Assert.Throws<InvalidOperationException>(() =>
-            KerbcastBinding.Bind(true, () => throw new InvalidOperationException("a bug here")));
+            KerbcastBinding.Bind(true, Current, () => throw new InvalidOperationException("a bug here")));
     }
 
     [Fact]

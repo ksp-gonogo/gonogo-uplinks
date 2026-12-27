@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Gonogo.KerbcastUplink;
 using Xunit;
 
@@ -70,6 +71,18 @@ namespace GonogoKerbcastUplink.Tests
             Assert.Equal("vessel:aaa", sites.SiteFor("40"));
         }
 
+        /* Moving a lens's site re-points its topic, and what was already sent from the old place never arrives. */
+        [Fact]
+        public void A_camera_Kerbcast_stops_listing_keeps_its_craft_so_what_it_already_sent_still_arrives()
+        {
+            var sites = new KerbcastLensSites();
+            sites.Replace(new[] { Craft("vessel:aaa", 11), Craft("vessel:bbb", 40) });
+
+            sites.Replace(new[] { Craft("vessel:aaa"), Craft("vessel:bbb", 40) });
+
+            Assert.Equal("vessel:aaa", sites.SiteFor("11"));
+        }
+
         [Fact]
         public void A_camera_without_an_id_is_skipped()
         {
@@ -100,6 +113,16 @@ namespace GonogoKerbcastUplink.Tests
         public void A_command_agrees_when_its_lens_key_is_its_camera_id(string? key, long cameraId, bool expected)
         {
             Assert.Equal(expected, KerbcastLensSites.Agrees(key, cameraId));
+        }
+
+        [Fact]
+        public void WatchedLensesIncludeTheFlownCrafts()
+        {
+            var craft = new[] { Craft("vessel:flown", 42), Craft("vessel:other", 43) };
+
+            var keys = KerbcastLensSites.Watched(craft, _ => true).Select(lens => lens.Key);
+
+            Assert.Equal(new[] { "42", "43" }, keys);
         }
     }
 }

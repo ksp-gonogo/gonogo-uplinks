@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Gonogo.KerbcastUplink;
+using Kerbcast.Api;
+using Kerbcast.Api.Testing;
+using Sitrep.Contract;
+using Xunit;
+
+namespace GonogoKerbcastUplink.Tests;
+
+/// <summary>
+/// The governor asks Gonogo's <c>craftEdges</c> for each craft's edge on each
+/// tick and tells each camera on a loaded craft that time. Without the
+/// capability, or with a Kerbcast that cannot be told a time, nothing is told
+/// and the lock does not withhold, so every camera shows the present.
+/// </summary>
+public class KerbcastGovernorEdgeTests
+{
+    private static readonly Guid Craft = Guid.NewGuid();
+
+    private sealed class Speed : ISignalSpeed
+    {
+        public string ProviderId => "test-speed";
+        public SignalSpeedReading Current => new SignalSpeedReading(SignalSpeedCapability.LightSpeedMetresPerSecond);
+        public event Action<SignalSpeedReading>? Changed { add { } remove { } }
+    }
+
+    private sealed class Edges : ICraftEdges
+    {
+        public double? Edge;
+        public string? AskedFor;
+        public string ProviderId => "test-edges";
+        public double? EdgeOf(string vesselId)
+        {
+            AskedFor = vesselId;
+            return Edge;
+        }
+        public double? EdgeAt(string centreId, string vesselId) => EdgeOf(vesselId);
+    }
+
+    private const string Ksc = "ksc";
+
+    private sealed class Sites : ILensSites
+    {
+        public double DeliveredUt;
+        public string ProviderId => "test-sites";
+        public string? GroundStationNamed(string nodeName) => Ksc;
+        public string? GroundStationNear(int bodyIndex, double latitude, double longitude) => null;
+        public void Bind(string scope, string site, string commandingCentre) { }
+        public void Unbind(string scope, string site) { }
+        public double? KnowledgeUt(string scope) => DeliveredUt;
+    }
+
+    /// <summary>One craft, heard under power on its way down to the Mun, as home reads it.</summary>
+    private sealed class Board : IBulkCraftKnowledge
+    {
+        public double HeardUt;
+        public double? UncertaintyM;
+        public Exception? Throws;
+        public string ProviderId => "test-board";
+        public long Version => 1;
+
+        public int ReadCentre(string centreId, double ut, CraftKnowledgeSample[] buffer, out long version)
+        {
+            version = 1;
+            if (Throws != null) throw Throws;
+            buffer[0] = new CraftKnowledgeSample(Craft.ToString(), CraftKnowledgeState.Modelled, null, HeardUt, UncertaintyM, false,
+                new Sitrep.Contract.CraftPlace(2, new Vector3d(210000.0 - 500.0 * (ut - HeardUt), 0.0, 0.0), Sitrep.Contract.CraftPlaceBasis.Burning));
+            return 1;
+        }
+
+        public CraftKnowledgeReading KnowledgeAt(string centreId, string vesselId, double ut) => CraftKnowledgeReading.Unknown;
+    }
+
+    private static void Provide(Kernel kernel, string capability, string id, object provider)
+    {
+        kernel.RegisterCapability(new CapabilityDescriptor { Id = capability });
+        kernel.RegisterProvider(new ProviderRegistration { Capability = capability, Id = id, Factory = _ => provider });
+    }
+
+    private static Kernel KernelWith(Edges? edges, Board? board = null, Sites? sites = null)
+    {
+        var kernel = new Kernel();
+        if (board != null) Provide(kernel, CraftKnowledgeCapability.Id, board.ProviderId, board);
+        if (sites != null) Provide(kernel, LensSitesCapability.Id, sites.ProviderId, sites);
+        kernel.RegisterCapability(new CapabilityDescriptor { Id = SignalSpeedCapability.Id });
+        kernel.RegisterProvider(new ProviderRegistration { Capability = SignalSpeedCapability.Id, Id = "test-speed", Factory = _ => new Speed() });
+        if (edges != null)
+        {
+            kernel.RegisterCapability(new CapabilityDescriptor { Id = CraftEdgesCapability.Id });
+            kernel.RegisterProvider(new ProviderRegistration { Capability = CraftEdgesCapability.Id, Id = edges.ProviderId, Factory = _ => edges });
+        }
+        kernel.Resolve(new ResolveOptions { KernelVersion = "2.2.0" });
+        return kernel;
+    }
+
+    private static RecordingKerbcast WithCamera()
+    {
+        var kc = new RecordingKerbcast();
+        kc.Cameras.Add(new CameraView
+        {
+            FlightId = 7, Kind = CameraKind.Part, VesselId = Craft, VesselPersistentId = 99,
+            PartFlightId = 507, HasViewers = true,
+        });
+        return kc;
+    }
+
+    /// <summary>As <see cref="WithCamera"/>, with a station's command feed so craft knowledge is read.</summary>
+    private static RecordingKerbcast WithCameraAndFeed()
+    {
+        var kc = WithCamera();
+        kc.Cameras.Learn(99, Craft);
+        kc.Command.AddFeed(new CommandFeed { FlightId = 1, SiteKey = "KSC", SiteKind = SiteKind.Station });
+        return kc;
+    }
+
+    private static KerbcastGovernor Governor(RecordingKerbcast kc, Kernel kernel, Func<IReadOnlyList<Guid>>? loaded = null, Action<string>? log = null) =>
+        new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, log: log, loadedCraft: loaded ?? (() => new[] { Craft }));
+
+    [Fact]
+    public void Each_load_or_revert_is_counted_and_a_save_file_being_read_is_not()
+    {
+        var kc = WithCamera();
+        using var governor = Governor(kc, KernelWith(null));
+        Assert.Equal(0, governor.LoadCount);
+
+        governor.OnGameStateLoad(null);
+        Assert.Equal(0, governor.LoadCount);
+
+        governor.OnGameStatePostLoad();
+        governor.OnGameStatePostLoad();
+        Assert.Equal(2, governor.LoadCount);
+    }
+
+    [Fact]
+    public void A_camera_on_a_loaded_craft_is_told_the_edge_gonogo_gives_for_that_craft()
+    {
+        var kc = WithCamera();
+        var edges = new Edges { Edge = 10000 - 1200 };
+        using var governor = Governor(kc, KernelWith(edges));
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(AuthorityState.Governing, governor.State);
+        Assert.Equal(Craft.ToString(), edges.AskedFor);
+        Assert.Equal(10000 - 1200, kc.Command.ShownTimes[7]!.ShownUt);
+        Assert.Equal(LockOptions.WorldModelRequired | LockOptions.WithholdUnordered, kc.Command.LockOptions);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Crew_cameras_are_told_a_time_only_by_a_kerbcast_that_has_crew_stills(bool crewStill)
+    {
+        var kc = WithCamera();
+        kc.SetSupported(f => crewStill || f != ApiFeature.CrewStill);
+        kc.Cameras.Add(new CameraView { FlightId = 8, Kind = CameraKind.Kerbal, Name = "Valentina Kerman", HasViewers = true });
+        var aboard = new Dictionary<string, CrewPlace> { ["Valentina Kerman"] = new CrewPlace(Craft, onEva: false) };
+        var kernel = KernelWith(new Edges { Edge = 10000 - 1200 });
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel,
+            loadedCraft: () => new[] { Craft }, crewAboard: () => aboard);
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(crewStill, kc.Command.ShownTimes.ContainsKey(8));
+        Assert.Equal(LockOptions.WorldModelRequired | LockOptions.WithholdUnordered, kc.Command.LockOptions);
+    }
+
+    private static KerbcastGovernor WithCrewStills(RecordingKerbcast kc, Kernel kernel, Func<IKerbcast, IReadOnlyList<CameraView>?>? crewCameras) =>
+        new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft }, crewCameras: crewCameras);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Crew_stills_with_no_list_of_crew_cameras_withhold_nothing_so_no_face_is_black(bool callIsMissing)
+    {
+        var kc = WithCamera();
+        using var governor = WithCrewStills(kc, KernelWith(new Edges { Edge = 10000 - 1200 }),
+            _ => callIsMissing ? throw new MissingMethodException("CrewCameras") : null);
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(LockOptions.WorldModelRequired, kc.Command.LockOptions);
+        Assert.Equal(10000 - 1200, kc.Command.ShownTimes[7]!.ShownUt);
+    }
+
+    [Fact]
+    public void A_craft_with_no_crew_cameras_still_has_its_part_cameras_withheld_until_told_a_time()
+    {
+        var kc = WithCamera();
+        using var governor = WithCrewStills(kc, KernelWith(new Edges { Edge = 10000 - 1200 }), _ => Array.Empty<CameraView>());
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(LockOptions.WorldModelRequired | LockOptions.WithholdUnordered, kc.Command.LockOptions);
+    }
+
+    [Fact]
+    public void A_gonogo_without_craft_edges_tells_no_camera_a_time_and_withholds_nothing()
+    {
+        var kc = WithCamera();
+        using var governor = Governor(kc, KernelWith(null));
+
+        governor.Tick(10000, 0);
+        governor.Tick(10001, 1);
+
+        Assert.Equal(AuthorityState.Governing, governor.State);
+        Assert.False(kc.Command.ShownTimes.ContainsKey(7));
+        Assert.Equal(LockOptions.WorldModelRequired, kc.Command.LockOptions);
+    }
+
+    [Fact]
+    public void A_kerbcast_that_cannot_be_told_a_time_is_told_none_and_withholds_nothing()
+    {
+        var kc = WithCamera();
+        kc.SetSupported(f => f != ApiFeature.ShownTime);
+        var edges = new Edges { Edge = 10000 - 1200 };
+        using var governor = Governor(kc, KernelWith(edges));
+
+        governor.Tick(10000, 0);
+        governor.Tick(10001, 1);
+
+        Assert.Equal(AuthorityState.Governing, governor.State);
+        Assert.False(kc.Command.ShownTimes.ContainsKey(7));
+        Assert.Equal(LockOptions.WorldModelRequired, kc.Command.LockOptions);
+    }
+
+    [Fact]
+    public void A_craft_knowledge_read_that_fails_still_leaves_every_camera_told_its_time_and_is_logged_once()
+    {
+        var kc = WithCameraAndFeed();
+        var board = new Board { Throws = new ArgumentException("no such height") };
+        var log = new List<string>();
+        using var governor = Governor(kc, KernelWith(new Edges { Edge = 8800 }, board, new Sites { DeliveredUt = 8800 }), log: log.Add);
+
+        governor.Tick(10000, 0);
+        governor.Tick(10001, 1);
+
+        Assert.Equal(8800, kc.Command.ShownTimes[7]!.ShownUt);
+        Assert.Single(log, line => line.Contains("no such height"));
+    }
+
+    [Theory]
+    [InlineData(2000.0)]
+    [InlineData(1e30)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public void A_craft_falling_onto_the_mun_last_heard_under_power_has_its_camera_shown_at_the_delayed_instant(double uncertaintyM)
+    {
+        var kc = WithCameraAndFeed();
+        var board = new Board { HeardUt = 8790, UncertaintyM = uncertaintyM };
+        using var governor = Governor(kc, KernelWith(new Edges { Edge = 8800 }, board, new Sites { DeliveredUt = 8800 }));
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(8800, kc.Command.ShownTimes[7]!.ShownUt);
+        Assert.True(kc.Command.ShownTimes[7]!.Restart);
+    }
+
+    [Fact]
+    public void A_camera_first_watched_after_its_craft_crashed_is_shown_the_fall_at_the_delayed_instant_up_to_the_crash()
+    {
+        const double delay = 1200;
+        const double crashUt = 10010;
+        var kc = WithCamera();
+        var camera = kc.Cameras.Peek(7)!;
+        camera.HasViewers = false;
+        kc.Cameras.Add(camera);
+        var edges = new Edges();
+        var loaded = new[] { Craft };
+        using var governor = Governor(kc, KernelWith(edges), () => loaded);
+        void Tick(double ut)
+        {
+            /* Gonogo stops giving an edge once the craft's last signal has arrived. */
+            edges.Edge = ut - delay <= crashUt ? ut - delay : null;
+            governor.Tick(ut, ut);
+        }
+        Tick(10000);
+
+        loaded = Array.Empty<Guid>();
+        kc.Cameras.Remove(7);
+        camera.PartEndUt = crashUt;
+        kc.Cameras.Add(camera);
+        Tick(10020);
+        camera.HasViewers = true;
+        kc.Cameras.Add(camera);
+        Tick(10021);
+
+        Assert.Equal(10021 - delay, kc.Command.ShownTimes[7]!.ShownUt);
+
+        Tick(crashUt + delay);
+        Tick(crashUt + delay + 1);
+
+        Assert.True(kc.Command.ShownTimes[7]!.ShownUt >= crashUt);
+        Assert.True(kc.Command.ShownTimes[7]!.ShownUt <= crashUt + 2);
+    }
+
+    [Fact]
+    public void Reading_a_game_state_as_a_craft_switch_does_keeps_showing_what_is_on_its_way()
+    {
+        var kc = WithCamera();
+        var edges = new Edges { Edge = 10000 - 1200 };
+        using var governor = Governor(kc, KernelWith(edges));
+        governor.Tick(10000, 0);
+        var told = kc.Calls.Count(c => c.StartsWith("SetShownTime"));
+
+        governor.OnGameStateLoad(null);
+        governor.Tick(10001, 2);
+
+        Assert.Equal(told + 1, kc.Calls.Count(c => c.StartsWith("SetShownTime")));
+    }
+
+    [Fact]
+    public void After_a_load_no_camera_is_told_a_time_until_something_has_arrived()
+    {
+        var kc = WithCamera();
+        var edges = new Edges { Edge = 10000 - 1200 };
+        using var governor = Governor(kc, KernelWith(edges));
+        governor.Tick(10000, 0);
+        var told = kc.Calls.Count(c => c.StartsWith("SetShownTime"));
+
+        governor.OnGameStateLoad(null);
+        governor.OnGameStatePostLoad();
+        governor.Tick(10001, 2);
+
+        Assert.Equal(told, kc.Calls.Count(c => c.StartsWith("SetShownTime")));
+    }
+}

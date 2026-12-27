@@ -139,11 +139,11 @@ importers:
   uplinks/kerbcast/client:
     dependencies:
       '@ksp-gonogo/kerbcast':
-        specifier: 1.13.0
-        version: 1.13.0
+        specifier: 1.14.0
+        version: 1.14.0
       '@ksp-gonogo/kerbcast-react':
-        specifier: 1.13.0
-        version: 1.13.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        specifier: 1.14.0
+        version: 1.14.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@ksp-gonogo/ui-kit':
         specifier: file:../../../vendor/ksp-gonogo-ui-kit-1.1.0-rc.66-55581fb6bdec.tgz
         version: file:vendor/ksp-gonogo-ui-kit-1.1.0-rc.66-55581fb6bdec.tgz(@fontsource/jetbrains-mono@5.3.0)(@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.66-eb46370f70f0.tgz(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(jest-axe@10.0.0)(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
@@ -1146,15 +1146,15 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@ksp-gonogo/kerbcast-react@1.13.0':
-    resolution: {integrity: sha512-xYmCyM94JEDqTqFDskhinK2gSiOchxkofVx4mJczVSehKiHv9xEWRRY51B7ZAAcFRJ4eg/LtIBtGGeAb4HUUFw==}
+  '@ksp-gonogo/kerbcast-react@1.14.0':
+    resolution: {integrity: sha512-lJwcqBOmrIDDQh6bpYIrIC8Ny6D8T3oiR2fn8pNcJwGne9InRllk1c2iA+Gx0dZXJF9tz1NXRwNxHOyFR7abZw==}
     peerDependencies:
       react: ^18 || ^19
       react-dom: ^18 || ^19
       styled-components: ^6
 
-  '@ksp-gonogo/kerbcast@1.13.0':
-    resolution: {integrity: sha512-a1+kfppP4kXcI750vOvdlhCsVwGO3fJG6VkldmrL1ongbuu5M4Ym7+KdZU3wAUueJlIfgdWzg/nMoCPdtF5isg==}
+  '@ksp-gonogo/kerbcast@1.14.0':
+    resolution: {integrity: sha512-WcRMHb0Or1ILz0zHE/aCfzl6vyFO8saq3FOFa4FLzJKCGMWRFHca+NG0IEKRoJNJAVHWfrzWpFBjfBTSKo5grg==}
 
   '@ksp-gonogo/sitrep-sdk@file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.66-eb46370f70f0.tgz':
     resolution: {integrity: sha512-a/jrVK5zDWkP6jL4WaOKOci78P11MVv7F1h6gU+gyVSsKJpevktlOGhKcdXIqX75O8PgdmHgSggMtH3i7nJXyw==, tarball: file:vendor/ksp-gonogo-sitrep-sdk-1.1.0-rc.66-eb46370f70f0.tgz}
@@ -2615,14 +2615,14 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@ksp-gonogo/kerbcast-react@1.13.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
+  '@ksp-gonogo/kerbcast-react@1.14.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1))':
     dependencies:
-      '@ksp-gonogo/kerbcast': 1.13.0
+      '@ksp-gonogo/kerbcast': 1.14.0
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       styled-components: 6.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
 
-  '@ksp-gonogo/kerbcast@1.13.0':
+  '@ksp-gonogo/kerbcast@1.14.0':
     dependencies:
       mediabunny: 1.66.0
 

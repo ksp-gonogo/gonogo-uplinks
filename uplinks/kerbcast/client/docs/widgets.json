@@ -9,7 +9,9 @@
       ],
       "channels": [],
       "optionalChannels": [
-        "kerbcast.cameras"
+        "kerbcast.cameras",
+        "kerbcast.flownCraft",
+        "trackingStation.catalog"
       ],
       "commands": [],
       "channelFamilies": [],

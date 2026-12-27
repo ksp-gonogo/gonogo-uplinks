@@ -13,6 +13,8 @@ namespace Gonogo.KerbcastUplink
         public const string AvailableTopic = "kerbcast.available";
         public const string CamerasTopic = "kerbcast.cameras";
         public const string CraftKnowledgeTopic = "kerbcast.craftKnowledge";
+        public const string FlownCraftTopic = "kerbcast.flownCraft";
+        public const string RecordEndsTopic = "kerbcast.recordEnds";
         public const string SetFieldOfViewCommand = "kerbcast.setFieldOfView";
         public const string SetPanCommand = "kerbcast.setPan";
 
@@ -67,11 +69,34 @@ namespace Gonogo.KerbcastUplink
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
                     Delay = DelayRole.Delayed,
                 },
+                // Which craft is flown is the operator's own switch, not news
+                // from the craft, so it is not delayed. A screen needs it to
+                // tell the new craft's cameras from the old one's before the
+                // delayed list above has reached the switch. Ids only.
+                new ChannelDeclaration
+                {
+                    Topic = FlownCraftTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
+                },
                 // How each command centre knows each craft is a fact the centre
                 // holds on the ground, already as of the instant its knowledge
                 // has reached it, so it is not delayed again on the way to the
                 // screen. The age a screen shows is measured from the instant
                 // it carries.
+                // Where a camera's record stands is the newest instant a command
+                // centre has heard, ground knowledge like the above, so it is
+                // not delayed a second time.
+                new ChannelDeclaration
+                {
+                    Topic = RecordEndsTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
+                },
                 new ChannelDeclaration
                 {
                     Topic = CraftKnowledgeTopic,

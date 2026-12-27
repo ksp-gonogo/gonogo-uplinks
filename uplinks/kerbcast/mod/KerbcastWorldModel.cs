@@ -6,6 +6,12 @@ using Sitrep.Contract;
 
 namespace Gonogo.KerbcastUplink
 {
+    /// <summary>What a log line says once its figures are set aside, for writing it again only when that changes.</summary>
+    internal static class LogText
+    {
+        public static string WithoutFigures(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\d+(\.\d+)?", "#");
+    }
+
     /// <summary>
     /// Builds and publishes Gonogo's world model into Kerbcast: which scope each
     /// command feed's site reads, and in each scope every craft that site's
@@ -572,11 +578,12 @@ namespace Gonogo.KerbcastUplink
         /* A refused snapshot leaves every feed on the last one Kerbcast took, so the reason is said once until one is accepted. */
         private void LogRefused(string detail)
         {
-            if (_log == null || (_logged.TryGetValue("refused", out var last) && last == detail))
+            var says = LogText.WithoutFigures(detail);
+            if (_log == null || (_logged.TryGetValue("refused", out var last) && last == says))
             {
                 return;
             }
-            _logged["refused"] = detail;
+            _logged["refused"] = says;
             _log("[Kerbcast][WORLD] snapshot refused: " + detail);
         }
 
@@ -929,14 +936,15 @@ namespace Gonogo.KerbcastUplink
             {
                 return;
             }
-            var detail = fix + " state=" + craft.Sample.State + (radiusM.HasValue ? " radiusM=" + Math.Round(radiusM.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
+            var says = fix + " state=" + craft.Sample.State;
             var key = scope + "|" + craft.PersistentId;
-            if (_logged.TryGetValue(key, out var last) && last == detail)
+            if (_logged.TryGetValue(key, out var last) && last == says)
             {
                 return;
             }
-            _logged[key] = detail;
-            _log("[Kerbcast][WORLD] scope=" + scope + " craft=" + craft.PersistentId + " " + detail);
+            _logged[key] = says;
+            var radius = radiusM.HasValue ? " radiusM=" + Math.Round(radiusM.Value).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            _log("[Kerbcast][WORLD] scope=" + scope + " craft=" + craft.PersistentId + " " + says + radius);
         }
 
         /*
@@ -1400,30 +1408,32 @@ namespace Gonogo.KerbcastUplink
             }
             if (!(reading.Place is LaunchSitePlace at))
             {
-                LogLaunchSite(feedFlightId, siteKey, reading.Source + " near=none");
+                LogLaunchSite(feedFlightId, siteKey, reading.Source + " near=none", LogText.WithoutFigures(reading.Source));
                 return null;
             }
             var near = sites?.GroundStationNear(at.BodyIndex, at.Latitude, at.Longitude);
             var where = " body=" + at.BodyIndex + " lat=" + Math.Round(at.Latitude, 5).ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + " lon=" + Math.Round(at.Longitude, 5).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            LogLaunchSite(feedFlightId, siteKey, "source=" + reading.Source + where + " near=" + (near ?? (sites == null ? "none (no lens sites)" : "none")));
+            var nearest = " near=" + (near ?? (sites == null ? "none (no lens sites)" : "none"));
+            LogLaunchSite(feedFlightId, siteKey, "source=" + reading.Source + where + nearest, "source=" + reading.Source + " body=" + at.BodyIndex + nearest);
             return near;
         }
 
-        private void LogLaunchSite(uint feedFlightId, string siteKey, string detail)
+        /* A site's position trembles in its last digits with the flown craft far off, so `says` leaves it out. */
+        private void LogLaunchSite(uint feedFlightId, string siteKey, string detail, string says)
         {
             if (_log == null)
             {
                 return;
             }
             var key = "launchsite" + feedFlightId;
-            var line = "site=" + siteKey + " " + detail;
-            if (_logged.TryGetValue(key, out var last) && last == line)
+            var said = "site=" + siteKey + " " + says;
+            if (_logged.TryGetValue(key, out var last) && last == said)
             {
                 return;
             }
-            _logged[key] = line;
-            _log("[Kerbcast][WORLD] launch-site feed=" + feedFlightId + " " + line);
+            _logged[key] = said;
+            _log("[Kerbcast][WORLD] launch-site feed=" + feedFlightId + " site=" + siteKey + " " + detail);
         }
 
         /* A site is commanded by the centre standing at it, whose knowledge reaches the lens at once, unless it is a relay. */

@@ -19,7 +19,7 @@ const CAMERA = {
 /** Mounts the hook under a one-way delay, with the game at UT 100 and the battery charged. */
 function mount(delaySeconds: number) {
   const stream = setupStreamFixture({ delaySeconds });
-  const { result } = renderHook(() => useCraftPowerLost(CAMERA), {
+  const { result } = renderHook(() => useCraftPowerLost(CAMERA).lost, {
     wrapper: stream.Provider,
   });
   const frame = () => act(() => stream.store.beginFrame());

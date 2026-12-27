@@ -26,6 +26,7 @@ import {
  */
 
 import type {
+  CameraState,
   CameraKind,
   CameraLifecycle,
   CrewLocation,
@@ -34,7 +35,9 @@ import type {
 import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import type { ComponentProps } from "@ksp-gonogo/sitrep-sdk";
 import {
+  CatalogContact,
   clearRegistry,
+  CommandErrorCode,
   dispatchAction,
   getComponent,
   registerAugment,
@@ -49,6 +52,7 @@ import {
   screen,
   setupStreamFixture,
   waitFor,
+  within,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 
 import {
@@ -69,8 +73,12 @@ import {
 // Side-effect import: `registerComponent` lives in ./index, not ./CameraFeed,
 // and `renderWidget`/`WidgetHost` look the widget up by id.
 import "./index.js";
+import { cameraTopic } from "./cameraSite.js";
+import { noteHistoryFrame } from "./historyFrame.js";
 import { FOLLOW_SETTLE_MS } from "./useFollowedPartCamera.js";
 import { CameraFeedConfigPanel } from "./CameraFeedConfigPanel.js";
+import { STALLED_AFTER_MS } from "./useFeedSignal.js";
+import { PICTURE_TRAILS_STAMPS_MS } from "./useFirstPicture.js";
 
 // ---------------------------------------------------------------------------
 // Render helper, CameraFeed calls useActionInput, which reads its instance
@@ -117,6 +125,33 @@ function renderFeed(
 // signalDelay) are native topics, so they need a mounted stream fixture.
 // ---------------------------------------------------------------------------
 
+/* jsdom decodes nothing, so a picture is a video whose time moves. */
+function videoPlays() {
+  vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(() =>
+    performance.now(),
+  );
+}
+
+/* Gives camera 42 a video that plays, and waits for the static to lift. */
+async function showPicture(ds: KerbcastDataSource, stream: StreamFixture) {
+  videoPlays();
+  allowReceiverDelay(ds);
+  const handle = ds.getClient().camera(42) as unknown as {
+    _setHasSource(has: boolean): void;
+    _setOutput(stream: MediaStream | null): void;
+    _setStalled(stalled: boolean): void;
+  };
+  await act(async () => {
+    /* The camera rides the craft being flown, so that craft's delay is the feed's. */
+    stream.emit("kerbcast.cameras", [{ cameraId: 42 }]);
+    emitComms(stream, { signalDelay: 0 });
+    handle._setHasSource(true);
+    handle._setOutput({ getTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream);
+    handle._setStalled(false);
+  });
+  await waitFor(() => expect(document.querySelector("[data-kc-lost-signal]")).toBeNull());
+}
+
 function renderFeedWithComms(
   config: Partial<CameraFeedConfig>,
   stream: StreamFixture,
@@ -162,6 +197,7 @@ function emitComms(
 // against the new selection: rather than just spying on the callback.
 function renderStatefulFeed(
   initial: Partial<CameraFeedConfig>,
+  stream?: StreamFixture,
 ): ReturnType<typeof render> {
   function Harness() {
     const [config, setConfig] = useState<CameraFeedConfig>(fullConfig(initial));
@@ -177,9 +213,22 @@ function renderStatefulFeed(
       </WidgetHost>
     );
   }
-  const result = render(<Harness />);
+  const result = render(<Harness />, { wrapper: stream?.Provider });
   renderedTrees.push(result.unmount);
   return result;
+}
+
+/**
+ * The layers this widget draws across the whole picture that would take a
+ * click meant for the camera arrows. Those sit in Kerbcast's action bar, at
+ * layer 3 of the same stacking context, and it shows only while the pointer
+ * reaches the feed beneath.
+ */
+function layersOverTheArrows(container: HTMLElement): string[] {
+  return [...container.querySelectorAll<HTMLElement>("[style]")]
+    .filter(({ style }) => style.position === "absolute" && style.inset.startsWith("0"))
+    .filter(({ style }) => style.pointerEvents !== "none")
+    .map((el) => el.outerHTML.slice(0, 200));
 }
 
 // Note: importing KerbcastDataSource class directly (not the barrel index)
@@ -361,6 +410,22 @@ async function buildConnectedSource(
 
   createdSources.push(ds);
   return { ds, sidecar };
+}
+
+/** Gives the page a browser that can delay video on the receiver. Undo with `vi.unstubAllGlobals`. */
+function allowReceiverDelay(ds: KerbcastDataSource): void {
+  vi.stubGlobal("RTCRtpScriptTransform", class {});
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage = null;
+      postMessage() {}
+    },
+  );
+  Object.defineProperty(ds.getClient(), "encodedTransformPath", {
+    configurable: true,
+    get: () => "script",
+  });
 }
 
 /**
@@ -841,6 +906,1564 @@ describe("CameraFeed: camera selection", () => {
     expect(video.srcObject).toBe(live);
   });
 
+  describe("stale badges on a new stream", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /* What Kerbcast's handle reports as its video arrives and stops, which jsdom never does. */
+    interface Arrival {
+      _setHasSource(has: boolean): void;
+      _setStalled(stalled: boolean): void;
+    }
+
+    async function newStream() {
+      const { ds } = await buildConnectedSource(TWO_CAMERAS);
+      vi.useFakeTimers();
+      const view = renderStatefulFeed({ flightId: 42 });
+      await act(async () => {});
+      const handle = ds.getClient().camera(42) as unknown as Arrival;
+      await act(async () => {
+        handle._setHasSource(true);
+        handle._setStalled(true);
+      });
+      const wait = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      const header = () => within(view.container).queryByText("STALE");
+      const onPicture = () => screen.queryByRole("status", { name: "Feed stale" });
+      return { handle, wait, header, onPicture };
+    }
+
+    it("does not call a camera stale before its first picture has arrived", async () => {
+      const { wait, header, onPicture } = await newStream();
+
+      expect(onPicture()).toBeNull();
+      await wait(3000);
+      expect(onPicture()).toBeNull();
+      expect(header()).toBeNull();
+    });
+
+    /* A camera that was shown before can still hold its earlier video, stopped,
+       when it is selected again, and reports nothing as the tile takes it up. */
+    it("does not call a camera stale the moment it is selected again", async () => {
+      const { ds } = await buildConnectedSource(TWO_CAMERAS);
+      const handle = ds.getClient().camera(42) as unknown as Arrival;
+      await act(async () => {
+        handle._setHasSource(true);
+        handle._setStalled(true);
+      });
+      vi.useFakeTimers();
+      renderStatefulFeed({ flightId: 42 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(screen.queryByRole("status", { name: "Feed stale" })).toBeNull();
+    });
+
+    it("does not say there is no video while a camera just selected gets its picture", async () => {
+      const stream = setupStreamFixture();
+      await buildConnectedSource(TWO_CAMERAS);
+      vi.useFakeTimers();
+      renderStatefulFeed({ flightId: 42 }, stream);
+      await act(async () => {
+        stream.emit("kerbcast.cameras", [{ cameraId: 42, vesselId: "v" }]);
+      });
+      const wait = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+
+      await wait(1000);
+      expect(screen.queryByText("KERBCAST: NO VIDEO")).toBeNull();
+      await wait(2000);
+      expect(screen.getByText("KERBCAST: NO VIDEO")).toBeTruthy();
+    });
+
+    it("does not call a picture stale for a pause shorter than the header badge waits for", async () => {
+      const { handle, wait, header, onPicture } = await newStream();
+      videoPlays();
+      await act(async () => {
+        (handle as unknown as { _setOutput(stream: MediaStream): void })._setOutput({ getTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream);
+        handle._setStalled(false);
+      });
+
+      for (let pause = 0; pause < 3; pause++) {
+        await act(async () => handle._setStalled(true));
+        await wait(STALLED_AFTER_MS - 1);
+        expect(onPicture()).toBeNull();
+        expect(header()).toBeNull();
+        await act(async () => handle._setStalled(false));
+        await wait(500);
+      }
+
+      await act(async () => handle._setStalled(true));
+      await wait(STALLED_AFTER_MS);
+      expect(onPicture()).not.toBeNull();
+      expect(header()).not.toBeNull();
+    });
+
+    it("calls a camera stale once a picture that had arrived stops", async () => {
+      const { handle, wait, header, onPicture } = await newStream();
+
+      videoPlays();
+      await act(async () => {
+        (handle as unknown as { _setOutput(stream: MediaStream): void })._setOutput({ getTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream);
+        handle._setStalled(false);
+      });
+      await wait(1000);
+      await act(async () => handle._setStalled(true));
+      await wait(3000);
+      expect(onPicture()).not.toBeNull();
+      expect(header()).not.toBeNull();
+    });
+  });
+
+  describe("the wait for a camera's first picture", () => {
+    afterEach(async () => {
+      await act(async () => noteHistoryFrame(42, null));
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+
+    /* Kerbcast's handle, driven in the order it reports a source: attached, its output set, no frame yet, then one. */
+    interface Arrival {
+      _setHasSource(has: boolean): void;
+      _setOutput(stream: MediaStream | null): void;
+      _setStalled(stalled: boolean): void;
+    }
+    const output = {
+      getTracks: () => [],
+      getVideoTracks: () => [],
+    } as unknown as MediaStream;
+
+    async function mounted(stream?: StreamFixture, flightId: number | null = 42) {
+      const { ds, sidecar } = await buildConnectedSource(TWO_CAMERAS);
+      if (stream) {
+        allowReceiverDelay(ds);
+      }
+      vi.useFakeTimers();
+      const view = renderStatefulFeed({ flightId }, stream);
+      await act(async () => {});
+      if (stream) {
+        await act(async () => {
+          stream.emit("kerbcast.cameras", [{ cameraId: 42 }, { cameraId: 43 }]);
+          emitComms(stream, { signalStrength: 1, connected: true, signalDelay: 0 });
+          await vi.advanceTimersByTimeAsync(50);
+        });
+      }
+      const arrival = (flightId: number) =>
+        ds.getClient().camera(flightId) as unknown as Arrival;
+      const attach = (flightId: number) =>
+        act(async () => {
+          arrival(flightId)._setHasSource(true);
+          arrival(flightId)._setStalled(false);
+          arrival(flightId)._setOutput(output);
+        });
+      const stalled = async (flightId: number, is: boolean) => {
+        await act(async () => arrival(flightId)._setStalled(is));
+        /* A stall ends with frames, which take a moment to be seen. */
+        if (!is) await act(async () => void (await vi.advanceTimersByTimeAsync(250)));
+      };
+      const wait = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      const staticDrawn = () =>
+        view.container.querySelector("[data-kc-lost-signal]") !== null;
+      const record = (undrawn: "near-terrain" | "withheld" | "no-record" | null) =>
+        act(async () =>
+          noteHistoryFrame(42, { fromRecord: true, undrawn, heldSeconds: null }),
+        );
+      const mark = () => view.container.querySelector("[data-kc-history-mark]");
+      return { ds, sidecar, view, attach, stalled, wait, staticDrawn, record, mark };
+    }
+
+    describe("with telemetry late", () => {
+      /* Kerbcast's clock is sent once a second, well ahead of the telemetry on this screen. */
+      async function late() {
+        const tile = await mounted(setupStreamFixture());
+        const lasts = async (seconds: number) => {
+          for (let second = 0; second < seconds; second += 1) {
+            await act(async () =>
+              tile.sidecar.fireSettingsState({
+                throttleMainScreen: false,
+                captureUt: 1_000_000_000,
+                captureEpoch: 1,
+                timeWarpRate: 1,
+              }),
+            );
+            await tile.wait(1000);
+          }
+        };
+        const words = () => screen.queryByText(/TELEMETRY .* LATE/);
+        return { ...tile, lasts, words };
+      }
+
+      it("is on static behind the words before the first picture", async () => {
+        const { ds, stalled, lasts, words, staticDrawn } = await late();
+        await act(async () => {
+          const handle = ds.getClient().camera(42) as unknown as Arrival;
+          handle._setHasSource(true);
+          handle._setOutput(output);
+        });
+        await stalled(42, true);
+        await lasts(8);
+
+        expect(words()).not.toBeNull();
+        expect(staticDrawn()).toBe(true);
+      });
+
+      it("is on static when a shown picture's video is replaced by one with no frame", async () => {
+        const { ds, attach, stalled, lasts, words, staticDrawn } = await late();
+        videoPlays();
+        await attach(42);
+        await lasts(6);
+        expect(staticDrawn()).toBe(false);
+
+        await act(async () => {
+          const handle = ds.getClient().camera(42) as unknown as Arrival;
+          handle._setHasSource(false);
+          handle._setHasSource(true);
+          handle._setOutput({ getTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream);
+        });
+        await stalled(42, true);
+        await lasts(5);
+
+        expect(words()).not.toBeNull();
+        expect(staticDrawn()).toBe(true);
+      });
+    });
+
+    /* A <video> jsdom can be made to copy from, so the tile holds a last picture. */
+    function copyableVideo(container: HTMLElement) {
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+        (() => ({
+          drawImage: () => {},
+          createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: () => {},
+        })) as never,
+      );
+      const video = container.querySelector("video") as HTMLVideoElement;
+      for (const [name, value] of [["readyState", 4], ["videoWidth", 64], ["videoHeight", 64]] as const) {
+        Object.defineProperty(video, name, { value, configurable: true });
+      }
+    }
+
+    /* What the tile has over the picture while there is none to show: static, never a held copy or bare black. */
+    const blackShows = (container: HTMLElement) =>
+      container.querySelector("[data-kc-held-frame]") !== null;
+
+    async function firstPicture() {
+      const tile = await mounted(setupStreamFixture());
+      const staticOnly = () => {
+        expect(tile.staticDrawn()).toBe(true);
+        expect(blackShows(tile.view.container)).toBe(false);
+      };
+      const arrives = async (flightId: number) => {
+        await tile.attach(flightId);
+        await tile.stalled(flightId, true);
+        await tile.stalled(flightId, false);
+      };
+      return { ...tile, staticOnly, arrives };
+    }
+
+    /* The element's frame callbacks, and stamps arriving on the control channel: `present` puts one frame on screen. */
+    function presentedFrames(tile: Awaited<ReturnType<typeof firstPicture>>) {
+      const video = tile.view.container.querySelector("video") as HTMLVideoElement;
+      /* The feed's other watchers ask for frames too, so each callback is kept. */
+      const waiting = new Map<number, (now: number, metadata: object) => void>();
+      let asked = 0;
+      Object.assign(video, {
+        requestVideoFrameCallback: (cb: (now: number, metadata: object) => void) => {
+          waiting.set(++asked, cb);
+          return asked;
+        },
+        cancelVideoFrameCallback: (handle: number) => {
+          waiting.delete(handle);
+        },
+      });
+      const message = (type: string, content: object) =>
+        act(async () => {
+          (tile.ds as unknown as { observeSlotMessage(m: object): void }).observeSlotMessage({
+            type,
+            content,
+          });
+        });
+      const bind = (mid: string, flightId: number) => message("slot-map", { mid, flightId });
+      const stamp = (rtpTimestamp: number, undrawn?: "nearTerrain", flightId = 42) =>
+        act(async () => {
+          (tile.ds as unknown as { observeSlotMessage(m: object): void }).observeSlotMessage({
+            type: "frame-stamp",
+            content: {
+              flightId,
+              rtpTimestamp,
+              captureUt: rtpTimestamp / 90_000,
+              captureEpoch: 0,
+              ...(undrawn ? { undrawnReason: undrawn } : {}),
+            },
+          });
+        });
+      /* A frame as Kerbcast stamps it, at an instant and restart count of its own. */
+      const stampAt = (
+        rtpTimestamp: number,
+        captureUt: number,
+        fields: { restartCounter?: number; captureEpoch?: number; undrawnReason?: string; fromRecord?: boolean } = {},
+      ) => message("frame-stamp", { flightId: 42, rtpTimestamp, captureUt, captureEpoch: 0, ...fields });
+      const present = (metadata: { rtpTimestamp?: number }) =>
+        act(async () => {
+          const due = [...waiting.values()];
+          waiting.clear();
+          for (const cb of due) cb(performance.now(), metadata);
+        });
+      return { bind, stamp, stampAt, present, message };
+    }
+
+    describe("the first picture after the link or the power was lost", () => {
+      const LOST_UT = 1000;
+      /* A frame every 40 ms of game time, on timestamps that never go back. */
+      const TICKS = 3600;
+
+      /* A feed with a picture on screen at LOST_UT - 1, whose telemetry and stamps the test dates. */
+      async function flying() {
+        const stream = setupStreamFixture();
+        const tile = await mounted(stream);
+        const frames = presentedFrames(tile as Awaited<ReturnType<typeof firstPicture>>);
+        const link = (connected: boolean, ut: number, timelineEpoch = 0) =>
+          act(async () => {
+            stream.emit("comms.link", { connected }, { validAt: ut, deliveredAt: ut, timelineEpoch });
+            stream.store.beginFrame();
+          });
+        const charge = (current: number, ut: number) =>
+          act(async () => {
+            const at = { validAt: ut, deliveredAt: ut };
+            stream.emit("vessel.identity", { name: "Kerbal X" }, at);
+            stream.emit(
+              "vessel.resources",
+              { resources: { ElectricCharge: { current, max: 100, active: true } } },
+              at,
+            );
+            stream.store.beginFrame();
+          });
+        let rtp = 9000;
+        /* One frame dated `ut`, stamped and then on screen. */
+        const frame = async (ut: number, fields: Parameters<typeof frames.stampAt>[2] = {}) => {
+          rtp += TICKS;
+          await frames.stampAt(rtp, ut, fields);
+          await frames.present({ rtpTimestamp: rtp });
+        };
+        /* The game's clock on this screen moves on, with no reading of the link. */
+        const clock = async (ut: number) => {
+          const by = ut - stream.wall.now();
+          if (by > 0) stream.wall.advanceBy(by);
+          await act(async () => stream.store.beginFrame());
+        };
+        await clock(LOST_UT - 1);
+        await link(true, LOST_UT - 1);
+        await tile.attach(42);
+        await frame(LOST_UT - 1);
+        await tile.wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        await frame(LOST_UT - 0.9);
+        expect(tile.staticDrawn()).toBe(false);
+        /* A quickload back to `ut`: the mod says everything again on the new timeline. */
+        const load = async (ut: number) => {
+          await act(async () => {
+            const at = { validAt: ut, deliveredAt: ut, timelineEpoch: 1 };
+            stream.emit("kerbcast.cameras", [{ cameraId: 42 }, { cameraId: 43 }], at);
+            stream.emit("comms.delay", { oneWaySeconds: 0 }, at);
+          });
+          await link(true, ut, 1);
+        };
+        return { ...tile, stream, frames, link, charge, frame, clock, load };
+      }
+
+      it("keeps static through the frames Kerbcast held at the loss until one from after the return is on screen", async () => {
+        const feed = await flying();
+        const { link, frame, clock, wait, staticDrawn } = feed;
+
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        expect(staticDrawn()).toBe(true);
+        /* Kerbcast's clock is pinned at the loss and it goes on sending that one picture, drawn. */
+        const pinned = { restartCounter: 6, fromRecord: true };
+        for (let i = 0; i < 10; i++) await frame(LOST_UT + 0.26, pinned);
+
+        await clock(1800);
+        await link(true, 1800);
+        for (let i = 0; i < 15; i++) {
+          await frame(LOST_UT + 0.26, pinned);
+          await wait(100);
+          expect(staticDrawn()).toBe(true);
+        }
+
+        /* The new run starts with the ground still being built, and only then has a picture. */
+        const current = { restartCounter: 7, fromRecord: true };
+        await clock(1803);
+        for (let i = 0; i < 10; i++) {
+          await frame(1800.31 + i / 25, { ...current, undrawnReason: "nearTerrain" });
+          await wait(100);
+          expect(staticDrawn()).toBe(true);
+        }
+        await frame(1801, current);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("lifts static after a short loss on the first frame from the return, with no restart", async () => {
+        const { link, frame, clock, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await frame(1010);
+        await clock(1060);
+        await link(true, 1060);
+        await frame(1059.96);
+        expect(staticDrawn()).toBe(true);
+        await frame(1060);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("does not let a frame it cannot identify lift static while the last stamp is from before the return", async () => {
+        const { link, frames, clock, wait, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await frames.stampAt(900_000, LOST_UT + 0.26);
+        await clock(1800);
+        await link(true, 1800);
+        for (let i = 0; i < 4; i++) {
+          await frames.present({});
+          await wait(PICTURE_TRAILS_STAMPS_MS);
+        }
+        expect(staticDrawn()).toBe(true);
+
+        await frames.stampAt(903_600, 1800);
+        await frames.present({});
+        await wait(PICTURE_TRAILS_STAMPS_MS - 100);
+        expect(staticDrawn()).toBe(true);
+        await wait(200);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("lifts static on a presented frame alone where Kerbcast stamps no frames", async () => {
+        const stream = setupStreamFixture();
+        const tile = await mounted(stream);
+        await act(async () =>
+          (tile.ds as unknown as { observeSlotMessage(m: object): void }).observeSlotMessage({
+            type: "hello",
+            content: {},
+          }),
+        );
+        const link = (connected: boolean) =>
+          act(async () => {
+            stream.emit("comms.link", { connected });
+            await vi.advanceTimersByTimeAsync(50);
+          });
+        await tile.attach(42);
+        const frames = presentedFrames(tile as Awaited<ReturnType<typeof firstPicture>>);
+        await tile.stalled(42, true);
+        await tile.stalled(42, false);
+        await frames.present({});
+        await tile.wait(PICTURE_TRAILS_STAMPS_MS + 100);
+        expect(tile.staticDrawn()).toBe(false);
+
+        await link(false);
+        await link(true);
+        expect(tile.staticDrawn()).toBe(true);
+        await frames.present({});
+        await tile.wait(PICTURE_TRAILS_STAMPS_MS + 100);
+        expect(tile.staticDrawn()).toBe(false);
+      });
+
+      it("waits for a released stamp from the return where the browser reports no frames", async () => {
+        const { view, link, frames, clock, wait, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await frames.stampAt(900_000, LOST_UT + 0.26);
+        Object.assign(view.container.querySelector("video") as HTMLVideoElement, {
+          requestVideoFrameCallback: undefined,
+        });
+        videoPlays();
+        await clock(1800);
+        await link(true, 1800);
+        await wait(PICTURE_TRAILS_STAMPS_MS * 3);
+        expect(staticDrawn()).toBe(true);
+        await frames.stampAt(903_600, 1800);
+        await wait(PICTURE_TRAILS_STAMPS_MS + 250);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("keeps static on another camera of the craft picked just after the return", async () => {
+        const { link, frames, attach, clock, wait, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await clock(1800);
+        await link(true, 1800);
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+        });
+        await attach(43);
+        const on43 = async (rtpTimestamp: number, captureUt: number) => {
+          await frames.message("frame-stamp", {
+            flightId: 43,
+            rtpTimestamp,
+            captureUt,
+            captureEpoch: 0,
+          });
+          await frames.present({ rtpTimestamp });
+          await frames.present({ rtpTimestamp });
+        };
+        await on43(1_800_000, LOST_UT + 0.26);
+        /* Long enough for the feed to count as receiving, and for a frame that cannot be dated to have been taken. */
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        await on43(1_801_800, LOST_UT + 0.26);
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        expect(staticDrawn()).toBe(true);
+        await on43(1_803_600, 1800.04);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("keeps static after the power returns until a frame from then is on screen", async () => {
+        const { charge, frame, clock, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await charge(0, LOST_UT);
+        expect(staticDrawn()).toBe(true);
+        await frame(LOST_UT + 0.2);
+        await clock(1100);
+        await charge(40, 1100);
+        await frame(LOST_UT + 0.2);
+        expect(staticDrawn()).toBe(true);
+        await frame(1100.04);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("keeps static through a switch to a craft in contact, until a frame from its own craft's return", async () => {
+        const { stream, link, frame, clock, wait, staticDrawn } = await flying();
+        const craft = (flown: "a" | "b", contact: CatalogContact, ut: number) =>
+          act(async () => {
+            const at = { validAt: ut, deliveredAt: ut };
+            const cameraIds = flown === "a" ? [42, 43] : [];
+            stream.emit("kerbcast.flownCraft", { vesselId: `vessel:${flown}`, cameraIds }, at);
+            stream.emit(
+              "kerbcast.cameras",
+              cameraIds.map((cameraId) => ({ cameraId, vesselId: "vessel:a" })),
+              at,
+            );
+            stream.emit("trackingStation.catalog", { entries: [{ vesselId: "a", contact }] }, at);
+            stream.store.beginFrame();
+          });
+        await craft("a", CatalogContact.InContact, LOST_UT - 0.5);
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await craft("a", CatalogContact.Silent, LOST_UT);
+        await frame(LOST_UT + 0.26);
+
+        await clock(1200);
+        await craft("b", CatalogContact.Silent, 1200);
+        await link(true, 1200);
+        await frame(LOST_UT + 0.26);
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        expect(staticDrawn()).toBe(true);
+
+        await clock(1800);
+        await craft("b", CatalogContact.InContact, 1800);
+        await frame(LOST_UT + 0.26);
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        await frame(LOST_UT + 0.26);
+        expect(staticDrawn()).toBe(true);
+        await frame(1800.04);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("takes no frame of the abandoned timeline after a quickload during the loss", async () => {
+        const { link, load, frame, clock, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await frame(LOST_UT + 0.26);
+        await load(500);
+        await frame(LOST_UT + 0.26);
+        expect(staticDrawn()).toBe(true);
+        await frame(500.04, { captureEpoch: 1 });
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("shows the loaded game's picture when a quickload comes before the first picture after a return", async () => {
+        const { link, load, frame, clock, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await clock(1800);
+        await link(true, 1800);
+        await frame(LOST_UT + 0.26);
+        await load(500);
+        await frame(LOST_UT + 0.26);
+        expect(staticDrawn()).toBe(true);
+        await frame(500.04, { captureEpoch: 1 });
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("keeps static when the camera connection is made again during the loss", async () => {
+        const { link, frame, frames, clock, wait, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await frames.message("hello", { frameStamps: true });
+        await clock(1800);
+        await link(true, 1800);
+        await frames.present({});
+        await wait(PICTURE_TRAILS_STAMPS_MS / 2);
+        await frame(LOST_UT + 0.26);
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        expect(staticDrawn()).toBe(true);
+        await frame(1800.04);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("says nothing over the static for five seconds after a return, however long the loss was", async () => {
+        const { link, stalled, clock, wait, staticDrawn } = await flying();
+        await clock(LOST_UT);
+        await link(false, LOST_UT);
+        await wait(60_000);
+        await clock(1800);
+        await link(true, 1800);
+        await stalled(42, true);
+        await wait(4000);
+        expect(staticDrawn()).toBe(true);
+        expect(screen.queryByText(/VIDEO STALLED|CAMERA: WAITING|^STALE$/)).toBeNull();
+      });
+    });
+
+    describe("a picture still settling onto a slow link", () => {
+      async function settlingFeed() {
+        const tile = await firstPicture();
+        const link = { packets: 0, dead: false };
+        vi.spyOn(tile.ds.getClient(), "inboundVideoStats").mockImplementation(async () => {
+          if (!link.dead) link.packets += 10;
+          return new Map([42, 43].map((id) => [id, { packetsReceived: link.packets }])) as never;
+        });
+        /* One clean moment of picture, then the frames stop again. */
+        const frame = async (flightId = 42) => {
+          await tile.stalled(flightId, false);
+          await tile.wait(1000);
+          expect(tile.staticDrawn()).toBe(false);
+          await tile.stalled(flightId, true);
+        };
+        const stallWords = () => screen.queryAllByText(/VIDEO STALLED|^STALE$/);
+        const waiting = () => screen.queryByText("CAMERA: WAITING");
+        const firstFrameAfterLongWait = async () => {
+          await tile.record("withheld");
+          await tile.attach(42);
+          await tile.stalled(42, true);
+          await tile.wait(30_000);
+          await tile.record(null);
+          await frame();
+        };
+        return { ...tile, link, frame, stallWords, waiting, firstFrameAfterLongWait };
+      }
+
+      it("is on static, never VIDEO STALLED, while the first frames come 12 s apart, then plays", async () => {
+        const feed = await settlingFeed();
+        await feed.firstFrameAfterLongWait();
+
+        for (let sparse = 0; sparse < 3; sparse++) {
+          await feed.wait(3000);
+          feed.staticOnly();
+          expect(feed.stallWords()).toHaveLength(0);
+          await feed.wait(5000);
+          expect(feed.waiting()).toBeTruthy();
+          expect(feed.stallWords()).toHaveLength(0);
+          await feed.wait(4000);
+          await feed.frame();
+        }
+
+        await feed.stalled(42, false);
+        await feed.wait(1000);
+        expect(feed.staticDrawn()).toBe(false);
+        expect(feed.waiting()).toBeNull();
+      });
+
+      it("holds CAMERA: WAITING back until the static of a later stop has lasted", async () => {
+        const feed = await settlingFeed();
+        await feed.firstFrameAfterLongWait();
+        await feed.wait(3000);
+        feed.staticOnly();
+        expect(feed.waiting()).toBeNull();
+      });
+
+      it("says VIDEO STALLED for a picture that ran 5 s clean and then stopped", async () => {
+        const feed = await settlingFeed();
+        await feed.arrives(42);
+        await feed.wait(2000);
+        expect(feed.staticDrawn()).toBe(false);
+        await feed.wait(4000);
+        await feed.stalled(42, true);
+        await feed.wait(3000);
+        expect(feed.stallWords().length).toBeGreaterThan(0);
+        expect(feed.waiting()).toBeNull();
+      });
+
+      it("does not call packets that stop altogether a wait", async () => {
+        const feed = await settlingFeed();
+        await feed.firstFrameAfterLongWait();
+        feed.link.dead = true;
+        await feed.wait(8000);
+        expect(feed.waiting()).toBeNull();
+        expect(screen.getByText(/NOTHING FROM KERBCAST|NOT SENDING VIDEO/)).toBeTruthy();
+      });
+
+      it("says VIDEO STALLED on a link still bad 90 s after the first frame", async () => {
+        const feed = await settlingFeed();
+        await feed.firstFrameAfterLongWait();
+        for (let waited = 0; waited < 80; waited += 10) {
+          await feed.wait(9000);
+          expect(feed.stallWords()).toHaveLength(0);
+          await feed.frame();
+        }
+        await feed.wait(15_000);
+        expect(screen.getByText("VIDEO STALLED")).toBeTruthy();
+      });
+
+      it("says VIDEO STALLED when packets arrive for 90 s and no frame ever decodes", async () => {
+        const feed = await settlingFeed();
+        await feed.attach(42);
+        await feed.stalled(42, true);
+        await feed.wait(3000);
+        await feed.wait(60_000);
+        expect(feed.waiting()).toBeTruthy();
+        expect(feed.stallWords()).toHaveLength(0);
+        await feed.wait(30_000);
+        expect(screen.getByText("VIDEO STALLED")).toBeTruthy();
+        expect(feed.waiting()).toBeNull();
+      });
+
+      it("keeps CAMERA: WAITING however long undrawn frames go on decoding", async () => {
+        const feed = await settlingFeed();
+        await feed.record("withheld");
+        await feed.attach(42);
+        await feed.wait(200_000);
+        feed.staticOnly();
+        expect(feed.waiting()).toBeTruthy();
+        expect(feed.stallWords()).toHaveLength(0);
+      });
+
+      /* Stamps as Kerbcast sends them through a wait, for instants the screen has not reached. */
+      async function stamps(
+        feed: Awaited<ReturnType<typeof settlingFeed>>,
+        seconds: number,
+        undrawn: "noRecord" | "withheld" | null,
+      ) {
+        for (let sent = 0; sent < seconds; sent += 4) {
+          await act(async () => {
+            (feed.ds as unknown as { observeSlotMessage(m: object): void }).observeSlotMessage({
+              type: "frame-stamp",
+              content: {
+                flightId: 42,
+                rtpTimestamp: 90_000 * (1_000_000 + sent),
+                captureUt: 1_000_000 + sent,
+                captureEpoch: 0,
+                ...(undrawn ? { undrawnReason: undrawn } : {}),
+              },
+            });
+          });
+          await feed.wait(4000);
+        }
+      }
+      const staleBadge = () => screen.queryByRole("status", { name: "Feed stale" });
+
+      it("shows CAMERA: WAITING and no badge through 18 minutes of undrawn stamps with nothing decoded", async () => {
+        const feed = await settlingFeed();
+        await feed.attach(42);
+        await feed.stalled(42, true);
+        await stamps(feed, 18 * 60, "withheld");
+        feed.staticOnly();
+        expect(feed.waiting()).toBeTruthy();
+        expect(feed.stallWords()).toHaveLength(0);
+        expect(staleBadge()).toBeNull();
+      }, 60_000);
+
+      it("says VIDEO STALLED after 90 s of drawn stamps with nothing decoded, counted from the first of them", async () => {
+        const feed = await settlingFeed();
+        await feed.attach(42);
+        await feed.stalled(42, true);
+        await stamps(feed, 120, "noRecord");
+        await stamps(feed, 40, null);
+        expect(feed.stallWords()).toHaveLength(0);
+        await stamps(feed, 60, null);
+        expect(screen.getByText("VIDEO STALLED")).toBeTruthy();
+      });
+
+      it("says VIDEO STALLED after 90 s with no stamps and no frames", async () => {
+        const feed = await settlingFeed();
+        await feed.attach(42);
+        await feed.stalled(42, true);
+        await stamps(feed, 120, "noRecord");
+        await feed.wait(11_000);
+        await feed.wait(3000);
+        await feed.wait(100_000);
+        expect(screen.getByText("VIDEO STALLED")).toBeTruthy();
+      });
+
+      it("settles again on a switch to another camera", async () => {
+        const feed = await settlingFeed();
+        await feed.attach(42);
+        await feed.wait(6000);
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+        });
+        await feed.arrives(43);
+        await feed.wait(2000);
+        expect(feed.staticDrawn()).toBe(false);
+        await feed.stalled(43, true);
+        await feed.wait(3000);
+        await feed.wait(6000);
+        expect(feed.waiting()).toBeTruthy();
+        expect(feed.stallWords()).toHaveLength(0);
+      });
+    });
+
+    const FRAME_MS = 33;
+
+    describe("a camera that never delivers a frame", () => {
+      const words = /STALLED|STALE/;
+
+      async function chosen(delaySeconds: number) {
+        const stream = setupStreamFixture();
+        const tile = await mounted(stream);
+        if (delaySeconds > 0) {
+          await act(async () => {
+            emitComms(stream, { signalStrength: 1, connected: true, signalDelay: delaySeconds });
+            await vi.advanceTimersByTimeAsync(50);
+          });
+        }
+        await tile.attach(42);
+        await tile.stalled(42, true);
+        await tile.stalled(42, false);
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+        });
+        await tile.attach(43);
+        const held = () => tile.view.container.querySelector("[data-kc-held-frame]");
+        return { ...tile, held, words: () => tile.view.container.textContent ?? "" };
+      }
+
+      it.each([
+        [100, 0],
+        [600, 0],
+        [3000, 0],
+        [100, 16],
+        [600, 16],
+        [3000, 16],
+      ])(
+        "keeps its static, stall reported %i ms after the video attaches, under %i s of delay",
+        async (after, delaySeconds) => {
+          const tile = await chosen(delaySeconds);
+          await tile.wait(after);
+          await tile.stalled(43, true);
+          for (let at = after; at < 30_000; at += 250) {
+            await tile.wait(250);
+            expect(tile.staticDrawn()).toBe(true);
+            expect(tile.held()).toBeNull();
+            if (at + 250 < 4_500) expect(tile.words()).not.toMatch(words);
+          }
+          expect(tile.words()).toMatch(words);
+        },
+      );
+    });
+
+    it("does not take a frame of the camera left for one of a camera nothing has been stamped for", async () => {
+      const tile = await firstPicture();
+      const { bind, stamp, present } = presentedFrames(tile);
+      await bind("0", 42);
+      await tile.arrives(42);
+      await stamp(1_000);
+      await present({ rtpTimestamp: 1_000 });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+      });
+      await tile.attach(43);
+      await bind("0", 43);
+
+      /* The element still presents what the track last carried. */
+      for (const rtp of [1_000, 4_000, undefined]) {
+        await present(rtp === undefined ? {} : { rtpTimestamp: rtp });
+        await tile.wait(PICTURE_TRAILS_STAMPS_MS + 100);
+        expect(tile.staticDrawn()).toBe(true);
+      }
+
+      await stamp(9_000, undefined, 43);
+      await present({ rtpTimestamp: 9_000 });
+      await present({ rtpTimestamp: 9_000 });
+      expect(tile.staticDrawn()).toBe(false);
+    });
+
+    describe("after a change of camera, when the element may still hold the one left", () => {
+      async function switched() {
+        const tile = await firstPicture();
+        await tile.arrives(42);
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+        });
+        const withheld = (undrawn: "withheld" | null) =>
+          act(async () => noteHistoryFrame(43, { fromRecord: true, undrawn, heldSeconds: null }));
+        await withheld("withheld");
+        await tile.arrives(43);
+        const frames = presentedFrames(tile);
+        await withheld(null);
+        return { tile, ...frames };
+      }
+
+      it("waits for a second frame of the new camera before lifting the static", async () => {
+        const { tile, stamp, present } = await switched();
+        await stamp(1000, undefined, 43);
+        await stamp(4000, undefined, 43);
+
+        await present({ rtpTimestamp: 1000 });
+        tile.staticOnly();
+
+        await present({ rtpTimestamp: 4000 });
+        expect(tile.staticDrawn()).toBe(false);
+      });
+
+      it("takes no frame from before the camera was put on its slot, however long ago it last drew", async () => {
+        const { tile, bind, stamp, present } = await switched();
+        await bind("0", 43);
+        await stamp(1000, undefined, 43);
+        await bind("0", 42);
+        await bind("0", 43);
+        await stamp(900_000, undefined, 43);
+
+        for (const rtp of [500_000, 503_000, 506_000]) await present({ rtpTimestamp: rtp });
+        await tile.wait(1000);
+        tile.staticOnly();
+      });
+    });
+
+    describe("a pinned camera whose craft stops being flown", () => {
+      async function flying() {
+        const stream = setupStreamFixture();
+        const tile = await mounted(stream);
+        const fly = (vesselId: string, cameraIds: number[]) =>
+          act(async () => {
+            stream.emit("kerbcast.flownCraft", { vesselId, cameraIds });
+            /* The link to the craft left stays up, as between two craft near each other. */
+            stream.emit(cameraTopic(42), { cameraId: 42, vesselId: "vessel:a" });
+            stream.emit("kerbcast.cameras", [
+              { cameraId: 42, vesselId: "vessel:a" },
+              { cameraId: 43, vesselId: "vessel:b" },
+            ]);
+            await vi.advanceTimersByTimeAsync(20);
+          });
+        await fly("vessel:a", [42]);
+        await tile.attach(42);
+        await tile.stalled(42, true);
+        await tile.stalled(42, false);
+        expect(tile.staticDrawn()).toBe(false);
+        return { ...tile, fly };
+      }
+      const words = () => screen.queryByText(/STALLED|STALE|NO SIGNAL/);
+
+      it("is on static at once when its frames stop, with no words for five seconds", async () => {
+        const { fly, stalled, wait, staticDrawn } = await flying();
+        await fly("vessel:b", [43]);
+        await stalled(42, true);
+
+        for (let waited = 0; waited < 4; waited += 1) {
+          expect(staticDrawn()).toBe(true);
+          expect(words()).toBeNull();
+          await wait(1000);
+        }
+        await wait(2000);
+        expect(screen.getByText("NO SIGNAL")).toBeTruthy();
+        expect(screen.queryByText(/STALLED|STALE/)).toBeNull();
+        expect(staticDrawn()).toBe(true);
+      });
+
+      it("keeps its picture while frames still arrive", async () => {
+        const { fly, wait, staticDrawn } = await flying();
+        await fly("vessel:b", [43]);
+        await wait(3000);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("is on static, not stalled or stale, when it comes back and has no frame yet", async () => {
+        const { sidecar, fly, attach, stalled, wait, staticDrawn } = await flying();
+        await fly("vessel:b", [43]);
+        await act(async () => {
+          sidecar.removeCamera(42);
+          await vi.advanceTimersByTimeAsync(20_000);
+        });
+
+        await act(async () => {
+          sidecar.setCameras(TWO_CAMERAS.map(toInit));
+          await vi.advanceTimersByTimeAsync(20);
+        });
+        await fly("vessel:a", [42]);
+        await attach(42);
+        await stalled(42, true);
+        for (let waited = 0; waited < 4; waited += 1) {
+          expect(staticDrawn()).toBe(true);
+          expect(words()).toBeNull();
+          await wait(1000);
+        }
+
+        await stalled(42, false);
+        expect(staticDrawn()).toBe(false);
+      });
+    });
+
+    it.each([200, 1200])(
+      "drops the static at the first drawn frame on screen, when the video trails the stamps by %i ms",
+      async (lagMs) => {
+        const tile = await firstPicture();
+        const { arrives, wait, staticDrawn, staticOnly, record } = tile;
+        await record("withheld");
+        await arrives(42);
+        const { stamp, present } = presentedFrames(tile);
+        await stamp(3000, "nearTerrain");
+        await stamp(6000, "nearTerrain");
+        await record("near-terrain");
+        await stamp(9000);
+        await record(null);
+        for (let at = 0; at < lagMs; at += FRAME_MS) {
+          await present({ rtpTimestamp: at % 2 === 0 ? 3000 : 6000 });
+          await wait(FRAME_MS);
+          staticOnly();
+        }
+        await present({ rtpTimestamp: 9000 });
+        expect(staticDrawn()).toBe(false);
+      },
+    );
+
+    describe("what lifts the static is a frame of the camera on screen", () => {
+      async function switched() {
+        const tile = await firstPicture();
+        await tile.arrives(42);
+        const frames = presentedFrames(tile);
+        await frames.present({});
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+        });
+        return { ...tile, ...frames };
+      }
+
+      it("holds the static after a switch for as long as no frame is presented", async () => {
+        const { arrives, wait, staticOnly } = await switched();
+        await arrives(43);
+        for (let waited = 0; waited < 20; waited += 1) {
+          await wait(1000);
+          staticOnly();
+        }
+      });
+
+      it("holds the static while the video stalls after the stamps say drawn", async () => {
+        const tile = await firstPicture();
+        const { arrives, wait, staticOnly, record } = tile;
+        await record("near-terrain");
+        await arrives(42);
+        const { stamp } = presentedFrames(tile);
+        await stamp(9000);
+        await record(null);
+        for (let waited = 0; waited < 20; waited += 1) {
+          await wait(1000);
+          staticOnly();
+        }
+      });
+
+      it("never uncovers a frame of the camera before", async () => {
+        const { view, arrives, wait, staticOnly, present } = await switched();
+        await arrives(43);
+        /* The element is still on the stream of the camera before. */
+        const video = view.container.querySelector("video") as HTMLVideoElement;
+        const own = video.srcObject;
+        video.srcObject = { getVideoTracks: () => [] } as unknown as MediaStream;
+        await present({});
+        await wait(2000);
+        staticOnly();
+        video.srcObject = own;
+      });
+
+      it("takes no frame from a stream that has stalled", async () => {
+        const { arrives, stalled, wait, staticOnly, present } = await switched();
+        await arrives(43);
+        await stalled(43, true);
+        await present({});
+        await wait(2000);
+        staticOnly();
+      });
+
+      it("waits out a frame that cannot be identified from when it is presented", async () => {
+        const { arrives, wait, staticDrawn, staticOnly, present } = await switched();
+        await arrives(43);
+        await wait(3000);
+        await present({});
+        await present({});
+        await wait(600);
+        staticOnly();
+        await wait(200);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("lifts at once for a frame its stamp says is drawn", async () => {
+        const tile = await firstPicture();
+        const { staticDrawn, attach } = tile;
+        const frames = presentedFrames(tile);
+        await attach(42);
+        await frames.stamp(9000);
+        await tile.wait(200);
+        await frames.present({ rtpTimestamp: 9000 });
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("waits for the video to move where there is no frame callback", async () => {
+        let at = 0;
+        vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(() => at);
+        const { arrives, wait, staticDrawn, staticOnly } = await firstPicture();
+        await arrives(42);
+        await wait(5000);
+        staticOnly();
+        at = 1;
+        await wait(200);
+        expect(staticDrawn()).toBe(false);
+      });
+    });
+
+    describe("a frame with no picture after the first one", () => {
+      async function showing() {
+        const tile = await firstPicture();
+        const frames = presentedFrames(tile);
+        await tile.arrives(42);
+        await frames.stamp(3000);
+        await frames.present({ rtpTimestamp: 3000 });
+        expect(tile.staticDrawn()).toBe(false);
+        return { ...tile, ...frames };
+      }
+
+      it("is under static for exactly the frames stamped near terrain", async () => {
+        const { wait, staticDrawn, staticOnly, record, stamp, present } = await showing();
+        await stamp(6000, "nearTerrain");
+        await record("near-terrain");
+        /* The video trails the stamps, and what it still shows is drawn. */
+        await present({ rtpTimestamp: 3000 });
+        expect(staticDrawn()).toBe(false);
+        await present({ rtpTimestamp: 6000 });
+        staticOnly();
+        await wait(1000);
+        staticOnly();
+        await stamp(9000);
+        await record(null);
+        await present({ rtpTimestamp: 6000 });
+        staticOnly();
+        await present({ rtpTimestamp: 9000 });
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("stays on static, never black, while the clock stands on such a frame", async () => {
+        const { wait, staticDrawn, staticOnly, record, stamp, present } = await showing();
+        await stamp(6000, "nearTerrain");
+        await record("near-terrain");
+        await present({ rtpTimestamp: 6000 });
+        staticOnly();
+        expect(screen.queryByText(/RECORD:/)).toBeNull();
+        for (let waited = 0; waited < 42; waited += 1) {
+          await wait(1000);
+          await present({ rtpTimestamp: 6000 });
+        }
+        expect(staticDrawn()).toBe(true);
+        expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+      });
+
+      it("hides a frame it cannot identify while the stamps say there is no picture", async () => {
+        const { wait, staticDrawn, staticOnly, record, present } = await showing();
+        await record("near-terrain");
+        await present({});
+        staticOnly();
+        await record(null);
+        await present({});
+        await wait(600);
+        staticOnly();
+        await wait(200);
+        expect(staticDrawn()).toBe(false);
+      });
+    });
+
+    it("takes the picture as shown a moment after the stamps say so, where a frame names no RTP timestamp", async () => {
+      const tile = await firstPicture();
+      const { arrives, wait, staticDrawn, staticOnly, record } = tile;
+      await record("near-terrain");
+      await arrives(42);
+      const { present } = presentedFrames(tile);
+      await record(null);
+      await present({});
+      await wait(600);
+      staticOnly();
+      await present({});
+      await wait(200);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("shows static with no words for any reason with no picture until it has lasted, before any picture", async () => {
+      const { arrives, wait, staticOnly, record } = await firstPicture();
+      await arrives(42);
+      await record("withheld");
+      await wait(3000);
+      await record("no-record");
+      staticOnly();
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+      await wait(2100);
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+      await wait(28_000);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+    });
+
+    it("keeps CAMERA: WAITING up until a reason that follows a long wait has itself lasted", async () => {
+      const { arrives, wait, staticOnly, record } = await firstPicture();
+      await arrives(42);
+      await record("withheld");
+      await wait(25_000);
+      expect(screen.getByText("CAMERA: WAITING")).toBeTruthy();
+
+      await record("no-record");
+      await wait(2000);
+      staticOnly();
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+      expect(screen.getByText("CAMERA: WAITING")).toBeTruthy();
+
+      await wait(29_000);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+      expect(screen.queryByText("CAMERA: WAITING")).toBeNull();
+    });
+
+    it("starts a reason's wait again on a switch back to a camera whose record has had it all along", async () => {
+      const { arrives, wait, staticOnly } = await firstPicture();
+      await arrives(42);
+      await act(async () =>
+        noteHistoryFrame(43, { fromRecord: true, undrawn: "no-record", heldSeconds: null }),
+      );
+      await wait(10_000);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+      });
+      await wait(2000);
+      staticOnly();
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+
+      await wait(29_000);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+      await act(async () => noteHistoryFrame(43, null));
+    });
+
+    it("gives a record with no entry 30 s before the first picture, on static and CAMERA: WAITING", async () => {
+      const { arrives, wait, staticOnly, record } = await firstPicture();
+      await record("no-record");
+      await arrives(42);
+      await wait(3000);
+      staticOnly();
+      expect(screen.queryByText("CAMERA: WAITING")).toBeNull();
+      await wait(3000);
+      staticOnly();
+      expect(screen.getByText("CAMERA: WAITING")).toBeTruthy();
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+      await wait(22_000);
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+      await wait(3000);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+      expect(screen.queryByText("CAMERA: WAITING")).toBeNull();
+    });
+
+    it("holds static with no words for a new reason after a picture has been shown", async () => {
+      const tile = await firstPicture();
+      await tile.arrives(42);
+      await tile.record(null);
+      await tile.wait(2000);
+      expect(tile.staticDrawn()).toBe(false);
+
+      await tile.record("no-record");
+      await tile.wait(2000);
+      tile.staticOnly();
+      expect(screen.queryByText(/RECORD:/)).toBeNull();
+
+      await tile.wait(3100);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+    });
+
+    it("stays on static from a withheld frame through near terrain until the picture has had time to reach the screen", async () => {
+      const { arrives, wait, staticDrawn, staticOnly, record } = await firstPicture();
+      await record("withheld");
+      await arrives(42);
+      staticOnly();
+      await record("near-terrain");
+      staticOnly();
+      await wait(600);
+      await record(null);
+      staticOnly();
+      /* The video trails the stamps that date it. */
+      await wait(600);
+      staticOnly();
+      await wait(1000);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("draws the static, not the picture from before, while a load is near terrain", async () => {
+      const { view, arrives, wait, staticDrawn, staticOnly, record } = await firstPicture();
+      await arrives(42);
+      copyableVideo(view.container);
+      await record(null);
+      await wait(2000);
+      expect(staticDrawn()).toBe(false);
+
+      await record("withheld");
+      staticOnly();
+      await record("near-terrain");
+      staticOnly();
+      await record(null);
+      staticOnly();
+      await wait(2000);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("says why once near terrain has lasted, before any picture", async () => {
+      const { arrives, wait, staticDrawn, record } = await firstPicture();
+      await arrives(42);
+      await record("near-terrain");
+      await wait(5100);
+      expect(screen.getByText("RECORD: CANNOT DISPLAY THIS CRAFT'S FEED")).toBeTruthy();
+      expect(staticDrawn()).toBe(true);
+    });
+
+    it("stays on static from the ground still loading to the first picture decoded", async () => {
+      const { attach, stalled, wait, staticDrawn, record, mark } = await mounted();
+      await record("near-terrain");
+      await attach(42);
+      await stalled(42, true);
+      await wait(900);
+      expect(staticDrawn()).toBe(true);
+
+      await record(null);
+      expect(staticDrawn()).toBe(true);
+      expect(mark()).toBeNull();
+      await wait(1000);
+      expect(staticDrawn()).toBe(true);
+
+      await stalled(42, false);
+      videoPlays();
+      await wait(1000);
+      expect(staticDrawn()).toBe(false);
+      expect(mark()).not.toBeNull();
+    });
+
+    it("is on static from the moment another camera is chosen to its first picture", async () => {
+      const { attach, stalled, wait, staticDrawn } = await mounted(setupStreamFixture());
+      await attach(42);
+      await stalled(42, true);
+      await stalled(42, false);
+      expect(staticDrawn()).toBe(false);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+      });
+      expect(staticDrawn()).toBe(true);
+      await attach(43);
+      expect(staticDrawn()).toBe(true);
+      await stalled(43, true);
+      await wait(600);
+      expect(staticDrawn()).toBe(true);
+      await stalled(43, false);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("is on static when the video is attached anew with no gap between", async () => {
+      const { attach, stalled, wait, staticDrawn } = await mounted();
+      await attach(42);
+      await stalled(42, true);
+      await stalled(42, false);
+      await wait(5000);
+
+      await attach(42);
+      await stalled(42, true);
+      expect(staticDrawn()).toBe(true);
+      await stalled(42, false);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("keeps the last picture, not static, when a picture that had arrived stops", async () => {
+      const { attach, stalled, wait, staticDrawn } = await mounted();
+      await attach(42);
+      await stalled(42, true);
+      await stalled(42, false);
+      await wait(5000);
+
+      await stalled(42, true);
+      await wait(1000);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("is on static from a reload of the page to the first picture, under a signal delay", async () => {
+      const stream = setupStreamFixture({ delaySeconds: 26 });
+      stream.wall.advanceBy(100);
+      const { attach, stalled, wait, staticDrawn, record, mark } = await mounted(stream);
+      await act(async () => {
+        stream.emit(
+          "kerbcast.flownCraft",
+          { vesselId: "vessel:a", cameraIds: [42, 43] },
+          { validAt: 74, deliveredAt: 100 },
+        );
+        stream.store.beginFrame();
+      });
+      expect(staticDrawn()).toBe(true);
+      await attach(42);
+      expect(staticDrawn()).toBe(true);
+      await stalled(42, true);
+      await record(null);
+      await wait(1900);
+      expect(staticDrawn()).toBe(true);
+      expect(mark()).toBeNull();
+
+      await stalled(42, false);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("is on static through two quick switches of craft until the last one's picture", async () => {
+      const stream = setupStreamFixture();
+      const { attach, stalled, wait, staticDrawn } = await mounted(stream, null);
+      const fly = (vesselId: string, cameraIds: number[]) =>
+        act(async () => {
+          stream.emit("kerbcast.flownCraft", { vesselId, cameraIds });
+          await vi.advanceTimersByTimeAsync(20);
+        });
+      await fly("vessel:a", [42]);
+      await attach(42);
+      await stalled(42, true);
+      await stalled(42, false);
+      expect(staticDrawn()).toBe(false);
+
+      await fly("vessel:b", [43]);
+      expect(staticDrawn()).toBe(true);
+      await attach(43);
+      await stalled(43, true);
+      expect(staticDrawn()).toBe(true);
+
+      await fly("vessel:a", [42]);
+      expect(staticDrawn()).toBe(true);
+      await attach(42);
+      await stalled(42, true);
+      await wait(600);
+      expect(staticDrawn()).toBe(true);
+      await stalled(42, false);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("is on static through two quick switches that each meet near terrain first", async () => {
+      const stream = setupStreamFixture();
+      const { view, attach, stalled, wait, staticDrawn } = await mounted(stream, null);
+      const fly = (vesselId: string, cameraIds: number[]) =>
+        act(async () => {
+          stream.emit("kerbcast.flownCraft", { vesselId, cameraIds });
+          await vi.advanceTimersByTimeAsync(20);
+        });
+      const facts = (flightId: number, undrawn: "near-terrain" | null) =>
+        act(async () =>
+          noteHistoryFrame(flightId, { fromRecord: true, undrawn, heldSeconds: null }),
+        );
+      const arrives = async (flightId: number) => {
+        await attach(flightId);
+        await stalled(flightId, true);
+        await stalled(flightId, false);
+      };
+      const staticOnly = () => {
+        expect(staticDrawn()).toBe(true);
+        expect(blackShows(view.container)).toBe(false);
+      };
+
+      await fly("vessel:b", [43]);
+      await facts(43, "near-terrain");
+      await arrives(43);
+      staticOnly();
+      await fly("vessel:a", [42]);
+      staticOnly();
+      await facts(42, "near-terrain");
+      await arrives(42);
+      staticOnly();
+      await facts(42, null);
+      await wait(600);
+      staticOnly();
+      await wait(1000);
+      expect(staticDrawn()).toBe(false);
+      await facts(43, null);
+    });
+
+    it("stays on static when the picture is still to come once the tile says the feed has stalled", async () => {
+      const { view, attach, stalled, wait, staticDrawn } = await mounted(setupStreamFixture());
+      await attach(42);
+      await stalled(42, true);
+      await wait(5000);
+
+      expect(screen.getByText(/STALLED/)).toBeTruthy();
+      expect(staticDrawn()).toBe(true);
+      expect(view.container.querySelector("[data-kc-undrawn]")).toBeNull();
+
+      await stalled(42, false);
+      await wait(100);
+      expect(staticDrawn()).toBe(false);
+    });
+
+    it("stays on static when the picture is still to come after a switch, with none before it either", async () => {
+      const { attach, stalled, wait, staticDrawn } = await mounted(setupStreamFixture());
+      await attach(42);
+      await stalled(42, true);
+      await wait(120_000);
+      expect(staticDrawn()).toBe(true);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+      });
+      await attach(43);
+      await stalled(43, true);
+      for (let waited = 0; waited < 30; waited += 1) {
+        await wait(1000);
+        expect(staticDrawn()).toBe(true);
+      }
+    });
+
+    it("names a camera that gets no video at all, over the static", async () => {
+      const { wait, staticDrawn } = await mounted(setupStreamFixture());
+
+      await wait(1000);
+      expect(staticDrawn()).toBe(true);
+      await wait(2000);
+      expect(screen.getByText("KERBCAST: NO VIDEO")).toBeTruthy();
+      expect(staticDrawn()).toBe(true);
+    });
+  });
+
+  describe("a paused game", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("calls a picture that stops neither stale nor stalled", async () => {
+      const stream = setupStreamFixture();
+      const { ds } = await buildConnectedSource(TWO_CAMERAS);
+      const view = renderStatefulFeed({ flightId: 42 }, stream);
+      await act(async () => {
+        stream.emit("time.warp", { paused: true, warpRate: 1 });
+      });
+      const handle = ds.getClient().camera(42) as unknown as {
+        _setHasSource(has: boolean): void;
+        _setStalled(stalled: boolean): void;
+      };
+      vi.useFakeTimers();
+      const wait = (ms: number) =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(ms);
+        });
+      await act(async () => handle._setHasSource(true));
+      await wait(1000);
+      await act(async () => handle._setStalled(true));
+      await wait(3000);
+
+      expect(within(view.container).queryByText("STALE")).toBeNull();
+      expect(screen.queryByRole("status", { name: "Feed stale" })).toBeNull();
+      expect(view.container.textContent).not.toContain("VIDEO STALLED");
+    });
+  });
+
   it("Previous button steps backward and wraps round", async () => {
     await buildConnectedSource(TWO_CAMERAS);
 
@@ -894,7 +2517,7 @@ describe("CameraFeed: camera selection", () => {
     expect(screen.getByRole("heading", { name: "Starboard Cam" })).toBeTruthy();
   });
 
-  it("falls back to the first camera when the configured one disappears", async () => {
+  it("stays on the configured camera when it disappears, rather than showing another", async () => {
     const { sidecar } = await buildConnectedSource(TWO_CAMERAS);
 
     renderFeed({ flightId: 44 });
@@ -907,14 +2530,16 @@ describe("CameraFeed: camera selection", () => {
       ]);
     });
 
-    // Configured 44 is gone → widget falls back to the surviving first camera
-    // rather than wedging on a dead id, once the SDK's hold on the departed
-    // camera runs out.
-    expect(screen.getByRole("heading", { name: "Tail Cam" })).toBeTruthy();
-    await waitFor(
-      () => expect(screen.getByRole("heading", { name: "Starboard Cam" })).toBeTruthy(),
-      { timeout: KERBCAST_RELEASE_GRACE_MS + 1000 },
+    // Past the SDK's hold on a departed camera the tile still names the one
+    // the operator chose.
+    await act(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(resolve, KERBCAST_RELEASE_GRACE_MS + 200),
+        ),
     );
+    expect(screen.getByRole("heading", { name: "Tail Cam" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Starboard Cam" })).toBeNull();
   });
 
   it("follows a part camera to its new id when the craft is relaunched", async () => {
@@ -1671,6 +3296,188 @@ describe("CameraFeed -- staged cluster draws only the axes the camera can move",
 });
 
 // ---------------------------------------------------------------------------
+const sentAims = (stream: StreamFixture) =>
+  stream.transport.sentCommands.map((c) => c.command).sort();
+
+async function expectStagedAndNothingLive(
+  sidecar: MockSidecar,
+  stream: StreamFixture,
+): Promise<void> {
+  await screen.findByRole("slider", { name: /yaw/i });
+  expect(screen.queryByLabelText("Pan camera")).toBe(null);
+  expect(screen.queryByLabelText("Zoom in")).toBe(null);
+  await act(async () => {
+    dispatchAction(TEST_INSTANCE_ID, "pan-yaw", { kind: "analog", value: 1 });
+    dispatchAction(TEST_INSTANCE_ID, "zoom-in", { kind: "button", value: true });
+  });
+  await waitFor(() =>
+    expect(wheelValue(/yaw/i)).toBeGreaterThan(STEERABLE.panYaw as number),
+  );
+  await act(async () => {
+    dispatchAction(TEST_INSTANCE_ID, "pan-yaw", { kind: "analog", value: 0 });
+    dispatchAction(TEST_INSTANCE_ID, "zoom-in", { kind: "button", value: false });
+  });
+  expect(sidecar.lastCommand("set-pan-rate")).toBeUndefined();
+  expect(sidecar.lastCommand("set-zoom-rate")).toBeUndefined();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: /commit/i }));
+  });
+  expect(sentAims(stream)).toEqual([
+    "kerbcast.setFieldOfView",
+    "kerbcast.setPan",
+  ]);
+}
+
+describe("CameraFeed -- camera controls with no link or no delayed picture", () => {
+  it("keeps the staged controls for a camera on another craft whose link is silent", async () => {
+    const { sidecar } = await buildConnectedSource([STEERABLE]);
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 42 }, stream);
+    await act(async () => {
+      stream.emit("kerbcast.cameras", [{ cameraId: 43 }]);
+      emitComms(stream, { connected: true, signalDelay: LIVE_DELAY_S });
+    });
+    await expectStagedAndNothingLive(sidecar, stream);
+  });
+
+  it("keeps the staged controls for the flown craft once it has no link, however short the delay", async () => {
+    const { sidecar } = await buildConnectedSource([STEERABLE]);
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 42 }, stream);
+    await act(async () => {
+      emitComms(stream, { connected: false, signalDelay: LIVE_DELAY_S });
+    });
+    await expectStagedAndNothingLive(sidecar, stream);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("CameraFeed -- an order answered after its camera has gone", () => {
+  it.each([
+    ["the camera is removed", [] as number[], false],
+    ["the screen moves to another camera", [43], false],
+    ["the camera is kept after its part ended", [], true],
+  ])("still tells the operator it was refused when %s", async (_, next, kept) => {
+    const { sidecar } = await buildConnectedSource(
+      [STEERABLE, ...next.map((flightId) => ({ ...STEERABLE, flightId }))],
+    );
+    const stream = setupStreamFixture();
+    stream.transport.setCommandHandler(() => ({
+      success: false,
+      errorCode: CommandErrorCode.NotFound,
+    }));
+    const view = renderFeedWithComms({ flightId: 42 }, stream);
+    await act(async () => {
+      emitComms(stream, { connected: true, signalDelay: 63 });
+    });
+    await screen.findByRole("slider", { name: /yaw/i });
+    stream.transport.holdCommands();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /commit/i }));
+    });
+    expect(sentAims(stream)).toContain("kerbcast.setPan");
+
+    await act(async () => {
+      if (kept) {
+        sidecar.updateCamera(42, {
+          partDestroyed: true,
+          partEndUt: 1,
+        } as Partial<CameraState>);
+      } else {
+        sidecar.removeCamera(42);
+      }
+    });
+    if (next.length > 0) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+      });
+    }
+    await act(async () => {
+      stream.transport.answerHeldCommands();
+    });
+    await act(async () => {});
+    expect(view.container.textContent).toContain(
+      "Aim the camera refused: nothing here answers to that.",
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("CameraFeed -- a rate held while the live controls stand down", () => {
+  const sleep = (ms: number) =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, ms));
+    });
+
+  async function liveFeed(signalDelay: number) {
+    const { sidecar } = await buildConnectedSource([STEERABLE]);
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 42 }, stream);
+    await act(async () => {
+      emitComms(stream, { connected: true, signalDelay });
+    });
+    return { sidecar, stream };
+  }
+
+  const hold = () =>
+    act(async () => {
+      dispatchAction(TEST_INSTANCE_ID, "pan-yaw", { kind: "analog", value: 1 });
+      dispatchAction(TEST_INSTANCE_ID, "zoom-in", { kind: "button", value: true });
+    });
+
+  const letGo = () =>
+    act(async () => {
+      dispatchAction(TEST_INSTANCE_ID, "pan-yaw", { kind: "analog", value: 0 });
+      dispatchAction(TEST_INSTANCE_ID, "zoom-in", { kind: "button", value: false });
+    });
+
+  it.each([
+    ["the delay crosses 1 s", { signalDelay: 1.4 }],
+    ["the link is lost", { connected: false }],
+  ])("stops a camera already moving when %s", async (_, change) => {
+    const { sidecar, stream } = await liveFeed(SHORT_DELAY_S);
+    await hold();
+    await waitFor(
+      () => {
+        expect(sidecar.lastCommand("set-pan-rate")?.content.yawRate).toBe(1);
+        expect(sidecar.lastCommand("set-zoom-rate")?.content.rate).toBe(1);
+      },
+      { timeout: 1500 },
+    );
+
+    await act(async () => {
+      emitComms(stream, change);
+    });
+
+    await waitFor(() => {
+      expect(sidecar.lastCommand("set-pan-rate")?.content.yawRate).toBe(0);
+      expect(sidecar.lastCommand("set-zoom-rate")?.content.rate).toBe(0);
+    });
+    await letGo();
+    await sleep(700);
+    expect(sidecar.lastCommand("set-pan-rate")?.content.yawRate).toBe(0);
+    expect(sidecar.lastCommand("set-zoom-rate")?.content.rate).toBe(0);
+  });
+
+  it("never starts a movement still waiting when the delay crosses 1 s", async () => {
+    const { sidecar, stream } = await liveFeed(SHORT_DELAY_S);
+    await hold();
+    await act(async () => {
+      emitComms(stream, { signalDelay: 1.4 });
+    });
+    await screen.findByRole("slider", { name: /yaw/i });
+    await sleep(700);
+    expect(
+      sidecar.commands.filter(
+        (c) =>
+          (c.type === "set-pan-rate" && c.content.yawRate !== 0) ||
+          (c.type === "set-zoom-rate" && c.content.rate !== 0),
+      ),
+    ).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // CommNet degrade
 // ---------------------------------------------------------------------------
 
@@ -2050,7 +3857,7 @@ describe("CameraFeed: signal quality badge", () => {
   });
 
   it("covers the picture with static while the link is lost and uncovers it when the link returns", async () => {
-    await buildConnectedSource();
+    const { ds } = await buildConnectedSource();
 
     const stream = setupStreamFixture();
     const { container } = renderFeedWithComms({ flightId: 42 }, stream);
@@ -2061,6 +3868,7 @@ describe("CameraFeed: signal quality badge", () => {
       emitComms(stream, { signalStrength: 1.0, connected: true });
     });
     await waitFor(() => expect(headerText()).toContain("SIGNAL 100%"));
+    await showPicture(ds, stream);
     expect(covered()).toBeNull();
 
     act(() => {
@@ -2079,14 +3887,46 @@ describe("CameraFeed: signal quality badge", () => {
   describe("craft power", () => {
     const covered = () => document.querySelector("[data-kc-lost-signal]");
 
-    async function mount(cameras?: Parameters<typeof buildConnectedSource>[0]) {
-      await buildConnectedSource(cameras);
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    async function mount() {
+      const { ds } = await buildConnectedSource();
       const stream = setupStreamFixture();
       renderFeedWithComms({ flightId: 42 }, stream);
       act(() => {
         emitComms(stream, { signalStrength: 1.0, connected: true });
       });
       await waitFor(() => expect(headerText()).toContain("SIGNAL 100%"));
+      await showPicture(ds, stream);
+      return stream;
+    }
+
+    /* A command camera already showing its picture, so no wait for a first one is on static. */
+    async function mountCommand() {
+      const { ds } = await buildConnectedSource([
+        makeCamera({ flightId: 42, kind: "command" as CameraKind }),
+      ]);
+      allowReceiverDelay(ds);
+      const stream = setupStreamFixture();
+      renderFeedWithComms({ flightId: 42 }, stream);
+      const handle = ds.getClient().camera(42) as unknown as {
+        _setHasSource(has: boolean): void;
+        _setOutput(stream: MediaStream | null): void;
+        _setStalled(stalled: boolean): void;
+      };
+      await act(async () => {
+        emitComms(stream, { signalStrength: 1.0, connected: true, signalDelay: 0 });
+        handle._setHasSource(true);
+        handle._setOutput({
+          getTracks: () => [],
+          getVideoTracks: () => [],
+        } as unknown as MediaStream);
+        handle._setStalled(true);
+      });
+      await act(async () => handle._setStalled(false));
+      await waitFor(() => expect(covered()).toBeNull());
       return stream;
     }
 
@@ -2134,9 +3974,7 @@ describe("CameraFeed: signal quality badge", () => {
     });
 
     it("never covers a command camera for a craft's power", async () => {
-      const stream = await mount([
-        makeCamera({ flightId: 42, kind: "command" as CameraKind }),
-      ]);
+      const stream = await mountCommand();
 
       act(() => charge(stream, 0));
 
@@ -2144,9 +3982,7 @@ describe("CameraFeed: signal quality badge", () => {
     });
 
     it("never covers a command camera when the craft loses its link", async () => {
-      const stream = await mount([
-        makeCamera({ flightId: 42, kind: "command" as CameraKind }),
-      ]);
+      const stream = await mountCommand();
 
       act(() => emitComms(stream, { signalStrength: 0, connected: false }));
 
@@ -2155,12 +3991,20 @@ describe("CameraFeed: signal quality badge", () => {
   });
 
   it("draws no static for a fault outside the game and does for one inside it", async () => {
-    await buildConnectedSource();
+    const { ds } = await buildConnectedSource();
     const stream = setupStreamFixture();
     const { container } = renderFeedWithComms({ flightId: 42 }, stream);
     const staticDrawn = () => container.querySelector("[data-kc-lost-signal]");
 
     await waitFor(() => expect(frameText()).toMatch(/NETWORK|KERBCAST|STALLED/));
+    expect(staticDrawn()).not.toBeNull();
+    await showPicture(ds, stream);
+    await act(async () => {
+      (ds.getClient().camera(42) as unknown as { _setStalled(is: boolean): void })._setStalled(true);
+    });
+    await waitFor(() => expect(frameText()).toMatch(/NETWORK|KERBCAST|STALLED/), {
+      timeout: 5000,
+    });
     expect(frameText()).not.toContain("SIGNAL: NO LINK");
     expect(staticDrawn()).toBeNull();
 
@@ -2703,4 +4547,64 @@ describe("CameraFeed: frame shape in a narrow, tall tile", () => {
       { flightId: 42, width: 240, height: 136 },
     ]);
   });
+});
+
+/*
+ * Last in the file: the video delay remembers for the life of the page that no
+ * Worker could be made, which is true of jsdom, so a test that stubs a Worker
+ * in has to run before these.
+ */
+describe("CameraFeed: controls over a covered picture", () => {
+  it.each([
+    ["with no link", { signalStrength: 0.7, connected: false }, "SIGNAL: NO LINK"],
+    [
+      "this browser cannot delay",
+      { signalStrength: 0.7, connected: true, signalDelay: 4 },
+      "CANNOT DELAY VIDEO",
+    ],
+  ])("the camera arrows take a click on a feed %s", async (_name, comms, label) => {
+    const { ds } = await buildConnectedSource([
+      makeCamera({ flightId: 42, cameraName: "Starboard Cam" }),
+      makeCamera({ flightId: 43, cameraName: "Nose Cam" }),
+    ]);
+    holdStream(ds, 42, "starboard");
+    const stream = setupStreamFixture();
+    const { container } = renderStatefulFeed({ flightId: 42 }, stream);
+    act(() => {
+      stream.emit("kerbcast.cameras", [{ cameraId: 42 }]);
+      emitComms(stream, comms);
+    });
+    await waitFor(() => expect(frameText()).toContain(label));
+
+    expect(layersOverTheArrows(container)).toEqual([]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /next camera/i }));
+    });
+    expect(screen.getByRole("heading", { name: "Nose Cam" })).toBeTruthy();
+  });
+});
+
+// Last in the file: a camera that could not be delayed stays so for its id.
+describe("CameraFeed -- camera controls on a feed this browser cannot delay", () => {
+  it.each([4, SHORT_DELAY_S])(
+    "shows the staged controls on a feed this browser cannot delay, at %s s",
+    async (signalDelay) => {
+      const { ds, sidecar } = await buildConnectedSource([STEERABLE]);
+      holdStream(ds, 42, "starboard");
+      const stream = setupStreamFixture();
+      const { container } = renderStatefulFeed({ flightId: 42 }, stream);
+      await act(async () => {
+        stream.emit("kerbcast.cameras", [{ cameraId: 42 }]);
+        emitComms(stream, { connected: true, signalDelay });
+      });
+      await waitFor(() =>
+        expect(container.textContent).toContain("CANNOT DELAY VIDEO"),
+      );
+      expect(
+        container.querySelector<HTMLElement>("[data-camera-aim]")?.style
+          .visibility,
+      ).not.toBe("hidden");
+      await expectStagedAndNothingLive(sidecar, stream);
+    },
+  );
 });

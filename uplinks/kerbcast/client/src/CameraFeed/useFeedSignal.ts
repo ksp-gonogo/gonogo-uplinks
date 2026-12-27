@@ -16,8 +16,35 @@ const ATTRIBUTE = "data-kc-signal";
  * attribute is absent.
  */
 export function useFeedSignal(root: HTMLElement | null): FeedSignal {
-  const [raw, setRaw] = useState<string | null>(null);
+  const raw = useSignalAttribute(root);
   const [stalledLong, setStalledLong] = useState(false);
+
+  useEffect(() => {
+    if (raw !== "stalled") {
+      setStalledLong(false);
+      return;
+    }
+    const timer = setTimeout(() => setStalledLong(true), STALLED_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [raw]);
+
+  if (raw === "none") return "none";
+  if (raw === "stalled" && stalledLong) return "stalled";
+  return null;
+}
+
+/**
+ * Whether frames are not arriving for the feed inside `root` at this moment,
+ * with no wait for the stall to last. Useful for acting at once on a feed
+ * already known to have ended. Used by the camera feed.
+ */
+export function useFramesStopped(root: HTMLElement | null): boolean {
+  const raw = useSignalAttribute(root);
+  return raw === "none" || raw === "stalled";
+}
+
+function useSignalAttribute(root: HTMLElement | null): string | null {
+  const [raw, setRaw] = useState<string | null>(null);
 
   useEffect(() => {
     if (!root) {
@@ -37,16 +64,5 @@ export function useFeedSignal(root: HTMLElement | null): FeedSignal {
     return () => observer.disconnect();
   }, [root]);
 
-  useEffect(() => {
-    if (raw !== "stalled") {
-      setStalledLong(false);
-      return;
-    }
-    const timer = setTimeout(() => setStalledLong(true), STALLED_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [raw]);
-
-  if (raw === "none") return "none";
-  if (raw === "stalled" && stalledLong) return "stalled";
-  return null;
+  return raw;
 }

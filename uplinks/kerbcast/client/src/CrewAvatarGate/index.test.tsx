@@ -189,7 +189,7 @@ describe("KerbcastAvatarAugment: kerbal correlation", () => {
 });
 
 describe("KerbcastAvatarAugment: the craft's link", () => {
-  const FACE = /spotlight jebediah kerman's seated face camera/i;
+  const FACE = /spotlight jebediah kerman's face camera/i;
 
   async function seatedAvatar() {
     const { sidecar } = await connectedDataSource();
@@ -207,6 +207,10 @@ describe("KerbcastAvatarAugment: the craft's link", () => {
         <KerbcastAvatarAugment crewName="Jebediah Kerman" crewIndex={0} />
       </Wrapper>,
     );
+    act(() => {
+      stream.emit("kerbcast.cameras", []);
+      stream.store.beginFrame();
+    });
     return stream;
   }
 

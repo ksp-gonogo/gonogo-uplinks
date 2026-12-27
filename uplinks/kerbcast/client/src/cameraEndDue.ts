@@ -27,11 +27,11 @@ export interface DatedEnd {
  * Whether the delayed view of the place a camera stands has reached the game
  * time `ut`, so that something which happened there at `ut` may be shown.
  *
- * A camera on the craft being flown, a kerbal's face camera and a command
- * camera are judged by the shared view clock's delayed edge. A camera on
- * another craft is judged by the game's present less that craft's own signal
- * delay. `undefined` when nothing says: the craft the camera is on is not known
- * yet, or nothing has ever been heard from it.
+ * A camera on the craft being flown and a command camera are judged by the
+ * shared view clock's delayed edge. A camera on another craft, and a kerbal's
+ * face camera aboard one no longer flown, are judged by the game's present less
+ * that craft's own signal delay. `undefined` when nothing says: the craft the
+ * camera is on is not known yet, or nothing has ever been heard from it.
  */
 export function delayedViewReached(
   ut: number,
@@ -39,11 +39,17 @@ export function delayedViewReached(
   shared: RevealClock,
 ): boolean | undefined {
   if (site.kind === "none" || site.kind === "pending") return undefined;
-  if (site.kind !== "elsewhere") return shared.confirmedEdgeUt() >= ut;
-  if (site.delaySeconds === undefined) return undefined;
+  if (site.kind === "ground") return shared.confirmedEdgeUt() >= ut;
+  const delaySeconds =
+    site.kind === "elsewhere" ? site.delaySeconds : site.leftDelaySeconds;
+  if (site.kind === "active" && delaySeconds === undefined) {
+    return !site.outOfContact && shared.confirmedEdgeUt() >= ut;
+  }
+  if (delaySeconds === undefined) return undefined;
   const present = shared.utNowEstimate?.();
   if (present === undefined || !Number.isFinite(present)) return undefined;
-  return present - site.delaySeconds >= ut;
+  /* A craft out of contact sends no news of what happens to it, however long ago it was. */
+  return !site.outOfContact && present - delaySeconds >= ut;
 }
 
 /**

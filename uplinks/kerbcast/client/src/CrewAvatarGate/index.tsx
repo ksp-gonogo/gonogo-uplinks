@@ -5,22 +5,34 @@ import {
   KerbcastProvider,
   type KerbcastSubscriptions,
   useKerbcastClient,
+  useKerbcastClock,
   useKerbcastSubscriptions,
 } from "@ksp-gonogo/kerbcast-react";
-import type { SlotProps } from "@ksp-gonogo/sitrep-sdk";
+import type { DelayClockLike, SlotProps } from "@ksp-gonogo/sitrep-sdk";
 import {
   getUplinkHandle,
   observedValue,
   registerAugment,
   useSetting,
   useTelemetry,
+  useViewClockOptional,
 } from "@ksp-gonogo/sitrep-sdk";
 import { Badge, TextButton, useModal } from "@ksp-gonogo/ui-kit";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import { useEffect, useMemo } from "react";
+import { UNDRAWN_LABEL, WAITING_LABEL_AFTER_SECONDS } from "../CameraFeed/feedFault.js";
+import {
+  type HistoryFrameFacts,
+  useHistoryFrame,
+  useWaitedLong,
+} from "../CameraFeed/historyFrame.js";
 import { LostSignalStatic } from "../CameraFeed/LostSignalStatic.js";
 import { OnScreenOnly } from "../CameraFeed/OnScreenOnly.js";
-import { useDelayedKerbcastStream } from "../CameraFeed/useDelayedKerbcastStream.js";
+import {
+  useDelayedKerbcastStream,
+  usePictureAwaited,
+} from "../CameraFeed/useDelayedKerbcastStream.js";
+import { useNoFacePicture } from "./facePicture.js";
 import { useReportFaceSize } from "../CameraFeed/useReportFaceSize.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
@@ -53,6 +65,13 @@ import { selectKerbalCamera } from "./selectKerbalCamera.js";
  * delay as a part camera's picture (`useDelayedKerbcastStream`) and carried by
  * the craft's link as that picture is: while `comms.link` reports no link, the roster
  * cell shows the initial and an open spotlight shows the lost-signal static.
+ *
+ * A delayed face can also be a still portrait, or a black frame with a reason.
+ * Each released frame says which: a still is shown as any picture is, a kerbal
+ * with no seat or no portrait at that instant shows the initial, and any other
+ * black frame shows the initial in the cell and its message in the spotlight.
+ * A face shows the initial, in the cell and in the spotlight, until the signal
+ * delay has brought its first frame here and Kerbcast has decoded it.
  */
 export function KerbcastAvatarAugment({
   crewName,
@@ -131,7 +150,9 @@ function FacecamAvatarFeed({
   crewLocation?: CrewLocation;
 }) {
   const { open } = useModal();
-  const isEva = crewLocation === CrewLocationEnum.Eva;
+  const history = useHistoryFrame(flightId);
+  const location = locationShown(history, crewLocation, useFramesDated(flightId));
+  const unseen = useFaceUnseen(flightId);
   // `useModal`'s dialog renders through a `createPortal` mounted at the
   // `ModalProvider` call site: OUTSIDE this component's own
   // `KerbcastProvider` ancestor. React context resolves by render-tree
@@ -143,25 +164,25 @@ function FacecamAvatarFeed({
   const subscriptions = useKerbcastSubscriptions();
   useReportFaceSize(flightId);
 
-  return (
+  const face = (
     <TextButton
       type="button"
-      style={AVATAR_BUTTON_STYLE}
+      style={unseen ? UNSEEN_BUTTON_STYLE : AVATAR_BUTTON_STYLE}
       onClick={() =>
         open(
           <KerbcastProvider client={client} subscriptions={subscriptions}>
             <div style={SPOTLIGHT_BODY_STYLE}>
-              <SpotlightFace flightId={flightId}>
-                {crewLocation && (
-                  <LocationBadge isEva={isEva} corner="spotlight" />
-                )}
-              </SpotlightFace>
+              <SpotlightFace
+                flightId={flightId}
+                crewName={crewName}
+                crewLocation={crewLocation}
+              />
             </div>
           </KerbcastProvider>,
           { title: crewName, width: "360px" },
         )
       }
-      aria-label={`Spotlight ${crewName}'s ${isEva ? "EVA" : "seated"} face camera`}
+      aria-label={spotlightName(crewName, location)}
     >
       <KerbalFaceFeed
         flightId={flightId}
@@ -169,9 +190,102 @@ function FacecamAvatarFeed({
         reportSize={false}
         useStream={useDelayedKerbcastStream}
       >
-        {crewLocation && <LocationBadge isEva={isEva} corner="avatar" />}
+        {history.undrawn !== null && <InitialPlaceholder crewName={crewName} />}
+        {location && (
+          <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="avatar" />
+        )}
       </KerbalFaceFeed>
     </TextButton>
+  );
+  /* The feed runs behind the initial, because its first frame only arrives once it is mounted. */
+  return (
+    <div style={FACE_FRAME_STYLE}>
+      {face}
+      {unseen && (
+        <div style={UNSEEN_COVER_STYLE}>
+          <InitialPlaceholder crewName={crewName} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where the kerbal was in the frame on screen. A still is only ever taken in a
+ * seat and a black frame shows no one. The camera list says where the kerbal
+ * is now rather than one signal delay ago, so it is read only where the frames
+ * themselves do not say.
+ */
+function locationShown(
+  history: HistoryFrameFacts,
+  listed: CrewLocation | undefined,
+  dated: boolean,
+): CrewLocation | undefined {
+  if (history.undrawn !== null) return undefined;
+  if (history.still) return CrewLocationEnum.Seat;
+  return dated ? history.crewLocation : listed;
+}
+
+/** Whether this camera's frames are stamped by Kerbcast and released on the telemetry view's clock. */
+function useFramesDated(flightId: number): boolean {
+  const view = useViewClockOptional();
+  const ds = getUplinkHandle<KerbcastDataSource>("kerbcast");
+  return view !== undefined && ds?.frameStampFeed?.(flightId) != null;
+}
+
+/** Whether there is no face to show here: no picture of the kerbal has reached the instant this screen shows yet, or Kerbcast has none to draw. */
+function useFaceUnseen(flightId: number): boolean {
+  const noPicture = useNoFacePicture(useKerbcastClient(), flightId);
+  const view = useViewClockOptional() as DelayClockLike | undefined;
+  const { captureUt } = useKerbcastClock();
+  const awaited = usePictureAwaited(flightId, view, useFramesDated(flightId), captureUt);
+  return awaited || noPicture;
+}
+
+/** The avatar button's accessible name. */
+function spotlightName(crewName: string, location: CrewLocation | undefined): string {
+  const camera =
+    location === undefined
+      ? "face camera"
+      : `${location === CrewLocationEnum.Eva ? "EVA" : "seated"} face camera`;
+  return `Spotlight ${crewName}'s ${camera}`;
+}
+
+/** What the spotlight draws over a face that is not live video. */
+function SpotlightPictureState({
+  flightId,
+  crewName,
+  history,
+}: {
+  flightId: number;
+  crewName: string;
+  history: HistoryFrameFacts;
+}) {
+  const waitedLong = useWaitedLong(flightId, WAITING_LABEL_AFTER_SECONDS);
+  const { undrawn } = history;
+  const waiting = undrawn === "withheld";
+  const noPortrait = undrawn === "not-seated" || undrawn === "no-still";
+  const caption =
+    undrawn === null || noPortrait || (waiting && !waitedLong) ? null : UNDRAWN_LABEL[undrawn];
+  return (
+    <>
+      {waiting && <LostSignalStatic />}
+      {noPortrait && (
+        <div style={UNSEEN_COVER_STYLE}>
+          <InitialPlaceholder crewName={crewName} />
+        </div>
+      )}
+      {undrawn !== null && !waiting && !noPortrait && (
+        <div aria-hidden="true" style={SPOTLIGHT_BLACK_STYLE} />
+      )}
+      <div role="status" aria-live="polite" style={SPOTLIGHT_CAPTION_STYLE}>
+        {caption && (
+          <Badge tone="info" style={SPOTLIGHT_LABEL_STYLE}>
+            {caption}
+          </Badge>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -187,12 +301,17 @@ function useCraftLinkLost(): boolean {
  */
 function SpotlightFace({
   flightId,
-  children,
+  crewName,
+  crewLocation,
 }: {
   flightId: number;
-  children: ReactNode;
+  crewName: string;
+  crewLocation?: CrewLocation;
 }) {
   const linkLost = useCraftLinkLost();
+  const history = useHistoryFrame(flightId);
+  const location = locationShown(history, crewLocation, useFramesDated(flightId));
+  const unseen = useFaceUnseen(flightId);
   if (linkLost) {
     return (
       <div
@@ -211,7 +330,16 @@ function SpotlightFace({
       size={320}
       useStream={useDelayedKerbcastStream}
     >
-      {children}
+      {unseen ? (
+        <div style={UNSEEN_COVER_STYLE}>
+          <InitialPlaceholder crewName={crewName} />
+        </div>
+      ) : (
+        <SpotlightPictureState flightId={flightId} crewName={crewName} history={history} />
+      )}
+      {location && !unseen && (
+        <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="spotlight" />
+      )}
     </KerbalFaceFeed>
   );
 }
@@ -265,6 +393,12 @@ const AVATAR_BUTTON_STYLE: CSSProperties = {
   overflow: "hidden",
 };
 
+const UNSEEN_BUTTON_STYLE: CSSProperties = { ...AVATAR_BUTTON_STYLE, visibility: "hidden" };
+
+const FACE_FRAME_STYLE: CSSProperties = { position: "relative", width: "100%", height: "100%" };
+
+const UNSEEN_COVER_STYLE: CSSProperties = { position: "absolute", inset: 0 };
+
 const PLACEHOLDER_STYLE: CSSProperties = {
   display: "flex",
   alignItems: "center",
@@ -305,6 +439,25 @@ const AVATAR_BADGE_POSITION: CSSProperties = {
   padding: "1px 3px",
   lineHeight: 1.3,
 };
+
+const SPOTLIGHT_BLACK_STYLE: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  background: "#000",
+};
+
+const SPOTLIGHT_CAPTION_STYLE: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  textAlign: "center",
+  padding: "var(--gap-related-compact)",
+};
+
+/* The longest caption is wider than the spotlight, so it wraps instead of ending in an ellipsis. */
+const SPOTLIGHT_LABEL_STYLE: CSSProperties = { whiteSpace: "normal", minWidth: 0 };
 
 const SPOTLIGHT_BADGE_POSITION: CSSProperties = {
   position: "absolute",

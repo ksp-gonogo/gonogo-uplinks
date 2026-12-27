@@ -1,6 +1,7 @@
 import {
   CameraKind,
   CameraLifecycle,
+  type CameraState,
   ErrorCode,
   ErrorSource,
   type KerbcastTransport,
@@ -13,8 +14,14 @@ import {
   type StationBroker,
   setSetting,
 } from "@ksp-gonogo/sitrep-sdk";
-import { act, watchStationBrokers } from "@ksp-gonogo/sitrep-sdk/testing";
+import { act, renderHook, watchStationBrokers } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  dropPendingHistory,
+  noteHistoryFrame,
+  releaseHistoryWith,
+  useHistoryFrame,
+} from "./CameraFeed/historyFrame.js";
 import {
   attachStationBroker,
   BrowserRTCTransport,
@@ -1789,5 +1796,294 @@ describe("KerbcastDataSource: per-frame capture stamps", () => {
       captureEpoch: 3,
     });
     expect(seen).toHaveLength(1);
+  });
+  type StampFields = Parameters<MockSidecar["fireFrameStamp"]>[0] & {
+    fromRecord?: boolean;
+    undrawnReason?: string;
+    restartCounter?: number;
+  };
+  const stamp = (fields: Partial<StampFields>): StampFields => ({
+    flightId: 42,
+    rtpTimestamp: 9000,
+    captureUt: 100,
+    captureEpoch: 1,
+    ...fields,
+  });
+
+  it("never dates a frame by a withheld stamp, which carries the present", async () => {
+    const { ds, sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const seen: number[] = [];
+    ds.frameStampFeed(42)?.subscribe((s) => seen.push(s.ut));
+
+    sidecar.fireFrameStamp(stamp({ captureUt: 100, fromRecord: true }));
+    sidecar.fireFrameStamp(
+      stamp({ captureUt: 2000, fromRecord: true, undrawnReason: "withheld" }),
+    );
+    sidecar.fireFrameStamp(stamp({ captureUt: 101, fromRecord: true }));
+
+    expect(seen).toEqual([100, 101]);
+  });
+
+  function forgetHistory() {
+    dropPendingHistory();
+    noteHistoryFrame(42, null);
+  }
+
+  /* A delay clock whose release edge the test moves. */
+  function delayView(edge: number) {
+    const ticks = new Set<(viewUt: number) => void>();
+    return {
+      confirmedEdgeUt: () => edge,
+      onFrame(cb: (viewUt: number) => void) {
+        ticks.add(cb);
+        return () => {
+          ticks.delete(cb);
+        };
+      },
+      reach(ut: number) {
+        edge = ut;
+        act(() => {
+          for (const tick of [...ticks]) tick(ut);
+        });
+      },
+    };
+  }
+
+  it("marks and unmarks a delayed picture as its frames are released, not as their stamps arrive", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    forgetHistory();
+    const view = delayView(50);
+    const stop = releaseHistoryWith(42, view);
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 100, fromRecord: true }));
+    });
+    expect(result.current.fromRecord).toBe(false);
+
+    view.reach(100);
+    expect(result.current.fromRecord).toBe(true);
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 160 }));
+    });
+    view.reach(159);
+    expect(result.current.fromRecord).toBe(true);
+    view.reach(160);
+    expect(result.current.fromRecord).toBe(false);
+    stop();
+  });
+
+  it("releases a withheld stamp's black with the frame before it", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    forgetHistory();
+    const view = delayView(50);
+    const stop = releaseHistoryWith(42, view);
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 100 }));
+      sidecar.fireFrameStamp(stamp({ captureUt: 2000, undrawnReason: "withheld" }));
+    });
+    expect(result.current.undrawn).toBeNull();
+
+    view.reach(100);
+    expect(result.current.undrawn).toBe("withheld");
+    stop();
+  });
+
+  it("drops the facts of frames a restart throws away", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    forgetHistory();
+    const view = delayView(50);
+    const stop = releaseHistoryWith(42, view);
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 100, restartCounter: 0 }));
+      sidecar.fireFrameStamp(
+        stamp({ captureUt: 101, restartCounter: 0, undrawnReason: "noRecord" }),
+      );
+      sidecar.fireFrameStamp(stamp({ captureUt: 40, restartCounter: 1, fromRecord: true }));
+    });
+    view.reach(200);
+
+    expect(result.current).toMatchObject({ fromRecord: true, undrawn: null });
+    stop();
+  });
+
+  it("takes a stamp's facts at once when nothing delays the camera any longer", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    forgetHistory();
+    const view = delayView(100);
+    const stop = releaseHistoryWith(42, view);
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 100, fromRecord: true }));
+      sidecar.fireFrameStamp(stamp({ captureUt: 160 }));
+    });
+    expect(result.current.fromRecord).toBe(true);
+    stop();
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 161 }));
+    });
+
+    expect(result.current.fromRecord).toBe(false);
+  });
+
+  it("names a part absent after the same run drew it ended, and one absent before it not fitted", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-absent");
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true }));
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-ended");
+
+    act(() => {
+      sidecar.fireFrameStamp(
+        stamp({ fromRecord: true, undrawnReason: "partAbsent", restartCounter: 1 }),
+      );
+    });
+    expect(result.current.undrawn).toBe("part-absent");
+  });
+
+  it("names a kept camera first shown after its part's end ended, though nothing drew it", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    sidecar.setCameras([{ flightId: 42 }]);
+    sidecar.updateCamera(42, { partEndUt: 120 } as Partial<CameraState>);
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 119, fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-absent");
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ captureUt: 121, fromRecord: true, undrawnReason: "partAbsent" }));
+    });
+    expect(result.current.undrawn).toBe("part-ended");
+  });
+
+  it("calls a restart on any change of the counter, a drop to 0 included", async () => {
+    const { ds, sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    let restarts = 0;
+    ds.onRestart(42, () => restarts++);
+
+    sidecar.fireFrameStamp(stamp({ restartCounter: 3 }));
+    expect(restarts).toBe(0);
+    sidecar.fireFrameStamp(stamp({ restartCounter: 3 }));
+    expect(restarts).toBe(0);
+    sidecar.fireFrameStamp(stamp({ restartCounter: 4 }));
+    expect(restarts).toBe(1);
+    sidecar.fireFrameStamp(stamp({}));
+    expect(restarts).toBe(2);
+  });
+
+  it("notes each camera's record and black-frame facts, reading an unknown reason as unknown", async () => {
+    const { sidecar } = await connectedSidecar();
+    sidecar.open();
+    sidecar.setConnectionState("connected");
+    const { result } = renderHook(() => useHistoryFrame(42));
+
+    act(() => {
+      sidecar.fireFrameStamp(
+        stamp({ fromRecord: true, undrawnReason: "nearTerrain" }),
+      );
+    });
+    expect(result.current).toEqual({
+      fromRecord: true,
+      undrawn: "near-terrain",
+      heldSeconds: null,
+    });
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "somethingNew" }));
+    });
+    expect(result.current.undrawn).toBe("unknown");
+
+    act(() => {
+      sidecar.fireFrameStamp(stamp({}));
+    });
+    expect(result.current).toEqual({
+      fromRecord: false,
+      undrawn: null,
+      heldSeconds: null,
+    });
+  });
+
+  describe("when the game is restarted under an open page", () => {
+    async function blackFromTheLastRun() {
+      const rig = await connectedSidecar();
+      rig.sidecar.open();
+      rig.sidecar.setConnectionState("connected");
+      forgetHistory();
+      const { result } = renderHook(() => useHistoryFrame(42));
+      act(() => {
+        rig.sidecar.fireFrameStamp(stamp({ fromRecord: true }));
+        rig.sidecar.fireFrameStamp(stamp({ undrawnReason: "noRecord" }));
+      });
+      expect(result.current.undrawn).toBe("no-record");
+      return { ...rig, result };
+    }
+
+    it("drops the last run's black picture when the peer fails", async () => {
+      const { sidecar, result } = await blackFromTheLastRun();
+
+      act(() => sidecar.setConnectionState("failed"));
+
+      expect(result.current.undrawn).toBeNull();
+    });
+
+    it("drops the last run's black picture when a new sidecar says hello", async () => {
+      const { sidecar, result } = await blackFromTheLastRun();
+
+      act(() => sidecar.open());
+
+      expect(result.current.undrawn).toBeNull();
+    });
+
+    it("does not call a part ended because the last run drew it", async () => {
+      const { sidecar, result } = await blackFromTheLastRun();
+      act(() => sidecar.open());
+
+      act(() => {
+        sidecar.fireFrameStamp(stamp({ fromRecord: true, undrawnReason: "partAbsent" }));
+      });
+
+      expect(result.current.undrawn).toBe("part-absent");
+    });
+
+    it("keeps the black picture through a connection that drops and recovers", async () => {
+      const { sidecar, result } = await blackFromTheLastRun();
+
+      act(() => sidecar.setConnectionState("disconnected"));
+      act(() => sidecar.setConnectionState("connected"));
+
+      expect(result.current.undrawn).toBe("no-record");
+    });
   });
 });

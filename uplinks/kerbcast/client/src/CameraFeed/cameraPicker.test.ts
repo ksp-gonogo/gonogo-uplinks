@@ -76,10 +76,10 @@ describe("followedPartCameraId: independent of list order", () => {
     expect(followedPartCameraId([...list].reverse(), held)).toBeNull();
   });
 
-  it("takes the one camera on another craft when there is only one", () => {
+  it("does not take the one camera of that name on another craft", () => {
     expect(
       followedPartCameraId([cam({ flightId: 8, vesselName: "Debris A" })], held),
-    ).toBe(8);
+    ).toBeNull();
   });
 });
 

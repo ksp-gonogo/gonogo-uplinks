@@ -39,3 +39,10 @@ installRealTestHost({
 // locale, which is right for an operator and wrong for a snapshot: a render on
 // a French machine has to match one on an American CI runner.
 setQuantityLocale("en-GB");
+
+// jsdom's <video> never plays, and the feed keeps its static up until the video
+// has moved on. This one plays, as a live feed's does.
+Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+  configurable: true,
+  get: () => performance.now() / 1000,
+});

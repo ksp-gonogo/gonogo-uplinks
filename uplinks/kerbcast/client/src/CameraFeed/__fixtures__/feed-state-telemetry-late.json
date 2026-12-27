@@ -7,6 +7,7 @@
     "config": {
       "flightId": 42
     },
+    "paints": ["NETWORK: TELEMETRY"],
     "caption": "Video is arriving and is held because the telemetry that dates it is reaching this screen six seconds late"
   },
   "_stream": {

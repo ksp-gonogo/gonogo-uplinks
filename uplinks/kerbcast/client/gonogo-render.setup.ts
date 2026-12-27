@@ -12,6 +12,7 @@
 import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { dispatchAction, registerUplinkHandle } from "@ksp-gonogo/sitrep-sdk";
 import { defineRenderSetup } from "@ksp-gonogo/uplink-tools/render-probe";
+import { type HistoryFrameFacts, noteHistoryFrame } from "./src/CameraFeed/historyFrame";
 import { noteFrameReceived } from "./src/CameraFeed/unheardCameras";
 import { KerbcastDataSource } from "./src/KerbcastDataSource";
 
@@ -27,6 +28,19 @@ const OTHER_CRAFT = new Set([
 
 /** The scene of a camera on another craft that delivered frames before its link went silent. */
 const STREAMED_THEN_SILENT_SCENE = "camera-feed-other-craft-no-link";
+
+/** The history scenes: what the frame on screen says about the record, and the mark's look where it shows. */
+const HISTORY: Record<
+  string,
+  HistoryFrameFacts & { partDestroyed?: true }
+> = {
+  "history-mark": { fromRecord: true, undrawn: null, heldSeconds: null },
+  "history-record": { fromRecord: true, undrawn: "no-record", heldSeconds: null },
+  "history-part-absent": { fromRecord: true, undrawn: "part-absent", heldSeconds: null },
+  "history-lost": { fromRecord: true, undrawn: "part-ended", heldSeconds: null, partDestroyed: true },
+  "history-withheld-long": { fromRecord: false, undrawn: "withheld", heldSeconds: null },
+  "history-held": { fromRecord: true, undrawn: null, heldSeconds: 250 },
+};
 
 /**
  * The camera each scene is of, by fixture name.
@@ -106,6 +120,7 @@ const CAMERAS: Record<string, MockCameraInit> = {
       "feed-state-telemetry-late",
       "feed-state-telemetry-late-playing",
       "feed-state-cannot-delay",
+      ...Object.keys(HISTORY),
     ].map((name) => [
       name,
       { ...base(), supportsZoom: false, supportsPan: false } satisfies MockCameraInit,
@@ -295,6 +310,45 @@ function startCanvasStream(): MediaStream {
   return canvas.captureStream(30);
 }
 
+/** How often the stand-in camera reports a frame on screen, ms. */
+const PRESENTED_FRAME_MS = 100;
+
+/** Long enough for the widget to take a reported frame for its first picture, which it does 700 ms after one it cannot identify. */
+const FIRST_PICTURE_MS = 1200;
+
+/** Long enough for a picture to have run 5 s without a stop, after which a stop is marked as stale. */
+const SETTLED_PICTURE_MS = 6500;
+
+/** Long enough for the words that wait 5 s before they are drawn. */
+const LASTED_WORDS_MS = 5500;
+
+let restoreFrameCallbacks: (() => void) | null = null;
+let restoreClock: (() => void) | null = null;
+
+/**
+ * Report frames as presented by every `<video>`.
+ *
+ * Headless Chromium decodes nothing from a `captureStream`, so no frame callback
+ * ever fires, and the widget keeps its static up until a picture has been on
+ * screen. The picture these scenes show is the one painted below, so the harness
+ * is also what says a frame of it arrived.
+ */
+function presentFrames(): void {
+  const proto = HTMLVideoElement.prototype;
+  const request = proto.requestVideoFrameCallback;
+  const cancel = proto.cancelVideoFrameCallback;
+  proto.requestVideoFrameCallback = (callback) =>
+    window.setTimeout(
+      () => callback(performance.now(), {} as VideoFrameCallbackMetadata),
+      PRESENTED_FRAME_MS,
+    );
+  proto.cancelVideoFrameCallback = (handle) => window.clearTimeout(handle);
+  restoreFrameCallbacks = () => {
+    proto.requestVideoFrameCallback = request;
+    proto.cancelVideoFrameCallback = cancel;
+  };
+}
+
 /**
  * A drawn backdrop between the video and the chrome.
  *
@@ -324,6 +378,7 @@ export default defineRenderSetup({
     // comparison: a widget that looks the same with and without a camera is a
     // picture of the chrome rather than of a feed.
     if (starve) return;
+    presentFrames();
     const camera = CAMERAS[scene.fixture];
     if (!camera) {
       throw new Error(
@@ -445,24 +500,69 @@ export default defineRenderSetup({
           )._setStalled(true);
         }
       };
+      // A picture that stops has been on screen first, and long enough to have
+      // settled. No picture has reached the no-signal scene, so it stops from
+      // the start.
+      if (stopped && scene.fixture !== "feed-state-no-signal") {
+        await new Promise((resolve) => setTimeout(resolve, SETTLED_PICTURE_MS));
+      }
       tick();
       feedTimer = setInterval(tick, 500);
     }
     await new Promise((resolve) =>
-      setTimeout(resolve, scene.fixture.startsWith("feed-state-") ? 4500 : 400),
+      setTimeout(
+        resolve,
+        scene.fixture === "feed-state-no-signal"
+          ? LASTED_WORDS_MS
+          : scene.fixture.startsWith("feed-state-")
+            ? 4500
+            : FIRST_PICTURE_MS,
+      ),
     );
+    /* A picture that was on screen and then stopped stays there, as the last frame. */
+    if (stopped && scene.fixture !== "feed-state-no-signal") {
+      paintFeedBackdrop();
+      return;
+    }
     if (
-      scene.fixture in STOPPED ||
+      scene.fixture === "feed-state-no-signal" ||
       scene.fixture === "feed-state-no-video-yet" ||
       scene.fixture === "feed-state-no-telemetry"
     ) {
       return;
     }
-    paintFeedBackdrop();
-    if (scene.fixture === STICK_HOLD_SCENE) holdThenReleaseStick();
+    const history = HISTORY[scene.fixture];
+    if (!history) {
+      paintFeedBackdrop();
+      if (scene.fixture === STICK_HOLD_SCENE) holdThenReleaseStick();
+      return;
+    }
+    // A frame the record cannot draw arrives black, so nothing is painted for it.
+    const { partDestroyed, ...frame } = history;
+    const black = frame.undrawn !== null && frame.undrawn !== "withheld";
+    if (!black) paintFeedBackdrop();
+    // Each of these is something that happens to a camera already on screen.
+    await new Promise((resolve) => setTimeout(resolve, FIRST_PICTURE_MS));
+    noteHistoryFrame(42, frame);
+    if (partDestroyed) mockSidecar?.destroyCamera(42);
+    await new Promise((resolve) => setTimeout(resolve, PRESENTED_FRAME_MS));
+    // The renderer holds `performance.now()` still, so it is moved on past the
+    // words' wait for their own timer to find it passed.
+    const held = performance.now;
+    const later = held.call(performance) + LASTED_WORDS_MS;
+    performance.now = () => later;
+    restoreClock = () => {
+      performance.now = held;
+    };
+    await new Promise((resolve) => setTimeout(resolve, LASTED_WORDS_MS));
   },
 
   afterScene() {
+    noteHistoryFrame(42, null);
+    restoreClock?.();
+    restoreClock = null;
+    restoreFrameCallbacks?.();
+    restoreFrameCallbacks = null;
     if (stickReleaseTimer !== null) {
       clearTimeout(stickReleaseTimer);
       stickReleaseTimer = null;

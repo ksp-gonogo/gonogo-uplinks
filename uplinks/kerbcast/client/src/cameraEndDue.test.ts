@@ -17,6 +17,7 @@ const clock = (present: number, delay: number) => ({
 const elsewhere = (delaySeconds: number | undefined): CameraSite => ({
   kind: "elsewhere",
   clock: undefined,
+  inContact: false,
   link: delaySeconds === undefined ? "unknown" : "live",
   delaySeconds,
 });

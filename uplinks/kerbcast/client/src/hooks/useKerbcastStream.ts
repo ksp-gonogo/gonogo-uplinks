@@ -25,16 +25,23 @@ import {
   frameDelayStatsLogger,
 } from "../frameDelayStats.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
+import { createHeldFor } from "./heldFor.js";
 
 /**
  * The most encoded video, in bytes, one camera's delay holds before it sheds
- * the frames that arrive. A 1024x576 feed at 30 frames a second is about 19 KB a
- * frame, 570 KB a second. The longest delay a lens can have is the light time
- * from the farthest stock body, Eeloo at its apoapsis, to Kerbin: about 127 Gm,
- * 424 s, which needs 242 MB (231 MiB). 256 MiB covers it; the 64 MiB default
- * holds about 118 s, the light time to a body near Duna.
+ * the frames that arrive. Measured on the Deck, a feed averages about 500 KB a
+ * second at Sd in orbit and about 1.2 MB a second at Hd during an ascent, so
+ * 256 MiB holds about 530 s of the first and about 225 s of the second. The mod
+ * draws a camera from the record past 200 s of delay, which this covers for
+ * every stream measured.
  */
 export const ENCODED_HOLD_MAX_BYTES = 256 * 1024 * 1024;
+
+/**
+ * How long a feed may wait for its first keyframe before a frame of it can be
+ * shown, in wall milliseconds: over three seconds has been measured.
+ */
+export const FIRST_KEYFRAME_WAIT_MS = 5000;
 
 /** A neutral capture sample for the moment before the ~1Hz clock arrives,
  *  `ut: null` makes the worker/encoded backends treat frames as un-stampable
@@ -486,26 +493,33 @@ export function useDelayedPlayout(
     }
     seenEpochRef.current = resetEpochRef.current;
     const attachAt = targetRef.current?.attach;
+    // THIS consumer's live capture clock.
+    const contribution = {
+      captureUt: () => captureUtRef.current?.() ?? null,
+      getCaptureSample: () =>
+        getCaptureSampleRef.current?.() ?? NEUTRAL_CAPTURE_SAMPLE,
+      clockFacts: () => clockFactsRef.current?.() ?? null,
+    };
+    /* The pipeline is built inside `acquire`, before the lease can contribute,
+       and the transform's hold is read as it is installed, so the build reads
+       this consumer's clock until then. */
+    let beforeContribution: typeof contribution | undefined = contribution;
     const lease = sharedDelayedStreams.acquire(key, (ctx) =>
       buildOrReportUnavailable(
         shown,
         view,
         maxBufferedFrames,
         frameStamps,
-        ctx,
+        { ...ctx, contribution: () => ctx.contribution() ?? beforeContribution },
         attachAt,
       ),
     );
     leaseRef.current = lease;
-    // Contribute THIS consumer's live capture clock. The build reads whichever
-    // contributing lease is first-still-live, so the pipeline keeps stamping
-    // correctly even after the consumer that built it unmounts.
-    lease.setContribution({
-      captureUt: () => captureUtRef.current?.() ?? null,
-      getCaptureSample: () =>
-        getCaptureSampleRef.current?.() ?? NEUTRAL_CAPTURE_SAMPLE,
-      clockFacts: () => clockFactsRef.current?.() ?? null,
-    });
+    // The build reads whichever contributing lease is first-still-live, so the
+    // pipeline keeps stamping correctly even after the consumer that built it
+    // unmounts.
+    lease.setContribution(contribution);
+    beforeContribution = undefined;
     const sync = () => setResult(lease.get() ?? CONNECTING);
     const unsubscribe = lease.subscribe(sync);
     sync();
@@ -667,7 +681,12 @@ function buildDelayedPipeline(
   const install: InstallEncodedDelay = (receiver) => {
     const handle = attachEncodedWorkerFrameDelay(receiver, {
       view: view as unknown as SnapshottableDelayClock,
-      getCaptureSample,
+      /* Read by the pipeline on every tick, which keeps the hold figure current
+         for the moment the clock has gone. */
+      getCaptureSample: () => {
+        holdMs();
+        return getCaptureSample();
+      },
       frameStamps,
       maxBufferedBytes: ENCODED_HOLD_MAX_BYTES,
       onError: onPipelineError,
@@ -687,22 +706,34 @@ function buildDelayedPipeline(
     const ut = interpolateCaptureUt(getCaptureSample(), performance.now());
     return ut === null ? null : ut - view.confirmedEdgeUt();
   };
-  /* The longest a frame can sit in the transform now: the delay (the gap
-     between the capture time being rendered and the latest time that may be
-     shown, over the warp rate) plus the pacer's lead limit, read from the
-     pipeline that holds the receiver (the default until one is installed).
+  /* The longest a frame can sit in the transform now, by the wall clock: how
+     long the delay holds one, plus the pacer's lead limit, read from the
+     pipeline that holds the receiver (the default until one is installed), plus
+     the wait for a first keyframe, before which no frame can be shown.
+     Kerbcast replaces a transform that outlasts this with no picture, and what
+     it held goes with it, so a figure short of the wait means no picture ever.
      Too high only slows Kerbcast's retries, too low leaves a feed on static.
-     NaN while the capture clock has no time, which Kerbcast reads as an
-     unknown hold. */
+     Once the capture clock has had a time, the last figure stands while it has
+     none, as when the feed has gone and Kerbcast is taking the transform off:
+     NaN, which it reads as an unknown hold, makes it replace the receiver's
+     next transform without waiting to see whether that one decodes. */
+  let lastHoldMs = Number.NaN;
+  const heldFor = createHeldFor();
   const holdMs = () => {
     const sample = getCaptureSample();
-    const ut = interpolateCaptureUt(sample, performance.now());
-    if (ut === null) return Number.NaN;
-    const held = ut - view.confirmedEdgeUt();
-    const delayMs = Math.max(0, (held / (sample.warpRate || 1)) * 1000);
+    const atMs = performance.now();
+    const ut = interpolateCaptureUt(sample, atMs);
+    if (ut === null) return lastHoldMs;
+    const delayMs = heldFor.read({
+      ut,
+      atMs,
+      warpRate: sample.warpRate,
+      edgeUt: view.confirmedEdgeUt(),
+    });
     const leadLimitSeconds =
       liveHandle?.leadLimitSeconds() ?? DEFAULT_PACING_MAX_LEAD_SECONDS;
-    return delayMs + leadLimitSeconds * 1000;
+    lastHoldMs = delayMs + leadLimitSeconds * 1000 + FIRST_KEYFRAME_WAIT_MS;
+    return lastHoldMs;
   };
   if (attachAt && encodedDelaySupported(view)) {
     const encodedHandle = attachAt(install, holdMs);

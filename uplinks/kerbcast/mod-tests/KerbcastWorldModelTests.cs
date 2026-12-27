@@ -576,6 +576,74 @@ public class KerbcastWorldModelTests
     }
 
     [Fact]
+    public void ALaunchSitesTremblingPositionIsLoggedOnceAndAgainOnlyForANewSiteOrStation()
+    {
+        var lines = new List<string>();
+        var lat = -0.09721;
+        var model = new KerbcastWorldModel(
+            _labels,
+            _kc.Supports,
+            _places,
+            lines.Add,
+            null,
+            name => new LaunchSiteReading(new LaunchSitePlace(1, lat, -74.55741), "PQSCity"));
+        _sites.Near.Add((1, -0.1, -74.6, Ksc));
+        _kc.Command.AddFeed(new CommandFeed { FlightId = 5, SiteKey = "LaunchPad", SiteKind = SiteKind.LaunchSite });
+        _sites.Delivered[Ksc] = 100.0;
+        _authority.Tick(0.0, Light);
+        Func<int> said = () => lines.Count(l => l.Contains("launch-site feed=5"));
+        Action<double> publish = real => model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _knowledge, 100.0, real);
+
+        for (var i = 0; i < 20; i++)
+        {
+            lat = -0.09721 - (i % 3) * 0.00001;
+            publish(i);
+        }
+
+        Assert.Equal(1, said());
+        Assert.Contains(lines, l => l.Contains("launch-site feed=5 site=LaunchPad source=PQSCity body=1 lat=-0.09721 lon=-74.55741 near=" + Ksc));
+
+        _sites.Near.Clear();
+        publish(30.0);
+        publish(31.0);
+
+        Assert.Equal(2, said());
+
+        _kc.Command.AddFeed(new CommandFeed { FlightId = 6, SiteKey = "Island Runway", SiteKind = SiteKind.LaunchSite });
+        publish(32.0);
+
+        Assert.Equal(2, said());
+        Assert.Equal(1, lines.Count(l => l.Contains("launch-site feed=6")));
+    }
+
+    [Fact]
+    public void ACraftsGrowingRadiusDoesNotRepeatItsScopeLine()
+    {
+        var lines = new List<string>();
+        var model = new KerbcastWorldModel(_labels, _kc.Supports, _places, lines.Add);
+        _sites.Delivered[Ksc] = 100.0;
+        _places.Learn(ProbeId, CraftPlace.Surface(99.0, 1, 0.0, 0.0, 70.0));
+        double radius = 200.0;
+        _knowledge.AddByUt(Ksc, ProbeId, CraftKnowledgeState.Heard, _ => 99.0, _ => radius);
+        _authority.Tick(0.0, Light);
+
+        for (var i = 0; i < 20; i++)
+        {
+            radius = 200.0 + 3.0 * i;
+            model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _knowledge, 100.0, 3.0 * i);
+        }
+
+        Assert.Equal(1, lines.Count(l => l.Contains("scope=")));
+    }
+
+    [Fact]
+    public void AMessageThatDiffersOnlyInItsFiguresIsTheSameMessage()
+    {
+        Assert.Equal(LogText.WithoutFigures("Invalid record at ut 1177708.74"), LogText.WithoutFigures("Invalid record at ut 1177709.2"));
+        Assert.NotEqual(LogText.WithoutFigures("Invalid record"), LogText.WithoutFigures("Invalid binding"));
+    }
+
+    [Fact]
     public void ACountdownWidensTheActiveCraftsFramingAndLeavesEveryOtherCraftAlone()
     {
         var model = FollowingModel(() => ProbePid);

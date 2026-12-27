@@ -11,7 +11,8 @@ namespace GonogoKerbcastUplink.Tests
         {
             TopicPayloadSerializationAssertion.AssertEveryTopicPayloadSerializes(typeof(KerbcastCameraEntry).Assembly,
                 "KerbcastCameraEntry",
-                "KerbcastCraftKnowledgeEntry");
+                "KerbcastCraftKnowledgeEntry",
+                "KerbcastRecordEnd");
         }
     }
 }

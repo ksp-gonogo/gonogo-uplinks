@@ -35,6 +35,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type DelayedPlayoutResult,
   ENCODED_HOLD_MAX_BYTES,
+  FIRST_KEYFRAME_WAIT_MS,
   type EncodedDelayTarget,
   PIPELINE_RELEASE_GRACE_MS,
   useDelayedPlayout,
@@ -438,6 +439,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
   }) {
     const installs: Array<Factory | null> = [];
     const options: Array<{ holdMs?: () => number } | undefined> = [];
+    const holdsAtInstall: Array<number | undefined> = [];
     const cam = {
       mediaStream: opts.canvas,
       on: () => () => {},
@@ -447,6 +449,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       ) => {
         installs.push(factory);
         options.push(opt);
+        holdsAtInstall.push(opt?.holdMs?.());
       },
     };
     const client = { encodedTransformPath: opts.path, camera: () => cam };
@@ -456,7 +459,14 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       subscribeCamera: () => {},
       unsubscribeCamera: () => {},
     });
-    return { installs, options };
+    return { installs, options, holdsAtInstall };
+  }
+
+  /** The hold told is `ms` with the keyframe wait, and the little time the test itself has taken since the feed began. */
+  function expectHold(told: { holdMs?: () => number } | undefined, ms: number) {
+    const over = (told?.holdMs?.() ?? Number.NaN) - ms - FIRST_KEYFRAME_WAIT_MS;
+    expect(over).toBeGreaterThanOrEqual(0);
+    expect(over).toBeLessThan(900);
   }
 
   it("with static on, hands Kerbcast the delay for the camera's receiver and shows the canvas", async () => {
@@ -507,11 +517,47 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       expect(options[0]?.holdMs).toBeTypeOf("function");
     });
     const lead = DEFAULT_PACING_MAX_LEAD_SECONDS * 1000;
-    expect(options[0]?.holdMs?.()).toBe(2000 + lead);
+    expectHold(options[0], 2000 + lead);
     clock.setEdge(8);
-    expect(options[0]?.holdMs?.()).toBe(1000 + lead);
+    expectHold(options[0], 1000 + lead);
     clock.setEdge(12);
-    expect(options[0]?.holdMs?.()).toBe(lead);
+    expectHold(options[0], lead);
+  });
+
+  /* Kerbcast reads the hold of a transform as it takes it off a receiver, by
+     when the feed's clock has gone, and replaces the next one on that receiver
+     unchecked where it is unknown. It need not have asked before then. */
+  it("still says how long a frame was held as the transform comes off a feed that has gone", async () => {
+    stubTransforms();
+    const { installs, options } = registerKerbcast({
+      canvas: fakeStream(),
+      path: "script",
+    });
+    const sample = { ut: 10, warpRate: 1, atMs: performance.now() + 1e9 };
+    const getCaptureSample = vi.fn(() => sample);
+    const view = render(
+      <CameraProbe
+        flightId={7}
+        clock={manualClock(6)}
+        getCaptureSample={getCaptureSample}
+        onResult={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      expect(installs[0]).toBeTypeOf("function");
+    });
+    installs[0]?.({ flightId: 7, path: "script" });
+    getCaptureSample.mockClear();
+    await waitFor(() => {
+      expect(getCaptureSample).toHaveBeenCalled();
+    });
+
+    view.unmount();
+    await waitFor(() => {
+      expect(installs.at(-1)).toBeNull();
+    });
+
+    expectHold(options[0], 4000 + DEFAULT_PACING_MAX_LEAD_SECONDS * 1000);
   });
 
   it("holds for the delay plus the lead limit the installed pipeline reports", async () => {
@@ -535,17 +581,94 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
     await waitFor(() => {
       expect(options[0]?.holdMs).toBeTypeOf("function");
     });
-    expect(options[0]?.holdMs?.()).toBe(2000 + 2000);
+    expectHold(options[0], 2000 + 2000);
 
     installs[0]?.({ flightId: 7, path: "script" });
     const { pipelineId } = Transform.instances[
       Transform.instances.length - 1
     ]?.options as { pipelineId: string };
     FakeWorker.reportLeadLimit(pipelineId, 2);
-    expect(options[0]?.holdMs?.()).toBe(2000 + 2000);
+    expectHold(options[0], 2000 + 2000);
 
     FakeWorker.reportLeadLimit(pipelineId, 9.5);
-    expect(options[0]?.holdMs?.()).toBe(2000 + 9500);
+    expectHold(options[0], 2000 + 9500);
+  });
+
+  /* Kerbcast replaces a transform, and everything it holds, once packets have
+     arrived with no frame decoded for the hold plus 2 s. */
+  it.each([
+    ["at 0.956 of real time", () => 0.956],
+    ["at half of real time", () => 0.5],
+    ["slower only once the wait has begun", (s: number) => (s < 60 ? 1 : 0.4)],
+    ["paused for a minute", (s: number) => (s > 60 && s < 120 ? 0 : 1)],
+  ])("lets the first picture come due before Kerbcast gives up on it: a game running %s", async (_name, rateAt) => {
+    stubTransforms();
+    const { options } = registerKerbcast({ canvas: fakeStream(), path: "script" });
+    const delay = 176;
+    const loadUt = 1000;
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const clock = manualClock(loadUt - delay);
+    let ut = loadUt;
+    render(
+      <CameraProbe
+        flightId={7}
+        clock={clock}
+        getCaptureSample={() => ({ ut, warpRate: 1, atMs: performance.now() })}
+        onResult={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      expect(options[0]?.holdMs).toBeTypeOf("function");
+    });
+
+    const firstKeyframeSeconds = 3.4;
+    const step = 0.25;
+    let firstPictureUt = Number.POSITIVE_INFINITY;
+    let gaveUpAt: number | null = null;
+    let dueAt: number | null = null;
+    for (let s = 0; s < 1000 && gaveUpAt === null; s += step) {
+      now.mockReturnValue(s * 1000);
+      clock.setEdge(ut - delay);
+      if (s >= firstKeyframeSeconds) firstPictureUt = Math.min(firstPictureUt, ut);
+      if (dueAt === null && ut - delay >= firstPictureUt) dueAt = s;
+      if (s * 1000 > (options[0]?.holdMs?.() ?? Number.NaN) + 2000) gaveUpAt = s;
+      ut += rateAt(s) * step;
+    }
+    now.mockRestore();
+
+    expect(dueAt).not.toBeNull();
+    expect(gaveUpAt).not.toBeNull();
+    /* And a feed that never decodes is still renewed soon after. */
+    expect((gaveUpAt ?? 0) - (dueAt ?? 0)).toBeGreaterThan(2);
+    expect((gaveUpAt ?? 0) - (dueAt ?? 0)).toBeLessThan(30);
+  });
+
+  /* Kerbcast reads the hold as it installs, and replaces a transform whose hold
+     it could not read as soon as packets arrive, losing the keyframe in it. */
+  it("says how long a frame can be held at the moment the transform is handed over", async () => {
+    stubTransforms();
+    const { options, holdsAtInstall } = registerKerbcast({
+      canvas: fakeStream(),
+      path: "script",
+    });
+    const sample = { ut: 10, warpRate: 2, atMs: performance.now() + 1e9 };
+
+    render(
+      <CameraProbe
+        flightId={7}
+        clock={manualClock(6)}
+        getCaptureSample={() => sample}
+        onResult={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(options[0]?.holdMs).toBeTypeOf("function");
+    });
+    expectHold(
+      { holdMs: () => holdsAtInstall[0] ?? Number.NaN },
+      2000 + DEFAULT_PACING_MAX_LEAD_SECONDS * 1000,
+    );
   });
 
   it("reports the hold as unknown while the capture clock has no time", async () => {

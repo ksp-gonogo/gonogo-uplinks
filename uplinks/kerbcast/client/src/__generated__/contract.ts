@@ -181,6 +181,33 @@ export interface KerbcastLaunchCountdownArgs
 	lengthSeconds: number;
 }
 /**
+* The craft being flown now and the cameras it carries, the value of the
+* `kerbcast.flownCraft` channel. It is not held back by signal delay: it
+* follows the switch the operator has just made, so it can name a craft the
+* delayed `kerbcast.cameras` list has not reached yet. It carries ids and the
+* delay its pictures are shown at, and no reading of the craft.
+*/
+export interface KerbcastFlownCraft
+{
+	/** The flown craft, as `"vessel:<guid>"`, or `null` when none is flown. */
+	vesselId?: string | null;
+	/** The `cameraId` of each camera on that craft, empty when none is flown. */
+	cameraIds: number[];
+	/**
+	* The signal delay the craft's camera pictures are shown at, in seconds. It is
+	* known as soon as the craft is flown, before the delayed `comms.delay`
+	* reading of it arrives. `null` when no camera picture of the craft is ready
+	* to show.
+	*/
+	delaySeconds?: Value<"s"> | null;
+	/**
+	* How many times a game has been loaded or a flight reverted since KSP
+	* started. A switch to another craft does not count. A change means the
+	* timeline it was counted on has been replaced.
+	*/
+	loadCount: Value<"count">;
+}
+/**
 * How one command centre knows one craft, as an entry of the
 * `kerbcast.craftKnowledge` channel, a bare JSON array with one entry for
 * every craft each command centre that has a command camera knows of.
@@ -214,4 +241,30 @@ export interface KerbcastCraftKnowledgeEntry
 	* cannot say.
 	*/
 	lastKnownUt?: Value<"ut"> | null;
+}
+/**
+* A camera whose recorded picture has nothing newer coming from its craft, as
+* an entry of the `kerbcast.recordEnds` channel, a bare JSON array with at
+* most one entry for each camera. It is sent when the list changes.
+*
+* Useful for telling the operator that the link to a camera's craft is lost
+* once the picture reaches `KerbcastRecordEnd.endUt`. It holds only what the
+* command centres have heard, so a craft that has lost its link is listed one
+* signal delay later.
+*
+* An empty list means no camera's record is standing. A camera with no entry
+* has its record still moving, or is being shown the present, or has been
+* heard to the end of its part, or has nothing heard from its craft at all.
+* None of those says that the link is lost. Where the channel has no value,
+* nothing is known either way.
+*/
+export interface KerbcastRecordEnd
+{
+	/** The camera's `flightId`, as `kerbcast.cameras` names it. */
+	flightId?: number | null;
+	/**
+	* The newest instant of the camera that has been heard, which its picture
+	* stands at.
+	*/
+	endUt?: Value<"ut"> | null;
 }

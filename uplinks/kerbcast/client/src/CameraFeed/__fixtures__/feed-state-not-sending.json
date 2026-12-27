@@ -7,6 +7,7 @@
     "config": {
       "flightId": 42
     },
+    "paints": ["KERBCAST: NOT SENDING VIDEO"],
     "caption": "Connected to Kerbcast and hearing its clock, with no video arriving"
   },
   "_stream": {

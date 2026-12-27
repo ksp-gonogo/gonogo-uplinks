@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 #if SITREP_CODEGEN
 using Reinforced.Typings.Attributes;
 #endif
@@ -304,6 +305,46 @@ public class KerbcastLaunchCountdownArgs
 }
 
 /// <summary>
+/// The craft being flown now and the cameras it carries, the value of the
+/// <c>kerbcast.flownCraft</c> channel. It is not held back by signal delay: it
+/// follows the switch the operator has just made, so it can name a craft the
+/// delayed <c>kerbcast.cameras</c> list has not reached yet. It carries ids
+/// and the delay its pictures are shown at, and no reading of the craft.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepTopic("kerbcast.flownCraft")]
+public class KerbcastFlownCraft
+{
+    /// <summary>The flown craft, as <c>"vessel:&lt;guid&gt;"</c>, or <c>null</c> when none is flown.</summary>
+    [SitrepUnit(Units.Id)]
+    public string? VesselId { get; set; }
+
+    /// <summary>The <c>cameraId</c> of each camera on that craft, empty when none is flown.</summary>
+    [SitrepUnit(Units.Id)]
+    public List<long> CameraIds { get; set; } = new List<long>();
+
+    /// <summary>
+    /// The signal delay the craft's camera pictures are shown at, in seconds.
+    /// It is known as soon as the craft is flown, before the delayed
+    /// <c>comms.delay</c> reading of it arrives. <c>null</c> when no camera
+    /// picture of the craft is ready to show.
+    /// </summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? DelaySeconds { get; set; }
+
+    /// <summary>
+    /// How many times a game has been loaded or a flight reverted since KSP
+    /// started. A switch to another craft does not count. A change means the
+    /// timeline it was counted on has been replaced.
+    /// </summary>
+    [SitrepUnit(Units.Count)]
+    public int LoadCount { get; set; }
+}
+
+/// <summary>
 /// How one command centre knows one craft, as an entry of the
 /// <c>kerbcast.craftKnowledge</c> channel, a bare JSON array with one entry for
 /// every craft each command centre that has a command camera knows of.
@@ -350,4 +391,40 @@ public class KerbcastCraftKnowledgeEntry
     /// <summary>The last instant the centre knows the craft's place. Null when the centre cannot say.</summary>
     [SitrepUnit(Units.UniversalTime)]
     public double? LastKnownUt { get; set; }
+}
+
+/// <summary>
+/// A camera whose recorded picture has nothing newer coming from its craft, as
+/// an entry of the <c>kerbcast.recordEnds</c> channel, a bare JSON array with at
+/// most one entry for each camera. It is sent when the list changes.
+///
+/// <para>Useful for telling the operator that the link to a camera's craft is
+/// lost once the picture reaches <see cref="EndUt"/>. It holds only what the
+/// command centres have heard, so a craft that has lost its link is listed one
+/// signal delay later.</para>
+///
+/// <para>An empty list means no camera's record is standing. A camera with no
+/// entry has its record still moving, or is being shown the present, or has
+/// been heard to the end of its part, or has nothing heard from its craft at
+/// all. None of those says that the link is lost. Where the channel has no
+/// value, nothing is known either way.</para>
+/// <internal>
+/// Built by KerbcastRecordEnds from the NotAfterUt of the orders sent to
+/// Kerbcast.
+/// </internal>
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepTopic("kerbcast.recordEnds", isArray: true)]
+public class KerbcastRecordEnd
+{
+    /// <summary>The camera's <c>flightId</c>, as <c>kerbcast.cameras</c> names it.</summary>
+    [SitrepUnit(Units.Id)]
+    public long? FlightId { get; set; }
+
+    /// <summary>The newest instant of the camera that has been heard, which its picture stands at.</summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? EndUt { get; set; }
 }

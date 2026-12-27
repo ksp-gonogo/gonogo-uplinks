@@ -78,9 +78,11 @@ export function useTrackUnheard(
     () => flightId !== null && streamed.has(flightId),
   );
   const link = site.kind === "elsewhere" ? site.link : "n/a";
+  /* A craft in contact whose camera has yet to arrive from there, as one just switched away from, keeps its place. */
+  const inContact = site.kind === "elsewhere" && site.inContact;
   useEffect(() => {
     if (flightId === null) return;
-    if (hasStreamed || link === "live") {
+    if (hasStreamed || inContact || link === "live") {
       clear(flightId);
       return;
     }
@@ -91,7 +93,7 @@ export function useTrackUnheard(
     if (link !== "unknown") return;
     const timer = setTimeout(() => mark(flightId), UNHEARD_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [flightId, hasStreamed, link]);
+  }, [flightId, hasStreamed, inContact, link]);
 }
 
 /**

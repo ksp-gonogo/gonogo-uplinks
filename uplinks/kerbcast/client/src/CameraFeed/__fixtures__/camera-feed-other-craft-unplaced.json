@@ -8,7 +8,6 @@
       "flightId": 43
     },
     "caption": "A camera on another craft whose site has not been heard from yet: static under a NO LINK badge, and nothing borrows the delay of the craft being flown. If nothing arrives within a few seconds the camera leaves the picker instead",
-    "unchangedWhenHeld": "the header badge says the camera has no link and static covers the picture, and the picture rides the video track outside the stream",
     "before": [
       {
         "hover": "video"

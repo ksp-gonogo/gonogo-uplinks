@@ -22,16 +22,22 @@
 import type {
   KerbcastCameraEntry,
   KerbcastCraftKnowledgeEntry,
+  KerbcastFlownCraft,
+  KerbcastRecordEnd,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
   "kerbcast.cameras": KerbcastCameraEntry[];
   "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
+  "kerbcast.flownCraft": KerbcastFlownCraft;
+  "kerbcast.recordEnds": KerbcastRecordEnd[];
 }
 
 export const GENERATED_TOPIC_IDS = [
   "kerbcast.cameras",
   "kerbcast.craftKnowledge",
+  "kerbcast.flownCraft",
+  "kerbcast.recordEnds",
 ] as const;
 
 // The Topics whose payload is a bare JSON array of the element type, so a
@@ -40,4 +46,5 @@ export const GENERATED_TOPIC_IDS = [
 export const GENERATED_COLLECTION_TOPIC_IDS = [
   "kerbcast.cameras",
   "kerbcast.craftKnowledge",
+  "kerbcast.recordEnds",
 ] as const;

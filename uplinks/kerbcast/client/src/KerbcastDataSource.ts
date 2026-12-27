@@ -1,4 +1,5 @@
 import { isCameraDestroyed } from "@ksp-gonogo/kerbcast-react";
+import { DrawnRuns, type FrameInstant } from "./drawnRuns.js";
 import {
   BrowserKerbcastTransport,
   CameraKind,
@@ -29,6 +30,19 @@ import {
   subscribeSetting,
 } from "@ksp-gonogo/sitrep-sdk";
 import { CameraEndGate, type ControlMessage } from "./cameraEndGate.js";
+import {
+  dropPendingHistory,
+  forgetHistoryFrames,
+  noteStampedHistory,
+} from "./CameraFeed/historyFrame.js";
+import {
+  type FrameStampHistoryFields,
+  HeldPresent,
+  RestartCounters,
+  stampDatesFrame,
+  stampRun,
+  undrawnOf,
+} from "./CameraFeed/frameStampMeta.js";
 import {
   type KerbcastEventKind,
   KerbcastEventProducer,
@@ -472,6 +486,17 @@ export class KerbcastDataSource {
   private frameStampsOffered = false;
   private readonly stampListeners = new Map<number, Set<(stamp: FrameStamp) => void>>();
   private readonly stampFeeds = new Map<number, FrameStampFeed>();
+  private readonly drawnRuns = new DrawnRuns();
+  /* The camera each track was last said to carry, so a camera put on a track is told from one still on it. */
+  private readonly carriedByMid = new Map<string, number>();
+  private readonly heldPresent = new HeldPresent();
+  private readonly restarts = new RestartCounters();
+  private readonly restartListeners = new Map<
+    number,
+    Set<(datesFrame: boolean) => void>
+  >();
+  /* Cameras with a drawn frame since their last restart. */
+  private readonly drawnSinceRestart = new Set<number>();
 
   private refusalListeners = new Set<() => void>();
 
@@ -570,6 +595,116 @@ export class KerbcastDataSource {
       this.stampFeeds.set(flightId, feed);
     }
     return feed;
+  }
+
+  /**
+   * Whether nothing has been stamped for camera `flightId` since its video
+   * track was given to it, while this connection sends frame stamps. A frame on
+   * the track until then may be the camera's it carried before.
+   */
+  awaitingStamp(flightId: number): boolean {
+    return this.drawnRuns.awaiting(flightId);
+  }
+
+  /**
+   * Whether the frame of camera `flightId` carrying `rtpTimestamp` has a
+   * picture, as its stamp says, or `null` when no stamp of this connection
+   * covers that frame.
+   */
+  frameDrawn(flightId: number, rtpTimestamp: number): boolean | null {
+    return this.drawnRuns.drawn(flightId, rtpTimestamp);
+  }
+
+  /**
+   * The game instant the frame of camera `flightId` carrying `rtpTimestamp`
+   * shows, as its stamp says, or `null` when no stamp of this connection dates
+   * that frame.
+   */
+  frameInstant(flightId: number, rtpTimestamp: number): FrameInstant | null {
+    return this.drawnRuns.instant(flightId, rtpTimestamp);
+  }
+
+  /** Whether this connection has offered to stamp its frames. */
+  stampsOffered(): boolean {
+    return this.frameStampsOffered;
+  }
+
+  /** Whether a stamp of this connection has dated any frame of camera `flightId`. */
+  datesFrames(flightId: number): boolean {
+    return this.drawnRuns.dates(flightId);
+  }
+
+  /**
+   * Calls `listener` each time camera `flightId`'s picture starts again from
+   * another instant, as its frame stamps' restart counter changes, telling it
+   * whether that stamp dates its frame. A dated one reaches the delay through
+   * `frameStampFeed`; a withheld one does not, so a delay holding the earlier
+   * run has to be flushed from here. Returns the function that stops it.
+   */
+  onRestart(
+    flightId: number,
+    listener: (datesFrame: boolean) => void,
+  ): () => void {
+    let listeners = this.restartListeners.get(flightId);
+    if (!listeners) {
+      listeners = new Set();
+      this.restartListeners.set(flightId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  /* Restart, record and black-frame facts from one stamp. */
+  private noteStampHistory(
+    flightId: number,
+    stamp: FrameStampHistoryFields & { captureUt: number },
+  ): void {
+    if (this.restarts.note(flightId, stamp)) {
+      this.drawnSinceRestart.delete(flightId);
+      dropPendingHistory(flightId);
+      for (const listener of [...(this.restartListeners.get(flightId) ?? [])]) {
+        listener(stampDatesFrame(stamp));
+      }
+    }
+    const fromRecord = stamp.fromRecord === true;
+    const undrawn = this.lostOrUndrawn(flightId, undrawnOf(stamp), stamp.captureUt);
+    const crewLocation =
+      stamp.crewLocation ??
+      this.client.cameras.find((camera) => camera.flightId === flightId)?.crewLocation;
+    noteStampedHistory(
+      flightId,
+      {
+        fromRecord,
+        undrawn,
+        heldSeconds: null,
+        ...(stamp.still === true && undrawn === null ? { still: true as const } : {}),
+        ...(crewLocation ? { crewLocation } : {}),
+      },
+      stampDatesFrame(stamp) ? stamp.captureUt : null,
+    );
+  }
+
+  /* A part absent from a frame after the same run drew it has ended,
+     destroyed or unloaded, and so has one absent from an instant at or past
+     the end Kerbcast reports for it, which a screen that starts watching after
+     the end never sees drawn. Any other is not fitted yet. */
+  private lostOrUndrawn(
+    flightId: number,
+    undrawn: ReturnType<typeof undrawnOf>,
+    captureUt: number | undefined,
+  ): ReturnType<typeof undrawnOf> {
+    if (undrawn === null) {
+      this.drawnSinceRestart.add(flightId);
+      return null;
+    }
+    if (undrawn !== "part-absent") return undrawn;
+    if (this.drawnSinceRestart.has(flightId)) return "part-ended";
+    const endUt = this.client.cameras.find((camera) => camera.flightId === flightId)?.partEndUt;
+    return endUt !== undefined && captureUt !== undefined && captureUt >= endUt
+      ? "part-ended"
+      : undrawn;
   }
 
   /**
@@ -1050,6 +1185,8 @@ export class KerbcastDataSource {
         // The slot pool belongs to the peer, so a lost peer takes every
         // binding with it; the next answer restates them.
         if (s === "disconnected" || s === "failed") this.forgetSlotState(false);
+        /* A failed peer is replaced, so what its frames said of the picture no longer holds. */
+        if (s === "failed") this.forgetStampedRun();
         if (s === "disconnected") this.watchDisconnected();
         else this.clearDisconnectedTimer();
         const status = mapStatus(s);
@@ -1327,12 +1464,20 @@ export class KerbcastDataSource {
         rtpTimestamp: number;
         captureUt: number;
         captureEpoch: number;
-      };
+      } & FrameStampHistoryFields;
+      /* The frames already held show this instant, so they play on until the record has a picture. */
+      this.drawnRuns.heard(stamp.flightId);
+      if (this.heldPresent.covers(stamp.flightId, stamp)) return;
+      this.noteStampHistory(stamp.flightId, stamp);
+      this.drawnRuns.note(stamp.flightId, stamp.rtpTimestamp, undrawnOf(stamp) === null);
+      /* A withheld frame carries the present, not the instant shown; the frames either side date it. */
+      if (!stampDatesFrame(stamp)) return;
+      this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, stamp.captureEpoch);
       for (const listener of this.stampListeners.get(stamp.flightId) ?? []) {
         listener({
           rtpTimestamp: stamp.rtpTimestamp,
           ut: stamp.captureUt,
-          epoch: stamp.captureEpoch,
+          epoch: stampRun(stamp),
         });
       }
       return;
@@ -1343,10 +1488,21 @@ export class KerbcastDataSource {
         | undefined;
       this.frameStampsOffered = hello?.frameStamps === true;
       this.renegotiateOffered = hello?.renegotiate === true;
+      /* A new connection may be to a new game, whose stamps say all of this again, on RTP timestamps of its own. */
+      this.drawnRuns.clear();
+      this.carriedByMid.clear();
+      this.forgetStampedRun();
       return;
     }
     if (msg.type === "slot-map") {
-      const { flightId } = (msg.content ?? {}) as { flightId?: number | null };
+      const { mid, flightId } = (msg.content ?? {}) as { mid?: string; flightId?: number | null };
+      if (mid !== undefined) {
+        if (flightId == null) this.carriedByMid.delete(mid);
+        else if (this.carriedByMid.get(mid) !== flightId) {
+          this.carriedByMid.set(mid, flightId);
+          this.drawnRuns.rebound(flightId);
+        }
+      }
       if (flightId != null) {
         this.dropAwaiting(flightId);
         this.notThereYet.delete(flightId);
@@ -1410,6 +1566,14 @@ export class KerbcastDataSource {
     );
   }
 
+  /* What the frame stamps of one connection said: restart counters, what was drawn, and the facts shown from them. */
+  private forgetStampedRun(): void {
+    this.restarts.forget();
+    this.heldPresent.forget();
+    this.drawnSinceRestart.clear();
+    forgetHistoryFrames();
+  }
+
   /*
    * `sessionEnded` is false for a connection that dropped and may recover on
    * the same sidecar session: the sidecar sends its hello once, when the
@@ -1423,6 +1587,9 @@ export class KerbcastDataSource {
       this.frameStampsOffered = false;
       this.renegotiateOffered = false;
       this.stampFeeds.clear();
+      this.drawnRuns.clear();
+      this.carriedByMid.clear();
+      this.forgetStampedRun();
     }
     this.session = null;
     this.awaitingSlot = [];

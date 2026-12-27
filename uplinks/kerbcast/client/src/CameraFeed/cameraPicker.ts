@@ -87,21 +87,32 @@ export function selectableFlightIds(
 export function withPickerOrder(
   client: KerbcastClient,
   activeFlightIds: ReadonlySet<number> = NO_FLOWN_CAMERAS,
+  kept: () => CameraState | undefined = () => undefined,
 ): KerbcastClient {
+  /* The camera a tile is pinned to stays in the tile's list after it has left
+     Kerbcast's, so the shared feed does not put another one in its place. */
+  const listed = (cameras: readonly CameraState[]): CameraState[] => {
+    const held = kept();
+    const gone =
+      held !== undefined && !cameras.some((c) => c.flightId === held.flightId);
+    return orderCamerasForPicker(
+      gone
+        ? [...cameras, { ...held, supportsPan: false, supportsZoom: false }]
+        : cameras,
+      activeFlightIds,
+    );
+  };
   return new Proxy(client, {
     get(target, prop) {
       if (prop === "cameras") {
-        return orderCamerasForPicker(target.cameras, activeFlightIds);
+        return listed(target.cameras);
       }
       if (prop === "on") {
         return (event: string, handler: (...args: unknown[]) => void) =>
           (target.on as (e: string, h: (...a: unknown[]) => void) => () => void)(
             event,
             event === "cameras-change"
-              ? (next: unknown) =>
-                  handler(
-                    orderCamerasForPicker(next as CameraState[], activeFlightIds),
-                  )
+              ? (next: unknown) => handler(listed(next as CameraState[]))
               : handler,
           );
       }
@@ -113,13 +124,13 @@ export function withPickerOrder(
 
 /**
  * The live part camera a widget should move to when the part camera it holds
- * is gone: the same camera name and kind, on the same craft where there is a
- * choice. `held` is the last state seen for the held id. Returns null while the
- * held camera is still live, for command cameras (their id survives a
- * relaunch) and for kerbal face cameras, when no such camera is live, and when
- * the camera could be any of several on other craft. Among cameras on the same
- * craft the lowest id wins, so the answer does not depend on the order the
- * list arrives in.
+ * is gone: the same camera name and kind on a craft of the same name. `held`
+ * is the last state seen for the held id. Returns null while the held camera is
+ * still live, for command cameras (their id survives a relaunch) and for kerbal
+ * face cameras, and when no such camera is live on that craft, so that a switch
+ * to another craft never moves a tile onto one of its cameras. Among several
+ * the lowest id wins, so the answer does not depend on the order the list
+ * arrives in.
  */
 export function followedPartCameraId(
   cameras: readonly CameraState[],
@@ -130,16 +141,15 @@ export function followedPartCameraId(
   }
   const current = cameras.find((c) => c.flightId === held.flightId);
   if (current && !isCameraDestroyed(current)) return null;
-  const candidates = cameras.filter(
-    (c) =>
-      c.flightId !== held.flightId &&
-      !isCameraDestroyed(c) &&
-      c.cameraName === held.cameraName &&
-      c.kind === held.kind,
-  );
-  const sameCraft = candidates
-    .filter((c) => c.vesselName === held.vesselName)
+  const sameCraft = cameras
+    .filter(
+      (c) =>
+        c.flightId !== held.flightId &&
+        !isCameraDestroyed(c) &&
+        c.cameraName === held.cameraName &&
+        c.kind === held.kind &&
+        c.vesselName === held.vesselName,
+    )
     .sort((a, b) => a.flightId - b.flightId);
-  if (sameCraft.length > 0) return sameCraft[0]?.flightId ?? null;
-  return candidates.length === 1 ? (candidates[0]?.flightId ?? null) : null;
+  return sameCraft[0]?.flightId ?? null;
 }

@@ -15,6 +15,7 @@ import {
 const elsewhere = (link: "unknown" | "live" | "silent"): CameraSite => ({
   kind: "elsewhere",
   clock: undefined,
+  inContact: false,
   link,
   delaySeconds: undefined,
 });

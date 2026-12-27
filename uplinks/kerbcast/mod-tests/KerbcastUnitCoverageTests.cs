@@ -49,11 +49,13 @@ namespace GonogoKerbcastUplink.Tests
         /// invisible in the remaining green.
         /// </summary>
         [Fact]
-        public void TheContractTypesAreExactlyTheCameraEntryTheKnowledgeEntryAndTheArgShapes() =>
+        public void TheContractTypesAreExactlyTheReadPayloadsAndTheArgShapes() =>
             UnitCoverageAssertion.AssertContractTypesAreExactly(
                 typeof(KerbcastCameraEntry).Assembly,
                 nameof(KerbcastCameraEntry),
                 nameof(KerbcastCraftKnowledgeEntry),
+                nameof(KerbcastFlownCraft),
+                nameof(KerbcastRecordEnd),
                 nameof(KerbcastSetFieldOfViewArgs),
                 nameof(KerbcastSetPanArgs),
                 nameof(KerbcastSetCommandAimArgs),

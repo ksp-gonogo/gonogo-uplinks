@@ -3,57 +3,57 @@
   "engine": "chromium",
   "assets": {
     "camera-feed-fixed--default.png": {
-      "hash": "c570d3de8b86afe5",
-      "elements": 51,
+      "hash": "b3c563af1780792c",
+      "elements": 52,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--min.png": {
-      "hash": "d13df4e98eb17e22",
-      "elements": 51,
+      "hash": "381386d40f009fbb",
+      "elements": 52,
       "text": "f99de9a3"
     },
     "camera-feed-fixed--mobile-9x8.png": {
-      "hash": "c570d3de8b86afe5",
-      "elements": 51,
+      "hash": "b3c563af1780792c",
+      "elements": 52,
       "text": "f99de9a3"
     },
     "camera-feed-other-craft--default.png": {
-      "hash": "f8fbbedbb1e29de7",
-      "elements": 78,
+      "hash": "4b108fd323419597",
+      "elements": 79,
       "text": "497abb31"
     },
     "camera-feed-other-craft-no-link--default.png": {
-      "hash": "3b8355f0a257d484",
-      "elements": 64,
-      "text": "fedf05fb"
+      "hash": "79c7acc652e1b8d0",
+      "elements": 81,
+      "text": "235d8d6b"
     },
     "camera-feed-other-craft-unplaced--default.png": {
-      "hash": "77c4032caefcecb1",
-      "elements": 64,
-      "text": "fedf05fb"
+      "hash": "b525de5641195d36",
+      "elements": 81,
+      "text": "235d8d6b"
     },
     "camera-feed-steerable--default.png": {
-      "hash": "1d1cd141eb3b7b33",
+      "hash": "61c99bfb6fd12d3c",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--min.png": {
-      "hash": "6b6e4c46836c9046",
+      "hash": "97f56bcd17dbc6e0",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable--mobile-9x8.png": {
-      "hash": "1d1cd141eb3b7b33",
+      "hash": "61c99bfb6fd12d3c",
       "elements": 78,
       "text": "524d2cc6"
     },
     "camera-feed-steerable-locked--default.png": {
-      "hash": "0b4fd3b37b5c1045",
-      "elements": 51,
+      "hash": "70190ab03b640ba9",
+      "elements": 52,
       "text": "77007f60"
     },
     "camera-feed-stick-hold--default.gif": {
-      "hash": "44af9ed27c62c329",
+      "hash": "6d592dffac962eb9",
       "elements": 78,
       "text": "8f39be29"
     },
@@ -63,64 +63,94 @@
       "text": "7492c75f"
     },
     "feed-state-cannot-delay--default.png": {
-      "hash": "787cc2175d7a178c",
-      "elements": 53,
+      "hash": "cf0c9ec6537ab75a",
+      "elements": 55,
       "text": "6a6dd40f"
     },
     "feed-state-connecting--default.png": {
-      "hash": "69d24a31aed9db7d",
-      "elements": 53,
+      "hash": "f7c9cfa2b2664646",
+      "elements": 55,
       "text": "2c3873f3"
     },
     "feed-state-kerbcast-unreachable--default.png": {
-      "hash": "aacb5285e2e6a454",
-      "elements": 31,
+      "hash": "4547692f543a5761",
+      "elements": 32,
       "text": "9d618512"
     },
     "feed-state-live--default.png": {
-      "hash": "0b4fd3b37b5c1045",
-      "elements": 51,
+      "hash": "70190ab03b640ba9",
+      "elements": 52,
       "text": "77007f60"
     },
     "feed-state-no-link--default.png": {
-      "hash": "8bcbadc8eddaa05a",
-      "elements": 54,
+      "hash": "32a45bf202bb0c77",
+      "elements": 55,
       "text": "09b90043"
     },
     "feed-state-no-power--default.png": {
-      "hash": "c698f916572d9b84",
-      "elements": 54,
+      "hash": "23b128c18005a140",
+      "elements": 55,
       "text": "8a6e7408"
     },
     "feed-state-no-signal--default.png": {
-      "hash": "bcf0c4161c3f4def",
-      "elements": 58,
+      "hash": "c4742a811ce8f870",
+      "elements": 60,
       "text": "4bd3dfa1"
     },
     "feed-state-no-telemetry--default.png": {
-      "hash": "cd03a4cd3ed63915",
-      "elements": 52,
+      "hash": "4bc632c158e858e7",
+      "elements": 54,
       "text": "3ef92e5d"
     },
     "feed-state-no-video-yet--default.png": {
-      "hash": "cecd7d1c2bf9a0c8",
-      "elements": 52,
+      "hash": "c94737d9fd0bf831",
+      "elements": 54,
       "text": "04a210f3"
     },
     "feed-state-not-sending--default.png": {
-      "hash": "3f42e05be6e4aac8",
-      "elements": 60,
+      "hash": "7562639ee504037d",
+      "elements": 62,
       "text": "b10b7a87"
     },
     "feed-state-telemetry-late--default.png": {
-      "hash": "fef7a32c886ae80e",
-      "elements": 60,
+      "hash": "0ad178d34bb2518b",
+      "elements": 62,
       "text": "24bdae81"
     },
     "feed-state-telemetry-late-playing--default.png": {
-      "hash": "a1f0574fee3a2b1f",
-      "elements": 53,
+      "hash": "77f48ae289475463",
+      "elements": 54,
       "text": "28fa140c"
+    },
+    "history-held--default.png": {
+      "hash": "b1f37dc4d6abfb95",
+      "elements": 57,
+      "text": "54754726"
+    },
+    "history-lost--default.png": {
+      "hash": "2203b48294001cad",
+      "elements": 52,
+      "text": "2de2d1e1"
+    },
+    "history-mark--default.png": {
+      "hash": "832d0dd5aaceab84",
+      "elements": 55,
+      "text": "77007f60"
+    },
+    "history-part-absent--default.png": {
+      "hash": "0c70ef0292947a13",
+      "elements": 54,
+      "text": "7d773a68"
+    },
+    "history-record--default.png": {
+      "hash": "a4c98b822209d1b7",
+      "elements": 54,
+      "text": "5f1847ab"
+    },
+    "history-withheld-long--default.png": {
+      "hash": "340727fc255e60ad",
+      "elements": 55,
+      "text": "e82b81fa"
     }
   }
 }

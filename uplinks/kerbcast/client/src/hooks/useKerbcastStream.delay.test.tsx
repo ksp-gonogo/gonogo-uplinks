@@ -898,6 +898,150 @@ describe("useKerbcastStream: delayed playout wiring (SUPPORTED path, stubbed Web
     });
   });
 
+  it("holds present-stamped frames that come through just after a camera's first order until the view reaches their stamps", async () => {
+    const { FakeGenerator } = installFakeWebCodecs();
+    const track = fakeControllableVideoTrack();
+    const rawStream = fakeVideoStream(track);
+    const cam = fakeCameraHandle(null);
+    registerFakeKerbcastSource(cam);
+    const clock = manualClock(100);
+    const listeners = new Set<(s: { rtpTimestamp: number; ut: number; epoch: number }) => void>();
+    const feed: FrameStampFeed = {
+      subscribe: (l) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    };
+    render(
+      <StreamProbe flightId={7} clock={clock} captureUt={() => 1300} frameStamps={feed} onResult={() => {}} />,
+    );
+    act(() => {
+      cam.emit(rawStream);
+    });
+    const [gen] = FakeGenerator.instances;
+    const send = (rtpTimestamp: number, ut: number) => {
+      for (const l of listeners) l({ rtpTimestamp, ut, epoch: 1 });
+      const frame = { ...fakeFrame(`${ut}`), metadata: () => ({ rtpTimestamp }) };
+      track.push(frame);
+      return frame;
+    };
+
+    /* The camera showed the present; its order lands, and two present frames still come through. */
+    const presentA = send(3000, 1300);
+    const presentB = send(3090, 1300.03);
+    await act(async () => {});
+    expect(gen?.written).toEqual([]);
+
+    act(() => {
+      clock.setEdge(1300);
+    });
+    await waitFor(() => {
+      expect(gen?.written).toEqual([presentA]);
+    });
+    act(() => {
+      clock.setEdge(1300.03);
+    });
+    await waitFor(() => {
+      expect(gen?.written).toEqual([presentA, presentB]);
+    });
+  });
+
+  /* A picture drawn from the record is ordered to run up to a second ahead of the edge, so it moves between orders. */
+  it("holds frames of the record dated ahead of the view's edge, and never shows those the edge does not reach", async () => {
+    const { FakeGenerator } = installFakeWebCodecs();
+    const track = fakeControllableVideoTrack();
+    const rawStream = fakeVideoStream(track);
+    const cam = fakeCameraHandle(null);
+    registerFakeKerbcastSource(cam);
+    const clock = manualClock(100);
+    const listeners = new Set<(s: { rtpTimestamp: number; ut: number; epoch: number }) => void>();
+    const feed: FrameStampFeed = {
+      subscribe: (l) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    };
+    render(
+      <StreamProbe flightId={7} clock={clock} captureUt={() => 1300} frameStamps={feed} onResult={() => {}} />,
+    );
+    act(() => {
+      cam.emit(rawStream);
+    });
+    const [gen] = FakeGenerator.instances;
+    const send = (rtpTimestamp: number, ut: number) => {
+      for (const l of listeners) l({ rtpTimestamp, ut, epoch: 1 });
+      const frame = { ...fakeFrame(`${ut}`), metadata: () => ({ rtpTimestamp }) };
+      track.push(frame);
+      return frame;
+    };
+
+    const at = send(3000, 100);
+    const ahead = send(9030, 100.07);
+    send(93000, 101);
+    await waitFor(() => {
+      expect(gen?.written).toEqual([at]);
+    });
+    await act(async () => {});
+    expect(gen?.written).toEqual([at]);
+
+    /* The craft is lost with the edge here: the last frame is past it and stays unshown. */
+    act(() => {
+      clock.setEdge(100.5);
+    });
+    await waitFor(() => {
+      expect(gen?.written).toEqual([at, ahead]);
+    });
+    await act(async () => {});
+    expect(gen?.written).toEqual([at, ahead]);
+  });
+
+  it("drops present-stamped frames held after a first order when the past begins, so the past plays at its own stamps", async () => {
+    const { FakeGenerator } = installFakeWebCodecs();
+    const track = fakeControllableVideoTrack();
+    const rawStream = fakeVideoStream(track);
+    const cam = fakeCameraHandle(null);
+    registerFakeKerbcastSource(cam);
+    const clock = manualClock(100);
+    const listeners = new Set<(s: { rtpTimestamp: number; ut: number; epoch: number }) => void>();
+    const feed: FrameStampFeed = {
+      subscribe: (l) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    };
+    render(
+      <StreamProbe flightId={7} clock={clock} captureUt={() => 1300} frameStamps={feed} onResult={() => {}} />,
+    );
+    act(() => {
+      cam.emit(rawStream);
+    });
+    const [gen] = FakeGenerator.instances;
+    const send = (rtpTimestamp: number, ut: number) => {
+      for (const l of listeners) l({ rtpTimestamp, ut, epoch: 1 });
+      const frame = { ...fakeFrame(`${ut}`), metadata: () => ({ rtpTimestamp }) };
+      track.push(frame);
+      return frame;
+    };
+
+    send(3000, 1300);
+    send(3090, 1300.03);
+    await act(async () => {});
+
+    /* The step back to the past is a new run: what was held against the present goes. */
+    const past = send(3180, 100.1);
+    act(() => {
+      clock.setEdge(100.1);
+    });
+    await waitFor(() => {
+      expect(gen?.written).toEqual([past]);
+    });
+    act(() => {
+      clock.setEdge(1301);
+    });
+    await act(async () => {});
+    expect(gen?.written).toEqual([past]);
+  });
+
   // Delay is a property of the CAMERA, not the viewer. Two consumers of one
   // camera (e.g. a CameraFeed and the docking-HUD backdrop) must share ONE
   // delayed pipeline: a MediaStreamTrack admits only one

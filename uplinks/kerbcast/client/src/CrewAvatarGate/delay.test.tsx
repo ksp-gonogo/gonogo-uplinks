@@ -18,6 +18,7 @@ import {
   clearUplinkHandles,
   render,
   screen,
+  waitFor,
   setupStreamFixture,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import { ModalProvider } from "@ksp-gonogo/ui-kit";
@@ -161,7 +162,8 @@ async function mountFace(delaySeconds: number) {
       </SettingsProvider>
     </stream.Provider>,
   );
-  await screen.findByRole("button", { name: /face camera/i });
+  /* The face is hidden until the screen has a time to show, and a hidden button has no accessible name. */
+  await waitFor(() => expect(document.querySelector("button")).not.toBeNull());
 
   /* The game is at UT 100.9 and the face was captured at UT 100. */
   stream.wall.advanceBy(100.9);

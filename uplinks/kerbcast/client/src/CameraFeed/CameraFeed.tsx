@@ -15,10 +15,12 @@ import type {
 import {
   AugmentSlot,
   currentMode,
+  type DelayMode,
   delayVisibility,
   getUplinkHandle,
   logger,
   observedValue,
+  stillTrue,
   useActionInput,
   useLatestValue,
   useObservedVantage,
@@ -48,16 +50,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { styled } from "styled-components";
 import type {
   CameraSetpoint,
   CameraSetpointAxes,
   CameraSetpointBounds,
 } from "../CameraSetpoint/CameraSetpointInput.js";
 import {
+  AimCommands,
   CameraSetpointSurface,
   type CameraSetpointSurfaceHandle,
 } from "../CameraSetpoint/CameraSetpointSurface.js";
-import { useCameraEndHeld } from "../hooks/useCameraEndHeld.js";
+import { useCameraEndHeld, useCameraPartDestroyed, useCameraRemoval } from "../hooks/useCameraEndHeld.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useReacquiring } from "../hooks/useReacquiring.js";
 import { useSidecarNote } from "../hooks/useSidecarNote.js";
@@ -75,9 +79,14 @@ import {
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import {
+  NO_DECODER_LABEL,
+  NO_RECORD_LABEL_AFTER_SECONDS,
+  RECORD_CANNOT_DISPLAY,
+  UNDRAWN_LABEL,
+  WAITING_LABEL_AFTER_SECONDS,
   drawsStatic,
   feedFault,
-  NO_DECODER_LABEL,
+  hasLabel,
   unreachableLabel,
 } from "./feedFault.js";
 import { FEED_LOADING_TEXT, feedLoading } from "./feedLoading.js";
@@ -85,6 +94,7 @@ import { useDelayWindow } from "./useDelayWindow.js";
 import { useFeedFaultFacts } from "./useFeedFaultFacts.js";
 import { OnScreenOnly } from "./OnScreenOnly.js";
 import { LostCameraMenu } from "./LostCameraMenu.js";
+import { PinnedCameraPicker, pinStepActions } from "./PinnedCameraPicker.js";
 import {
   hasAutoLatchableCamera,
   isAutoLatchable,
@@ -95,22 +105,41 @@ import {
   type CameraSite,
   isDark,
   useActiveCameraIds,
+  useCameraCraft,
   useCameraSite,
+  useCraftStanding,
+  useFlownCraft,
 } from "./cameraSite.js";
 import { borderedFrameBox } from "./frameShape.js";
 import { FullscreenExit } from "./FullscreenExit.js";
 import { useTrackUnheard, useUnheardCameras } from "./unheardCameras.js";
+import { useCameraAway } from "./useCameraAway.js";
+import { useSwitchPick } from "./useSwitchPick.js";
 import {
   useDelayedKerbcastStream,
   useDelayedPlaybackStatus,
 } from "./useDelayedKerbcastStream.js";
 import { HeldFrame, useHeldFrame } from "./HeldFrame.js";
+import { HistoryMark } from "./HistoryMark.js";
+import {
+  releasedInstant,
+  useFrameReleased,
+  useHistoryFrame,
+  useUndrawnStamps,
+  useRecordEndReached,
+  useLastedWords,
+  useWaitedLong,
+} from "./historyFrame.js";
 import { LostSignalStatic } from "./LostSignalStatic.js";
 import { useFeedBindProbe } from "./useFeedBindProbe.js";
 import { useFeedRateMeter } from "./useFeedRateMeter.js";
 import { useFeedStallWatch } from "./useFeedStallWatch.js";
 import { useCraftPowerLost } from "./useCraftPowerLost.js";
-import { useFeedSignal } from "./useFeedSignal.js";
+import { useAwaitingFirstPicture } from "./useAwaitingFirstPicture.js";
+import { useFeedSignal, useFramesStopped } from "./useFeedSignal.js";
+import { useSettling } from "./useSettling.js";
+import { isOnStream, useFirstPicture } from "./useFirstPicture.js";
+import { type LossCause, useReturn } from "./useReturn.js";
 import { useFollowedPartCamera } from "./useFollowedPartCamera.js";
 import { useReportFrameSize } from "./useReportFrameSize.js";
 
@@ -130,6 +159,13 @@ export interface CameraFeedConfig extends Record<string, unknown> {
    * default chrome stays uncluttered; toggled from the camera menu.
    */
   showDebugInfo: boolean;
+  /**
+   * The craft the saved camera is on (`vessel:<guid>`), filled in once it is
+   * known. While that craft still exists, a camera that is not listed is waited
+   * for on static; once it is gone, or with none saved, the tile takes a camera
+   * of the craft being flown.
+   */
+  vesselId?: string;
 }
 
 /**
@@ -143,6 +179,20 @@ export interface CameraFeedConfig extends Record<string, unknown> {
  */
 export function isPartCamera(camera: CameraState): boolean {
   return camera.kind !== CameraKind.Kerbal;
+}
+
+/**
+ * Whether the SDK's own pan pad and zoom pair are withheld. They reach the
+ * camera at once, so they are offered only while the controls are live: above
+ * the delay threshold they aim at where the craft is now while the picture
+ * shows where it was, and with no delay known, no link or no picture there is
+ * nothing to aim against. A camera under a command track is never offered them.
+ */
+export function liveControlsStandDown(
+  controlMode: DelayMode,
+  camera: CameraState | undefined,
+): boolean {
+  return controlMode !== "live" || camera?.commandTrack?.authority != null;
 }
 
 /**
@@ -265,12 +315,14 @@ function CameraFeedBody({
   const dsClient = ds?.getClient();
   const activeCameraIds = useActiveCameraIds();
   const liveDelayRef = useRef(0);
+  /* The last listed state of the camera this tile is pinned to. */
+  const keptRef = useRef<CameraState | undefined>(undefined);
   const aimQueue = useMemo(() => new AimQueue(), []);
   const client = useMemo(
     () =>
       dsClient
         ? withDelayedAim(
-            withPickerOrder(dsClient, activeCameraIds),
+            withPickerOrder(dsClient, activeCameraIds, () => keptRef.current),
             aimQueue,
             () => liveDelayRef.current,
           )
@@ -354,12 +406,9 @@ function CameraFeedBody({
   // Rather than re-derive the same auto-latch resolution here, let the shared
   // component report what it actually shows via onDisplayedCameraChange so
   // degrade always targets the feed on screen (auto-picks included).
-  const [effectiveFlightId, setEffectiveFlightId] = useState<number | null>(
+  const [reportedFlightId, setReportedFlightId] = useState<number | null>(
     requested,
   );
-  // A held input made on one camera must not release on another.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera id is the trigger, not a value read
-  useEffect(() => () => aimQueue.release(), [effectiveFlightId, aimQueue]);
 
 
   // Native topic reads: the canonical field paths, not a two-arg shim.
@@ -368,6 +417,51 @@ function CameraFeedBody({
   // have. A held strength is worse than none here, because the badge it feeds
   // is read as the situation now.
   const cameras = useKerbcastCameras();
+  const pinnedListed = cameras.find((c) => c.flightId === requested);
+  if (pinnedListed) keptRef.current = pinnedListed;
+  else if (keptRef.current?.flightId !== requested) keptRef.current = undefined;
+  const savedStanding = useCraftStanding(config?.vesselId);
+  /*
+   * A pinned camera never seen listed is waited for while its craft may still
+   * exist. The shared feed would take another camera in its place, so it is
+   * offered none meanwhile.
+   */
+  const awaitingPin =
+    requested !== null &&
+    keptRef.current === undefined &&
+    (savedStanding === "exists" || savedStanding === "unheard");
+  /* A saved camera that will not be seen again pins nothing: the shared feed chooses, and a switch of craft moves the tile. */
+  const pinned = awaitingPin || keptRef.current !== undefined ? requested : null;
+  /* A tile waiting for its camera is still on that camera. */
+  const effectiveFlightId = reportedFlightId ?? pinned;
+  // A held input made on one camera must not release on another.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera id is the trigger, not a value read
+  useEffect(() => () => aimQueue.release(), [effectiveFlightId, aimQueue]);
+
+  const pinnedCraft = useCameraCraft(requested);
+  useEffect(() => {
+    if (!pinnedListed || pinnedCraft === undefined) return;
+    if (requested === null || pinnedCraft === config?.vesselId) return;
+    onConfigChange?.({
+      flightId: requested,
+      showDebugInfo: config?.showDebugInfo ?? false,
+      vesselId: pinnedCraft,
+    });
+  }, [
+    pinnedListed !== undefined,
+    pinnedCraft,
+    requested,
+    config?.vesselId,
+    config?.showDebugInfo,
+    onConfigChange,
+  ]);
+  const flownCraft = useFlownCraft();
+  const switchMove = useSwitchPick(
+    pinned,
+    effectiveFlightId,
+    cameras,
+    flownCraft,
+  );
   const activeCamera =
     effectiveFlightId === null
       ? undefined
@@ -378,8 +472,8 @@ function CameraFeedBody({
   // freeze, so its own `.connected` field would stick at last-known through
   // a blackout instead of firing "NO LINK". `comms.link` escapes that
   // freeze, so it's the edge that actually reflects a live disconnect.
-  const craftConnected =
-    observedValue(useTelemetry("comms.link"))?.connected ?? undefined;
+  const craftLink = useTelemetry("comms.link");
+  const craftConnected = observedValue(craftLink)?.connected ?? undefined;
   // One-way light-time delay for THIS downlink (the footage left the craft
   // this long ago): NOT round-trip. Round-trip doubling only applies to
   // interactive command/response paths (e.g. the kOS terminal), which this
@@ -453,11 +547,55 @@ function CameraFeedBody({
   // craft being flown's.
   const site = useCameraSite(effectiveFlightId);
   const aimOneWay = aimDelay(site, signalDelay);
-  const controlMode = currentMode({ oneWaySeconds: aimOneWay });
+  /*
+   * Read before the controls are chosen: a feed that cannot be delayed draws no
+   * picture, and is never replaced by the live stream underneath it.
+   */
+  const feedSignal = useFeedSignal(overlayWrapEl);
+  const { awaiting: awaitingPicture, undecoded } = useAwaitingFirstPicture(
+    client,
+    effectiveFlightId,
+  );
+  const playoutStatus = useDelayedPlaybackStatus(effectiveFlightId);
+  const unavailableReason =
+    playoutStatus.kind === "unavailable" ? playoutStatus.reason : null;
+  const showsStream =
+    (playoutStatus.kind === "raw" || playoutStatus.kind === "delayed") &&
+    playoutStatus.stream !== null;
+  /* Only the plugin knows that nothing newer is coming from a camera's craft: a picture repeating itself does not say so. */
+  const recordEnds = observedValue(useTelemetry("kerbcast.recordEnds"));
+  const recordEnded = useRecordEndReached(
+    effectiveFlightId,
+    recordEnds?.find((end) => end.flightId === effectiveFlightId)?.endUt
+      ?.magnitude,
+  );
+  /* Nothing has ever been said of a pinned camera in this state, so its link is not known to be lost. */
+  const unheardPin =
+    awaitingPin &&
+    site.kind === "elsewhere" &&
+    site.link === "unknown";
+  const linkLost =
+    recordEnded ||
+    (site.kind === "elsewhere" ? isDark(site) && !unheardPin : commConnected === false);
+  /*
+   * Kerbcast's own controls and held inputs reach the camera outside the
+   * command path, so they are only in charge of a craft that is linked, within
+   * the live threshold and drawn. Otherwise the staged controls are.
+   */
+  const delayMode = currentMode({ oneWaySeconds: aimOneWay });
+  const controlMode = linkLost
+    ? "no-path"
+    : unavailableReason !== null && delayMode === "live"
+      ? "staged"
+      : delayMode;
   liveDelayRef.current =
     controlMode === "live" && delayVisibility(aimOneWay) === "shown"
       ? (aimOneWay?.magnitude ?? 0)
       : 0;
+  // A movement still waiting out a short delay is not sent once the live controls stand down.
+  useEffect(() => {
+    if (controlMode !== "live") aimQueue.release();
+  }, [controlMode, aimQueue]);
 
   // ---- Serial-input actions ----
   // stepCamera, setZoomRate and setPanAxis are guarded internally by the
@@ -479,11 +617,11 @@ function CameraFeedBody({
   useActionInput<CameraFeedActions>({
     "next-camera": (payload) => {
       if (payload.kind === "button" && payload.value !== true) return;
-      feedRef.current?.stepCamera(1);
+      step(1);
     },
     "prev-camera": (payload) => {
       if (payload.kind === "button" && payload.value !== true) return;
-      feedRef.current?.stepCamera(-1);
+      step(-1);
     },
     "zoom-in": (payload) => {
       if (payload.kind !== "button") return;
@@ -572,18 +710,7 @@ function CameraFeedBody({
   // below as `useStream`) can only return `MediaStream | null`, it has no
   // channel back to THIS component to say "delay was expected here but no
   // backend could build a pipeline". `useDelayedPlaybackStatus` is that
-  // side channel (see that hook's module doc): when it reports
-  // `"unavailable"`, render an explicit "delayed feed unavailable" state
-  // INSTEAD of the SDK's own feed: never the live stream underneath it.
-  // Called unconditionally, alongside every other hook above, BEFORE the
-  // `!client` early return below (rules of hooks).
-  const feedSignal = useFeedSignal(overlayWrapEl);
-  const playoutStatus = useDelayedPlaybackStatus(effectiveFlightId);
-  const unavailableReason =
-    playoutStatus.kind === "unavailable" ? playoutStatus.reason : null;
-  const showsStream =
-    (playoutStatus.kind === "raw" || playoutStatus.kind === "delayed") &&
-    playoutStatus.stream !== null;
+  // side channel (see that hook's module doc), read above.
 
   /*
    * The `<video>` belongs to the SDK, which binds whatever the stream hook
@@ -596,6 +723,9 @@ function CameraFeedBody({
 
   // ---- Delayed camera control gate ----
   const sidecarNote = useSidecarNote();
+  /* A paused game stands the picture still on purpose, so a stopped one is neither stale nor stalled. */
+  const gamePaused =
+    stillTrue(useTelemetry("time.warp"), undefined)?.paused === true;
   const sourceStatus = useSourceStatus();
   const loading = feedLoading(sourceStatus, sidecarNote);
   const viewClock = useViewClockOptional();
@@ -615,6 +745,44 @@ function CameraFeedBody({
     (activeCamera
       ? isCameraDestroyed(activeCamera)
       : listedOnce.current === effectiveFlightId);
+  const cameraDestroyed = useCameraPartDestroyed(effectiveFlightId);
+  const history = useHistoryFrame(effectiveFlightId);
+  const framesStopped = useFramesStopped(overlayWrapEl);
+  /*
+   * Only a camera the operator chose stays on the tile when its craft is left;
+   * an unpinned tile moves on. Its feed ends at the switch, under a signal
+   * delay too, so this reads Kerbcast's list with no delay. With no delay a
+   * camera still listed that stops sending has ended as well.
+   */
+  const removal = useCameraRemoval(effectiveFlightId);
+  const cameraAway = useCameraAway(
+    pinned === null ? null : effectiveFlightId,
+    activeCamera !== undefined && !removal.unlisted,
+    cameraDestroyed || removal.destroyed,
+    framesStopped && (aimOneWay?.magnitude ?? 0) === 0,
+    flownCraft,
+  );
+  const waitingLong = useWaitedLong(effectiveFlightId, WAITING_LABEL_AFTER_SECONDS);
+  /* The operator sees one message for every picture the record cannot draw;
+     the reason goes to the log, once each time it changes, and once more when
+     ground near the craft has stayed undrawn past the wait. Kerbcast keeps
+     past ground for at most four craft at once, so a fifth near the ground
+     stays undrawn until another goes unwatched, which looks the same on
+     screen as ground slow to load. */
+  const nearTerrainLasting = history.undrawn === "near-terrain" && waitingLong;
+  useEffect(() => {
+    if (effectiveFlightId === null || history.undrawn === null) return;
+    const tagged = logger.tag("kerbcast:history");
+    if (nearTerrainLasting) {
+      tagged.info("camera picture still not drawn near the ground", {
+        flightId: effectiveFlightId,
+        reason: history.undrawn,
+        mayBe: NEAR_TERRAIN_LASTING_MAY_BE,
+      });
+      return;
+    }
+    tagged.info("camera picture not drawn", { flightId: effectiveFlightId, reason: history.undrawn });
+  }, [effectiveFlightId, history.undrawn, nearTerrainLasting]);
   useFeedBindProbe(
     effectiveFlightId,
     overlayWrapEl,
@@ -631,15 +799,28 @@ function CameraFeedBody({
    * Hidden rather than cleared: the SDK only binds a stream when it changes, so
    * a cleared element would stay dark after the feed returns.
    */
-  const linkLost =
-    site.kind === "elsewhere" ? isDark(site) : commConnected === false;
-  const powerLost = useCraftPowerLost(
+  const { lost: powerLost, poweredUt } = useCraftPowerLost(
     effectiveFlightId === null
       ? undefined
       : cameras.find((c) => c.flightId === effectiveFlightId),
   );
-  const covered = linkLost || powerLost;
-  const delayWindowOpen = useDelayWindow(
+  const ended = cameraLost || history.undrawn === "part-ended";
+  /* A camera whose part is destroyed has no link or power left to lose, so neither is named over its end. */
+  const gone = cameraDestroyed && ended;
+  const covered = !gone && (linkLost || powerLost);
+  const losses: LossCause[] = [];
+  if (covered && recordEnded) losses.push("record");
+  if (covered && linkLost && !recordEnded) losses.push("link");
+  if (covered && powerLost) losses.push("power");
+  const returned = useReturn(effectiveFlightId, losses, {
+    /* That reading is the flown craft's, so it dates the return of no other camera. */
+    link:
+      site.kind === "active" && !isGroundCamera && craftLink.state === "observed"
+        ? craftLink.atUt.magnitude
+        : undefined,
+    power: poweredUt,
+  });
+  const delayWindow = useDelayWindow(
     effectiveFlightId,
     !linkLost,
     aimOneWay?.magnitude ?? 0,
@@ -648,11 +829,11 @@ function CameraFeedBody({
   useEffect(() => {
     const video = overlayWrapRef.current?.querySelector("video");
     if (!video) return;
-    video.style.visibility = covered ? "hidden" : "";
+    video.style.visibility = covered || ended ? "hidden" : "";
     return () => {
       video.style.visibility = "";
     };
-  }, [covered, effectiveFlightId, showsStream]);
+  }, [covered, ended, effectiveFlightId, showsStream]);
 
   const showDebugForFollow = config?.showDebugInfo ?? false;
   useFollowedPartCamera(
@@ -665,27 +846,51 @@ function CameraFeedBody({
     ),
   );
 
-  useTrackUnheard(effectiveFlightId, site);
+  useTrackUnheard(gone ? null : effectiveFlightId, site);
   const unheard = useUnheardCameras();
   const pickerIds = useMemo(() => {
     const ids = selectableFlightIds(cameras, requested ?? effectiveFlightId);
     // A camera on another craft that never delivered a frame leaves the list,
     // unless it has since become one of the craft being flown's.
     for (const id of unheard) if (!activeCameraIds.has(id)) ids.delete(id);
+    if (keptRef.current !== undefined) ids.add(keptRef.current.flightId);
     return ids;
   }, [cameras, requested, effectiveFlightId, unheard, activeCameraIds]);
   /* The shared feed latches onto a camera by itself only when no camera is
      requested. If every live camera it could choose is a command camera, they
-     are withheld from it then, so it shows nothing instead of one. */
+     are withheld from it then, so it shows nothing instead of one. Kerbal
+     faces and the cameras of a craft just left are never its to choose. */
+  const leftBehind = switchMove.left;
   const withholdCommandCameras =
-    requested === null && !hasAutoLatchableCamera(cameras);
-  const pickerFilter = useCallback(
+    pinned === null &&
+    !hasAutoLatchableCamera(
+      cameras.filter((c) => isPartCamera(c) && !leftBehind.has(c.flightId)),
+    );
+  const isChoosable = useCallback(
     (camera: CameraState) =>
       isPartCamera(camera) &&
+      !leftBehind.has(camera.flightId) &&
       pickerIds.has(camera.flightId) &&
       (!withholdCommandCameras || isAutoLatchable(camera)),
-    [pickerIds, withholdCommandCameras],
+    [pickerIds, withholdCommandCameras, leftBehind],
   );
+  const pickerFilter = useCallback(
+    (camera: CameraState) => !awaitingPin && isChoosable(camera),
+    [awaitingPin, isChoosable],
+  );
+  /* The shared feed is offered none of these while the pin is awaited, so the tile offers them itself. */
+  const pinChoices = awaitingPin ? cameras.filter(isChoosable) : [];
+  const choose = (flightId: number) =>
+    onConfigChange?.({
+      flightId,
+      showDebugInfo: config?.showDebugInfo ?? false,
+    });
+  /* From no camera, next is the first of them and previous the last. */
+  const step = (delta: 1 | -1) => {
+    const choice = pinChoices.at(delta === 1 ? 0 : -1);
+    if (choice) choose(choice.flightId);
+    else feedRef.current?.stepCamera(delta);
+  };
 
   const displayedContext = useRef({ requested, cameras, pickerFilter });
   displayedContext.current = { requested, cameras, pickerFilter };
@@ -698,7 +903,7 @@ function CameraFeedBody({
       filtered: listed.filter(filter).map((c) => c.flightId),
       listed: listed.length,
     });
-    setEffectiveFlightId(flightId);
+    setReportedFlightId(flightId);
   }, []);
 
   // ---- Frame shape ----
@@ -728,10 +933,119 @@ function CameraFeedBody({
   const [focusWithin, setFocusWithin] = useState(false);
   const controlsRevealed = pointerOver || focusWithin;
   const reduceMotion = usePrefersReducedMotion();
+  const frameReleased = useFrameReleased(effectiveFlightId);
+  const playoutRef = useRef(playoutStatus);
+  playoutRef.current = playoutStatus;
+  const firstPicture = useFirstPicture(
+    effectiveFlightId,
+    history.undrawn,
+    !undecoded && feedSignal !== "none",
+    frameReleased,
+    {
+      wrap: overlayWrapEl,
+      ours: (video) => {
+        if (effectiveFlightId === null || !dsClient) return false;
+        /* The element is reused across a switch, so what it is on has to be asked each time. */
+        const own = "stream" in playoutRef.current ? playoutRef.current.stream : null;
+        return (
+          isOnStream(video, own) &&
+          !dsClient.camera(effectiveFlightId).stalled &&
+          !ds?.awaitingStamp(effectiveFlightId)
+        );
+      },
+      sourceRtp: (video, metadata) => {
+        if (effectiveFlightId === null || !dsClient) return null;
+        /* Under the static canvas the element's own metadata has no RTP timestamp; only the handle can name the source frame. */
+        const handle = dsClient.camera(effectiveFlightId) as unknown as {
+          _displayedSourceFrame?(
+            video: HTMLVideoElement,
+            metadata: object,
+          ): { rtpTimestamp: number | null } | null;
+        };
+        return handle._displayedSourceFrame?.(video, metadata)?.rtpTimestamp ?? null;
+      },
+      drawn: (rtp) =>
+        effectiveFlightId === null ? null : (ds?.frameDrawn(effectiveFlightId, rtp) ?? null),
+      age: (rtp) => {
+        if (effectiveFlightId === null || !ds?.datesFrames(effectiveFlightId)) {
+          /* With no stamps nothing can date a frame, so one presented since the return has to do. Where they have been
+             offered the first is given a moment to come. */
+          return ds?.stampsOffered() && returned.awaited() ? "undated" : "new";
+        }
+        return returned.age(
+          rtp === null ? null : ds.frameInstant(effectiveFlightId, rtp),
+          releasedInstant(effectiveFlightId),
+        );
+      },
+    },
+    cameraAway.away,
+    covered,
+  );
+  const { met: returnMet } = returned;
+  useEffect(() => {
+    if (firstPicture.shown) returnMet();
+  }, [firstPicture.shown, returnMet]);
+  /* A camera seen before the loss is not waiting for its first picture, so its messages stay those of a feed under way. */
+  const neverShown = !firstPicture.shown && !firstPicture.returning;
+  /* Static says enough for the first moments of a camera going or coming back. */
+  const stillQuiet =
+    cameraAway.recent &&
+    (cameraAway.away || firstPicture.again) &&
+    !linkLost &&
+    !powerLost &&
+    unavailableReason === null;
+  /*
+   * The one rule on the static: until a drawn frame of the selected camera has
+   * been on screen it stands, whatever Kerbcast reports. A stall in that time
+   * adds its words only once the wait has gone on.
+   */
+  const unshown = effectiveFlightId !== null && !firstPicture.shown;
+  const stallUnsaid =
+    unshown && !firstPicture.waited && feedSignal === "stalled" && sourceStatus === "connected";
+  /* Before a first picture a record with no entry is often only late, so it
+     waits as a withheld camera does for longer before saying otherwise. */
+  const recordMayBeLate = history.undrawn === "no-record" && neverShown;
+  const reasonWords = useLastedWords(
+    effectiveFlightId,
+    history.undrawn === null
+      ? null
+      : UNDRAWN_LABEL[recordMayBeLate ? "withheld" : history.undrawn],
+    WAITING_LABEL_AFTER_SECONDS,
+  );
+  const recordMissing = useLastedWords(
+    effectiveFlightId,
+    recordMayBeLate ? RECORD_CANNOT_DISPLAY : null,
+    NO_RECORD_LABEL_AFTER_SECONDS,
+  ).lasted;
+  /* A picture Kerbcast says it is not drawing is absent for a reason, so its not decoding is no fault however long it lasts. */
+  const pictureAbsent = useUndrawnStamps(effectiveFlightId);
+  const unsettled = useSettling(
+    effectiveFlightId,
+    !neverShown,
+    framesStopped,
+    pictureAbsent,
+  );
+  const slowStart =
+    feedSignal === "stalled" &&
+    (pictureAbsent || (unsettled && measured.videoArriving === true));
+  const slowStartLasted = useLastedWords(
+    effectiveFlightId,
+    slowStart ? UNDRAWN_LABEL.withheld : null,
+    WAITING_LABEL_AFTER_SECONDS,
+  ).lasted;
   const heldFrame = useHeldFrame(
     effectiveFlightId,
     overlayWrapEl,
-    feedSignal === null && !covered && unavailableReason === null,
+    /* Only a drawn picture is copied, so a black one from the record never replaces it. */
+    /* Before the first picture the element may still hold the previous camera's. */
+    firstPicture.shown &&
+      feedSignal === null &&
+      !covered &&
+      unavailableReason === null &&
+      history.undrawn === null &&
+      !firstPicture.blank,
+    /* A copy from before a loss is an old picture after it. */
+    history.undrawn === "withheld" || firstPicture.returning,
   );
   const onFeedBlur = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
     // A blur fires on every hop BETWEEN two controls in the cluster too, so the
@@ -753,20 +1067,37 @@ function CameraFeedBody({
   // The signal delay is the dashboard header's, not a badge here. The badge
   // describes the downlink of the feed on screen, so with no camera to show
   // (the feed reads "No camera feeds") there is no signal to report.
-  const fault = feedFault({
+  const fault = stillQuiet ? null : feedFault({
     cannotDelay: unavailableReason !== null,
     linkLost,
     powerLost,
     reacquiring,
-    picture: feedSignal,
+    picture: stallUnsaid ? null : feedSignal,
     status: sourceStatus,
     telemetryHeard: site.kind !== "pending",
     cameraListed: cameras.some((c) => c.flightId === effectiveFlightId),
-    cameraLost,
+    awaitingFirstPicture: awaitingPicture,
+    cameraLost: cameraLost || (cameraAway.away && !cameraAway.recent),
+    cameraDestroyed,
     endHeld,
+    gamePaused,
     delaySeconds: aimOneWay?.magnitude ?? 0,
-    delayWindowOpen,
+    ...delayWindow,
     ...measured,
+    undrawn: history.undrawn,
+    heldSeconds: history.heldSeconds,
+    /* Read from the heard part roster once it is joined to the camera list;
+       until then not known, which keeps a withheld camera WAITING. */
+    craftHeard: null,
+    waitingLong: recordMayBeLate ? recordMissing : reasonWords.lasted,
+    earlierWords:
+      recordMayBeLate && reasonWords.lasted
+        ? UNDRAWN_LABEL.withheld
+        : reasonWords.earlier,
+    firstPictureAwaited: !firstPicture.shown,
+    settling: slowStart
+      ? { waited: firstPicture.shown ? slowStartLasted : firstPicture.waited }
+      : null,
   });
   /*
    * Static is the picture of a cause inside the game. For any other fault the
@@ -775,13 +1106,40 @@ function CameraFeedBody({
    */
   const inGameFault = drawsStatic(fault);
   const holdsLastFrame =
+    firstPicture.shown &&
     fault !== null &&
     !inGameFault &&
     !covered &&
+    !ended &&
     unavailableReason === null &&
     feedSignal === "none" &&
     heldFrame.held &&
     heldFrame.frame !== null;
+  /*
+   * The SDK draws black until a new source's first frame is decoded, and the
+   * element is black while it has no stream. After a picture has been shown,
+   * static covers that wait too.
+   */
+  const noPictureYet =
+    undecoded || playoutStatus.kind === "connecting" || feedSignal === "none";
+  const awaitsPicture =
+    effectiveFlightId !== null &&
+    noPictureYet &&
+    !fault?.black &&
+    !fault?.loading &&
+    (fault === null || feedSignal === null || undecoded);
+  /* An ended camera has no picture left, whether Kerbcast sends empty frames for it or none. */
+  const onStatic =
+    unshown ||
+    covered ||
+    ended ||
+    fault?.rebuilding === true ||
+    /* A frame with no picture is black, which is never shown. */
+    firstPicture.blank ||
+    switchMove.waiting ||
+    cameraAway.away ||
+    firstPicture.again ||
+    awaitsPicture;
   const emptyLabel =
     sidecarNote === null
       ? null
@@ -792,13 +1150,15 @@ function CameraFeedBody({
               "",
           );
   const qualityBadge =
-    effectiveFlightId === null
+    effectiveFlightId === null || gone || unheardPin
       ? null
-      : site.kind === "elsewhere"
-        ? describeSiteLink(site)
-        : describeSignalQuality(commConnected, signalStrength);
+      : recordEnded
+        ? describeSignalQuality(false, undefined)
+        : site.kind === "elsewhere"
+          ? describeSiteLink(site)
+          : describeSignalQuality(commConnected, signalStrength);
   const headerBadges: PanelBadge[] = [
-    ...(feedSignal === "stalled" && !covered && fault?.side !== "signal"
+    ...(feedSignal === "stalled" && !onStatic && !stillQuiet && !awaitingPicture && !stallUnsaid && !slowStart && !gamePaused && !covered && !ended && fault?.side !== "signal"
       ? [STALE_BADGE]
       : []),
     ...(qualityBadge ? [qualityBadge] : []),
@@ -839,7 +1199,6 @@ function CameraFeedBody({
     activeCamera !== undefined && (setpointAxes.pan || setpointAxes.zoom);
   const frame = borderedFrameBox(stageBox, FRAME_BORDER_PX);
   const showSetpointSurface =
-    !isDark(site) &&
     controlMode !== "live" &&
     effectiveFlightId !== null &&
     steerable &&
@@ -858,152 +1217,154 @@ function CameraFeedBody({
    */
   return (
     <KerbcastProvider client={client} subscriptions={subscriptions}>
-      <Panel
-        panelTitle="Camera Feed"
-        panelBadges={headerBadges.length > 0 ? headerBadges : undefined}
-        panelAside={
-          <LostCameraMenu
-            cameras={cameras.filter(
-              (c) =>
-                isPartCamera(c) &&
-                !pickerIds.has(c.flightId) &&
-                !(unheard.has(c.flightId) && !activeCameraIds.has(c.flightId)),
-            )}
-            onSelect={(nextFlightId) =>
-              onConfigChange?.({
-                flightId: nextFlightId,
-                showDebugInfo: config?.showDebugInfo ?? false,
-              })
-            }
-          />
-        }
-        sections={
-          <Section full fill>
-            <div ref={stageRef} style={FEED_STAGE_STYLE}>
-              <FramedDisplay
-                style={{ ...FEED_FRAME_STYLE, ...frame }}
-                onPointerEnter={() => setPointerOver(true)}
-                onPointerMove={() => setPointerOver(true)}
-                onPointerDown={() => setPointerOver(true)}
-                onPointerLeave={() => setPointerOver(false)}
-                onFocus={() => setFocusWithin(true)}
-                onBlur={onFeedBlur}
-              >
-                <div ref={attachOverlayWrap} style={FEED_WRAP_STYLE}>
-                  <GroundFeedClockContext.Provider value={groundClock}>
-                  <SharedCameraFeed
-                    ref={feedRef}
-                    targetBracketOverlay={bracketOverlay}
-                    useStream={useDelayedKerbcastStream}
-                    showStatic={inGameFault && !reduceMotion}
-                    frameless
-                    flightId={requested}
-                    cameraFilter={pickerFilter}
-                    onSelectCamera={(nextFlightId) =>
-                      onConfigChange?.({
-                        flightId: nextFlightId,
-                        showDebugInfo: config?.showDebugInfo ?? false,
-                      })
+      <AimCommands>
+        <Panel
+          panelTitle="Camera Feed"
+          panelBadges={headerBadges.length > 0 ? headerBadges : undefined}
+          panelAside={
+            <LostCameraMenu
+              cameras={cameras.filter(
+                (c) =>
+                  isPartCamera(c) &&
+                  !pickerIds.has(c.flightId) &&
+                  !(unheard.has(c.flightId) && !activeCameraIds.has(c.flightId)),
+              )}
+              onSelect={choose}
+            />
+          }
+          sections={
+            <Section full fill>
+              <div ref={stageRef} style={FEED_STAGE_STYLE}>
+                <FramedDisplay
+                  style={{ ...FEED_FRAME_STYLE, ...frame }}
+                  onPointerEnter={() => setPointerOver(true)}
+                  onPointerMove={() => setPointerOver(true)}
+                  onPointerDown={() => setPointerOver(true)}
+                  onPointerLeave={() => setPointerOver(false)}
+                  onFocus={() => setFocusWithin(true)}
+                  onBlur={onFeedBlur}
+                >
+                  <FeedWrap
+                    ref={attachOverlayWrap}
+                    data-no-stale-badge={
+                      feedSignal !== "stalled" || onStatic || awaitingPicture || slowStart || gamePaused || undefined
                     }
-                    onDisplayedCameraChange={onDisplayedCameraChange}
-                    showDebugInfo={showDebugInfo}
-                    emptyMessage={
-                      emptyLabel ??
-                      (loading ? FEED_LOADING_TEXT : undefined)
-                    }
-                    enableFullscreen
-                    enablePictureInPicture
-                    // The SDK's own pan pad and zoom pair stand down for as
-                    // long as the staged cluster is up. Above the delay
-                    // threshold they aim at where the craft is NOW while the
-                    // picture shows where it was a light-time ago, so leaving
-                    // them live offered the operator a second, undelayed way to
-                    // aim the same camera and no way to tell which one they
-                    // were holding. Gated on `showSetpointSurface` rather than
-                    // on the mode alone, so the one case where the cluster does
-                    // not appear (a camera with no aim to give) keeps whatever
-                    // the SDK would have drawn: the flag must never take a
-                    // control away without putting the staged one in its place.
-                    //
-                    // It costs the bound serial inputs nothing. Above the
-                    // threshold every pan/zoom action already routes to
-                    // `setpointRef`, never to `feedRef`, so the handle's
-                    // pan/zoom methods going no-op is a stand-down of a path
-                    // nothing was taking.
-                    disableManualControls={
-                      showSetpointSurface || activeCamera?.commandTrack?.authority != null
-                    }
-                    // The SDK would report its own measured box, which sits
-                    // inside the frame; the request comes from the stage's
-                    // layout instead (`FrameSizeReport` below).
-                    renderSize="none"
-                  />
-                  </GroundFeedClockContext.Provider>
-                  <FullscreenExit host={overlayWrapEl} />
-                  <FrameSizeReport
-                    flightId={effectiveFlightId}
-                    stage={stageRef}
-                  />
-                  <div style={FEED_OVERLAY_STYLE}>
-                    <AugmentSlot
-                      name="camera-feed.overlay"
-                      props={overlayContext}
+                  >
+                    <GroundFeedClockContext.Provider value={groundClock}>
+                    <SharedCameraFeed
+                      ref={feedRef}
+                      targetBracketOverlay={bracketOverlay}
+                      useStream={useDelayedKerbcastStream}
+                      showStatic={inGameFault && !reduceMotion}
+                      frameless
+                      flightId={switchMove.pick ?? requested}
+                      cameraFilter={pickerFilter}
+                      onSelectCamera={choose}
+                      titleText={
+                        pinChoices.length > 0 ? (
+                          <PinnedCameraPicker cameras={pinChoices} onSelect={choose} />
+                        ) : undefined
+                      }
+                      actions={
+                        pinChoices.length > 0 ? pinStepActions(step) : undefined
+                      }
+                      onDisplayedCameraChange={onDisplayedCameraChange}
+                      showDebugInfo={showDebugInfo}
+                      emptyMessage={
+                        emptyLabel ??
+                        (awaitingPin
+                          ? ""
+                          : loading
+                          ? FEED_LOADING_TEXT
+                            : switchMove.waiting
+                              ? ""
+                              : undefined)
+                      }
+                      enableFullscreen
+                      enablePictureInPicture
+                      // It costs the bound serial inputs nothing: outside live, every pan and
+                      // zoom action routes to `setpointRef`, never to `feedRef`.
+                      disableManualControls={liveControlsStandDown(
+                        controlMode,
+                        activeCamera,
+                      )}
+                      // The SDK would report its own measured box, which sits
+                      // inside the frame; the request comes from the stage's
+                      // layout instead (`FrameSizeReport` below).
+                      renderSize="none"
                     />
-                  </div>
-                  {showSetpointSurface && (
-                    <div
-                      // A stable targeting hook for the layer that carries the
-                      // reveal, the same contract as ui-kit's `data-panel-body`:
-                      // what a test needs here is the OPACITY, which lives on the
-                      // layer rather than on any control inside it, and counting
-                      // ancestors up from a slider would break the moment the
-                      // composition changed.
-                      data-camera-aim=""
-                      style={{
-                        ...FEED_SETPOINT_STYLE,
-                        opacity: controlsRevealed ? 1 : 0,
-                        transition: reduceMotion
-                          ? undefined
-                          : "opacity 150ms ease",
-                      }}
-                    >
-                      <CameraSetpointSurface
-                        key={effectiveFlightId}
-                        ref={setpointRef}
-                        cameraId={effectiveFlightId as number}
-                        bounds={setpointBounds as CameraSetpointBounds}
-                        axes={setpointAxes}
-                        initial={setpointInitial as CameraSetpoint}
-                        mode={controlMode}
-                        frame={feedSize}
+                    </GroundFeedClockContext.Provider>
+                    <FullscreenExit host={overlayWrapEl} />
+                    <FrameSizeReport
+                      flightId={effectiveFlightId}
+                      stage={stageRef}
+                    />
+                    <div style={FEED_OVERLAY_STYLE}>
+                      <AugmentSlot
+                        name="camera-feed.overlay"
+                        props={overlayContext}
                       />
                     </div>
-                  )}
-                  {holdsLastFrame && heldFrame.frame && (
-                    <HeldFrame frame={heldFrame.frame} />
-                  )}
-                  {covered && !unavailableReason && <LostSignalStatic />}
-                  {fault && (
-                    <div
-                      role="status"
-                      aria-live="polite"
-                      style={
-                        unavailableReason
-                          ? FEED_UNAVAILABLE_STYLE
-                          : covered
-                            ? FEED_SIGNAL_ON_STATIC_STYLE
-                            : FEED_SIGNAL_STYLE
-                      }
-                    >
-                      <Badge tone={fault.tone}>{fault.label}</Badge>
-                    </div>
-                  )}
-                </div>
-              </FramedDisplay>
-            </div>
-          </Section>
-        }
-      />
+                    {showSetpointSurface && (
+                      <div
+                        // A stable targeting hook for the layer that carries the
+                        // reveal, the same contract as ui-kit's `data-panel-body`:
+                        // what a test needs here is the OPACITY, which lives on the
+                        // layer rather than on any control inside it, and counting
+                        // ancestors up from a slider would break the moment the
+                        // composition changed.
+                        data-camera-aim=""
+                        style={{
+                          ...FEED_SETPOINT_STYLE,
+                          opacity: controlsRevealed ? 1 : 0,
+                          transition: reduceMotion
+                            ? undefined
+                            : "opacity 150ms ease",
+                        }}
+                      >
+                        <CameraSetpointSurface
+                          key={effectiveFlightId}
+                          ref={setpointRef}
+                          cameraId={effectiveFlightId as number}
+                          bounds={setpointBounds as CameraSetpointBounds}
+                          axes={setpointAxes}
+                          initial={setpointInitial as CameraSetpoint}
+                          mode={controlMode}
+                          frame={feedSize}
+                        />
+                      </div>
+                    )}
+                    {holdsLastFrame && heldFrame.frame && (
+                      <HeldFrame frame={heldFrame.frame} />
+                    )}
+                    {onStatic && (unshown || !unavailableReason) && <LostSignalStatic />}
+                    {history.fromRecord && !fault?.black && !onStatic && !unavailableReason && (
+                      <HistoryMark />
+                    )}
+                    {hasLabel(fault) && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        style={
+                          unavailableReason
+                            ? FEED_UNAVAILABLE_STYLE
+                            : onStatic
+                              ? FEED_SIGNAL_ON_STATIC_STYLE
+                              : FEED_SIGNAL_STYLE
+                        }
+                      >
+                        <Badge tone={fault.tone} style={FEED_LABEL_STYLE}>
+                          {fault.label}
+                        </Badge>
+                      </div>
+                    )}
+                  </FeedWrap>
+                </FramedDisplay>
+              </div>
+            </Section>
+          }
+        />
+      </AimCommands>
     </KerbcastProvider>
   );
 }
@@ -1045,7 +1406,7 @@ function aimDelay(
   flownDelay: Value<"s"> | null | undefined,
 ): Value<"s"> | null {
   if (site.kind === "elsewhere") {
-    return site.link === "live" && site.delaySeconds !== undefined
+    return !isDark(site) && site.delaySeconds !== undefined
       ? value("s", site.delaySeconds)
       : null;
   }
@@ -1059,7 +1420,7 @@ function aimDelay(
 function describeSiteLink(
   site: Extract<CameraSite, { kind: "elsewhere" }>,
 ): PanelBadge | null {
-  if (site.link !== "live") {
+  if (isDark(site)) {
     return {
       id: "site-link",
       label: "NO LINK",
@@ -1124,6 +1485,10 @@ function describeSignalQuality(
  * The box the frame is fitted into: the whole of the panel body, with the frame
  * centred in whatever it does not use.
  */
+/* Logged with a near-ground picture still undrawn past the wait. */
+export const NEAR_TERRAIN_LASTING_MAY_BE =
+  "the ground still loading, or Kerbcast's limit of past ground for four craft at once";
+
 const FEED_STAGE_STYLE: CSSProperties = {
   flex: 1,
   minWidth: 0,
@@ -1155,13 +1520,18 @@ const FEED_FRAME_STYLE: CSSProperties = {
 // Positioned wrapper that lets the augment slots layer over the SDK feed. The
 // feed's own root (`Stage`) fills this box, so absolutely-positioned children
 // cover the video exactly.
-const FEED_WRAP_STYLE: CSSProperties = {
-  position: "relative",
-  flex: 1,
-  minWidth: 0,
-  minHeight: 0,
-  display: "flex",
-};
+const FeedWrap = styled.div`
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+
+  /* Kerbcast's own badge for a stopped picture, held back until there has been a picture, until the stop has lasted as long as the header's badge waits for, and while the game is paused. */
+  &[data-no-stale-badge] [aria-label="Feed stale"] {
+    display: none;
+  }
+`;
 
 // Full-area overlay layer; pointer-events off so it never steals clicks from
 // the feed's controls beneath. Augments opt back in on their own elements.
@@ -1200,14 +1570,6 @@ const FEED_SETPOINT_STYLE: CSSProperties = {
   pointerEvents: "none",
 };
 
-// Cross-browser kerbcast video-delay design (2026-07-16), decision 5:
-// "can't delay -> no video", a full-cover scrim replacing the SDK's own
-// feed whenever `useDelayedPlaybackStatus` reports `"unavailable"`. Opaque
-// (unlike FEED_OVERLAY_STYLE) and above every other layer: the whole point
-// is that the operator must never see live, undelayed pixels here, the
-// dark background + centred reason IS the "no signal" visual language this
-// package already uses for a disconnected feed, reused for the "can't
-// delay" case rather than invented fresh.
 /** The header badge of a picture that has stopped updating. */
 const STALE_BADGE: PanelBadge = {
   id: "feed-stale",
@@ -1220,30 +1582,38 @@ const FEED_SIGNAL_STYLE: CSSProperties = {
   position: "absolute",
   top: "var(--gutter-overlay)",
   left: "var(--gutter-overlay)",
+  /* Bounded on the right so a long label wraps inside the picture rather
+     than running off it. */
+  right: "var(--gutter-overlay)",
+  display: "flex",
   // Above the SDK's noise and top gradient (2) and its action bar (3), below
   // the delayed controls: it is a label, not a scrim.
   zIndex: 3,
   pointerEvents: "none",
 };
 
+const FEED_LABEL_STYLE: CSSProperties = { whiteSpace: "normal", minWidth: 0 };
+
 /* Over the static the label needs a solid ground of its own to be read. */
 const FEED_SIGNAL_ON_STATIC_STYLE: CSSProperties = {
   ...FEED_SIGNAL_STYLE,
-  display: "flex",
+  right: "auto",
+  maxWidth: "calc(100% - 2 * var(--gutter-overlay))",
   borderRadius: "999px",
   background: "#000",
 };
 
+/*
+ * Cover over the whole picture where the video cannot be delayed; no stream is
+ * bound behind it, so no undelayed picture is ever seen. It sits over the video
+ * and under Kerbcast's title and action bar (2 and 3), and is click-through so
+ * hovering it still reveals them: the operator can always move to another
+ * camera. The aim controls are withdrawn while it is up.
+ */
 const FEED_UNAVAILABLE_STYLE: CSSProperties = {
   position: "absolute",
   inset: 0,
-  // Above every layer it is replacing, ours and the SDK's alike: the delayed
-  // controls at 4, the chips at 3, the SDK's own action bar at 3 and its top
-  // gradient at 2. A scrim the SDK's controls draw through would be a scrim
-  // that let the operator work an undelayed camera. Literal, in the feed's own
-  // stacking context: this is not app-global chrome and does not belong on the
-  // --z-* ladder.
-  zIndex: 5,
+  zIndex: 1,
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
@@ -1252,6 +1622,6 @@ const FEED_UNAVAILABLE_STYLE: CSSProperties = {
   padding: "var(--gutter-overlay)",
   textAlign: "center",
   background: "rgba(0, 0, 0, 0.92)",
-  pointerEvents: "auto",
+  pointerEvents: "none",
 };
 

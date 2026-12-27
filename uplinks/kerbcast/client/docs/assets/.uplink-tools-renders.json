@@ -22,5 +22,11 @@
   "feed-state-no-video-yet--default.png",
   "feed-state-not-sending--default.png",
   "feed-state-telemetry-late--default.png",
-  "feed-state-telemetry-late-playing--default.png"
+  "feed-state-telemetry-late-playing--default.png",
+  "history-held--default.png",
+  "history-lost--default.png",
+  "history-mark--default.png",
+  "history-part-absent--default.png",
+  "history-record--default.png",
+  "history-withheld-long--default.png"
 ]

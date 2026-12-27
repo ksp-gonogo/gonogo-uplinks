@@ -23,11 +23,11 @@ describe("useDelayWindow", () => {
 
   it("is open from the start of a feed until one signal delay has passed", () => {
     const { result } = renderHook(() => useDelayWindow(42, true, 500, view));
-    expect(result.current).toBe(true);
+    expect(result.current.delayWindowOpen).toBe(true);
     tick(499);
-    expect(result.current).toBe(true);
+    expect(result.current.delayWindowOpen).toBe(true);
     tick(2);
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
   });
 
   it("opens again when the link comes back up", () => {
@@ -36,21 +36,35 @@ describe("useDelayWindow", () => {
       { initialProps: { up: true } },
     );
     tick(600);
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
     rerender({ up: false });
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
     rerender({ up: true });
-    expect(result.current).toBe(true);
+    expect(result.current.delayWindowOpen).toBe(true);
+  });
+
+  it("says when the span began with a move to another camera", () => {
+    const { result, rerender } = renderHook(
+      ({ id, up }) => useDelayWindow(id, up, 500, view),
+      { initialProps: { id: 42 as number | null, up: true } },
+    );
+    expect(result.current.movedCamera).toBe(false);
+    rerender({ id: null, up: true });
+    rerender({ id: 43, up: true });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: true });
+    rerender({ id: 43, up: false });
+    rerender({ id: 43, up: true });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false });
   });
 
   it("is never open with no signal delay", () => {
     const { result } = renderHook(() => useDelayWindow(42, true, 0, view));
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
   });
 
   it("is not open when the game's present cannot be read", () => {
     const { result } = renderHook(() => useDelayWindow(42, true, 500, undefined));
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
   });
 
   it("does not reopen when the delay changes while the feed runs", () => {
@@ -60,6 +74,6 @@ describe("useDelayWindow", () => {
     );
     tick(600);
     rerender({ delay: 510 });
-    expect(result.current).toBe(false);
+    expect(result.current.delayWindowOpen).toBe(false);
   });
 });

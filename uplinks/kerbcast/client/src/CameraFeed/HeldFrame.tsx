@@ -19,13 +19,15 @@ const HELD_STYLE: CSSProperties = {
  * video connection has gone can go on showing it. While `sampling` is true the
  * `<video>` inside `wrap` is copied about once a second, so the copy is never
  * newer than what the signal delay has released to the screen. The copy is
- * dropped when the camera changes. `held` is true once a copy exists, and
- * `frame` is that copy. Used by the camera feed.
+ * dropped when the camera changes, and while `discard` is true, as it is while
+ * the game rebuilds the craft. `held` is true once a copy exists, and `frame`
+ * is that copy. Used by the camera feed.
  */
 export function useHeldFrame(
   flightId: number | null,
   wrap: HTMLElement | null,
   sampling: boolean,
+  discard = false,
 ): { held: boolean; frame: HTMLCanvasElement | null } {
   const frameRef = useRef<HTMLCanvasElement | null>(null);
   const [held, setHeld] = useState(false);
@@ -35,6 +37,12 @@ export function useHeldFrame(
     frameRef.current = null;
     setHeld(false);
   }, [flightId]);
+
+  useEffect(() => {
+    if (!discard) return;
+    frameRef.current = null;
+    setHeld(false);
+  }, [discard]);
 
   useEffect(() => {
     if (!sampling || !wrap || flightId === null) return;
