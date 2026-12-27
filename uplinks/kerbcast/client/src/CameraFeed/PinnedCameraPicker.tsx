@@ -12,7 +12,7 @@ import {
   Floating,
 } from "@ksp-gonogo/ui-kit";
 import { useRef, useState } from "react";
-import styled from "styled-components";
+import { styled } from "styled-components";
 import { buildCameraLabeler } from "../cameraLabels.js";
 
 export interface PinnedCameraPickerProps {

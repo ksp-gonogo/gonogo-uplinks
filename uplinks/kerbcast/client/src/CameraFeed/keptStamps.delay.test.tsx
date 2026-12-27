@@ -7,7 +7,7 @@
 import { clearUplinkHandles } from "@ksp-gonogo/sitrep-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { replayKeptStamps } from "../test/replayKeptStamps.js";
-import stamps from "../test/keptAtCrashStamps.json";
+import stamps from "../test/keptAtCrashStamps.json" with { type: "json" };
 
 afterEach(() => {
   clearUplinkHandles();
