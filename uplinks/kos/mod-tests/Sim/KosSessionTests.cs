@@ -35,6 +35,7 @@ namespace Gonogo.KosUplink.Tests.Sim
         {
             var state = At(tick);
             state.Altitude = 70;
+            state.Radar = 1;
             state.Status = "PRELAUNCH";
             return state;
         }
@@ -96,6 +97,95 @@ namespace Gonogo.KosUplink.Tests.Sim
             Assert.True(told[0].WillStage);
             Assert.False(told[^1].WillStage);
             Assert.True(told.FindIndex(t => !t.WillStage) <= told.FindIndex(t => t.Heard > 0));
+        }
+
+        /* The operator's own launch script: it takes the steering, then waits for whoever flies the craft to stage. */
+        const string WaitsForStaging = "lock steering to heading (90,90).\nrcs on.\nlocal stagesCount to STAGE:NUMBER.\nwait until stagesCount <> STAGE:NUMBER.\nprint \"Launched.\".\nwait until ship:solidfuel < 0.1.\nstage.\n";
+
+        [Theory]
+        [InlineData(WaitsForStaging, "stage")]
+        [InlineData("wait until ship:altitude > 1000.\n", "launch")]
+        [InlineData("wait until alt:radar > 20 or ship:velocity:surface:mag > 5.\n", "launch")]
+        [InlineData("lock climb to round(ship:verticalspeed).\nwait until climb > 5 and altitude > 100.\n", "launch")]
+        [InlineData("lock throttle to min(1, time:seconds).\nwait until apoapsis > 10000.\n", "launch")]
+        [InlineData("when ship:altitude > 1000 then { print 1. }\nwait until stage:number < 2.\n", "stage")]
+        [InlineData("on stage:number { print 1. }\nwait until false.\n", "launch")]
+        public void A_program_that_only_a_craft_that_moves_or_stages_can_move_on_says_it_stands_once(string script, string what)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", script)) }, null);
+
+            var stands = Assert.Single(Fly(session, 200, Pad), e => e.Kind == "stands");
+
+            Assert.Equal(what, stands.Text);
+            Assert.EndsWith("boot/s.ks", stands.File);
+            Assert.True(stands.T < 1);
+            Assert.Equal(new[] { "flight" }, session.Running);
+        }
+
+        [Theory]
+        /* Time goes on by itself, read in the wait, in a trigger, through a lock or held in a variable. */
+        [InlineData("wait 60.\n")]
+        [InlineData("wait until time:seconds > 1000.\n")]
+        [InlineData("wait until altitude > 1000 or missiontime > 1000.\n")]
+        [InlineData("lock late to time:seconds > 1000.\nwait until late.\n")]
+        [InlineData("set t to time.\nwait until t:seconds > 1000.\n")]
+        [InlineData("when time:seconds > 1000 then { stage. }\nwait until altitude > 1000.\n")]
+        [InlineData("when time:seconds > 1000 then { stage. }\nwait until false.\n")]
+        /* The plan or the player can turn an action group on. */
+        [InlineData("wait until ag1 or altitude > 1000.\n")]
+        [InlineData("when ag1 then { stage. }\nwait until altitude > 1000.\n")]
+        /* A craft's charge moves by itself. */
+        [InlineData("wait until stage:electriccharge < 0 or altitude > 1000.\n")]
+        /* The script's own code moves what the wait reads. */
+        [InlineData("set n to 0.\nfunction more { set n to n + 1. return n > 100000. }\nwait until more().\n")]
+        [InlineData("set n to 0.\nfunction aim { set n to n + 1. return up. }\nlock steering to aim().\nwait until n > 100000.\n")]
+        [InlineData("set n to 0.\nwhen altitude < 1000 then { set n to n + 1. preserve. }\nwait until n > 100000.\n")]
+        [InlineData("set n to 0.\nwhen altitude < 1000 then { set n to n + 1. return true. }\nwait until n > 100000.\n")]
+        /* No wait at all. */
+        [InlineData("until altitude > 1000 { wait 0.1. }\n")]
+        [InlineData("wait until random() > 2.\n")]
+        public void A_program_something_else_may_move_on_does_not_say_it_stands(string script)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", script)) }, null);
+
+            var events = Fly(session, 200, Pad);
+
+            Assert.DoesNotContain(events, e => e.Kind is "stands" or "error");
+        }
+
+        [Theory]
+        [InlineData("FLYING", 0)]
+        [InlineData("PRELAUNCH", 100)]
+        public void A_craft_off_the_ground_or_with_an_engine_lit_is_not_one_that_stands(string status, double thrust)
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", WaitsForStaging)) }, null);
+
+            var events = Fly(session, 200, i =>
+            {
+                var state = Pad(i);
+                state.Status = status;
+                state.AvailableThrust = thrust;
+                return state;
+            });
+
+            Assert.DoesNotContain(events, e => e.Kind == "stands");
+        }
+
+        [Fact]
+        public void A_program_that_stands_goes_on_once_the_craft_stages_and_says_so_again_at_its_next_such_wait()
+        {
+            var session = new KosSession(new[] { Cpu("flight", "boot/s.ks", ("boot/s.ks", "wait until stage:number < 2.\nprint \"on\".\nwait until altitude > 1000.\n")) }, null);
+
+            var events = Fly(session, 200, i =>
+            {
+                var state = Pad(i);
+                state.Stage = i < 100 ? 2 : 1;
+                state.Radar = 1;
+                return state;
+            });
+
+            Assert.Equal(new[] { "stage", "launch" }, events.Where(e => e.Kind == "stands").Select(e => e.Text));
+            Assert.Single(events, e => e.Kind == "print");
         }
 
         [Theory]

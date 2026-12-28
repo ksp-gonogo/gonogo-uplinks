@@ -21,6 +21,9 @@ export const WAIT_SCRIPT_STEP = "kos.wait-script";
 /** Core's Flight Plan step that fires an action group, which a script waiting on that group waits for. */
 export const ACTION_GROUP_STEP = "action-group";
 
+/** Core's Flight Plan steps that stage the craft or fly it off the ground, which a script standing at a wait for either waits for. */
+export const STAGING_STEPS: ReadonlySet<string> = new Set(["launch", "take-off", "stage"]);
+
 /** Seconds the first look-ahead covers, and the most any covers. */
 export const AHEAD_FIRST = 1;
 export const AHEAD_MOST = 60;
@@ -133,7 +136,7 @@ export function movedTo(c: WireCommand, rate: WireRate, t: number): WireCommand 
 }
 
 /** The events at which a script changes what it does at once, as the simulation stops a review at them. */
-const TURNS: ReadonlySet<string> = new Set(["stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "error", "conflict"]);
+const TURNS: ReadonlySet<string> = new Set(["stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "stands", "error", "conflict"]);
 
 const STATUS = {
   prelaunch: "PRELAUNCH",
@@ -530,6 +533,8 @@ interface Program {
   step?: string;
   /* What it waits on that the plan could give, and since when. */
   waits?: { on: string; t: number };
+  /* The wait on the pad only a stage or a launch can end, where it is at one, with the stage the craft was at. */
+  stands?: { on: string; stage: number; e: WireEvent; said?: true };
   /* True once it can never end. */
   never?: true;
 }
@@ -617,6 +622,9 @@ export class KosRun implements PilotRun {
   private abandoned = false;
   /* The CPUs whose program never ends, so nothing else can be run on them. */
   private readonly taken = new Set<string>();
+  /* The craft at the last look: the stage it is at while it stands on the pad with no engine lit, or undefined once it does not. */
+  private standsAt: number | undefined;
+  private readonly stagings: number[] = [];
   /* The step of this pilot's the plan was in at the last look, and when it came to the Wait it is at. */
   private at: string | undefined;
   private since: { id: string; t: number } | undefined;
@@ -636,6 +644,7 @@ export class KosRun implements PilotRun {
       }
       if (s.kind === "target") this.givers.push({ id: s.id, index, what: "target" });
       if (s.kind === "burn") this.givers.push({ id: s.id, index, what: "node" });
+      if (STAGING_STEPS.has(s.kind)) this.stagings.push(index);
       if (s.kind === ACTION_GROUP_STEP) {
         /* Read as core reads the step: a whole group number, 1 when it holds none. */
         const g = typeof s.inputs.group === "number" && Number.isFinite(s.inputs.group) ? s.inputs.group : 1;
@@ -703,17 +712,33 @@ export class KosRun implements PilotRun {
    * Stalled at a Wait for a script that can no longer end, or at a script step
    * whose CPU never ends what it runs. Between its own steps, stalled while a
    * script holds a control for good, which keeps the plan's pilot from a step
-   * that needs it, and once nobody is to fly the craft.
+   * that needs it, and once nobody is to fly the craft. Stalled anywhere while
+   * every script still running stands on the pad waiting for it to stage or leave.
    */
   get stalled(): boolean {
     if (!this.settled) return false;
+    if (this.standing) return true;
     if (this.at === undefined) return this.abandoned || this.keeping.size > 0;
     if (this.stalls.has(this.at)) return true;
     return this.scripts.some((s) => s.id === this.at && this.started.has(s.id) && !this.reached.has(s.id) && this.taken.has(s.cpu));
   }
 
+  /* Whether no script can do anything until the craft stages or leaves the pad: one at least waits for that, and any other still running can never act. */
+  private get standing(): boolean {
+    if (this.standsAt === undefined) return false;
+    let waits = false;
+    for (const cpu of this.running) {
+      const program = this.programs.get(cpu);
+      if (program?.never) continue;
+      if (program?.stands?.stage !== this.standsAt) return false;
+      waits = true;
+    }
+    return waits;
+  }
+
   step(state: PilotState): PilotCommand | Promise<PilotCommand> {
     if (this.idle) return toPilot(NONE);
+    this.standsAt = state.status === "prelaunch" && !(state.availableThrust > 0) ? state.stage : undefined;
     this.at = state.step;
     if (this.replay > 0) {
       this.replay--;
@@ -890,6 +915,7 @@ export class KosRun implements PilotRun {
   /* Applies what the scripts did up to the run second `now`, then says what the plan's steps have come to. */
   private take(events: readonly WireEvent[], now: number): void {
     for (const e of events) this.apply(e);
+    this.sayStanding();
     this.judgeWait(now);
     this.settleEnd();
   }
@@ -943,11 +969,32 @@ export class KosRun implements PilotRun {
       return;
     }
     if (!program) return;
+    if (e.kind === "stands" && this.standsAt !== undefined)
+      program.stands = { on: e.text === "stage" ? "staging" : "launch", stage: this.standsAt, e };
     if (e.kind === "waits") program.waits = { on: waitedOn(e.text), t: e.t };
     if (e.kind === "resumes") program.waits = undefined;
     if (e.kind === "waiting") program.waits = { on: waitedOn(e.text), t: e.t };
     if (e.kind === "keeps" || e.kind === "parked") program.waits = undefined;
     if (e.kind === "keeps" || e.kind === "parked" || e.kind === "waiting") program.never = true;
+  }
+
+  /* Says what each script that stands on the pad waits for, once, where no step of the plan after it stages the craft or flies it off. */
+  private sayStanding(): void {
+    if (!this.standing) return;
+    for (const program of this.programs.values()) {
+      const stands = program.stands;
+      if (!stands || stands.said || this.stagings.some((i) => i > program.from)) continue;
+      stands.said = true;
+      this.events.push({
+        t: stands.e.t,
+        kind: "action",
+        text: `${program.file} waits for ${stands.on}`,
+        waits: stands.on,
+        source: program.file,
+        runner: stands.e.cpu,
+        ...(program.step !== undefined ? { startedBy: program.step } : {}),
+      });
+    }
   }
 
   /*
@@ -998,15 +1045,15 @@ export class KosRun implements PilotRun {
     for (const b of this.boots) if (!this.reached.has(b.id)) this.reached.set(b.id, e.t);
   }
 
-  /* A mark with whose it is, what its script holds from then on, and the step that gives what it waits for. */
+  /* A mark with whose it is and the step that started it, what its script holds from then on, and the step that gives what it waits for. */
   private marked(e: WireEvent, mark: PilotEvent, source: string, program: Program | undefined): PilotEvent {
     if (e.kind === "conflict") return mark;
-    const started = e.kind === "waits" || e.kind === "waiting" ? program?.step : undefined;
     const whose = {
       ...mark,
       ...(mark.source !== undefined ? { source } : {}),
       runner: e.cpu,
-      ...(started !== undefined ? { startedBy: started } : {}),
+      /* A parked script holds nothing from here and never goes on, which is not an end of what its step started. */
+      ...(program?.step !== undefined && e.kind !== "parked" ? { startedBy: program.step } : {}),
     };
     const given = e.kind === "waits" ? this.giver(e.cpu, program, e.text) : undefined;
     return this.withHolds(e, source, given === undefined ? whose : { ...whose, givenBy: given });
@@ -1032,13 +1079,13 @@ export class KosRun implements PilotRun {
     const program = found?.file === wait.file ? found : undefined;
     const late = (t: number) => now - Math.max(t, since.t) > GIVEN_WITHIN;
     const stalled = program
-      ? program.never === true || (program.waits !== undefined && late(program.waits.t))
+      ? this.standing || program.never === true || (program.waits !== undefined && late(program.waits.t))
       : late(since.t);
     if (!stalled) {
       this.stalls.delete(wait.id);
       return;
     }
-    this.stallAt(wait, now, program?.waits?.on);
+    this.stallAt(wait, now, program?.waits?.on ?? (this.standing ? program?.stands?.on : undefined));
   }
 
   private settleEnd(): void {

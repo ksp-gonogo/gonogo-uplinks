@@ -13,6 +13,7 @@ import {
   noCpuText,
   type ReviewAnswer,
   SCRIPT_STEP,
+  STAGING_STEPS,
   WAIT_SCRIPT_STEP,
   type WireCommand,
 } from "./kosRun.js";
@@ -851,5 +852,84 @@ describe("a plan with kOS steps predicted from a craft in flight", () => {
   it("says nothing for a plan with no kOS step", () => {
     const { link: l } = link(() => ({ held: 0, command: FULL }));
     expect(kosPilot.begin([other], undefined, true, { tags: ["flight"] }, l).events).toEqual([]);
+  });
+});
+
+describe("a script on the pad that waits for the craft to stage or leave", () => {
+  const event = (kind: string, text: string, t: number, cpu = "flight", file = "launch.ks") => ({ t, kind, text, cpu, file: `1:/${file}`, line: 10 });
+  const pad = (t: number, step?: string, craft: Partial<PilotState> = {}): PilotState =>
+    ({ ...state(t, step), status: "prelaunch", altitude: 70, availableThrust: 0, ...craft }) as PilotState;
+  const boots = (...files: [string, string][]): PilotPlanStep => ({ id: "boot", kind: BOOT_FILES_STEP, inputs: { boots: JSON.stringify(files) } });
+  const one = boots(["flight", "launch.ks"]);
+
+  async function onPad(plan: PilotPlanStep[], events: ReturnType<typeof event>[], running = ["flight"]) {
+    const { link: l } = link((states, call) => ({
+      events: call === 0 ? events : [],
+      command: call === 0 ? NONE_HELD : null,
+      held: call === 0 ? 0 : states.length,
+      running,
+    }));
+    const run = new KosRun(plan, l);
+    await run.step(pad(0));
+    return run;
+  }
+
+  it("stalls the plan, and says on its boot step that it waits for staging", async () => {
+    const run = await onPad([one, { id: "land", kind: "land", inputs: {} }], [event("lock", "steering", 0), event("stands", "stage", 0)]);
+
+    expect(run.reached.has("boot")).toBe(true);
+    expect(run.stalled).toBe(true);
+    expect(run.events.filter((e) => e.waits !== undefined)).toMatchObject([
+      { text: "launch.ks waits for staging", waits: "staging", source: "launch.ks", runner: "flight", startedBy: "boot" },
+    ]);
+    expect(cpuStates(run.events.map((e) => ({ ...e, ut: e.t })), 1).get("flight")).toMatchObject({ state: "Waiting", detail: "staging" });
+  });
+
+  it("names the plan step that started the script on each of its events, its end among them", async () => {
+    const run = await onPad([one], [event("lock", "steering", 0), event("end", "", 0)], []);
+
+    expect(run.events.map((e) => [e.startedBy, e.ends === true])).toEqual([
+      ["boot", false],
+      ["boot", true],
+    ]);
+  });
+
+  it("goes on once the craft has staged, has an engine lit or is off the pad", async () => {
+    for (const craft of [{ stage: 1 }, { availableThrust: 50 }, { status: "flying" as const }]) {
+      const run = await onPad([one], [event("idle", "holds nothing", 0), event("stands", "launch", 0)]);
+      await run.step(pad(0.02));
+      expect(run.stalled).toBe(true);
+      await run.step(pad(0.04, undefined, craft));
+      expect(run.stalled).toBe(false);
+    }
+  });
+
+  it("does not stall the plan while a script on another CPU may still act", async () => {
+    const plan = [boots(["flight", "launch.ks"], ["other", "other.ks"])];
+    const stands = [event("idle", "holds nothing", 0), event("idle", "holds nothing", 0, "other", "other.ks"), event("stands", "stage", 0)];
+    const acts = await onPad(plan, stands, ["flight", "other"]);
+    expect(acts.stalled).toBe(false);
+    expect(acts.events.some((e) => e.waits !== undefined)).toBe(false);
+
+    const silent = await onPad([one], [event("idle", "holds nothing", 0), event("stands", "stage", 0)], ["flight", "other"]);
+    expect(silent.stalled).toBe(false);
+
+    const both = await onPad(plan, [...stands, event("stands", "launch", 0, "other", "other.ks")], ["flight", "other"]);
+    expect(both.stalled).toBe(true);
+  });
+
+  it.each([...STAGING_STEPS])("says nothing of the wait where the plan goes on to a %s step", async (kind) => {
+    const run = await onPad([one, { id: "own", kind, inputs: {} }], [event("lock", "steering", 0), event("stands", "stage", 0)]);
+
+    expect(run.events.some((e) => e.waits !== undefined)).toBe(false);
+  });
+
+  it("stalls a Wait for that script, which nothing before it can end", async () => {
+    const run = await onPad([one, { id: "w", kind: WAIT_SCRIPT_STEP, inputs: { cpu: "flight", file: "launch.ks" } }], [event("idle", "holds nothing", 0), event("stands", "stage", 0)]);
+    await run.step(pad(0.02, "w"));
+    await run.review();
+
+    expect(run.stalled).toBe(true);
+    expect(run.events.filter((e) => e.stalls)).toMatchObject([{ step: "w", waits: "staging" }]);
   });
 });

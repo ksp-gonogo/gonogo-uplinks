@@ -29,7 +29,7 @@ namespace Gonogo.KosUplink.Sim
     /// predicted craft. Its drive holds the files the CPU carries at launch, and
     /// the Archive is the run's own view of the player's Ships/Script folder.
     /// </summary>
-    public sealed class SimCpu
+    public sealed partial class SimCpu
     {
         static readonly FieldInfo? YieldsField = typeof(CPU).GetField("yields", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly FieldInfo? ThreadEvent = typeof(YiedFinishedThreadedDetector).GetField("childThreadEvent", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -66,6 +66,9 @@ namespace Gonogo.KosUplink.Sim
         /* Ticks the program has run since it started, to say once when it runs holding nothing. */
         int ranTicks;
         int idleTicks;
+        int standTicks;
+        /* The wait the program last said it stands at, with the craft's stage then. */
+        (int Top, int Stage) stood = (-1, -1);
         /* Seconds a script sits in one timed wait before it is said to sleep, so a loop of short waits says nothing. */
         const double AsleepAfter = 1;
 
@@ -330,6 +333,7 @@ namespace Gonogo.KosUplink.Sim
                 Session.Add(new SimEvent { T = Session.State.T, Kind = "parked", Text = "waits for nothing", Cpu = Tag, File = program });
                 return;
             }
+            LookForAStand(inProgram);
             if (inProgram && ++ranTicks == 3 && Locked.Count == 0)
             {
                 Session.Add(new SimEvent { T = Session.State.T, Kind = "idle", Text = "holds nothing", Cpu = Tag, File = program });

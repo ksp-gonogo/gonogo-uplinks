@@ -208,7 +208,7 @@ namespace Gonogo.KosUplink.Sim
         }
 
         /// <summary>The kinds of event that change what the craft or the plan does, so a review stops at the tick of one.</summary>
-        static readonly HashSet<string> Turning = new() { "stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "error", "conflict" };
+        static readonly HashSet<string> Turning = new() { "stage", "lock", "unlock", "start", "end", "idle", "waits", "waiting", "parked", "keeps", "stands", "error", "conflict" };
 
         /// <summary>
         /// Steps the CPUs through <paramref name="states"/> while the command they
