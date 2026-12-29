@@ -973,6 +973,43 @@ describe("KerbcastDataSource: dynamic slot subscription", () => {
       ds.disconnect();
     });
 
+    it("a camera still listed that the sidecar keeps refusing is asked for a few times, and at once when it returns to the list", async () => {
+      const { ds, sidecar } = await connectedSidecar([42, 43]);
+      vi.useFakeTimers();
+      try {
+        /* An end that is held keeps the camera on this screen's list. */
+        ds.cameraEnds.setHolding(true);
+        sidecar.removeCamera(42);
+        let answered = 0;
+        const answering = setInterval(() => {
+          const asked = subscribeCount(sidecar, 42);
+          if (asked === answered) return;
+          answered = asked;
+          sidecar.fireError({
+            message: "no live camera with flight_id=42",
+            source: ErrorSource.Sidecar,
+            flightId: 42,
+            code: ErrorCode.CameraNotFound,
+          });
+          sidecar.updateCamera(43, { fov: 40 + (asked % 10) });
+        }, 20);
+        ds.subscribeCamera(42);
+        await vi.advanceTimersByTimeAsync(60_000);
+        clearInterval(answering);
+
+        const inAMinute = subscribeCount(sidecar, 42);
+        expect(inAMinute).toBeGreaterThan(3);
+        expect(inAMinute).toBeLessThanOrEqual(10);
+
+        ds.cameraEnds.reveal(42);
+        sidecar.setCameras([{ flightId: 42 }, { flightId: 43 }]);
+        expect(subscribeCount(sidecar, 42)).toBe(inAMinute + 1);
+      } finally {
+        ds.disconnect();
+        vi.useRealTimers();
+      }
+    });
+
     it("a camera-not-found refusal for a camera nobody shows any more is not retried", async () => {
       const { ds, sidecar } = await connectedSidecar([42]);
       ds.subscribeCamera(99);

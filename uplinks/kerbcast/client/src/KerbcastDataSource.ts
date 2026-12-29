@@ -130,6 +130,13 @@ const STATION_PING_WATCHDOG_MS = 60_000;
  * call it `failed`.
  */
 export const STATION_DISCONNECTED_MS = 8_000;
+/**
+ * The first and longest wait before a camera the sidecar says it does not have
+ * is asked for again while it stays on the camera list. The wait doubles
+ * between them.
+ */
+export const REFUSED_RETRY_BASE_MS = 1_000;
+export const REFUSED_RETRY_MAX_MS = 30_000;
 const RECONNECT_BASE_MS = 2_000;
 const RECONNECT_MAX_MS = 30_000;
 
@@ -479,6 +486,17 @@ export class KerbcastDataSource {
 
   /** Cameras the sidecar said it does not have yet, subscribed again once they register. */
   private notThereYet = new Set<number>();
+
+  /**
+   * Cameras the sidecar has refused as missing while they are on the camera
+   * list, with how often, and the wait before the next ask. A camera whose end
+   * is held here stays on the list after the sidecar has dropped it, so being
+   * listed does not mean the next ask will be answered.
+   */
+  private refusedWhileListed = new Map<
+    number,
+    { times: number; timer: ReturnType<typeof setTimeout> | null }
+  >();
 
   /** The kind each camera in the list last reported, for ids that have since left it. */
   private lastKindSeen = new Map<number, CameraKind | undefined>();
@@ -867,6 +885,7 @@ export class KerbcastDataSource {
     this.departedCommand.delete(flightId);
     this.setReacquiring(flightId, false);
     this.notThereYet.delete(flightId);
+    this.forgetRefusedRetry(flightId);
     this.dropAwaiting(flightId);
     this.setRefusal(flightId, undefined);
     if (this.status === "connected") {
@@ -1336,15 +1355,55 @@ export class KerbcastDataSource {
   /**
    * Subscribe again to every camera that was reported missing and has since
    * registered. Runs on each camera-list change, so a camera named at connect
-   * before KSP had it is bound the moment it appears.
+   * before KSP had it is bound the moment it appears. One refused while listed
+   * waits out its {@link retryRefused} instead, unless it leaves the list first.
    */
   private retryNotThereYet(): void {
     if (this.status !== "connected" || this.notThereYet.size === 0) return;
     const registered = new Set(this.client.cameras.map((c) => c.flightId));
     for (const flightId of [...this.notThereYet]) {
-      if (!registered.has(flightId)) continue;
+      if (!registered.has(flightId)) {
+        this.forgetRefusedRetry(flightId);
+        continue;
+      }
+      if (this.refusedWhileListed.get(flightId)?.timer) continue;
       this.notThereYet.delete(flightId);
       if (this.desiredSubs.has(flightId)) this.requestSlot(flightId);
+    }
+  }
+
+  /**
+   * Ask again for a camera just refused as missing: at once the first time,
+   * because it may have registered by the time the refusal is read, then after
+   * a doubling wait.
+   */
+  private retryRefused(flightId: number): void {
+    this.notThereYet.add(flightId);
+    if (this.client.cameras.some((c) => c.flightId === flightId)) {
+      const before = this.refusedWhileListed.get(flightId);
+      if (before?.timer) return;
+      const times = (before?.times ?? 0) + 1;
+      const timer =
+        times === 1
+          ? null
+          : setTimeout(() => {
+              this.refusedWhileListed.set(flightId, { times, timer: null });
+              this.retryNotThereYet();
+            }, Math.min(REFUSED_RETRY_BASE_MS * 2 ** (times - 2), REFUSED_RETRY_MAX_MS));
+      this.refusedWhileListed.set(flightId, { times, timer });
+    }
+    this.retryNotThereYet();
+  }
+
+  private forgetRefusedRetry(flightId: number): void {
+    const refused = this.refusedWhileListed.get(flightId);
+    if (refused?.timer) clearTimeout(refused.timer);
+    this.refusedWhileListed.delete(flightId);
+  }
+
+  private forgetRefusedRetries(): void {
+    for (const flightId of [...this.refusedWhileListed.keys()]) {
+      this.forgetRefusedRetry(flightId);
     }
   }
 
@@ -1506,6 +1565,7 @@ export class KerbcastDataSource {
       if (flightId != null) {
         this.dropAwaiting(flightId);
         this.notThereYet.delete(flightId);
+        this.forgetRefusedRetry(flightId);
         this.setRefusal(flightId, undefined);
         this.setReacquiring(flightId, false);
       }
@@ -1518,9 +1578,7 @@ export class KerbcastDataSource {
     if (!refusal) return;
     this.dropAwaiting(refusal.flightId);
     if (refusal.reason === ErrorCode.CameraNotFound) {
-      this.notThereYet.add(refusal.flightId);
-      // The camera may already be registered by the time the refusal is read.
-      this.retryNotThereYet();
+      this.retryRefused(refusal.flightId);
     } else {
       this.setRefusal(refusal.flightId, refusal.reason);
     }
@@ -1594,6 +1652,7 @@ export class KerbcastDataSource {
     this.session = null;
     this.awaitingSlot = [];
     this.notThereYet.clear();
+    this.forgetRefusedRetries();
     this.departedCommand.clear();
     for (const flightId of [...this.reacquiring]) this.setReacquiring(flightId, false);
     if (this.refusals.size > 0) {
@@ -1655,6 +1714,7 @@ export class KerbcastDataSource {
       this.reconnectTimer = null;
     }
     this.clearDisconnectedTimer();
+    this.forgetRefusedRetries();
   }
 
   private clearDisconnectedTimer(): void {
