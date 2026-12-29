@@ -16,10 +16,14 @@ const NOT_KNOWN: CraftPower = { lost: false, poweredUt: undefined };
  * vessel and that vessel's Electric Charge reads empty. False for a command
  * camera or a kerbal face camera, for a camera on another vessel, and while the
  * vessel's resources or name are not currently reported, because a missing
- * reading is not an empty battery. Used by {@link CameraFeed} to cover the
+ * reading is not an empty battery. `craftId` is the craft the camera is on,
+ * when known: two craft can share a name. Used by {@link CameraFeed} to cover the
  * picture of a camera that cannot be running.
  */
-export function useCraftPowerLost(camera: CameraState | undefined): CraftPower {
+export function useCraftPowerLost(
+  camera: CameraState | undefined,
+  craftId?: string,
+): CraftPower {
   const identity = observedValue(useTelemetry("vessel.identity"));
   const reading = useTelemetry("vessel.resources");
   const resources = observedValue(reading);
@@ -27,6 +31,9 @@ export function useCraftPowerLost(camera: CameraState | undefined): CraftPower {
     return NOT_KNOWN;
   }
   if (!identity || identity.name !== camera.vesselName) return NOT_KNOWN;
+  if (craftId && identity.vesselId && craftId.replace(/^vessel:/, "") !== identity.vesselId) {
+    return NOT_KNOWN;
+  }
   const charge = resources?.resources?.[ELECTRIC_CHARGE];
   if (!charge || reading.state !== "observed") return NOT_KNOWN;
   return charge.current.magnitude <= 0

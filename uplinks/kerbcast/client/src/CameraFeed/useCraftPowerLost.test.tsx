@@ -17,16 +17,16 @@ const CAMERA = {
 } as CameraState;
 
 /** Mounts the hook under a one-way delay, with the game at UT 100 and the battery charged. */
-function mount(delaySeconds: number) {
+function mount(delaySeconds: number, craftId?: string) {
   const stream = setupStreamFixture({ delaySeconds });
-  const { result } = renderHook(() => useCraftPowerLost(CAMERA).lost, {
+  const { result } = renderHook(() => useCraftPowerLost(CAMERA, craftId).lost, {
     wrapper: stream.Provider,
   });
   const frame = () => act(() => stream.store.beginFrame());
   const charge = (current: number, ut: number) =>
     act(() => {
       const at = { validAt: ut, deliveredAt: ut };
-      stream.emit("vessel.identity", { name: "Kerbal X" }, at);
+      stream.emit("vessel.identity", { vesselId: "a", name: "Kerbal X" }, at);
       stream.emit(
         "vessel.resources",
         { resources: { ElectricCharge: { current, max: 100, active: true } } },
@@ -65,5 +65,15 @@ describe("useCraftPowerLost", () => {
 
     /* UT 114: the reading has crossed the 4 s delay. */
     expect(after(0.2)).toBe(true);
+  });
+
+  it.each([
+    ["the craft being flown", "vessel:a", true],
+    ["another craft of the same name", "vessel:b", false],
+  ])("reads the empty battery of the craft being flown for a camera on %s: %s, %s", (_where, craftId, lost) => {
+    const { charge, after } = mount(0, craftId);
+    after(10);
+    charge(0, 110);
+    expect(after(0)).toBe(lost);
   });
 });

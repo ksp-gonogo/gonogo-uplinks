@@ -815,6 +815,7 @@ function CameraFeedBody({
     effectiveFlightId === null
       ? undefined
       : cameras.find((c) => c.flightId === effectiveFlightId),
+    useCameraCraft(effectiveFlightId),
   );
   const ended = cameraLost || history.undrawn === "part-ended";
   /* A camera whose part is destroyed has no link or power left to lose, so neither is named over its end. */
