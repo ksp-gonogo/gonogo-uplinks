@@ -456,6 +456,18 @@ function CameraFeedBody({
     onConfigChange,
   ]);
   const flownCraft = useFlownCraft();
+  const pinnedOn = config?.vesselId ?? pinnedCraft;
+  const pinnedCraftGone = useCraftStanding(pinnedOn) === "gone";
+  /*
+   * A relaunched camera is on the craft being flown, and the craft it was on is
+   * gone. Two craft of one name can both exist, so a camera of the same name on
+   * the other one is no replacement: following it at a switch of craft would
+   * change the saved camera for good. Until all of that is known the tile stays.
+   */
+  const mayFollow = (flightId: number): boolean =>
+    pinnedOn !== undefined &&
+    flownCraft?.cameraIds.includes(flightId) === true &&
+    (pinnedOn === flownCraft.vesselId || pinnedCraftGone);
   const switchMove = useSwitchPick(
     pinned,
     effectiveFlightId,
@@ -844,6 +856,7 @@ function CameraFeedBody({
         onConfigChange?.({ flightId, showDebugInfo: showDebugForFollow }),
       [onConfigChange, showDebugForFollow],
     ),
+    mayFollow,
   );
 
   useTrackUnheard(gone ? null : effectiveFlightId, site);

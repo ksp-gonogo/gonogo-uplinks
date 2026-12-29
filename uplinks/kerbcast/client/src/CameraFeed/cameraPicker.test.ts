@@ -131,6 +131,14 @@ describe("orderCamerasForPicker with the craft being flown", () => {
     expect(ordered.map((c) => c.flightId)).toEqual([42, 43, 7, 8]);
   });
 
+  it("lists the craft being flown first when another craft has its name", () => {
+    const named = [452131854, 1024978620, 1604543869].map((flightId) =>
+      cam({ flightId, vesselName: "mkii" }),
+    );
+    const ordered = orderCamerasForPicker(named, new Set([1024978620]));
+    expect(ordered.map((c) => c.flightId)).toEqual([1024978620, 452131854, 1604543869]);
+  });
+
   it("groups by craft in order of appearance while the flown craft's list is unheard", () => {
     const ordered = orderCamerasForPicker(cameras);
     expect(ordered.map((c) => c.flightId)).toEqual([7, 8, 42, 43]);

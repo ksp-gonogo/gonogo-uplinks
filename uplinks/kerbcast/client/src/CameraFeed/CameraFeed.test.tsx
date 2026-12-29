@@ -2545,11 +2545,21 @@ describe("CameraFeed: camera selection", () => {
   it("follows a part camera to its new id when the craft is relaunched", async () => {
     const { sidecar } = await buildConnectedSource(TWO_CAMERAS);
 
-    renderStatefulFeed({ flightId: 44 });
+    const stream = setupStreamFixture();
+    const fly = (id: string, cameraIds: number[]) => {
+      stream.emit("kerbcast.flownCraft", { vesselId: `vessel:${id}`, cameraIds });
+      stream.emit("trackingStation.catalog", {
+        entries: [{ vesselId: id, contact: CatalogContact.InContact }],
+      });
+      stream.store.beginFrame();
+    };
+    renderStatefulFeed({ flightId: 44 }, stream);
+    await act(async () => fly("a", [42, 44]));
     expect(screen.getByRole("heading", { name: "Tail Cam" })).toBeTruthy();
 
-    // Same craft, same camera names, new ids.
+    // The old craft is gone; the new one has its name, its camera names and new ids.
     await act(async () => {
+      fly("b", [91, 92]);
       sidecar.setCameras([
         toInit(makeCamera({ flightId: 91, cameraName: "Starboard Cam" })),
         toInit(makeCamera({ flightId: 92, cameraName: "Tail Cam" })),

@@ -43,19 +43,17 @@ export function orderCamerasForPicker<T extends CameraState>(
   cameras: readonly T[],
   activeFlightIds: ReadonlySet<number> = NO_FLOWN_CAMERAS,
 ): T[] {
+  /* The craft being flown is told by its cameras, since another craft can have its name. */
   const craftRank = new Map<string, number>();
   for (const c of cameras) {
-    if (activeFlightIds.has(c.flightId) && !craftRank.has(c.vesselName)) {
-      craftRank.set(c.vesselName, craftRank.size);
+    if (!activeFlightIds.has(c.flightId) && !craftRank.has(c.vesselName)) {
+      craftRank.set(c.vesselName, craftRank.size + 1);
     }
   }
-  for (const c of cameras) {
-    if (!craftRank.has(c.vesselName)) craftRank.set(c.vesselName, craftRank.size);
-  }
-  const size = craftRank.size;
+  const size = craftRank.size + 1;
   const rank = (c: T) =>
     (isCameraDestroyed(c) ? 2 : isAutoLatchable(c) ? 0 : 1) * size +
-    (craftRank.get(c.vesselName) ?? 0);
+    (activeFlightIds.has(c.flightId) ? 0 : (craftRank.get(c.vesselName) ?? 0));
   return [...cameras].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -130,11 +128,14 @@ export function withPickerOrder(
  * face cameras, and when no such camera is live on that craft, so that a switch
  * to another craft never moves a tile onto one of its cameras. Among several
  * the lowest id wins, so the answer does not depend on the order the list
- * arrives in.
+ * arrives in. `mayFollow` rules out cameras the caller knows are not a
+ * replacement: two craft can share a name, so the name alone does not say that
+ * one replaced the other.
  */
 export function followedPartCameraId(
   cameras: readonly CameraState[],
   held: CameraState | undefined,
+  mayFollow: (flightId: number) => boolean = () => true,
 ): number | null {
   if (!held || held.kind === CameraKind.Command || held.kind === CameraKind.Kerbal) {
     return null;
@@ -148,7 +149,8 @@ export function followedPartCameraId(
         !isCameraDestroyed(c) &&
         c.cameraName === held.cameraName &&
         c.kind === held.kind &&
-        c.vesselName === held.vesselName,
+        c.vesselName === held.vesselName &&
+        mayFollow(c.flightId),
     )
     .sort((a, b) => a.flightId - b.flightId);
   return sameCraft[0]?.flightId ?? null;
