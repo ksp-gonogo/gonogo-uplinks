@@ -1,8 +1,10 @@
 import {
+  type CommandFound,
   classifyCommandRejection,
   describeErrorCode,
 } from "@ksp-gonogo/sitrep-sdk";
-import { useCallback, useEffect, useState } from "react";
+import { commandRefusalSentence } from "@ksp-gonogo/ui-kit";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { KosErrorCodes } from "../__generated__/error-codes.js";
 
 /** First wait between attempts; each retry doubles it up to the cap. */
@@ -28,6 +30,11 @@ interface Options {
   streamHeld: boolean;
   /** Whether any line sent from this terminal is still without a reply after its time. */
   awaitingLateReply: boolean;
+  /**
+   * The lines and script runs sent to this CPU that were called unconfirmed
+   * and answered after all.
+   */
+  lateReplies: readonly CommandFound[];
   /** Imposes the terminal's fixed size on the CPU screen, which repaints it for every viewer. */
   sendResize: () => Promise<unknown>;
 }
@@ -60,6 +67,20 @@ function readRefusal(error: unknown): Refusal {
   return { text: sentence(rejection.message), transient: true };
 }
 
+/** What a late refusal says: the words the same refusal gets on time. */
+function lateRefusalText(found: CommandFound & { outcome: "refused" }): string {
+  if (found.command !== "kos.keystroke") return commandRefusalSentence(found);
+  const declared =
+    found.reason === undefined
+      ? undefined
+      : describeErrorCode(found.reason)?.sentence;
+  return sentence(
+    declared ??
+      found.detail ??
+      `command ${JSON.stringify(found.command)} refused: ${found.reason ?? found.errorCode}`,
+  );
+}
+
 /**
  * Attaches the terminal to its CPU for as long as the widget is mounted: sends
  * the terminal's fixed size, which also repaints the screen, retries a refusal
@@ -71,12 +92,14 @@ function readRefusal(error: unknown): Refusal {
  *
  * `onKeystrokeRefused` takes the error a keystroke's send rejected with and
  * `onKeystrokeAccepted` clears the notice it left. A notice for a line with no
- * reply also goes once the reply arrives, and `dismiss` clears any notice.
+ * reply also goes once the reply arrives, and `dismiss` clears any notice. A
+ * late reply that is a refusal, in `lateReplies`, is said like one on time.
  */
 export function useTerminalAttach({
   readOnly,
   streamHeld,
   awaitingLateReply,
+  lateReplies,
   sendResize,
 }: Readonly<Options>) {
   const [attempt, setAttempt] = useState(0);
@@ -134,6 +157,18 @@ export function useTerminalAttach({
   }, []);
 
   const onKeystrokeAccepted = useCallback(() => setKeystroke(null), []);
+
+  /* The client keeps answered commands until dismissed, so those already there at mount were said before. */
+  const saidRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const said = saidRef.current;
+    saidRef.current = new Set(lateReplies.map((f) => f.id));
+    if (said === null) return;
+    for (const found of lateReplies) {
+      if (said.has(found.id) || found.outcome !== "refused") continue;
+      setKeystroke({ kind: "keystroke", text: lateRefusalText(found) });
+    }
+  }, [lateReplies]);
 
   const dismiss = useCallback(() => {
     setAttach(null);

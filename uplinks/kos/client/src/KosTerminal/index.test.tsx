@@ -8,6 +8,7 @@ import {
   setupStreamFixture,
   type WireOf,
   waitFor,
+ makeMeta,
 } from "@ksp-gonogo/sitrep-sdk/testing";
 import {
   expectNoA11yViolations,
@@ -765,6 +766,88 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
       );
 
       expect(screen.queryByText(/Command unconfirmed/)).toBeNull();
+    });
+  });
+
+  describe("a reply that arrives late and says no", () => {
+    const REFUSAL = {
+      success: false,
+      errorCode: "wrongState",
+      detail: "the processor has no power",
+    };
+
+    /** Sends through `send`, holds the reply until the command is called unconfirmed, then refuses it. */
+    async function refuseLate(
+      command: "kos.keystroke" | "kos.run",
+      send: () => void,
+    ) {
+      const fixture = terminalFixture();
+      render(
+        <fixture.Provider>
+          <KosTerminalComponent
+            id="kos-terminal"
+            config={{
+              lineMode: true,
+              scriptPaths: ["0:/widget_scripts/deorbit.ks"],
+            }}
+          />
+        </fixture.Provider>,
+      );
+      act(() => fixture.emit("kos.processors", ONE_CPU));
+      await waitFor(() => expect(termSpies.onData).toHaveBeenCalled());
+
+      fixture.transport.holdCommands();
+      act(send);
+      const sent = sentCommand(fixture.transport.sentCommands, command);
+      const requestId = sent?.requestId ?? "";
+      act(() =>
+        fixture.transport.emitRaw({
+          type: "command-accepted",
+          requestId,
+          oneWaySeconds: 0,
+        }),
+      );
+      await screen.findByText(/unconfirmed|no reply/i, undefined, {
+        timeout: 8000,
+      });
+      act(() =>
+        fixture.transport.emitRaw({
+          type: "command-response",
+          requestId,
+          result: REFUSAL,
+          meta: makeMeta(),
+        }),
+      );
+    }
+
+    async function expectRefusalShown() {
+      expect(
+        await screen.findByText(/processor has no power/i),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Dismiss warning" }),
+      );
+      expect(screen.queryByText(/processor has no power/i)).toBeNull();
+    }
+
+    it("says a typed line was refused", async () => {
+      await refuseLate("kos.keystroke", () => {
+        for (const ch of "run.") getOnData()(ch);
+        getOnData()("\r");
+      });
+
+      await expectRefusalShown();
+    });
+
+    it("says a script run was refused", async () => {
+      await refuseLate("kos.run", () => {
+        getOnData()("/");
+        for (const ch of "deorbit") getOnData()(ch);
+        getOnData()("\r");
+        getOnData()("\r");
+      });
+
+      await expectRefusalShown();
     });
   });
 

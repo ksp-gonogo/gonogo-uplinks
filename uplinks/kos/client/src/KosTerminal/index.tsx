@@ -934,6 +934,13 @@ function KosTerminalScreen({
     readOnly,
     streamHeld: screenHeld,
     awaitingLateReply: keystrokeCmd.losses.length > 0,
+    lateReplies: useMemo(
+      () =>
+        [...keystrokeCmd.founds, ...runCmd.founds].filter(
+          (f) => (f.args as { coreId?: number } | undefined)?.coreId === coreId,
+        ),
+      [keystrokeCmd.founds, runCmd.founds, coreId],
+    ),
     sendResize: useCallback(
       () =>
         sendResize({
