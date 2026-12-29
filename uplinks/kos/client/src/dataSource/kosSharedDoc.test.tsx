@@ -1,4 +1,5 @@
 import { render } from "@ksp-gonogo/sitrep-sdk/testing";
+import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -570,5 +571,204 @@ describe("KosSharedDoc", () => {
     expect(view.state.doc.toString()).toBe(want);
     expect(doc.unsavedLocal()).toBe(false);
     doc.close();
+  });
+
+  describe("after KSP restarts with typing nobody saved", () => {
+    const PATH = "lib/staging.ks";
+    const DISK = "PARAMETER min_fuel.\nSTAGE.\n";
+    const editing = (name: string) => new KosSharedDoc(fake.client, PATH, name, editorExtensions({ current: () => {} }, PATH));
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    /** Two screens in the text, both holding the same typing, none of it saved. */
+    async function twoScreensTyping() {
+      const a = editing("Guidance");
+      const b = editing("Flight Director");
+      await a.open();
+      await b.open();
+      a.dispatch({ changes: { from: 0, insert: "// one\n" } });
+      await settled(a);
+      a.dispatch({ changes: { from: 0, insert: "// two\n" } });
+      await settled(a, b);
+      await wait(50);
+      expect(b.state.doc.toString()).toBe(`// two\n// one\n${DISK}`);
+      return { a, b };
+    }
+
+    /** The screen's copy over the new link, which hears what it is told. */
+    function next(name: string) {
+      const doc = editing(name);
+      const notices: unknown[] = [];
+      doc.onPushRefused((e) => notices.push(Reflect.get(e as object, "reason")));
+      return { doc, notices };
+    }
+
+    it("puts the whole text back as an unsaved change over a new link", async () => {
+      const { a, b } = await twoScreensTyping();
+      b.close();
+      a.close();
+      fake.docs.drop(PATH);
+      const { doc, notices } = next("Guidance");
+      await doc.open(a);
+      expect(doc.state.doc.toString()).toBe(`// two\n// one\n${DISK}`);
+      await settled(doc);
+      await wait(50);
+
+      expect(fake.docs.textOf(PATH)).toBe(`// two\n// one\n${DISK}`);
+      expect(doc.unsaved).toBe(true);
+      expect(fake.archive.disk.get(PATH)).toBe(DISK);
+      expect(notices).toEqual([]);
+      await doc.save();
+      expect(fake.archive.disk.get(PATH)).toBe(`// two\n// one\n${DISK}`);
+      doc.close();
+    });
+
+    it("puts the whole text back when it rejoins over the same link", async () => {
+      const { a, b } = await twoScreensTyping();
+      b.close();
+      fake.docs.drop(PATH);
+      a.dispatch({ changes: { from: 0, insert: "// three\n" } });
+      await wait(200);
+
+      expect(a.state.doc.toString()).toBe(`// three\n// two\n// one\n${DISK}`);
+      expect(fake.docs.textOf(PATH)).toBe(a.state.doc.toString());
+      expect(a.unsaved).toBe(true);
+      a.close();
+    });
+
+    it.each([0, 40])("two screens holding the same text end with it once, at %i ms to the mod", async (latency) => {
+      const { a, b } = await twoScreensTyping();
+      // Typed on one screen while the game was down.
+      fake.transport.setCommandHandler(() => {
+        throw { code: "noClient", message: "there is no connection to the game" };
+      });
+      a.dispatch({ changes: { from: 0, insert: "// down\n" } });
+      b.dispatch({ changes: { from: b.state.doc.length, insert: "// too\n" } });
+      await wait(60);
+      a.close();
+      b.close();
+      fake.docs.drop(PATH);
+      fake.transport.setCommandHandler((command, args) => fake.docs.handle(command, (args ?? {}) as Record<string, unknown>));
+      fake.docs.latencyMs = latency;
+      const a2 = next("Guidance");
+      const b2 = next("Flight Director");
+      await Promise.all([a2.doc.open(a), b2.doc.open(b)]);
+      await settled(a2.doc, b2.doc);
+      await wait(200);
+
+      const want = `// down\n// two\n// one\n${DISK}// too\n`;
+      expect(fake.docs.textOf(PATH)).toBe(want);
+      expect(a2.doc.state.doc.toString()).toBe(want);
+      expect(b2.doc.state.doc.toString()).toBe(want);
+      expect([...a2.notices, ...b2.notices]).toEqual([]);
+      a2.doc.close();
+      b2.doc.close();
+    });
+
+    it("a second screen joining after the first put the text back and typed on ends with it once", async () => {
+      const { a, b } = await twoScreensTyping();
+      a.close();
+      b.close();
+      fake.docs.drop(PATH);
+      const a2 = next("Guidance");
+      await a2.doc.open(a);
+      await settled(a2.doc);
+      const b2 = next("Flight Director");
+      await b2.doc.open(b);
+      await wait(100);
+
+      expect(b2.doc.state.doc.toString()).toBe(`// two\n// one\n${DISK}`);
+      expect(fake.docs.textOf(PATH)).toBe(`// two\n// one\n${DISK}`);
+      expect(b2.notices).toEqual([]);
+      a2.doc.close();
+      b2.doc.close();
+    });
+
+    it("keeps a file changed on disk meanwhile, says so, and undo brings the typing back", async () => {
+      const { a, b } = await twoScreensTyping();
+      a.close();
+      b.close();
+      fake.docs.drop(PATH);
+      const newer = "PARAMETER min_fuel, throttle.\nSTAGE.\n";
+      fake.archive.disk.set(PATH, newer);
+      const a2 = next("Guidance");
+      const b2 = next("Flight Director");
+      await Promise.all([a2.doc.open(a), b2.doc.open(b)]);
+      await wait(150);
+
+      expect(a2.doc.state.doc.toString()).toBe(newer);
+      expect(b2.doc.state.doc.toString()).toBe(newer);
+      expect(fake.docs.textOf(PATH)).toBe(newer);
+      expect(a2.doc.unsaved).toBe(false);
+      expect(a2.notices).toEqual([TYPING_NOT_MERGED]);
+      expect(b2.notices).toEqual([TYPING_NOT_MERGED]);
+
+      expect(undo({ state: a2.doc.state, dispatch: (tr) => a2.doc.dispatch(tr) })).toBe(true);
+      await settled(a2.doc);
+      await wait(50);
+      expect(fake.docs.textOf(PATH)).toBe(`// two\n// one\n${DISK}`);
+      expect(b2.doc.state.doc.toString()).toBe(fake.docs.textOf(PATH));
+      expect(fake.archive.disk.get(PATH)).toBe(newer);
+      a2.doc.close();
+      b2.doc.close();
+    });
+
+    it("keeps another screen's new typing when it got in first, and undo brings this screen's back", async () => {
+      const { a, b } = await twoScreensTyping();
+      a.close();
+      b.close();
+      fake.docs.drop(PATH);
+      const c = editing("Booster");
+      await c.open();
+      const a2 = next("Guidance");
+      const opened = a2.doc.open(a);
+      c.dispatch({ changes: { from: c.state.doc.length, insert: "// new\n" } });
+      await opened;
+      await settled(c, a2.doc);
+      await wait(100);
+
+      expect(fake.docs.textOf(PATH)).toBe(`${DISK}// new\n`);
+      expect(a2.doc.state.doc.toString()).toBe(`${DISK}// new\n`);
+      expect(c.state.doc.toString()).toBe(`${DISK}// new\n`);
+      expect(a2.notices).toEqual([TYPING_NOT_MERGED]);
+      undo({ state: a2.doc.state, dispatch: (tr) => a2.doc.dispatch(tr) });
+      expect(a2.doc.state.doc.toString()).toBe(`// two\n// one\n${DISK}`);
+      a2.doc.close();
+      c.close();
+    });
+
+    it("takes the disk copy when nothing was unsaved", async () => {
+      const { a, b } = await twoScreensTyping();
+      b.close();
+      await a.save();
+      a.close();
+      fake.docs.drop(PATH);
+      const newer = "PRINT 1.\n";
+      fake.archive.disk.set(PATH, newer);
+      const a2 = next("Guidance");
+      await a2.doc.open(a);
+      await wait(50);
+
+      expect(a2.doc.state.doc.toString()).toBe(newer);
+      expect(a2.doc.unsaved).toBe(false);
+      expect(a2.notices).toEqual([]);
+      a2.doc.close();
+    });
+
+    it("keeps the text through a second new link that comes before the first one answered", async () => {
+      const { a, b } = await twoScreensTyping();
+      a.close();
+      b.close();
+      fake.docs.drop(PATH);
+      const cut = next("Guidance");
+      const opening = cut.doc.open(a);
+      cut.doc.close();
+      await expect(opening).rejects.toThrow();
+      const a2 = next("Guidance");
+      await a2.doc.open(cut.doc);
+      await settled(a2.doc);
+
+      expect(a2.doc.state.doc.toString()).toBe(`// two\n// one\n${DISK}`);
+      a2.doc.close();
+    });
   });
 });

@@ -5,12 +5,13 @@ import {
   sendableUpdates,
   type Update,
 } from "@codemirror/collab";
+import { history, historyField, isolateHistory } from "@codemirror/commands";
 import {
   ChangeSet,
   EditorState,
   type Extension,
   Text,
-  type Transaction,
+  Transaction,
   type TransactionSpec,
 } from "@codemirror/state";
 import type { TelemetryClient } from "@ksp-gonogo/sitrep-sdk";
@@ -122,6 +123,10 @@ export class KosSharedDoc {
   private closed = false;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private rejoining = false;
+  /** This copy's first unsent change is text put back after the mod started again, which another screen may be putting back too. */
+  private restoring = false;
+  /** What the copy this one replaces held, until this one has the text. */
+  private carried: Held | null = null;
   /** Pushes refused as behind in a row, and the version this copy was at for them. */
   private behindCount = 0;
   private behindAt = -1;
@@ -210,10 +215,11 @@ export class KosSharedDoc {
    * Joins the shared text and resolves once this copy holds it. Given the copy
    * this one replaces, such as one bound to a link to the game that has since
    * been replaced, its typing not yet sent is put back on top when the text did
-   * not change.
+   * not change. When the mod has started again since, the whole text nobody had
+   * saved is put back, unless the file has changed: undo then brings it back.
    */
   async open(carry?: KosSharedDoc): Promise<void> {
-    const held = carry?.stateValue ? unsent(carry.stateValue) : null;
+    this.carried = carry?.held() ?? null;
     const requestId = safeRandomUuid();
     const snapshot = this.wait(requestId);
     this.client
@@ -221,7 +227,8 @@ export class KosSharedDoc {
       .result.catch((error: unknown) => this.fail(requestId, error));
     const event = await snapshot;
     this.takeSnapshot(event);
-    if (held) this.putBack(held, event);
+    if (this.carried) this.settle(this.carried, event);
+    this.carried = null;
     this.emitPresence();
     this.heartbeat = setInterval(() => {
       this.sendCursorNow();
@@ -237,15 +244,109 @@ export class KosSharedDoc {
   }
 
   private takeSnapshot(event: KosDocEvent): void {
-    this.stateValue = EditorState.create({
-      doc: event.text ?? "",
-      extensions: [collab({ startVersion: event.version ?? 0, clientID: this.clientId }), this.extensions],
-    });
+    this.stateValue = this.stateOf(event.text ?? "", event.version ?? 0);
+    this.restoring = false;
     this.received.length = 0;
     this.savedVersionValue = event.savedVersion ?? 0;
     this.revValue = event.rev ?? null;
     this.editedByList = event.editedBy ?? [];
     this.peerList = event.peers ?? [];
+  }
+
+  /** A fresh state on the mod's text at `version`. Undo gives `typing` when there is some, without it being in the text or sent. */
+  private stateOf(text: string, version: number, typing?: string): EditorState {
+    const extensions = [collab({ startVersion: version, clientID: this.clientId }), this.extensions];
+    if (typing === undefined) return EditorState.create({ doc: text, extensions });
+    let past = EditorState.create({ doc: text, extensions: history() });
+    for (const to of [typing, text]) {
+      past = past.update({ changes: difference(past.doc.toString(), to), annotations: isolateHistory.of("full") }).state;
+    }
+    return EditorState.fromJSON(past.toJSON({ history: historyField }), { extensions }, { history: historyField });
+  }
+
+  /** What this copy holds that the mod may not, or what it was given to carry when it has no text of its own yet. */
+  private held(): Held | null {
+    if (!this.stateValue) return this.carried;
+    const { pending, syncedText } = unsent(this.stateValue);
+    const full = this.stateValue.doc.toString();
+    const rev = this.revValue;
+    if (this.restoring && pending[0]) {
+      const restored = pending[0].changes.apply(textOf(syncedText)).toString();
+      return { pending: pending.slice(1), syncedText: restored, full, rev, unsaved: true, version: Number.POSITIVE_INFINITY };
+    }
+    const version = getSyncedVersion(this.stateValue);
+    return { pending, syncedText, full, rev, unsaved: version !== this.savedVersionValue, version };
+  }
+
+  /**
+   * Puts what this screen held back over a snapshot. The mod keeps a text with
+   * unsaved typing for as long as it runs, so a snapshot older than the text
+   * this screen held comes from a mod that started again and lost it.
+   */
+  private settle(held: Held, event: KosDocEvent): void {
+    const text = event.text ?? "";
+    const version = event.version ?? 0;
+    if (!held.unsaved || version >= held.version || text === held.syncedText) {
+      this.putBack(held, event);
+      return;
+    }
+    // The same revision is the same file. A file with no revision is one that is not there.
+    const sameFile = held.rev === this.revValue && (held.rev !== null || text === "");
+    if (version === 0 && sameFile) {
+      this.stateValue = this.state.update({
+        changes: difference(text, held.syncedText),
+        annotations: Transaction.addToHistory.of(false),
+      }).state;
+      for (const u of held.pending) this.stateValue = this.state.update({ changes: u.changes }).state;
+      this.restoring = true;
+      this.schedulePush();
+      return;
+    }
+    this.settleOver(held, text, version);
+  }
+
+  /** Keeps `text`, in which another screen or an edit to the file came first, and as much of what this screen held as can be placed in it. */
+  private settleOver(held: Held, text: string, version: number): void {
+    if (text === held.full) return;
+    const added = difference(held.syncedText, text);
+    if (added.from === added.to) {
+      // Everything held is there with more typed into it, so only this screen's own unsent typing is missing.
+      if (held.pending.length === 0) return;
+      const over = ChangeSet.of(added, held.syncedText.length);
+      this.stateValue = this.state.update({ changes: composed(held.pending).map(over) }).state;
+      this.schedulePush();
+      return;
+    }
+    this.stateValue = this.stateOf(text, version, held.full);
+    this.notMerged();
+  }
+
+  /**
+   * Takes another screen's changes that reached the mod before the text this
+   * screen is putting back. Rebased over them the text would be there twice, so
+   * this screen's own is given up once theirs has made the same text.
+   */
+  private overtaken(held: Held, updates: readonly Update[], event: KosDocEvent): void {
+    let doc = textOf(unsent(this.state).syncedText);
+    let version = getSyncedVersion(this.state);
+    const rest = [...updates];
+    while (rest.length > 0 && doc.toString() !== held.syncedText) {
+      doc = rest.shift()!.changes.apply(doc);
+      version++;
+    }
+    this.restoring = false;
+    this.received.length = 0;
+    this.editedByList = event.editedBy ?? this.editedByList;
+    this.savedVersionValue = event.savedVersion ?? this.savedVersionValue;
+    const text = doc.toString();
+    this.stateValue = this.stateOf(text, version);
+    if (text === held.syncedText) {
+      for (const u of held.pending) this.stateValue = this.state.update({ changes: u.changes }).state;
+      if (rest.length > 0) this.stateValue = receiveUpdates(this.state, rest).state;
+    } else this.settleOver(held, text, version);
+    for (const listener of this.resetListeners) listener();
+    this.emitPresence();
+    this.schedulePush();
   }
 
   /**
@@ -269,9 +370,9 @@ export class KosSharedDoc {
        * Read once the snapshot is in rather than when the rejoin started: the stream is ordered, so every change sent
        * before the snapshot has been received and rebased by now, and the typing is compared against that text.
        */
-      const held = unsent(this.stateValue);
+      const held = this.held();
       this.takeSnapshot(event);
-      this.putBack(held, event);
+      if (held) this.settle(held, event);
       /*
        * The editor takes the new state before anything else hears of it. A presence redraw sent first is a transaction
        * on the new state that the editor, still on the old one, refuses with a throw, and an editor left on the old
@@ -295,15 +396,18 @@ export class KosSharedDoc {
    */
   private putBack(held: Unsent, event: KosDocEvent): void {
     if (held.pending.length === 0) return;
-    let changes = held.pending[0]!.changes;
-    for (const u of held.pending.slice(1)) changes = changes.compose(u.changes);
+    const changes = composed(held.pending);
     const text = event.text ?? "";
     if (text === held.syncedText) {
       this.stateValue = this.state.update({ changes }).state;
       this.schedulePush();
       return;
     }
-    if (changes.apply(Text.of(held.syncedText.split("\n"))).toString() === text) return;
+    if (changes.apply(textOf(held.syncedText)).toString() === text) return;
+    this.notMerged();
+  }
+
+  private notMerged(): void {
     const notice = Object.assign(new Error(`${this.path}: typing held over a lost link could not be merged`), {
       reason: TYPING_NOT_MERGED,
     });
@@ -597,6 +701,14 @@ export class KosSharedDoc {
     }
     if (skip >= all.length) return;
     const updates: Update[] = all.slice(skip).map((changes) => ({ changes, clientID: event.clientId ?? "" }));
+    if (this.restoring) {
+      const held = event.clientId === this.clientId ? null : this.held();
+      if (held) {
+        this.overtaken(held, updates, event);
+        return;
+      }
+      this.restoring = false;
+    }
     updates.forEach((u, i) => {
       this.received.push({ version: synced + i, changes: u.changes });
     });
@@ -663,6 +775,38 @@ interface Unsent {
   pending: readonly Update[];
   /** The text the unsent typing was made on. */
   syncedText: string;
+}
+
+/** What a screen's copy held before it took the mod's text again. */
+interface Held extends Unsent {
+  /** The whole text on this screen, unsent typing included. */
+  full: string;
+  /** The Archive revision the text was opened from or last saved as. */
+  rev: number | null;
+  /** Whether the text the mod had confirmed held anything not saved. */
+  unsaved: boolean;
+  /** The version the mod had confirmed; infinite while the text is being put back, when any snapshot is of another run. */
+  version: number;
+}
+
+function textOf(text: string): Text {
+  return Text.of(text.split("\n"));
+}
+
+function composed(updates: readonly Update[]): ChangeSet {
+  return updates.slice(1).reduce((all, u) => all.compose(u.changes), updates[0]!.changes);
+}
+
+/** The one replacement that turns `from` into `to`, never cutting a surrogate pair in two. */
+function difference(from: string, to: string): { from: number; to: number; insert: Text } {
+  const shorter = Math.min(from.length, to.length);
+  let start = 0;
+  while (start < shorter && from[start] === to[start]) start++;
+  if (/[\uD800-\uDBFF]/.test(from[start - 1] ?? "")) start--;
+  let end = 0;
+  while (end < shorter - start && from[from.length - 1 - end] === to[to.length - 1 - end]) end++;
+  if (/[\uDC00-\uDFFF]/.test(from[from.length - end] ?? "")) end--;
+  return { from: start, to: from.length - end, insert: textOf(to.slice(start, to.length - end)) };
 }
 
 function unsent(state: EditorState): Unsent {

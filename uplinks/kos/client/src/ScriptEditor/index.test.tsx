@@ -230,7 +230,7 @@ describe("Script Editor", () => {
     await waitFor(() => expect(archive.disk.get("flight.ks")).toMatch(/^\/\/ renamed\n/));
   });
 
-  it("moves an open file onto a new link to the game, so typing after a reconnect is still shared", async () => {
+  it("moves an open file onto a new link to the game, so unsaved typing from before it and typing after it are both in the text", async () => {
     function link() {
       const transport = new StubTransport();
       const client = createTestTelemetryClient(transport);
@@ -257,6 +257,12 @@ describe("Script Editor", () => {
     act(() => first.archive.publishFiles());
     await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
     await waitFor(() => editorView());
+    // Reached the mod and never saved; the second link is to a game that has started again.
+    act(() => editorView().dispatch({ changes: { from: 0, insert: "// one\n" } }));
+    await settle();
+    act(() => editorView().dispatch({ changes: { from: 0, insert: "// two\n" } }));
+    await settle();
+    expect(first.docs.textOf("launch.ks")).toBe("// two\n// one\nPRINT 1.\n");
 
     act(() => swap(second.client));
     await waitFor(() => expect(second.docs.peersOf("launch.ks")).toEqual(["Unnamed screen"]));
@@ -264,7 +270,7 @@ describe("Script Editor", () => {
     act(() => editorView().dispatch({ changes: { from: 0, insert: "// after\n" } }));
     await settle();
 
-    expect(second.docs.textOf("launch.ks")).toBe("// after\nPRINT 1.\n");
+    expect(second.docs.textOf("launch.ks")).toBe("// after\n// two\n// one\nPRINT 1.\n");
   });
 
   it("saves from the keyboard with Ctrl+S and from a bound input", async () => {
