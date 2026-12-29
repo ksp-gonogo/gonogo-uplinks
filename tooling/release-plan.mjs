@@ -93,15 +93,23 @@ export function planLegs(legs, requested, contractMajorOf) {
 const TAGGED = /^(.+)-v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/;
 
 /**
+ * Versions that had candidates and were never released, by Uplink id. Their
+ * candidate tags are passed over, so the next release may be a lower version.
+ */
+export const DROPPED_VERSIONS = { kos: ["2.0.0"] };
+
+/**
  * The newest version among the tags of `id` (`<id>-v<version>`), where a
  * candidate sorts below the release it is for and a number is compared as a
- * number (rc.10 above rc.9). Undefined when the Uplink has never been tagged.
+ * number (rc.10 above rc.9). A candidate for one of `dropped` does not count.
+ * Undefined when the Uplink has never been tagged.
  */
-export function latestVersion(tags, id) {
+export function latestVersion(tags, id, dropped = DROPPED_VERSIONS[id] ?? []) {
   const found = [];
   for (const tag of tags) {
     const match = TAGGED.exec(tag);
     if (!match || match[1] !== id) continue;
+    if (match[5] !== undefined && dropped.includes(match.slice(2, 5).join("."))) continue;
     const [major, minor, patch] = match.slice(2, 5).map(Number);
     const rc = match[5] === undefined ? Number.POSITIVE_INFINITY : Number(match[5]);
     found.push({ key: [major, minor, patch, rc], version: tag.slice(id.length + 2) });

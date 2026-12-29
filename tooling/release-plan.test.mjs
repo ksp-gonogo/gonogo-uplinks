@@ -94,6 +94,13 @@ test("a release sorts above the candidates for it and below the next minor", () 
   assert.equal(latestVersion([...TAGS, "scansat-v1.1.0-rc.1"], "scansat"), "1.1.0-rc.1");
 });
 
+test("candidates for a dropped version do not count, and a release of that version does", () => {
+  const tags = ["kos-v1.0.2", "kos-v2.0.0-rc.9", "kos-v2.0.0-rc.16"];
+  assert.equal(latestVersion(tags, "kos", ["2.0.0"]), "1.0.2");
+  assert.equal(latestVersion(tags, "kos", []), "2.0.0-rc.16");
+  assert.equal(latestVersion([...tags, "kos-v2.0.0"], "kos", ["2.0.0"]), "2.0.0");
+});
+
 test("another Uplink's tag, an id that merely starts the same and a stray tag are not an Uplink's", () => {
   assert.equal(latestVersion(["kos-v1.0.0-rc.1", "kos-extra-v2.0.0"], "kos"), "1.0.0-rc.1");
   assert.equal(latestVersion(TAGS, "never-released"), undefined);
