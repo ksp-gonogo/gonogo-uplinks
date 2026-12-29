@@ -16,6 +16,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   Badge,
+  CloseIcon,
   ComboboxListbox,
   type ComboboxOption,
   ComposerBar,
@@ -26,6 +27,7 @@ import {
   Field,
   FieldHint,
   FieldLabel,
+  IconButton,
   filterComboboxOptions,
   flattenComboboxGroups,
   Button,
@@ -70,6 +72,7 @@ import {
   isDeletion,
   matchLineEdit,
 } from "./lineEditShortcuts.js";
+import { screenWriter } from "./scrollback.js";
 import { ScriptList, scriptRows, useUnseenScriptErrors } from "./ScriptList.js";
 import { useKosScriptListing } from "./useKosScriptListing.js";
 import { useTerminalAttach } from "./useTerminalAttach.js";
@@ -728,6 +731,7 @@ function KosTerminalScreen({
 }: Readonly<KosTerminalScreenProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  const writeFrameRef = useRef<ReturnType<typeof screenWriter> | null>(null);
   const composerWrapRef = useRef<HTMLDivElement>(null);
   // Reopening from the menu hands the keyboard back to the terminal, as opening it does.
   const wasHidden = useRef(hidden);
@@ -929,6 +933,7 @@ function KosTerminalScreen({
   const attach = useTerminalAttach({
     readOnly,
     streamHeld: screenHeld,
+    awaitingLateReply: keystrokeCmd.losses.length > 0,
     sendResize: useCallback(
       () =>
         sendResize({
@@ -1002,6 +1007,12 @@ function KosTerminalScreen({
     : runControl.isLost
       ? runControl.lossText
       : null;
+  const [dismissedRunNotice, setDismissedRunNotice] = useState<string | null>(
+    null,
+  );
+  if (runNotice === null && dismissedRunNotice !== null) {
+    setDismissedRunNotice(null);
+  }
 
   // Downlink: write each terminal frame straight into xterm. Frames are already
   // xterm-ready (the mod mapped kOS's screen diff through TerminalXtermMapper),
@@ -1011,7 +1022,7 @@ function KosTerminalScreen({
   // (never in this buffer), so an absolutely-positioned server frame can't
   // collide with the operator's in-progress typing.
   useStreamEvent<KosTerminalFrame>(`kos.terminal.${coreId}`, (frame) => {
-    termRef.current?.write(frame.chunk);
+    writeFrameRef.current?.(frame.chunk, frame.fullRepaint);
   });
 
   // xterm setup: deferred until the container has real layout so the first
@@ -1058,6 +1069,7 @@ function KosTerminalScreen({
       });
       term.open(container);
       termRef.current = term;
+      writeFrameRef.current = screenWriter(term);
 
       // xterm only hears keys while its own textarea holds focus, so an
       // editable terminal takes it on open rather than waiting for a click.
@@ -1289,6 +1301,7 @@ function KosTerminalScreen({
       teardown = () => {
         term.dispose();
         termRef.current = null;
+        writeFrameRef.current = null;
         onDataRef.current = null;
       };
     }
@@ -1530,15 +1543,25 @@ function KosTerminalScreen({
           </NoPathBadge>
         )}
         {!readOnly && attach.notice ? (
-          <TerminalNotice role="status" $kind={attach.notice.kind}>
-            {attach.notice.text}
-          </TerminalNotice>
+          <Notice
+            kind={attach.notice.kind}
+            underBadge={noPath}
+            text={attach.notice.text}
+            /* A wait clears itself and comes back with each retry, so it has nothing to dismiss. */
+            onDismiss={
+              attach.notice.kind === "waiting" ? undefined : attach.dismiss
+            }
+          />
         ) : (
           !readOnly &&
-          runNotice && (
-            <TerminalNotice role="status" $kind="keystroke">
-              {runNotice}
-            </TerminalNotice>
+          runNotice &&
+          runNotice !== dismissedRunNotice && (
+            <Notice
+              kind="keystroke"
+              underBadge={noPath}
+              text={runNotice}
+              onDismiss={() => setDismissedRunNotice(runNotice)}
+            />
           )
         )}
         {screenHeld && (
@@ -1562,6 +1585,31 @@ function KosTerminalScreen({
         </BackButton>
       </Console>
     </TerminalShell>
+  );
+}
+
+function Notice({
+  kind,
+  text,
+  onDismiss,
+  underBadge,
+}: Readonly<{
+  /** True while the no-path badge holds the top left corner, so the notice sits under it. */
+  underBadge: boolean;
+  kind: "waiting" | "refused" | "keystroke";
+  text: string;
+  onDismiss?: () => void;
+}>) {
+  return (
+    <TerminalNotice $kind={kind} $underBadge={underBadge}>
+      {/* The message alone is the live region, so the button's name is not read out with it. */}
+      <span role="status">{text}</span>
+      {onDismiss && (
+        <TerminalNotice__Dismiss aria-label="Dismiss warning" onClick={onDismiss}>
+          <CloseIcon />
+        </TerminalNotice__Dismiss>
+      )}
+    </TerminalNotice>
   );
 }
 
@@ -1826,18 +1874,23 @@ const NoPathBadge = styled.div`
 `;
 
 /**
- * The attach and keystroke refusals, pinned bottom-left where the delay strip
- * and the Back button leave room. A wait for the CPU reads as caution; a
- * refusal that will not clear by itself reads as no-go.
+ * The attach and keystroke refusals, pinned to the top of the frame: the newest
+ * output is at the bottom of the screen and stays clear of them. The right hand
+ * end is left to the held badge.
  */
 const TerminalNotice = styled.div<{
   $kind: "waiting" | "refused" | "keystroke";
+  $underBadge: boolean;
 }>`
   position: absolute;
-  bottom: var(--inset-log);
+  top: ${({ $underBadge }) =>
+    $underBadge ? "calc(var(--inset-log) + 2.5em)" : "var(--inset-log)"};
   left: var(--inset-log);
   z-index: 1;
-  max-width: 70%;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-related);
+  max-width: calc(100% - 6em);
   padding: var(--inset-chip);
   font-family: monospace;
   font-size: var(--font-size-caption);
@@ -1851,6 +1904,11 @@ const TerminalNotice = styled.div<{
       ? "var(--color-caution-status)"
       : "var(--color-nogo-status)"};
   border-radius: var(--radius-regular);
+`;
+
+const TerminalNotice__Dismiss = styled(IconButton)`
+  flex: 0 0 auto;
+  color: inherit;
 `;
 
 /** Pinned top-right, the corner the no-path badge and the delay reading leave free. */

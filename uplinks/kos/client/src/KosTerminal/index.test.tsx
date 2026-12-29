@@ -14,6 +14,7 @@ import {
   installFixedSizeResizeObserver,
   visibleText,
 } from "@ksp-gonogo/ui-kit/testing";
+import userEvent from "@testing-library/user-event";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KosProcessorInfo } from "../__generated__/contract.js";
@@ -27,7 +28,7 @@ import { KosTerminalComponent } from "./index.js";
 const termSpies = vi.hoisted(() => ({
   loadAddon: vi.fn(),
   open: vi.fn(),
-  write: vi.fn<(data: string) => void>(),
+  write: vi.fn((_data: string, parsed?: () => void) => parsed?.()),
   writeln: vi.fn<(data: string) => void>(),
   onData: vi.fn<(handler: (data: string) => void) => void>(),
   attachCustomKeyEventHandler:
@@ -39,6 +40,10 @@ const termSpies = vi.hoisted(() => ({
   // button, so without handing focus back the next thing typed goes nowhere.
   focus: vi.fn(),
   rows: 24,
+  cols: 80,
+  buffer: {
+    active: { baseY: 0, cursorX: 0, cursorY: 0, getLine: () => undefined },
+  },
 }));
 
 vi.mock("@xterm/xterm", () => ({
@@ -231,7 +236,10 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
       }),
     );
     await waitFor(() =>
-      expect(termSpies.write).toHaveBeenCalledWith("hello kOS"),
+      expect(termSpies.write).toHaveBeenCalledWith(
+        "hello kOS",
+        expect.any(Function),
+      ),
     );
   });
 
@@ -705,6 +713,58 @@ describe("KosTerminal: streamed over the Uplink (no proxy)", () => {
       expect(key).toBeDefined();
       expect(key?.label).toBe("run.");
       expect(key?.topic).toBe("kos/7");
+    });
+  });
+
+  describe("a line that got no reply in time", () => {
+    /** Sends one line whose reply is held back, and waits for it to be called unconfirmed. */
+    async function sendUnanswered() {
+      const fixture = terminalFixture();
+      render(
+        <fixture.Provider>
+          <KosTerminalComponent id="kos-terminal" config={{ lineMode: true }} />
+        </fixture.Provider>,
+      );
+      act(() => fixture.emit("kos.processors", ONE_CPU));
+      await waitFor(() => expect(termSpies.onData).toHaveBeenCalled());
+
+      fixture.transport.holdCommands();
+      act(() => {
+        for (const ch of "run.") getOnData()(ch);
+        getOnData()("\r");
+      });
+      const sent = sentCommand(fixture.transport.sentCommands, "kos.keystroke");
+      act(() =>
+        fixture.transport.emitRaw({
+          type: "command-accepted",
+          requestId: sent?.requestId ?? "",
+          oneWaySeconds: 0,
+        }),
+      );
+      await screen.findByText(/Command unconfirmed/, undefined, {
+        timeout: 8000,
+      });
+      return fixture;
+    }
+
+    it("takes the warning away once the reply arrives", async () => {
+      const fixture = await sendUnanswered();
+
+      act(() => fixture.transport.answerHeldCommands());
+
+      await waitFor(() =>
+        expect(screen.queryByText(/Command unconfirmed/)).toBeNull(),
+      );
+    });
+
+    it("lets the operator dismiss the warning from a named button", async () => {
+      await sendUnanswered();
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Dismiss warning" }),
+      );
+
+      expect(screen.queryByText(/Command unconfirmed/)).toBeNull();
     });
   });
 

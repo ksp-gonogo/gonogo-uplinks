@@ -18,12 +18,16 @@ const RETRY_CAP_MS = 5000;
 export interface TerminalNotice {
   kind: "waiting" | "refused" | "keystroke";
   text: string;
+  /** True for a line that got no reply in time, which may yet arrive. */
+  unconfirmed?: boolean;
 }
 
 interface Options {
   readOnly: boolean;
   /** Attach again when the stream this terminal rides returns after being held. */
   streamHeld: boolean;
+  /** Whether any line sent from this terminal is still without a reply after its time. */
+  awaitingLateReply: boolean;
   /** Imposes the terminal's fixed size on the CPU screen, which repaints it for every viewer. */
   sendResize: () => Promise<unknown>;
 }
@@ -66,11 +70,13 @@ function readRefusal(error: unknown): Refusal {
  * Used by the kOS terminal widget.
  *
  * `onKeystrokeRefused` takes the error a keystroke's send rejected with and
- * `onKeystrokeAccepted` clears the notice it left.
+ * `onKeystrokeAccepted` clears the notice it left. A notice for a line with no
+ * reply also goes once the reply arrives, and `dismiss` clears any notice.
  */
 export function useTerminalAttach({
   readOnly,
   streamHeld,
+  awaitingLateReply,
   sendResize,
 }: Readonly<Options>) {
   const [attempt, setAttempt] = useState(0);
@@ -120,13 +126,25 @@ export function useTerminalAttach({
   }, [readOnly, sendResize, attempt]);
 
   const onKeystrokeRefused = useCallback((error: unknown) => {
-    setKeystroke({ kind: "keystroke", text: readRefusal(error).text });
+    setKeystroke({
+      kind: "keystroke",
+      text: readRefusal(error).text,
+      unconfirmed: classifyCommandRejection(error).kind === "lost",
+    });
   }, []);
 
   const onKeystrokeAccepted = useCallback(() => setKeystroke(null), []);
 
+  const dismiss = useCallback(() => {
+    setAttach(null);
+    setKeystroke(null);
+  }, []);
+
+  const answered = keystroke?.unconfirmed === true && !awaitingLateReply;
+
   return {
-    notice: attach ?? keystroke,
+    notice: attach ?? (answered ? null : keystroke),
+    dismiss,
     onKeystrokeRefused,
     onKeystrokeAccepted,
   };

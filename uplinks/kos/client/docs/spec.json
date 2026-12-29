@@ -1309,7 +1309,9 @@
       "id": "kos:kos-boot-step",
       "contributes": "flight-plan.pinned-steps",
       "deps": [
-        "kos.loadout"
+        "kos.loadout",
+        "kos.processors",
+        "kos.scripts"
       ],
       "settings": []
     },

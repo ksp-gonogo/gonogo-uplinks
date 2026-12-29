@@ -189,7 +189,7 @@ Edit kOS scripts in the Archive together: everyone can edit each file at the sam
 | Contribution | Into | Computed from | Presence |
 | --- | --- | --- | --- |
 | `kos:kos-plan-steps` | `flight-plan.steps` | — |  |
-| `kos:kos-boot-step` | `flight-plan.pinned-steps` | `kos.loadout` |  |
+| `kos:kos-boot-step` | `flight-plan.pinned-steps` | `kos.loadout`, `kos.processors`, `kos.scripts` |  |
 
 </details>
 
