@@ -59,6 +59,9 @@ export function uplinkNames(root) {
   return names;
 }
 
+/** Files a move to another Gonogo rewrites in every Uplink at once. */
+const PIN_FILES = /(?:^|\/)(?:package(?:-lock)?\.json|gonogo-uplink\.json|README\.md)$/;
+
 /** The latest full-release tag of `id` reachable from `ref`, or undefined. */
 export function lastRelease(root, id, ref = "HEAD") {
   const tags = git(root, [
@@ -76,7 +79,8 @@ export function lastRelease(root, id, ref = "HEAD") {
 
 /**
  * The simplified commits of `id` from `since` up to `until`, oldest first, as
- * `{ subject, breaking }` objects.
+ * `{ subject, breaking, pinsOnly }` objects. `pinsOnly` marks a commit scoped to
+ * every Uplink that changed nothing but the package pins in this one.
  */
 export function uplinkCommits(root, id, since, until = "HEAD") {
   const all = uplinkNames(root);
@@ -100,9 +104,10 @@ export function uplinkCommits(root, id, since, until = "HEAD") {
     const match = SUBJECT.exec(subject.trim());
     if (!match) continue;
     const scopes = scopeNames(match[2]);
-    const touched = files
+    const ownFiles = files
       .split("\n")
-      .some((file) => file.startsWith(`uplinks/${own.dir}/`));
+      .filter((file) => file.startsWith(`uplinks/${own.dir}/`));
+    const touched = ownFiles.length > 0;
     const wide = scopes.includes("uplinks");
     const named = scopes.some((name) => own.names.has(name)) || (wide && touched);
     const namesOther = scopes.some((name) => others.has(name));
@@ -112,6 +117,10 @@ export function uplinkCommits(root, id, since, until = "HEAD") {
       type: match[1].toLowerCase(),
       description: match[4].trim(),
       breaking: match[3] === "!" || /^BREAKING[ -]CHANGE:/m.test(body),
+      pinsOnly:
+        wide &&
+        !scopes.some((name) => own.names.has(name)) &&
+        ownFiles.every((file) => PIN_FILES.test(file)),
     });
   }
   const dropped = new Set();
@@ -127,7 +136,7 @@ export function uplinkCommits(root, id, since, until = "HEAD") {
   });
   return commits
     .filter((_, at) => !dropped.has(at))
-    .map(({ subject, breaking }) => ({ subject, breaking }));
+    .map(({ subject, breaking, pinsOnly }) => ({ subject, breaking, pinsOnly }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

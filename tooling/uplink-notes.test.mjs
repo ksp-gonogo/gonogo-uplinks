@@ -153,3 +153,20 @@ test("another Uplink's commits never appear in a release's notes", () => {
 test("without a tag the notes run from the latest full release to HEAD", () => {
   assert.equal(notesFor(root, "alpha"), "### Features\n\n- after the release\n");
 });
+
+test("a commit for every Uplink is left out of the notes of one it only re-pinned", () => {
+  const pin = join(root, "uplinks", "alpha", "client");
+  mkdirSync(pin, { recursive: true });
+  writeFileSync(join(pin, "package.json"), "{}\n");
+  commit("feat(uplinks): beta gains a warning on new packages", "beta");
+  assert.ok(!notesFor(root, "alpha").includes("gains a warning"));
+  commit("feat(uplinks): both gain a badge", "alpha");
+  assert.ok(notesFor(root, "alpha").includes("both gain a badge"));
+});
+
+test("a file named for the tag leads that release's change list", () => {
+  mkdirSync(join(root, "docs", "releases"), { recursive: true });
+  writeFileSync(join(root, "docs", "releases", "alpha-v1.1.0.md"), "- Needs Gonogo 1.1\n");
+  assert.ok(notesFor(root, "alpha", { tag: "alpha-v1.1.0" }).startsWith("- Needs Gonogo 1.1\n\n### Features"));
+  assert.ok(!notesFor(root, "alpha").includes("Needs Gonogo"));
+});

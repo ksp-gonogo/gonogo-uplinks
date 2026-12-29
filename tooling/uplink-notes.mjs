@@ -11,7 +11,7 @@
  * Without it they cover HEAD since the Uplink's latest full release, which is
  * what a candidate's changelog holds.
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lastRelease, uplinkCommits } from "./uplink-commits.mjs";
@@ -93,13 +93,16 @@ export function releaseNotes(commits) {
 /**
  * The notes of `id` for the release `tag`, or for HEAD when there is no tag. An
  * Uplink with no earlier full release has no change list: its first release is
- * only the release.
+ * only the release. A file `docs/releases/<tag>.md` leads the change list of that
+ * tag, for what a player must know that no commit says.
  */
 export function notesFor(root, id, { tag, since } = {}) {
   const until = tag ?? "HEAD";
   const start = since ?? lastRelease(root, id, tag ? `${tag}^` : "HEAD");
   if (start === undefined) return "First release.\n";
-  return releaseNotes(uplinkCommits(root, id, start, until));
+  const notes = releaseNotes(uplinkCommits(root, id, start, until).filter((c) => !c.pinsOnly));
+  const lead = join(root, "docs", "releases", `${tag}.md`);
+  return tag && existsSync(lead) ? `${readFileSync(lead, "utf8").trim()}\n\n${notes}` : notes;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
