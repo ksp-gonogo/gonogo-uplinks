@@ -1132,6 +1132,10 @@
           "unit": "id"
         },
         {
+          "name": "expectedHash",
+          "unit": "id"
+        },
+        {
           "name": "path",
           "unit": "text"
         },

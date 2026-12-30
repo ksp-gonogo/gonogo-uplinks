@@ -183,7 +183,10 @@ export class KosDataSource {
   /**
    * Run `text` on the named CPU: it is carried with the one `kos.run` command,
    * saved on the CPU's own drive at `localPath` (a `1:` path) and run there, so
-   * the run needs no link home when it arrives. Resolves and rejects as
+   * the run needs no link home when it arrives. `expectedHash` is the hash of
+   * the file last known there, or null for none: a file that is not that one
+   * is left as it is and nothing runs, as {@link writeFile} refuses it.
+   * Resolves and rejects as
    * {@link executeScript} does, except that it is untimed: the run is waited
    * on until it ends and never cancelled for taking long. A script error
    * carries kOS's trace.
@@ -192,6 +195,7 @@ export class KosDataSource {
     cpu: string,
     localPath: string,
     text: string,
+    expectedHash: string | null,
     listeners?: KosRunListeners,
   ): Promise<KosData> {
     KOS_DISPATCH_BUDGET.record();
@@ -203,6 +207,7 @@ export class KosDataSource {
     }
     return this.uplinkExecutor.run(client, cpu, localPath, [], listeners, text, {
       untimed: true,
+      expectedHash: expectedHash ?? undefined,
     });
   }
 

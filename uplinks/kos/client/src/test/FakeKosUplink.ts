@@ -218,6 +218,8 @@ export class FakeKosUplink {
     const text = (rawArgs as { text?: unknown }).text;
     if (typeof text === "string") {
       if (!path.startsWith("1:/")) return { success: false, errorCode: "range", reason: "kos.badPath" };
+      const refused = this.compareRefusal(coreId, path.slice(3), Reflect.get(rawArgs as object, "expectedHash"));
+      if (refused) return refused;
       this.driveOf(coreId).set(path.slice(3), text);
     }
     const handler = this.scripts.get(path);
@@ -254,6 +256,17 @@ export class FakeKosUplink {
     return drive;
   }
 
+  /** The mod's compare-and-set for text saved on a CPU's drive: no hash means a new file, and a hash must be the file's own. */
+  private compareRefusal(coreId: number, path: string, expectedHash: unknown): CommandResult | null {
+    const current = this.driveOf(coreId).get(path);
+    if (typeof expectedHash !== "string") {
+      return current === undefined ? null : { success: false, errorCode: "wrongState", reason: "kos.fileExists" };
+    }
+    return current !== undefined && hashOf(current) === expectedHash
+      ? null
+      : { success: false, errorCode: "wrongState", reason: "kos.fileChanged" };
+  }
+
   /** The `kos.files.*` commands against a CPU's own drive, answered on `kos.run.<coreId>` as the mod answers them. */
   private handleFile(command: string, args: Record<string, unknown>): CommandResult {
     const coreId = Number(args.coreId);
@@ -278,11 +291,8 @@ export class FakeKosUplink {
         return { success: true };
       }
       case "kos.files.write": {
-        const current = drive.get(path);
-        const expected = (args.expectedHash as string | undefined) ?? null;
-        if (expected === null ? current !== undefined : current === undefined || hashOf(current) !== expected) {
-          return { success: false, errorCode: "wrongState", reason: expected === null ? "kos.fileExists" : "kos.fileChanged" };
-        }
+        const refused = this.compareRefusal(coreId, path, args.expectedHash);
+        if (refused) return refused;
         const t = String(args.text ?? "");
         drive.set(path, t);
         answer({ op: "write", volume: "1:", path, hash: hashOf(t), size: t.length });

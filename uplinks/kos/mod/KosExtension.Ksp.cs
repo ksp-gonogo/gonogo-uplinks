@@ -960,15 +960,10 @@ namespace Gonogo.KosUplink
                 {
                     return CommandResult.Fail(KosErrorCodes.BadPath, "a run that carries its text must name a path on the CPU's own drive, 1:");
                 }
-                var notText = KosFileRules.BytesOf(args.Text, out var bytes);
-                if (notText != null)
+                var notSaved = KosFileOps.SaveForRun(volume, path, args.Text, args.ExpectedHash);
+                if (notSaved != null)
                 {
-                    return notText;
-                }
-                var content = new FileContent(bytes);
-                if (!volume.IsRoomFor(path, content) || volume.SaveFile(path, content) == null)
-                {
-                    return CommandResult.Fail(KosErrorCodes.NoRoom);
+                    return notSaved;
                 }
             }
             if (volume is Archive && !ArchiveReachable(proc))

@@ -54,7 +54,7 @@ namespace Gonogo.KosUplink
             }
             try
             {
-                var current = Current(volume, path, out var bytes);
+                var current = Current(volume, VolumePath.FromString(path), out var bytes);
                 if (current != null)
                 {
                     return KosFileOutcome.Refused(current);
@@ -88,7 +88,7 @@ namespace Gonogo.KosUplink
             }
             try
             {
-                var current = Current(volume, path, out var existing);
+                var current = Current(volume, VolumePath.FromString(path), out var existing);
                 var refused = current
                     ?? KosFileRules.CompareRefusal(expectedHash, existing == null ? null : KosFileRules.Hash(existing), mayCreate: true);
                 if (refused != null)
@@ -124,7 +124,7 @@ namespace Gonogo.KosUplink
             }
             try
             {
-                var current = Current(volume, path, out var existing);
+                var current = Current(volume, VolumePath.FromString(path), out var existing);
                 var refused = current
                     ?? KosFileRules.CompareRefusal(expectedHash, existing == null ? null : KosFileRules.Hash(existing), mayCreate: false);
                 if (refused != null)
@@ -156,7 +156,7 @@ namespace Gonogo.KosUplink
             }
             try
             {
-                var current = Current(volume, path, out var existing);
+                var current = Current(volume, VolumePath.FromString(path), out var existing);
                 var refused = current
                     ?? KosFileRules.CompareRefusal(expectedHash, existing == null ? null : KosFileRules.Hash(existing), mayCreate: false);
                 if (refused != null)
@@ -257,14 +257,34 @@ namespace Gonogo.KosUplink
         }
 
         /// <summary>
+        /// Saves the text a run carries at <paramref name="path"/>, under the
+        /// compare <see cref="Write"/> makes. Returns null once it is saved, or
+        /// the refusal, with the file there left as it was.
+        /// </summary>
+        public static CommandResult? SaveForRun(Volume volume, VolumePath path, string text, string? expectedHash)
+        {
+            var refused = KosFileRules.BytesOf(text, out var bytes)
+                ?? Current(volume, path, out var existing)
+                ?? KosFileRules.CompareRefusal(expectedHash, existing == null ? null : KosFileRules.Hash(existing), mayCreate: true);
+            if (refused != null)
+            {
+                return refused;
+            }
+            var content = new FileContent(bytes);
+            return volume.IsRoomFor(path, content) && volume.SaveFile(path, content) != null
+                ? null
+                : CommandResult.Fail(KosErrorCodes.NoRoom);
+        }
+
+        /// <summary>
         /// The refusal for what is at <paramref name="path"/> now, or null with
         /// <paramref name="bytes"/> set to the file's bytes, or to null when no
         /// file is there.
         /// </summary>
-        private static CommandResult? Current(Volume volume, string path, out byte[]? bytes)
+        private static CommandResult? Current(Volume volume, VolumePath path, out byte[]? bytes)
         {
             bytes = null;
-            var item = volume.Open(VolumePath.FromString(path));
+            var item = volume.Open(path);
             if (item is VolumeDirectory)
             {
                 return CommandResult.Fail(KosErrorCodes.NotAFile);

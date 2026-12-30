@@ -176,7 +176,7 @@ Edit kOS scripts in the Archive together: everyone can edit each file at the sam
 | `KosLoadoutBootArgs` | `partId` id, `path` text |
 | `KosLoadoutFileArgs` | `on` flag, `partId` id, `path` text |
 | `KosLoadoutTagArgs` | `partId` id, `tag` text |
-| `KosRunArgs` | `copyToLocal` flag, `coreId` id, `path` text, `requestId` id, `text` text |
+| `KosRunArgs` | `copyToLocal` flag, `coreId` id, `expectedHash` id, `path` text, `requestId` id, `text` text |
 | `KosSimArgs` | `body` text, `requestId` id |
 | `KosSimSessionArgs` | `body` text, `requestId` id |
 | `KosTerminalResizeArgs` | `cols` count, `coreId` id, `rows` count |

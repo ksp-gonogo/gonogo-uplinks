@@ -304,6 +304,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KosRunArgs": {
     copyToLocal: "flag",
     coreId: "id",
+    expectedHash: "id",
     path: "text",
     requestId: "id",
     text: "text",

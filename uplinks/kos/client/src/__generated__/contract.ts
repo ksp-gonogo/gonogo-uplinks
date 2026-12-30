@@ -873,10 +873,18 @@ export interface KosRunArgs
 	* The script's text, carried with the command. When set, it is saved on the
 	* CPU's own drive at `KosRunArgs.path`, which must then be a `1:` path, and
 	* that copy is run, so the run needs no link home when it arrives. Refused
-	* with `kos.noRoom` when the drive cannot hold it. Null runs whatever is at
-	* `KosRunArgs.path` already.
+	* with `kos.noRoom` when the drive cannot hold it, and with `kos.fileChanged`
+	* or `kos.fileExists` when the file there is not the one
+	* `KosRunArgs.expectedHash` names; nothing is saved or run then. Null runs
+	* whatever is at `KosRunArgs.path` already.
 	*/
 	text?: string;
+	/**
+	* The `hash` the last read or listing of the file at `KosRunArgs.path`
+	* answered with, or null when there is none there, which is then refused if a
+	* file already has that name. Read only with `KosRunArgs.text`.
+	*/
+	expectedHash?: string;
 }
 /**
 * Result of one `kos.run` dispatch, delivered on the `kos.run.<coreId>`

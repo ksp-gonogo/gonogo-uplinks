@@ -171,6 +171,55 @@ namespace GonogoKosUplink.Tests.Headless
         }
 
         [Fact]
+        public void SaveForRun_AfterTheFileChangedInTheGame_IsRefusedAsWriteRefusesItAndKeepsTheGamesChange()
+        {
+            var disk = DiskWith(5000, "a.ks", "old");
+            var hash = HashOf("old");
+            ((VolumeFile)disk.Open(VolumePath.FromString("a.ks"))).WriteLn("logged");
+
+            var refusal = KosFileOps.SaveForRun(disk, VolumePath.FromString("a.ks"), "new", hash);
+
+            var write = KosFileOps.Write(disk, Drive, "a.ks", "new", hash).Refusal!;
+            Assert.Equal(KosErrorCodes.FileChanged, refusal!.ErrorCode);
+            Assert.Equal(write.Detail, refusal.Detail);
+            Assert.Equal("oldlogged\n", TextAt(disk, "a.ks"));
+        }
+
+        [Fact]
+        public void SaveForRun_WithNoHashWhereAFileIs_IsRefusedAndLeavesIt()
+        {
+            var disk = DiskWith(5000, "a.ks", "theirs");
+
+            var refusal = KosFileOps.SaveForRun(disk, VolumePath.FromString("a.ks"), "mine", null);
+
+            Assert.Equal(KosErrorCodes.FileExists, refusal!.ErrorCode);
+            Assert.Equal("theirs", TextAt(disk, "a.ks"));
+        }
+
+        [Fact]
+        public void SaveForRun_WithTheHashLastReadOrANewPath_SavesTheText()
+        {
+            var disk = DiskWith(5000, "a.ks", "old");
+
+            Assert.Null(KosFileOps.SaveForRun(disk, VolumePath.FromString("a.ks"), "new", HashOf("old")));
+            Assert.Null(KosFileOps.SaveForRun(disk, VolumePath.FromString("lib/b.ks"), "first", null));
+
+            Assert.Equal("new", TextAt(disk, "a.ks"));
+            Assert.Equal("first", TextAt(disk, "lib/b.ks"));
+        }
+
+        [Fact]
+        public void SaveForRun_ThatDoesNotFitOnTheDrive_IsRefusedForRoomAndWritesNothing()
+        {
+            var disk = DiskWith(100, "a.ks", new string('x', 60));
+
+            var refusal = KosFileOps.SaveForRun(disk, VolumePath.FromString("b.ks"), new string('y', 50), null);
+
+            Assert.Equal(KosErrorCodes.NoRoom, refusal!.ErrorCode);
+            Assert.False(disk.Exists(VolumePath.FromString("b.ks")));
+        }
+
+        [Fact]
         public void Write_TextOverTheCap_IsRefused()
         {
             var disk = new Harddisk(1_000_000);

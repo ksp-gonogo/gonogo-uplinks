@@ -66,6 +66,8 @@ export interface KosRunListeners {
  */
 export interface KosRunOptions {
   untimed?: boolean;
+  /** The hash of the file a run's own text is saved over. Read only when the run carries its text. */
+  expectedHash?: string;
 }
 
 /** The log of the run most recently sent: kept after its result until every entry it announced has arrived. */
@@ -103,6 +105,8 @@ interface QueuedRun {
   args: KosScriptArg[];
   /** The script's text, saved on the CPU's own drive at `script` before it runs. */
   text?: string;
+  /** The hash of the file `text` replaces, or undefined where there is none, see `KosRunArgs.expectedHash`. */
+  expectedHash?: string;
   listeners?: KosRunListeners;
   /** Waited on with no timeout, see {@link KosRunOptions}. */
   untimed?: boolean;
@@ -165,6 +169,7 @@ class KosUplinkCpuQueue {
         args,
         listeners,
         text,
+        expectedHash: options?.expectedHash,
         untimed: options?.untimed === true,
         resolve,
         reject,
@@ -274,7 +279,7 @@ class KosUplinkCpuQueue {
             path: next.script,
             args: next.args,
             copyToLocal: false,
-            ...(next.text === undefined ? {} : { text: next.text }),
+            ...(next.text === undefined ? {} : { text: next.text, expectedHash: next.expectedHash }),
           } satisfies KosRunArgs)
         : this.client.dispatch(next.file.command, {
             coreId: this.coreId,

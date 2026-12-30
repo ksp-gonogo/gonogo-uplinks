@@ -11,6 +11,12 @@ import { isCpuGone } from "../dataSource/kosUplinkExecutor.js";
 import { isKosScriptError } from "../shared/KosScriptError.js";
 import { messageFor } from "./messages.js";
 
+/** Whether the mod refused to save over a CPU's copy because it is not the one last read. */
+function isCopyRefusal(e: unknown): boolean {
+  const reason = typeof e === "object" && e !== null ? Reflect.get(e, "reason") : undefined;
+  return reason === "kos.fileChanged" || reason === "kos.fileExists";
+}
+
 /** A CPU on the craft, as the editor can address it. Only a CPU with a name tag can be sent files or run on. */
 export interface VesselCpu {
   coreId: number;
@@ -157,15 +163,26 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
 
   /** Counts each change of the CPUs on the craft, so a listing asked of an earlier set is dropped. */
   const cpuSet = useRef(0);
+  /** The newest listing asked of each CPU, settled once its answer is in {@link known}. */
+  const listings = useRef(new Map<string, Promise<void>>());
+  /** What `copies` holds, for a command that waits on a listing before it reads a hash. */
+  const known = useRef<ReadonlyMap<string, KosFileHash[]>>(new Map());
 
-  const refresh = useCallback(async (tag: string) => {
+  const refresh = useCallback((tag: string) => {
     const asked = cpuSet.current;
-    try {
-      const files = await kosSource.fileHashes(tag, "1:");
-      if (asked === cpuSet.current) setCopies((m) => new Map(m).set(tag, files));
-    } catch {
-      // A CPU that cannot answer keeps what was last known of it.
-    }
+    const listing = kosSource.fileHashes(tag, "1:").then(
+      (files) => {
+        if (asked !== cpuSet.current) return;
+        const next = new Map(known.current).set(tag, files);
+        known.current = next;
+        setCopies(next);
+      },
+      () => {
+        // A CPU that cannot answer keeps what was last known of it.
+      },
+    );
+    listings.current.set(tag, listing);
+    return listing;
   }, []);
 
   /*
@@ -176,6 +193,8 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
   const tags = cpus.flatMap((c) => (c.tag ? [c.tag] : [])).join("\n");
   useEffect(() => {
     cpuSet.current++;
+    known.current = new Map();
+    listings.current = new Map();
     setCopies(new Map());
     for (const tag of tags ? tags.split("\n") : []) void refresh(tag);
   }, [cores, tags, refresh]);
@@ -285,11 +304,15 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
     setRuns((list) => [record, ...list.filter((r) => r.path !== path)].slice(0, 6));
     const settle = (patch: Partial<RunRecord>) => setRuns((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r)));
     try {
-      await kosSource.runText(tag, `1:/${path}`, text);
+      // The run waits behind a listing still on its way in any case, and that listing holds what the last run saved.
+      await listings.current.get(tag);
+      const copy = known.current.get(tag)?.find((f) => f.path === path)?.hash ?? null;
+      await kosSource.runText(tag, `1:/${path}`, text, copy);
       settle({ phase: "ended" });
     } catch (e) {
       // Whether a CPU that left the craft finished its script is not known, so its run is not shown as ended or stopped.
-      if (isCpuGone(e)) {
+      // A refused save ran nothing, so it is answered as a refused send is.
+      if (isCpuGone(e) || isCopyRefusal(e)) {
         setRuns((list) => list.filter((r) => r.id !== id));
         onError(e);
         return;

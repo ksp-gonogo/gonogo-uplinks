@@ -172,6 +172,50 @@ describe("Script Editor with a craft", () => {
     expect(cpus.drives.get(7)?.get("launch.ks")).toContain("RUNONCEPATH");
   });
 
+  it("leaves a copy changed on the craft since it was last read alone when Run is pressed, and says so in Send's words", async () => {
+    const { cpus, archive } = renderWithCraft();
+    cpus.driveOf(7).set("launch.ks", archive.disk.get("launch.ks")!);
+    cpus.registerScript("1:/launch.ks", () => ({ ended: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toBe("flight"));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    cpus.driveOf(7).set("launch.ks", "PRINT \"logged by the craft\".\n");
+
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+
+    expect(await screen.findByText("This file changed since it was opened. Open it again to see the newer text.")).toBeTruthy();
+    expect(cpus.driveOf(7).get("launch.ks")).toBe("PRINT \"logged by the craft\".\n");
+    expect(screen.queryByText(/(Run sent to|Stopped on|Ended on) flight/)).toBeNull();
+    await act(async () => {});
+  });
+
+  it("runs new text over the copy its own last run left, pressed again before the drive's listing is back", async () => {
+    const { cpus, archive } = renderWithCraft();
+    cpus.driveOf(7).set("launch.ks", "PRINT \"an older copy\".\n");
+    cpus.registerScript("1:/launch.ks", () => ({ ended: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toBe("flight"));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    cpus.latencyMs = 150;
+    const press = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+    };
+    await press();
+    await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 1").length).toBeGreaterThan(0));
+    const view = EditorView.findFromDOM(document.querySelector(".cm-content") as HTMLElement)!;
+    act(() => view.dispatch({ changes: { from: 0, insert: "// second\n" } }));
+
+    await press();
+
+    await waitFor(() => expect(cpus.invocations()).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 2").length).toBeGreaterThan(0));
+    expect(cpus.driveOf(7).get("launch.ks")).toBe(archive.disk.get("launch.ks"));
+    expect(archive.disk.get("launch.ks")).toContain("// second");
+    await act(async () => {});
+  });
+
   it("shows where a run stopped, opens the import at the line, and shows the text as it ran", async () => {
     const { cpus } = renderWithCraft();
     cpus.registerScript("1:/launch.ks", () => ({

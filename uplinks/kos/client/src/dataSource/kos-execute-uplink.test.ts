@@ -206,7 +206,7 @@ describe("kos.ts module: registerUplinkHandle('kos', ...) registration", () => {
     it("runText waits past the call timeout and sends no kos.cancel", async () => {
       const { transport, source, sent } = setUp();
       let settled = false;
-      const pending = source.runText("ascent", "1:/launch.ks", "PRINT 1.").finally(() => {
+      const pending = source.runText("ascent", "1:/launch.ks", "PRINT 1.", null).finally(() => {
         settled = true;
       });
       await waitFor(() => sent.some((c) => c.command === "kos.run"));

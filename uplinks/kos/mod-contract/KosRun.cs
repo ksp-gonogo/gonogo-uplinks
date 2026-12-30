@@ -66,11 +66,22 @@ public class KosRunArgs
     /// The script's text, carried with the command. When set, it is saved on
     /// the CPU's own drive at <see cref="Path"/>, which must then be a
     /// <c>1:</c> path, and that copy is run, so the run needs no link home when
-    /// it arrives. Refused with <c>kos.noRoom</c> when the drive cannot hold it.
-    /// Null runs whatever is at <see cref="Path"/> already.
+    /// it arrives. Refused with <c>kos.noRoom</c> when the drive cannot hold it,
+    /// and with <c>kos.fileChanged</c> or <c>kos.fileExists</c> when the file
+    /// there is not the one <see cref="ExpectedHash"/> names; nothing is saved
+    /// or run then. Null runs whatever is at <see cref="Path"/> already.
     /// </summary>
     [SitrepUnit(Units.Text)]
     public string? Text { get; set; }
+
+    /// <summary>
+    /// The <c>hash</c> the last read or listing of the file at
+    /// <see cref="Path"/> answered with, or null when there is none there,
+    /// which is then refused if a file already has that name. Read only with
+    /// <see cref="Text"/>.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public string? ExpectedHash { get; set; }
 }
 
 /// <summary>
