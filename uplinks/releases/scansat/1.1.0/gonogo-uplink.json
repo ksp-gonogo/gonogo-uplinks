@@ -1,0 +1,22 @@
+{
+  "id": "scansat",
+  "name": "SCANsat",
+  "description": "Integrates SCANsat's map data system into Gonogo. The Ground Track widget relies on scanning data from SCANsat to show any real map data.",
+  "widgets": [
+    "scanning"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "SCANsat",
+    "builtAgainst": "21.1"
+  },
+  "version": "1.1.0",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "8.0.0",
+  "contractMajor": 52,
+  "contractMinor": 29,
+  "bundleUrl": "scansat/scansat.client.js",
+  "integrity": "sha256-0967933840cac189aec8bf2951645d5d5d9612d2d74d361d9862026071b16878",
+  "sdkVersion": "1.1.0"
+}
