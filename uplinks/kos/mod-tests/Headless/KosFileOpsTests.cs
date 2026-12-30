@@ -197,6 +197,18 @@ namespace GonogoKosUplink.Tests.Headless
         }
 
         [Fact]
+        public void SaveForRun_WithTheHashOfAFileSinceRemoved_SavesTheText()
+        {
+            var disk = DiskWith(5000, "a.ks", "old");
+            var hash = HashOf("old");
+            disk.Delete(VolumePath.FromString("a.ks"));
+
+            Assert.Null(KosFileOps.SaveForRun(disk, VolumePath.FromString("a.ks"), "new", hash));
+
+            Assert.Equal("new", TextAt(disk, "a.ks"));
+        }
+
+        [Fact]
         public void SaveForRun_WithTheHashLastReadOrANewPath_SavesTheText()
         {
             var disk = DiskWith(5000, "a.ks", "old");

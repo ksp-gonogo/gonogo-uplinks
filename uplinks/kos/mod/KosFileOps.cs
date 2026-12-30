@@ -258,14 +258,15 @@ namespace Gonogo.KosUplink
 
         /// <summary>
         /// Saves the text a run carries at <paramref name="path"/>, under the
-        /// compare <see cref="Write"/> makes. Returns null once it is saved, or
-        /// the refusal, with the file there left as it was.
+        /// compare <see cref="Write"/> makes of a file that is there. Where
+        /// there is none the text is saved whatever hash it names. Returns null
+        /// once it is saved, or the refusal, with the file there left as it was.
         /// </summary>
         public static CommandResult? SaveForRun(Volume volume, VolumePath path, string text, string? expectedHash)
         {
             var refused = KosFileRules.BytesOf(text, out var bytes)
                 ?? Current(volume, path, out var existing)
-                ?? KosFileRules.CompareRefusal(expectedHash, existing == null ? null : KosFileRules.Hash(existing), mayCreate: true);
+                ?? (existing == null ? null : KosFileRules.CompareRefusal(expectedHash, KosFileRules.Hash(existing), mayCreate: true));
             if (refused != null)
             {
                 return refused;
