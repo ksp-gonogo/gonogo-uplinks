@@ -1,0 +1,22 @@
+{
+  "id": "principia",
+  "name": "Principia",
+  "description": "Makes Gonogo compatible with Principia's n-body physics. All planning widgets work with the integrated model where it's useful.",
+  "widgets": [
+    "libration-points"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "Principia",
+    "builtAgainst": "2026120901-Lindelöf"
+  },
+  "version": "1.1.0",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "8.0.0",
+  "contractMajor": 52,
+  "contractMinor": 29,
+  "bundleUrl": "principia/principia.client.js",
+  "integrity": "sha256-ac9cb1abc28b294d8ad1abadc98aea27cb75653b8a0f7884d83d84d76ce7b4bb",
+  "sdkVersion": "1.1.0"
+}
