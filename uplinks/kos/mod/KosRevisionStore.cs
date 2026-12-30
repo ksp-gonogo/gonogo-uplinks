@@ -170,15 +170,92 @@ namespace Gonogo.KosUplink
             Directory.Delete(from, true);
         }
 
+        /// <summary>
+        /// Brings the revisions kept under <paramref name="from"/> into
+        /// <paramref name="to"/>, for a store whose folder has moved. A file with
+        /// revisions in both gets the old ones after those it has, each with a
+        /// number of its own. A revision is deleted from <paramref name="from"/>
+        /// only once it is in <paramref name="to"/>, so one stopped part way loses
+        /// nothing and the next call finishes it. Anything that is not a whole
+        /// revision stays where it is.
+        /// </summary>
+        public static void CarryOver(string from, string to)
+        {
+            if (!Directory.Exists(from))
+            {
+                return;
+            }
+            if (!Directory.Exists(to))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                try
+                {
+                    Directory.Move(from, to);
+                    return;
+                }
+                catch (IOException)
+                {
+                    // A folder on another drive cannot be moved whole, so its files are copied below.
+                }
+            }
+            CarryFolder(from, to);
+        }
+
+        private static void CarryFolder(string from, string to)
+        {
+            foreach (var folder in Directory.GetDirectories(from))
+            {
+                CarryFolder(folder, Path.Combine(to, Path.GetFileName(folder)));
+            }
+            var there = new HashSet<string>(StringComparer.Ordinal);
+            if (Directory.Exists(to))
+            {
+                foreach (var rev in RevsIn(to))
+                {
+                    var revision = ReadMeta(to, rev);
+                    if (revision != null && File.Exists(TextFile(to, rev)))
+                    {
+                        there.Add(SaveOf(revision));
+                    }
+                }
+            }
+            foreach (var rev in RevsIn(from).OrderBy(r => r).ToList())
+            {
+                var revision = ReadMeta(from, rev);
+                if (revision == null || !File.Exists(TextFile(from, rev)))
+                {
+                    continue;
+                }
+                if (there.Add(SaveOf(revision)))
+                {
+                    Directory.CreateDirectory(to);
+                    var number = Math.Max(rev, NumbersIn(to, "*.meta").Concat(NumbersIn(to, "*.txt")).DefaultIfEmpty(0).Max() + 1);
+                    File.Copy(TextFile(from, rev), TextFile(to, number), false);
+                    File.Copy(MetaFile(from, rev), MetaFile(to, number), false);
+                }
+                File.Delete(TextFile(from, rev));
+                File.Delete(MetaFile(from, rev));
+            }
+            if (!Directory.EnumerateFileSystemEntries(from).Any())
+            {
+                Directory.Delete(from);
+            }
+        }
+
+        /// <summary>What tells one save of a file from another: its text and the moment it was made.</summary>
+        private static string SaveOf(KosRevision revision) => revision.Hash + "@" + revision.At.ToString(CultureInfo.InvariantCulture);
+
         private string FolderOf(string path) => Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));
 
         private static string TextFile(string folder, int rev) => Path.Combine(folder, rev.ToString(CultureInfo.InvariantCulture) + ".txt");
 
         private static string MetaFile(string folder, int rev) => Path.Combine(folder, rev.ToString(CultureInfo.InvariantCulture) + ".meta");
 
-        private static IEnumerable<int> RevsIn(string folder)
+        private static IEnumerable<int> RevsIn(string folder) => NumbersIn(folder, "*.meta");
+
+        private static IEnumerable<int> NumbersIn(string folder, string pattern)
         {
-            foreach (var file in Directory.GetFiles(folder, "*.meta"))
+            foreach (var file in Directory.GetFiles(folder, pattern))
             {
                 if (int.TryParse(Path.GetFileNameWithoutExtension(file), NumberStyles.None, CultureInfo.InvariantCulture, out var rev))
                 {

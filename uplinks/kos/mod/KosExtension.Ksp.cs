@@ -68,6 +68,7 @@ namespace Gonogo.KosUplink
         partial void RegisterKspBindings(IUplinkHost host)
         {
             _bindDispatcherAddon(Dispatcher);
+            CarryRevisionsOver();
 
             KosGuardResult guard;
             try
@@ -431,6 +432,29 @@ namespace Gonogo.KosUplink
 
         private KosArchiveService? _archive;
 
+        /*
+         * Beside the scripts, in Ships next to kOS's Script folder: every save
+         * shares the one Archive, so its history belongs to no save, and a mod
+         * folder is deleted when the mod is updated by hand. It is not inside
+         * Script, where kOS would list every revision as a script.
+         */
+        private static string RevisionsFolder =>
+            System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "Ships", "GonogoScriptRevisions");
+
+        /// <summary>Moves revisions kept in the mod's own folder to <see cref="RevisionsFolder"/>. What cannot be moved stays, and is tried again at the next start.</summary>
+        private static void CarryRevisionsOver()
+        {
+            var old = System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "GonogoKosUplink", "PluginData", "archive-revisions");
+            try
+            {
+                KosRevisionStore.CarryOver(old, RevisionsFolder);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[Gonogo.KosUplink] could not move the saved script versions from " + old + " to " + RevisionsFolder + ": " + ex);
+            }
+        }
+
         /// <summary>
         /// The Archive service, made on first use: kOS sets the Archive's folder
         /// when it starts, which may be after this Uplink registers. Main thread.
@@ -438,7 +462,7 @@ namespace Gonogo.KosUplink
         private KosArchiveService Archive => _archive ??= new KosArchiveService(
             new kOS.Safe.Persistence.Archive(SafeHouse.ArchiveFolder),
             SafeHouse.ArchiveFolder,
-            new KosRevisionStore(System.IO.Path.Combine(KSPUtil.ApplicationRootPath, "GameData", "GonogoKosUplink", "PluginData", "archive-revisions")),
+            new KosRevisionStore(RevisionsFolder),
             () => HighLogic.LoadedSceneIsGame ? Planetarium.GetUniversalTime() : (double?)null,
             () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
