@@ -1,0 +1,20 @@
+{
+  "id": "testflight",
+  "name": "TestFlight",
+  "description": "Adds the ability for Gonogo to display TestFlight reliability in the Vessel Catalog.",
+  "widgets": [],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "TestFlight",
+    "builtAgainst": "2.12.1.0"
+  },
+  "version": "1.1.0",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "8.0.0",
+  "contractMajor": 52,
+  "contractMinor": 29,
+  "bundleUrl": "testflight/testflight.client.js",
+  "integrity": "sha256-15985456dff5a387b59bb298dbd987681a2b1625aba5d99b7529209079b0c88e",
+  "sdkVersion": "1.1.0"
+}
