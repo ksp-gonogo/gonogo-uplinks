@@ -189,7 +189,7 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   /* The file kOS last failed to check, and why. */
   const [unchecked, setUnchecked] = useState<{ path: string; why: string }>();
   const [docs, setDocs] = useState<Map<string, KosSharedDoc>>(new Map());
-  const [notice, setNotice] = useState<{ tone: "info" | "warn"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "info" | "warn"; text: string; path?: string } | null>(null);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
   const [draftName, setDraftName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -198,7 +198,12 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const shellRef = useRef<HTMLDivElement>(null);
   const narrow = useNarrow(shellRef);
   const presence = usePresenceByPath(client);
-  const vessel = useVessel(archive, name, (e) => setNotice({ tone: "warn", text: messageFor(e) }));
+  const vessel = useVessel(
+    archive,
+    name,
+    (e, path) => setNotice({ tone: "warn", text: messageFor(e), path }),
+    (path) => setNotice((shown) => (shown?.path === path ? null : shown)),
+  );
   const [runAnchor, setRunAnchor] = useState<HTMLElement | null>(null);
   const [asRun, setAsRun] = useState<{ path: string; rev: number; text: string; line: number } | null>(null);
   const docsRef = useRef(docs);
@@ -365,7 +370,7 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
         return { text: activeDoc.state.doc.toString(), rev: activeDoc.rev };
       });
     } catch (e) {
-      setNotice({ tone: "warn", text: messageFor(e) });
+      setNotice({ tone: "warn", text: messageFor(e), path: active });
     }
   };
 

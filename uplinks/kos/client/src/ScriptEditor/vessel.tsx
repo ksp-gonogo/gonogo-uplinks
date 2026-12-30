@@ -148,7 +148,13 @@ function useTicking(active: boolean): number {
  * The craft side of the editor: what each CPU holds, the sends and removes on
  * their way across the delay, and the runs.
  */
-export function useVessel(archive: KosArchiveClient | undefined, name: string, onError: (e: unknown) => void) {
+export function useVessel(
+  archive: KosArchiveClient | undefined,
+  name: string,
+  onError: (e: unknown, path: string) => void,
+  /** A send, run or take of the file went through, so what an earlier one was refused for no longer holds. */
+  onDone: (path: string) => void,
+) {
   const cpus = useVesselCpus();
   const oneWay = useOneWaySeconds();
   const [copies, setCopies] = useState<Map<string, KosFileHash[]>>(new Map());
@@ -239,8 +245,9 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
     setPending((list) => [...list, { id, kind, path, tag, arriveAt: Date.now() + delayMs }]);
     try {
       await work();
+      onDone(path);
     } catch (e) {
-      onError(e);
+      onError(e, path);
     } finally {
       setPending((list) => list.filter((p) => p.id !== id));
       await refresh(tag);
@@ -269,8 +276,9 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
     try {
       const copy = await kosSource.readFile(tag, "1:", entry.path);
       await archive.write(entry.path, copy.text, entry.hash, name);
+      onDone(entry.path);
     } catch (e) {
-      onError(e);
+      onError(e, entry.path);
     }
   };
 
@@ -308,13 +316,14 @@ export function useVessel(archive: KosArchiveClient | undefined, name: string, o
       await listings.current.get(tag);
       const copy = known.current.get(tag)?.find((f) => f.path === path)?.hash ?? null;
       await kosSource.runText(tag, `1:/${path}`, text, copy);
+      onDone(path);
       settle({ phase: "ended" });
     } catch (e) {
       // Whether a CPU that left the craft finished its script is not known, so its run is not shown as ended or stopped.
       // A refused save ran nothing, so it is answered as a refused send is.
       if (isCpuGone(e) || isCopyRefusal(e)) {
         setRuns((list) => list.filter((r) => r.id !== id));
-        onError(e);
+        onError(e, path);
         return;
       }
       settle({
