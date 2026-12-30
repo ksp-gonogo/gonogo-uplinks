@@ -1,0 +1,24 @@
+{
+  "id": "kos",
+  "name": "kOS",
+  "description": "Integrates kOS terminals into the dashboard.",
+  "widgets": [
+    "kos-script-editor",
+    "kos-script-runner",
+    "kos-terminal"
+  ],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "kOS",
+    "builtAgainst": "1.6.0.1"
+  },
+  "version": "1.1.0",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "8.0.0",
+  "contractMajor": 52,
+  "contractMinor": 29,
+  "bundleUrl": "kos/kos.client.js",
+  "integrity": "sha256-7ca2502be38b00f56d6a0e5758d39d3f6a605ab4f4b5aa43d94c9020de758a1b",
+  "sdkVersion": "1.1.0"
+}
