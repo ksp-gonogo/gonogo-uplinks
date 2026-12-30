@@ -42,7 +42,7 @@ public class KerbcastTrackingNetworkTests
     public KerbcastTrackingNetworkTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
-        _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => _active, supportsNetworks: () => true);
+        _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => _active, supportsNetworks: () => true, homeStation: _ => Ksc);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(RelayPid, RelayId);
         _kc.Cameras.Learn(OtherPid, OtherId);
@@ -130,7 +130,7 @@ public class KerbcastTrackingNetworkTests
     }
 
     [Fact]
-    public void AnUncrewedRelayIsCommandedByHomeAndACrewedCraftByItself()
+    public void ACraftIsCommandedByHomeCrewedOrNot()
     {
         AddNetwork();
         Publish(100.0, 0.0);
@@ -138,7 +138,7 @@ public class KerbcastTrackingNetworkTests
 
         _board.Add(RelayScope, ProbeId, CraftKnowledgeState.Heard, 99.0);
         Publish(101.0, 1.0);
-        Assert.Contains((RelayScope, RelayScope, RelayScope), _sites.Bound);
+        Assert.DoesNotContain((RelayScope, RelayScope, RelayScope), _sites.Bound);
     }
 
     [Fact]
@@ -424,15 +424,18 @@ public class KerbcastTrackingNetworkTests
     }
 
     [Fact]
-    public void ARelayWhosePathHomeIsLostShowsNothing()
+    public void ARelayWhosePathHomeIsLostShowsTheCraftUntilTheLossReachesHome()
     {
         RelayNetwork();
         Publish(100.0, 0.0, SlowLight);
-        Assert.NotNull(RelayRecord());
+        _sites.Delivered[RelayScope] = 96.0;
+        Publish(101.0, 1.0, SlowLight);
 
-        // The frontier holds still while no path reaches the relay.
-        Publish(103.0, 3.0, SlowLight);
+        // The frontier holds still from here: the path was lost at 101 and is 5 seconds long.
+        Publish(105.0, 5.0, SlowLight);
+        Assert.Equal(98.0, RelayRecord()!.ValidFromUt);
 
+        Publish(107.0, 7.0, SlowLight);
         Assert.Null(RelayRecord());
     }
 

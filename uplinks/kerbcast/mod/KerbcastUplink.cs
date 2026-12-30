@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using GonogoKerbcastUplink;
@@ -230,7 +231,46 @@ namespace Gonogo.KerbcastUplink
                 crewAboard: ReadCrewAboard,
                 onShow: onShow,
                 inContact: ReadInContact,
-                onRecordEnds: onRecordEnds);
+                onRecordEnds: onRecordEnds,
+                groundNodes: ReadGroundNodes);
+
+        private const float GroundNodesSeconds = 5f;
+        private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
+        private static float _groundNodesRead = float.NegativeInfinity;
+
+        /* A search of the whole scene, so its answer is kept a few seconds; an empty one is not, since the stations of a scene still loading appear a moment later. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IReadOnlyList<GroundNode> ReadGroundNodes()
+        {
+            var now = UnityEngine.Time.realtimeSinceStartup;
+            if (_groundNodes.Count > 0 && now - _groundNodesRead < GroundNodesSeconds)
+            {
+                return _groundNodes;
+            }
+            _groundNodesRead = now;
+            var nodes = new List<GroundNode>();
+            foreach (var home in UnityEngine.Object.FindObjectsOfType<CommNet.CommNetHome>())
+            {
+                if (home == null || string.IsNullOrEmpty(home.nodeName)
+                    || !(HomeBody?.GetValue(home) is CelestialBody body)
+                    || !(HomeLatitude?.GetValue(home) is double latitude)
+                    || !(HomeLongitude?.GetValue(home) is double longitude))
+                {
+                    continue;
+                }
+                nodes.Add(new GroundNode(home.nodeName, body.flightGlobalsIndex, latitude, longitude));
+            }
+            _groundNodes = nodes;
+            return nodes;
+        }
+
+        private static readonly FieldInfo? HomeBody = HomeField("body");
+        private static readonly FieldInfo? HomeLatitude = HomeField("lat");
+        private static readonly FieldInfo? HomeLongitude = HomeField("lon");
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static FieldInfo? HomeField(string name) =>
+            typeof(CommNet.CommNetHome).GetField(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
 
         /* With no comms network a vessel has no connection to ask, and everything it sends arrives. */
         [MethodImpl(MethodImplOptions.NoInlining)]

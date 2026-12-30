@@ -78,6 +78,7 @@ import {
   useGroundCameraClock,
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
+import { comesFromHome, delayToHome, releaseBySite } from "./networkRelease.js";
 import {
   NO_DECODER_LABEL,
   NO_RECORD_LABEL_AFTER_SECONDS,
@@ -499,6 +500,12 @@ function CameraFeedBody({
   // A command camera stands on the ground, so its link is the one from the
   // command centre this screen views from to where it stands, never the
   // craft's: a craft blackout must not darken it.
+  const roster = useLatestValue<TopicPayload<"commandCentre.roster">>(
+    "commandCentre.roster",
+  );
+  const separation = useLatestValue<TopicPayload<"commandCentre.separation">>(
+    "commandCentre.separation",
+  );
   const {
     connected: commConnected,
     signalStrength,
@@ -510,12 +517,8 @@ function CameraFeedBody({
       signalStrength: vesselComms?.signalStrength,
       oneWay: craftDelay,
     },
-    useLatestValue<TopicPayload<"commandCentre.roster">>(
-      "commandCentre.roster",
-    ),
-    useLatestValue<TopicPayload<"commandCentre.separation">>(
-      "commandCentre.separation",
-    ),
+    roster,
+    separation,
     useObservedVantage(),
   );
   const isGroundCamera = activeCamera?.kind === CameraKind.Command;
@@ -523,6 +526,13 @@ function CameraFeedBody({
     useViewClockOptional(),
     signalDelay === undefined ? undefined : (signalDelay?.magnitude ?? null),
     isGroundCamera,
+    ds && activeCamera && signalDelay && comesFromHome(activeCamera)
+      ? (nowUt) =>
+          releaseBySite(ds.frameSites(activeCamera.flightId), nowUt, (siteKey) => {
+            const toHome = delayToHome(siteKey, roster, separation);
+            return toHome === null ? null : toHome + signalDelay.magnitude;
+          })
+      : undefined,
   );
   const craftKnowledge = observedValue(
     useTelemetry("kerbcast.craftKnowledge"),

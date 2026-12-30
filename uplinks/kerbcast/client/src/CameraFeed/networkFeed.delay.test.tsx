@@ -1,0 +1,192 @@
+import { CameraKind } from "@ksp-gonogo/kerbcast";
+import {
+  type ClockFormulaSnapshot,
+  computeConfirmedEdgeUt,
+  value,
+} from "@ksp-gonogo/sitrep-sdk";
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { type CameraLink, resolveCameraLink } from "./cameraLink.js";
+import { type SiteRun, SiteRuns } from "../siteRuns.js";
+import { useGroundCameraClock } from "./groundFeedClock.js";
+import { delayToHome, releaseBySite } from "./networkRelease.js";
+
+const HOME = "ground:KSC";
+const FAR = "ground:Duna Base";
+const MEMBER = "vessel:22222222-2222-2222-2222-222222222222";
+
+const CRAFT: CameraLink = {
+  connected: true,
+  signalStrength: value("ratio", 1),
+  oneWay: value("s", 1),
+};
+
+const roster = [
+  { id: HOME, isHome: true },
+  { id: FAR, isHome: false },
+  { id: MEMBER, isHome: false },
+] as never;
+
+const separation = {
+  pairs: [
+    { from: HOME, to: MEMBER, oneWaySeconds: value("s", 60) },
+    { from: MEMBER, to: HOME, oneWaySeconds: value("s", 60) },
+    { from: FAR, to: MEMBER, oneWaySeconds: value("s", 300) },
+    { from: HOME, to: FAR, oneWaySeconds: value("s", 240) },
+    { from: FAR, to: HOME, oneWaySeconds: value("s", 240) },
+  ],
+} as never;
+
+const FAR_DELAY = 240;
+
+/* Kerbcast names a craft's site by its persistentId, never by the roster's guid. */
+const network = (stationId: string) =>
+  ({
+    kind: CameraKind.Command,
+    flightId: 0xffff0003,
+    commandCentre: { stationId, network: { state: "ok", vantages: [] } },
+  }) as never;
+const onAirFromMember = network("ground:vessel:202");
+
+const oneWayFrom = (centre: string, camera = onAirFromMember) =>
+  resolveCameraLink(camera, CRAFT, roster, separation, centre).oneWay?.magnitude;
+
+describe("a camera network's picture given by a craft", () => {
+  it("is not held at home, which the picture already reaches at its age", () => {
+    expect(oneWayFrom(HOME)).toBe(0);
+  });
+
+  it("is held at another centre for the way from home to it", () => {
+    expect(oneWayFrom(FAR)).toBe(FAR_DELAY);
+    expect(oneWayFrom(MEMBER)).toBe(60);
+  });
+
+  it("is held the same whichever member is on air, so a cut never stops it", () => {
+    expect(oneWayFrom(FAR, network("ground:KSC"))).toBe(FAR_DELAY);
+    expect(oneWayFrom(FAR, network("ground:Duna Base"))).toBe(FAR_DELAY);
+  });
+
+  it("claims nothing while nothing says which centre is home", () => {
+    const link = resolveCameraLink(onAirFromMember, CRAFT, [{ id: FAR, isHome: false }] as never, separation, FAR);
+
+    expect(link.oneWay).toBeUndefined();
+  });
+
+  it("is out of reach of a centre no path joins to home", () => {
+    const link = resolveCameraLink(onAirFromMember, CRAFT, roster, { pairs: [] } as never, FAR);
+
+    expect(link.connected).toBe(false);
+    expect(link.oneWay).toBeNull();
+  });
+});
+
+describe("a pilot's own camera, on a craft that is a member of a network", () => {
+  it("keeps the link of the craft they are aboard and no clock of its own", () => {
+    const aboard: CameraLink = { ...CRAFT, oneWay: value("s", 0) };
+    const own = { kind: CameraKind.Part, flightId: 42 } as never;
+
+    expect(resolveCameraLink(own, aboard, roster, separation, MEMBER)).toBe(aboard);
+    const { result } = renderHook(() => useGroundCameraClock(viewAt(() => 1000), 0, false));
+    expect(result.current).toBeUndefined();
+  });
+});
+
+const viewAt = (now: () => number) => ({
+  confirmedEdgeUt: now,
+  utNowEstimate: now,
+  onFrame: () => () => {},
+  snapshot: (): ClockFormulaSnapshot => ({
+    epoch: 1,
+    anchorWall: now(),
+    anchorUt: now(),
+    maxSampleUt: now(),
+    delaySeconds: 0,
+    warpRate: 1,
+    slackSeconds: 0,
+  }),
+});
+
+describe("a camera network cutting between members", () => {
+  const CUT = 1000;
+  const mount = (runs: SiteRun[]) => {
+    const clock = { now: CUT };
+    const { result } = renderHook(() =>
+      useGroundCameraClock(viewAt(() => clock.now), 0, true, (nowUt) =>
+        releaseBySite(runs, nowUt, (key) => delayToHome(key, roster, separation)),
+      ),
+    );
+    return (now: number) => {
+      clock.now = now;
+      const edge = result.current?.confirmedEdgeUt() ?? Number.NaN;
+      /* The delay worker follows the copied clock, so it must let out the same frames. */
+      expect(
+        computeConfirmedEdgeUt(result.current?.snapshot() as ClockFormulaSnapshot, now),
+      ).toBeCloseTo(edge, 6);
+      return edge;
+    };
+  };
+
+  it("lets the far station's frames arrive at their own delay before the near one's are shown", () => {
+    const edgeAt = mount([
+      { fromUt: 0, siteKey: "Duna Base" },
+      { fromUt: CUT, siteKey: "KSC" },
+    ]);
+
+    expect(edgeAt(CUT + 10)).toBe(CUT + 10 - FAR_DELAY);
+    expect(edgeAt(CUT + FAR_DELAY - 1)).toBe(CUT - 1);
+    expect(edgeAt(CUT + FAR_DELAY)).toBe(CUT + FAR_DELAY);
+  });
+
+  it("never shows the far station's first frame before its own delay", () => {
+    const edgeAt = mount([
+      { fromUt: 0, siteKey: "KSC" },
+      { fromUt: CUT, siteKey: "Duna Base" },
+    ]);
+
+    expect(edgeAt(CUT - 1)).toBe(CUT - 1);
+    expect(edgeAt(CUT + 10)).toBeLessThan(CUT);
+    expect(edgeAt(CUT + FAR_DELAY - 1)).toBeLessThan(CUT);
+    expect(edgeAt(CUT + FAR_DELAY + 1)).toBe(CUT + 1);
+  });
+
+  it("goes straight on from one craft to another, each drawn at its own age", () => {
+    const edgeAt = mount([
+      { fromUt: 0, siteKey: "vessel:202" },
+      { fromUt: CUT, siteKey: "vessel:303" },
+    ]);
+
+    expect(edgeAt(CUT)).toBe(CUT);
+    expect(edgeAt(CUT + 0.04)).toBeCloseTo(CUT + 0.04);
+  });
+
+  it("passes over a station no path reaches once another member is on air", () => {
+    expect(
+      releaseBySite(
+        [
+          { fromUt: 0, siteKey: "Island" },
+          { fromUt: CUT, siteKey: "KSC" },
+        ],
+        CUT + 1,
+        (key) => (key === "Island" ? null : 0),
+      ),
+    ).toEqual({ delaySeconds: 0, notAfterUt: undefined });
+  });
+});
+
+describe("where a camera's frames were seen from", () => {
+  it("is kept as one run per site, and forgotten when the capture starts again", () => {
+    const sites = new SiteRuns();
+    sites.note(7, 10, 1, "KSC");
+    sites.note(7, 11, 1, "KSC");
+    sites.note(7, 12, 1, null);
+    sites.note(7, 13, 1, "vessel:202");
+    expect(sites.of(7)).toEqual([
+      { fromUt: 10, siteKey: "KSC" },
+      { fromUt: 13, siteKey: "vessel:202" },
+    ]);
+
+    sites.note(7, 5, 2, "KSC");
+    expect(sites.of(7)).toEqual([{ fromUt: 5, siteKey: "KSC" }]);
+    expect(sites.of(8)).toEqual([]);
+  });
+});

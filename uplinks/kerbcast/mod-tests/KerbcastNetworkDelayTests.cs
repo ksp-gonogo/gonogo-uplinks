@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Gonogo.KerbcastUplink;
+using Kerbcast.Api;
+using Kerbcast.Api.Testing;
+using Sitrep.Contract;
+using CraftPlace = Gonogo.KerbcastUplink.CraftPlace;
+using Xunit;
+
+namespace GonogoKerbcastUplink.Tests;
+
+/// <summary>
+/// How old a camera network's picture is when a craft gives it, with a lens
+/// site provider that ages each scope by the path from its commanding centre
+/// as Gonogo's own does.
+/// </summary>
+public class KerbcastNetworkDelayTests
+{
+    private const string Ksc = "ground:KSC";
+    private const double Light = 299792458.0;
+    private const double PathSeconds = 60.0;
+    private const uint Network = 7;
+    private const uint ProbePid = 101;
+    private const uint MemberPid = 202;
+    private const uint CandidatePid = 303;
+    private static readonly Guid ProbeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid MemberId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid CandidateId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly string MemberScope = "vessel:" + MemberId;
+    private static readonly string CandidateScope = "vessel:" + CandidateId;
+
+    private readonly RecordingKerbcast _kc = new RecordingKerbcast();
+    private readonly PathSites _sites = new PathSites();
+    private readonly Board _board = new Board();
+    private readonly CraftLabels _labels = new CraftLabels();
+    private readonly CraftPlaces _places = new CraftPlaces();
+    private readonly Claimant _home = new Claimant();
+    private readonly KerbcastAuthority _authority;
+    private readonly KerbcastWorldModel _model;
+
+    public KerbcastNetworkDelayTests()
+    {
+        _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
+        _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
+            homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }));
+        _kc.Cameras.Learn(ProbePid, ProbeId);
+        _kc.Cameras.Learn(MemberPid, MemberId);
+        _kc.Cameras.Learn(CandidatePid, CandidateId);
+        _sites.Stations["KSC"] = Ksc;
+        _board.Hear(Ksc, ProbeId, PathSeconds);
+        _board.Hear(Ksc, CandidateId, PathSeconds);
+        _kc.Command.AddFeed(new CommandFeed { FlightId = Network, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true });
+        _kc.Command.SetLineOfSight(new LineOfSightResult(true, true, null, false, 2000.0, false));
+        Members(MemberPid);
+    }
+
+    private void Members(params uint[] craft) => _kc.Command.SetNetworkStatus(Network, new[]
+    {
+        new NetworkVantageStatus { SiteKey = "KSC", SiteKind = SiteKind.Station, Active = true, State = "ok" },
+    }.Concat(craft.Select(pid => new NetworkVantageStatus { SiteKey = "vessel:" + pid, SiteKind = SiteKind.Vessel, VantagePersistentId = pid, State = "ok" })));
+
+    private void MemberIsCrewed() => _board.Hear(MemberScope, ProbeId, 0.0);
+
+    /* One tick a second, as the courier and the capture run at 1x. */
+    private void Fly(double from, double to)
+    {
+        for (var ut = from; ut <= to; ut += 1.0)
+        {
+            _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
+            _sites.Advance(ut);
+            _authority.Tick(ut, Light);
+            _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut, ut, Light);
+        }
+    }
+
+    private PublishedRecord? Shown(string scope) => _kc.Command.Published.Last().Find(scope, ProbePid);
+
+    [Fact]
+    public void AnUncrewedMemberShowsTheCraftOneDelayOld()
+    {
+        Fly(1000.0, 1200.0);
+
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1137.0, 1200.0 - PathSeconds);
+    }
+
+    [Fact]
+    public void ACrewedMemberShowsTheCraftOneDelayOld()
+    {
+        MemberIsCrewed();
+
+        Fly(1000.0, 1200.0);
+
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1137.0, 1200.0 - PathSeconds);
+    }
+
+    [Fact]
+    public void APictureAlreadyOnItsWayStillArrivesAfterTheMembersPathIsLost()
+    {
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+
+        Fly(1201.0, 1230.0);
+
+        Assert.NotNull(Shown(MemberScope));
+    }
+
+    [Fact]
+    public void ACraftAddedAsAMemberShowsAtOnce()
+    {
+        Fly(1000.0, 1200.0);
+        Members(MemberPid, CandidatePid);
+
+        Fly(1201.0, 1204.0);
+
+        Assert.NotNull(Shown(CandidateScope));
+    }
+
+    [Fact]
+    public void ANetworkOfRelaysAloneIsAgedForHomeWhateverHomesStationIsNamed()
+    {
+        _sites.Stations.Clear();
+        _sites.Stations["Mission Control"] = Ksc;
+
+        Fly(1000.0, 1200.0);
+
+        Assert.NotNull(Shown(MemberScope));
+    }
+
+    [Fact]
+    public void NoCraftIsShownWhileTheGameCannotSayWhichStationIsHome()
+    {
+        _home.Answer = HomeCommand.NotIdentified;
+        MemberIsCrewed();
+
+        Fly(1000.0, 1200.0);
+
+        Assert.Null(Shown(MemberScope));
+    }
+
+    [Fact]
+    public void AMomentWithNoAnswerForHomeDoesNotTakeThePictureAway()
+    {
+        Fly(1000.0, 1200.0);
+        _home.Answer = HomeCommand.NotIdentified;
+
+        Fly(1201.0, 1210.0);
+
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1146.0, 1150.0);
+    }
+
+    [Fact]
+    public void ThePilotsOwnCameraIsLiveWhileTheirCraftIsAMemberOfTheNetwork()
+    {
+        MemberIsCrewed();
+        var shown = new KerbcastShownTime();
+        var own = new CameraView { FlightId = 70, Kind = CameraKind.Part, VesselId = MemberId, VesselPersistentId = MemberPid, PartFlightId = 700, HasViewers = true };
+        _kc.Cameras.Add(own);
+
+        Fly(1000.0, 1200.0);
+        shown.Tick(_kc, _authority.Tenure, new[] { MemberId }, _ => 1200.0, 1200.0, 1.0, 200.0);
+
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1136.0, 1140.0);
+        var told = _kc.Command.ShownTimes[own.FlightId];
+        Assert.True(told == null || told.ShownUt >= 1200.0 - 0.1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALossReachesHomeOneDelayLaterAndTheLastPictureSentIsTheLastShown(bool crewed)
+    {
+        if (crewed)
+        {
+            MemberIsCrewed();
+        }
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+
+        Fly(1201.0, 1200.0 + PathSeconds - 1.0);
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1196.0, 1200.0);
+
+        Fly(1200.0 + PathSeconds, 1200.0 + PathSeconds + 2.0);
+        Assert.Null(Shown(MemberScope));
+    }
+
+    [Fact]
+    public void APathThatReturnsShowsNothingUntilTheFirstPictureSentOverItArrives()
+    {
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+        Fly(1201.0, 1400.0);
+        _sites.Lost = false;
+
+        Fly(1401.0, 1450.0);
+        Assert.Null(Shown(MemberScope));
+
+        Fly(1451.0, 1462.0);
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1398.0, 1402.0);
+    }
+
+    [Fact]
+    public void AGroundMemberIsNotAgedByTheMod()
+    {
+        Fly(1000.0, 1200.0);
+
+        Assert.Contains((Ksc, Ksc), _sites.Bindings);
+    }
+
+    [Fact]
+    public void DebrisIsNotBoundAsAPossibleMember()
+    {
+        _labels.Learn(CandidatePid, new CraftLabel("Stage", "Debris"));
+
+        Fly(1000.0, 1010.0);
+
+        Assert.DoesNotContain(_sites.Bindings, b => b.Scope == CandidateScope);
+        Assert.Contains((MemberScope, Ksc), _sites.Bindings);
+    }
+
+    /* Names the first station it is offered, as the elected claimant names one core minted. */
+    private sealed class Claimant : IHomeCommandProvider
+    {
+        public HomeCommand? Answer;
+
+        public string ProviderId => "claimant";
+
+        public HomeCommand Identify(IReadOnlyList<ICommandCentre> activeCentres) => Answer ?? HomeCommand.Identified(activeCentres[0].Id);
+    }
+
+    private sealed class PathSites : ILensSites
+    {
+        private readonly Dictionary<string, (string Commander, double SeenUt)> _bound = new();
+        private readonly Dictionary<string, double> _delivered = new();
+
+        public readonly Dictionary<string, string> Stations = new();
+        public bool Lost;
+
+        public IEnumerable<(string Scope, string Commander)> Bindings => _bound.Select(b => (b.Key, b.Value.Commander));
+
+        public string ProviderId => "path-sites";
+
+        public string? GroundStationNamed(string nodeName) => Stations.TryGetValue(nodeName, out var id) ? id : null;
+
+        public string? GroundStationNear(int bodyIndex, double latitude, double longitude) => null;
+
+        public void Bind(string scope, string site, string commandingCentre) => _bound[scope] = (commandingCentre, double.NaN);
+
+        public void Unbind(string scope, string site) => _bound.Remove(scope);
+
+        public double? KnowledgeUt(string scope) => _delivered.TryGetValue(scope, out var ut) ? ut : null;
+
+        /* Nothing sent before the first tick that saw the path counts as reached. */
+        public void Advance(double nowUt)
+        {
+            foreach (var scope in _bound.Keys.ToList())
+            {
+                var (commander, seen) = _bound[scope];
+                var path = commander == scope ? 0.0 : PathSeconds;
+                if (path > 0.0 && Lost)
+                {
+                    _bound[scope] = (commander, double.NaN);
+                    continue;
+                }
+                if (double.IsNaN(seen))
+                {
+                    seen = nowUt;
+                    _bound[scope] = (commander, seen);
+                }
+                if (nowUt - path >= seen)
+                {
+                    _delivered[scope] = Math.Max(nowUt - path, _delivered.TryGetValue(scope, out var had) ? had : double.NegativeInfinity);
+                }
+            }
+        }
+    }
+
+    /* A centre that hears a craft knows it as it was one path before the instant read. */
+    private sealed class Board : IBulkCraftKnowledge
+    {
+        private readonly Dictionary<string, List<(Guid Craft, double PathSeconds)>> _heard = new();
+
+        public string ProviderId => "board";
+
+        public long Version => 1;
+
+        public void Hear(string centre, Guid craft, double pathSeconds)
+        {
+            if (!_heard.TryGetValue(centre, out var list))
+            {
+                _heard[centre] = list = new List<(Guid, double)>();
+            }
+            list.Add((craft, pathSeconds));
+        }
+
+        public int ReadCentre(string centreId, double ut, CraftKnowledgeSample[] buffer, out long version)
+        {
+            version = Version;
+            if (!_heard.TryGetValue(centreId, out var list))
+            {
+                return 0;
+            }
+            for (var i = 0; i < list.Count; i++)
+            {
+                buffer[i] = new CraftKnowledgeSample(list[i].Craft.ToString(), CraftKnowledgeState.Heard, null, ut - list[i].PathSeconds, 0.0, false, null);
+            }
+            return list.Count;
+        }
+
+        public CraftKnowledgeReading KnowledgeAt(string centreId, string vesselId, double ut) => CraftKnowledgeReading.Unknown;
+    }
+}

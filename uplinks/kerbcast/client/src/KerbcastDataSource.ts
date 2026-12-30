@@ -1,5 +1,6 @@
 import { isCameraDestroyed } from "@ksp-gonogo/kerbcast-react";
 import { DrawnRuns, type FrameInstant } from "./drawnRuns.js";
+import { type SiteRun, SiteRuns } from "./siteRuns.js";
 import {
   BrowserKerbcastTransport,
   CameraKind,
@@ -505,6 +506,7 @@ export class KerbcastDataSource {
   private readonly stampListeners = new Map<number, Set<(stamp: FrameStamp) => void>>();
   private readonly stampFeeds = new Map<number, FrameStampFeed>();
   private readonly drawnRuns = new DrawnRuns();
+  private readonly siteRuns = new SiteRuns();
   /* The camera each track was last said to carry, so a camera put on a track is told from one still on it. */
   private readonly carriedByMid = new Map<string, number>();
   private readonly heldPresent = new HeldPresent();
@@ -640,6 +642,14 @@ export class KerbcastDataSource {
    */
   frameInstant(flightId: number, rtpTimestamp: number): FrameInstant | null {
     return this.drawnRuns.instant(flightId, rtpTimestamp);
+  }
+
+  /**
+   * Where the frames of command camera `flightId` were seen from, by the game
+   * time they show, oldest first. Empty when no stamp has named a site.
+   */
+  frameSites(flightId: number): readonly SiteRun[] {
+    return this.siteRuns.of(flightId);
   }
 
   /** Whether this connection has offered to stamp its frames. */
@@ -1523,6 +1533,7 @@ export class KerbcastDataSource {
         rtpTimestamp: number;
         captureUt: number;
         captureEpoch: number;
+        command?: { siteKey?: string | null } | null;
       } & FrameStampHistoryFields;
       /* The frames already held show this instant, so they play on until the record has a picture. */
       this.drawnRuns.heard(stamp.flightId);
@@ -1532,6 +1543,7 @@ export class KerbcastDataSource {
       /* A withheld frame carries the present, not the instant shown; the frames either side date it. */
       if (!stampDatesFrame(stamp)) return;
       this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, stamp.captureEpoch);
+      this.siteRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.siteKey);
       for (const listener of this.stampListeners.get(stamp.flightId) ?? []) {
         listener({
           rtpTimestamp: stamp.rtpTimestamp,
@@ -1549,6 +1561,7 @@ export class KerbcastDataSource {
       this.renegotiateOffered = hello?.renegotiate === true;
       /* A new connection may be to a new game, whose stamps say all of this again, on RTP timestamps of its own. */
       this.drawnRuns.clear();
+      this.siteRuns.clear();
       this.carriedByMid.clear();
       this.forgetStampedRun();
       return;
@@ -1646,6 +1659,7 @@ export class KerbcastDataSource {
       this.renegotiateOffered = false;
       this.stampFeeds.clear();
       this.drawnRuns.clear();
+      this.siteRuns.clear();
       this.carriedByMid.clear();
       this.forgetStampedRun();
     }

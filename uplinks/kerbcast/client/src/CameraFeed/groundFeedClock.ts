@@ -4,6 +4,7 @@ import type {
 } from "@ksp-gonogo/sitrep-sdk";
 import type { SnapshottableDelayClock } from "@ksp-gonogo/sitrep-sdk/media";
 import { createContext, useContext, useMemo, useRef } from "react";
+import type { FrameRelease } from "./networkRelease.js";
 
 const COLD: ClockFormulaSnapshot = {
   epoch: 0,
@@ -44,17 +45,28 @@ export function useGroundFeedClock(): SnapshottableDelayClock | undefined {
  * A `null` delay (no route to the camera's centre) holds every frame, so the
  * picture is never shown live over a link that does not exist. An `undefined`
  * delay (the roster has not arrived) leaves the shared clock in charge.
+ *
+ * `releaseAt` replaces the one delay for a picture whose site changes: given
+ * the game's present, it says at what delay, and up to which instant, frames
+ * may be released. Where it answers `undefined` the one delay stands.
  */
 export function useGroundCameraClock(
   view: ViewClockLike | undefined,
   oneWaySeconds: number | null | undefined,
   isGroundCamera: boolean,
+  releaseAt?: (nowUt: number) => FrameRelease | undefined,
 ): SnapshottableDelayClock | undefined {
   const delay = useRef<number | null | undefined>(oneWaySeconds);
   delay.current = oneWaySeconds;
+  const release = useRef(releaseAt);
+  release.current = releaseAt;
   return useMemo<(SnapshottableDelayClock & Pick<ViewClockLike, "utNowEstimate">) | undefined>(() => {
     if (!isGroundCamera || !view) return undefined;
     const base = view as Partial<SnapshottableDelayClock> & ViewClockLike;
+    const current = (): Partial<FrameRelease> => {
+      if (delay.current == null) return { delaySeconds: delay.current };
+      return release.current?.(view.utNowEstimate()) ?? { delaySeconds: delay.current };
+    };
     return {
       /* The capture clock health check reads the game's present from the clock
          its feed releases against; without this a ground feed could not see a
@@ -62,13 +74,16 @@ export function useGroundCameraClock(
       utNowEstimate: () => view.utNowEstimate(),
       snapshot: (): ClockFormulaSnapshot => {
         const shared = base.snapshot?.() ?? COLD;
-        const d = delay.current;
+        const { delaySeconds: d, notAfterUt } = current();
         if (d === undefined) return shared;
         if (d === null) return { ...shared, maxSampleUt: Number.NEGATIVE_INFINITY };
         /* The craft's own samples must not clamp a ground picture: in a craft
            blackout they stop, and the picture would freeze with them. With no
            craft sample yet the clamp is the present estimate, so the picture
            is held until the game's clock is known. */
+        if (notAfterUt !== undefined) {
+          return { ...shared, delaySeconds: d, maxSampleUt: notAfterUt, slackSeconds: 0 };
+        }
         return {
           ...shared,
           delaySeconds: d,
@@ -80,10 +95,10 @@ export function useGroundCameraClock(
         };
       },
       confirmedEdgeUt: () => {
-        const d = delay.current;
+        const { delaySeconds: d, notAfterUt } = current();
         if (d === undefined) return view.confirmedEdgeUt();
         if (d === null) return Number.NEGATIVE_INFINITY;
-        return view.utNowEstimate() - d;
+        return Math.min(view.utNowEstimate() - d, notAfterUt ?? Number.POSITIVE_INFINITY);
       },
       onFrame: (cb) => view.onFrame(cb),
     };

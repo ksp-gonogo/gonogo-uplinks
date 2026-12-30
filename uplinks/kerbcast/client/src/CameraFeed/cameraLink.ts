@@ -2,6 +2,7 @@ import type { CameraState } from "@ksp-gonogo/kerbcast";
 import { CameraKind } from "@ksp-gonogo/kerbcast";
 import type { TopicPayload, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
+import { comesFromHome } from "./networkRelease.js";
 
 /** The link a feed's signal level, badge and control mode are read from. */
 export interface CameraLink {
@@ -23,12 +24,15 @@ export interface CameraLink {
  * (a launch pad stands beside home), reads full signal and no delay. A listed
  * centre other than the viewing one reads the delay of its routed path from the
  * viewing centre, and no link when `commandCentre.separation` holds no pair for
- * it. Until the roster has arrived and a viewing centre is known (the observed
+ * it. A camera network, and a command camera that stands on a craft, read the
+ * link from the viewing centre to home, whichever member is on air: their
+ * picture is put together at home, from what reaches it, and goes on from
+ * there. Until the roster has arrived and a viewing centre is known (the observed
  * vantage, else the roster's home) nothing is claimed, so a camera is never
  * shown dark on a roster that has not arrived.
  */
 export function resolveCameraLink(
-  camera: Pick<CameraState, "kind" | "commandCentre"> | undefined,
+  camera: Pick<CameraState, "kind" | "flightId" | "commandCentre"> | undefined,
   craft: CameraLink,
   roster: TopicPayload<"commandCentre.roster"> | undefined,
   separation: TopicPayload<"commandCentre.separation"> | undefined,
@@ -36,11 +40,13 @@ export function resolveCameraLink(
 ): CameraLink {
   if (camera?.kind !== CameraKind.Command) return craft;
 
-  const viewing =
-    observedVantage ?? roster?.find((entry) => entry.isHome)?.id;
+  const home = roster?.find((entry) => entry.isHome)?.id;
+  const viewing = observedVantage ?? home;
   if (!viewing) return UNKNOWN;
 
-  const centre = camera.commandCentre?.stationId;
+  const fromHome = comesFromHome(camera);
+  if (fromHome && !home) return UNKNOWN;
+  const centre = fromHome ? home : camera.commandCentre?.stationId;
   const listed =
     centre !== undefined && roster?.some((entry) => entry.id === centre);
   if (!listed || centre === viewing) return FULL;

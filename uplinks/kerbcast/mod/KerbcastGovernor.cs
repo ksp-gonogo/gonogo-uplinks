@@ -80,6 +80,7 @@ namespace Gonogo.KerbcastUplink
         /// <param name="crewAboard">The craft the game has each loaded kerbal in now, by the name their camera carries.</param>
         /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; null means it can not be told.</param>
         /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
+        /// <param name="groundNodes">Every ground station in the scene, which the elected <c>homeCommand</c> claimant picks home from.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -103,7 +104,8 @@ namespace Gonogo.KerbcastUplink
             Func<IReadOnlyDictionary<string, CrewPlace>>? crewAboard = null,
             Func<uint, bool>? onShow = null,
             Func<string, bool>? inContact = null,
-            Action<IReadOnlyList<RecordEnd>, double>? onRecordEnds = null)
+            Action<IReadOnlyList<RecordEnd>, double>? onRecordEnds = null,
+            Func<IReadOnlyList<GroundNode>>? groundNodes = null)
         {
             _log = log;
             _onRecordEnds = onRecordEnds;
@@ -117,7 +119,8 @@ namespace Gonogo.KerbcastUplink
             _kerbcast = kerbcast;
             _kernel = kernel;
             _authority = new KerbcastAuthority(kerbcast, supports, () => DrivesShownTime && TellsEveryCamera);
-            _model = new KerbcastWorldModel(labels, supports, places, log, onFeedSites, launchSite, activeCraft, bodyMu, supportsAcceleration, supportsOcclusion, onKnowledge, KerbcastApiMinor5.Supported);
+            _model = new KerbcastWorldModel(labels, supports, places, log, onFeedSites, launchSite, activeCraft, bodyMu, supportsAcceleration, supportsOcclusion, onKnowledge, KerbcastApiMinor5.Supported,
+                groundNodes == null ? null : sites => HomeStation.Find(sites, Query<IHomeCommandProvider>(HomeCommandCapability.Id), groundNodes()));
             KerbcastApi.Identity += _model.OnIdentity;
         }
 

@@ -92,8 +92,20 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Real seconds a relay's line of sight is kept before it is tested again.</summary>
         private const double SightRefreshSeconds = 0.5;
 
-        /// <summary>Real seconds a relay's frontier may stand still before its path home is called lost.</summary>
-        private const double RelayPathLostSeconds = 2.0;
+        /// <summary>Real seconds a craft site's frontier may stand still between courier ticks before its path home is called lost.</summary>
+        private const double PathLostSeconds = 2.0;
+
+        /// <summary>Real seconds between asking the game which station is home, once it has said.</summary>
+        private const double HomeRefreshSeconds = 2.0;
+
+        /// <summary>Real seconds between looks at which craft home knows, for binding them before they join a network.</summary>
+        private const double CandidateRefreshSeconds = 2.0;
+
+        /* What the game lists as a craft that nobody would watch another craft from. */
+        private static readonly HashSet<string> NeverMembers = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Debris", "SpaceObject", "Flag", "DroppedPart", "DeployedGroundPart", "DeployedSciencePart", "DeployedScienceController",
+        };
 
         /** Net acceleration beyond gravity, in m/s², above which a record is given its acceleration; below it the craft follows its conic. */
         private const double ThrustThreshold = 0.1;
@@ -117,7 +129,12 @@ namespace Gonogo.KerbcastUplink
         private readonly HashSet<uint> _networksFollowing = new HashSet<uint>();
         private readonly ConcurrentQueue<uint> _viewerAims = new ConcurrentQueue<uint>();
         private readonly Dictionary<uint, HashSet<string>> _networkScopes = new Dictionary<uint, HashSet<string>>();
-        private readonly Dictionary<string, RelayPath> _relayPaths = new Dictionary<string, RelayPath>(StringComparer.Ordinal);
+        private readonly Dictionary<string, SitePath> _sitePaths = new Dictionary<string, SitePath>(StringComparer.Ordinal);
+        private readonly Func<ILensSites, string?>? _homeStation;
+        private readonly HashSet<string> _candidates = new HashSet<string>(StringComparer.Ordinal);
+        private double? _candidatesRead;
+        private string? _home;
+        private double _homeAsked;
         private readonly Dictionary<string, RelayReading> _relayReadings = new Dictionary<string, RelayReading>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _logged = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> _recordRadius = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -157,8 +174,10 @@ namespace Gonogo.KerbcastUplink
         /// <param name="onKnowledge">Receives, on every publish attempt, how each command centre knows each craft it knows of, and the game time it describes; null reports nothing.</param>
         /// <param name="onFeedSites">Receives, on every publish and on a game load, each command feed's camera id in decimal mapped to the command centre its lens stands at; null reports nothing.</param>
         /// <param name="supportsNetworks">Whether this Kerbcast says which vantages a tracking network has and which feeds follow the active craft (API 1.5), normally <see cref="KerbcastApiMinor5.Supported"/>; null means it does not.</param>
-        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null)
+        /// <param name="homeStation">The roster id of the ground station that is home, normally <see cref="HomeStation.Find"/>; null, or a null answer, leaves every camera that stands on a craft without a picture, since nothing says how old it should be.</param>
+        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null)
         {
+            _homeStation = homeStation;
             _supportsNetworks = supportsNetworks;
             _supportsOcclusion = supportsOcclusion;
             _bodyMu = bodyMu;
@@ -203,8 +222,11 @@ namespace Gonogo.KerbcastUplink
             _places.Clear();
             _logged.Clear();
             _recordRadius.Clear();
-            _relayPaths.Clear();
+            _sitePaths.Clear();
             _relayReadings.Clear();
+            _candidates.Clear();
+            _candidatesRead = null;
+            _home = null;
             _onFeedSites?.Invoke(new Dictionary<string, string>());
         }
 
@@ -261,6 +283,8 @@ namespace Gonogo.KerbcastUplink
             {
                 _epoch++;
                 _places.DropAfter(nowUt);
+                _sitePaths.Clear();
+                _relayReadings.Clear();
                 _pending.RemoveAll(m => m.Ut > nowUt);
                 if (_aliases.RemoveAll(a => a.Ut > nowUt) > 0)
                 {
@@ -289,8 +313,10 @@ namespace Gonogo.KerbcastUplink
             var bindings = Bindings(kerbcast, sites, out var feedSites);
             _onFeedSites?.Invoke(feedSites);
             var relays = RelayScopes(knowledge, bindings, nowUt);
-            var commanders = Commanders(sites, relays, bindings);
-            SyncLensSites(sites, bindings, commanders);
+            var home = Home(sites, realSeconds);
+            LogHome(home, bindings);
+            ReadCandidates(kerbcast, knowledge, home, nowUt, realSeconds);
+            SyncLensSites(sites, bindings, home);
 
             var scopes = new List<string>();
             foreach (var scope in bindings.Values)
@@ -309,17 +335,26 @@ namespace Gonogo.KerbcastUplink
             var facts = _onKnowledge == null ? null : new List<CraftKnowledgeFact>();
             long? version = null;
             var ownSight = new Dictionary<string, List<RelaySighting>>(StringComparer.Ordinal);
+            var dark = new List<string>();
             foreach (var scope in scopes)
             {
                 var ut = sites?.KnowledgeUt(scope);
+                if (IsCraft(scope))
+                {
+                    ut = home == null ? null : ObserveUt(scope, ut, nowUt, realSeconds);
+                    if (!ut.HasValue)
+                    {
+                        dark.Add(scope);
+                    }
+                }
                 var crafts = new List<ScopeCraft>();
                 var lastHeard = new Dictionary<uint, double?>();
                 if (relays.Contains(scope))
                 {
-                    if (ut.HasValue && commanders.TryGetValue(scope, out var commander) && knowledge != null)
+                    if (ut.HasValue && home != null && knowledge != null)
                     {
                         scopeUt[scope] = ut.Value;
-                        ownSight[scope] = RelaySights(kerbcast, knowledge, scope, commander, ut.Value, nowUt, realSeconds, lightSpeed, crafts, lastHeard);
+                        ownSight[scope] = RelaySights(kerbcast, knowledge, scope, home, ut.Value, nowUt, realSeconds, lightSpeed, crafts, lastHeard);
                     }
                     listed[scope] = crafts;
                     heard[scope] = lastHeard;
@@ -379,7 +414,7 @@ namespace Gonogo.KerbcastUplink
             _occluded = LaunchpadOccluded(kerbcast, out _occludedRangeM);
 
             var bindingKey = BindingKey(bindings);
-            var relaySight = RelaySightKey(ownSight, listed, relays);
+            var relaySight = RelaySightKey(ownSight, listed, relays) + "|dark:" + string.Join("|", dark);
             var due = tenure != _lastTenure
                 || _epoch != _lastEpoch
                 || version != _lastVersion
@@ -970,7 +1005,7 @@ namespace Gonogo.KerbcastUplink
             Dictionary<uint, double?> lastHeard)
         {
             var seen = new List<RelaySighting>();
-            if (!RelayPathLive(scope, observeUt, nowUt, realSeconds) || !lightSpeed.HasValue
+            if (!lightSpeed.HasValue
                 || !Guid.TryParse(scope.Substring(VesselCentrePrefix.Length), out var relayId)
                 || !kerbcast.Cameras.TryPersistentId(relayId, out var relayPid)
                 || !_subjects.TryGetValue(scope, out var subjects))
@@ -1062,29 +1097,56 @@ namespace Gonogo.KerbcastUplink
         }
 
         /*
-         * The frontier holds still while no path reaches the relay, and moves on every
-         * courier tick while one does, so a frontier that has stopped moving for a couple
-         * of real seconds is a lost path. A paused game moves neither clock.
+         * The instant a picture from a craft was taken at, for it to be at home now.
+         * The craft's frontier is that instant while its path home stands. When the path
+         * is lost the frontier stops at once, though what the craft sent up to that
+         * moment is still on its way, so the instant runs on at the last delay until it
+         * reaches the loss, and only then is there nothing left to arrive.
+         *
+         * The frontier also stands still between two courier ticks, which on a short
+         * path is longer than the delay, so nothing is called lost before
+         * PathLostSeconds. A frontier not yet seen to move may be left from an earlier
+         * bind, so its age says nothing about the delay. A paused game moves neither clock.
          */
-        private bool RelayPathLive(string scope, double observeUt, double nowUt, double realSeconds)
+        private double? ObserveUt(string scope, double? deliveredUt, double nowUt, double realSeconds)
         {
-            if (!_relayPaths.TryGetValue(scope, out var path))
+            if (!(deliveredUt is double delivered))
             {
-                _relayPaths[scope] = new RelayPath(observeUt, nowUt, realSeconds);
-                return true;
+                return null;
             }
-            if (observeUt > path.DeliveredUt)
+            if (!_sitePaths.TryGetValue(scope, out var path))
             {
-                _relayPaths[scope] = new RelayPath(observeUt, nowUt, realSeconds);
-                return true;
+                _sitePaths[scope] = new SitePath { DeliveredUt = delivered, ObservedUt = delivered, StoodUt = nowUt, StoodRealSeconds = realSeconds, SeenUt = nowUt };
+                return delivered;
             }
-            if (nowUt <= path.AtUt)
+            var paused = nowUt <= path.SeenUt;
+            path.SeenUt = nowUt;
+            if (delivered > path.DeliveredUt)
             {
-                _relayPaths[scope] = new RelayPath(path.DeliveredUt, nowUt, realSeconds);
-                return true;
+                path.DeliveredUt = delivered;
+                path.DelaySeconds = nowUt - delivered;
+                path.StoodUt = nowUt;
+                path.StoodRealSeconds = realSeconds;
+                path.ObservedUt = Math.Max(path.ObservedUt, delivered);
+                return path.ObservedUt;
             }
-            return realSeconds - path.AtRealSeconds < RelayPathLostSeconds;
+            if (paused)
+            {
+                path.StoodRealSeconds = realSeconds;
+            }
+            var stillArriving = path.DelaySeconds is double known && nowUt - path.StoodUt <= known;
+            if (!stillArriving && realSeconds - path.StoodRealSeconds >= PathLostSeconds)
+            {
+                return null;
+            }
+            if (path.DelaySeconds is double delay)
+            {
+                path.ObservedUt = Math.Max(path.ObservedUt, Math.Min(nowUt - delay, path.StoodUt));
+            }
+            return path.ObservedUt;
         }
+
+        private static bool IsCraft(string scope) => scope.StartsWith(VesselCentrePrefix, StringComparison.Ordinal);
 
         private static string RelaySightKey(Dictionary<string, List<RelaySighting>> ownSight, Dictionary<string, List<ScopeCraft>> listed, HashSet<string> relays)
         {
@@ -1123,20 +1185,23 @@ namespace Gonogo.KerbcastUplink
             public CraftPlace Place { get; }
         }
 
-        private readonly struct RelayPath
+        /// <summary>What has been seen of the path from home to one craft that carries a camera's lens.</summary>
+        private sealed class SitePath
         {
-            public RelayPath(double deliveredUt, double atUt, double atRealSeconds)
-            {
-                DeliveredUt = deliveredUt;
-                AtUt = atUt;
-                AtRealSeconds = atRealSeconds;
-            }
+            public double DeliveredUt;
 
-            public double DeliveredUt { get; }
+            /// <summary>The path's delay when its frontier last moved; null until it has been seen to move.</summary>
+            public double? DelaySeconds;
 
-            public double AtUt { get; }
+            /// <summary>The game time the frontier last moved at, so the last instant the path is known to have stood.</summary>
+            public double StoodUt;
 
-            public double AtRealSeconds { get; }
+            public double StoodRealSeconds;
+
+            /// <summary>The newest instant a picture has been shown of, which never goes back.</summary>
+            public double ObservedUt;
+
+            public double SeenUt;
         }
 
         private readonly struct RelayReading
@@ -1335,38 +1400,67 @@ namespace Gonogo.KerbcastUplink
         }
 
         /*
-         * Which centre commands each relay: stock's home node when the game has one, else
-         * the first ground station bound this tick. Every ground station reaches home over
-         * the ground network, so any of them holds what home knows; the capabilities offer
-         * no way to name home itself from a mod.
+         * The last answer stands while the game has none, as it does for a moment while a
+         * scene loads: letting home go would unbind every craft, and a craft bound again
+         * shows nothing until one more delay has passed.
          */
-        private static Dictionary<string, string> Commanders(ILensSites? sites, HashSet<string> relays, Dictionary<string, string> bindings)
+        private string? Home(ILensSites? sites, double realSeconds)
         {
-            var commanders = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (relays.Count == 0 || sites == null)
+            if (sites == null || _homeStation == null)
             {
-                return commanders;
+                return null;
             }
-            var home = sites.GroundStationNamed("KSC");
-            if (home == null)
+            if (_home == null || realSeconds - _homeAsked >= HomeRefreshSeconds)
             {
-                foreach (var scope in bindings.Values)
+                _homeAsked = realSeconds;
+                _home = _homeStation(sites) ?? _home;
+            }
+            return _home;
+        }
+
+        /* Said once per answer, and only while a camera stands on a craft: with no home its picture has no age to be shown at. */
+        private void LogHome(string? home, Dictionary<string, string> bindings)
+        {
+            if (_log == null || (home == null && !new List<string>(bindings.Values).Exists(IsCraft)))
+            {
+                return;
+            }
+            var says = home ?? "none";
+            if (_logged.TryGetValue("home", out var last) && last == says)
+            {
+                return;
+            }
+            _logged["home"] = says;
+            _log("[Kerbcast][WORLD] home=" + says + (home == null ? "; no camera on a craft is shown until home is known" : ""));
+        }
+
+        /*
+         * Every craft home knows of that could become a network's member. A binding
+         * delivers nothing for its first delay, so a craft bound only once it has joined
+         * would have no picture for that long.
+         */
+        private void ReadCandidates(IKerbcast kerbcast, IBulkCraftKnowledge? knowledge, string? home, double nowUt, double realSeconds)
+        {
+            if (home == null || knowledge == null || _supportsNetworks?.Invoke() != true || !_supports(ApiFeature.CraftIdentity))
+            {
+                _candidates.Clear();
+                _candidatesRead = null;
+                return;
+            }
+            if (_candidatesRead.HasValue && realSeconds - _candidatesRead.Value < CandidateRefreshSeconds)
+            {
+                return;
+            }
+            _candidatesRead = realSeconds;
+            _candidates.Clear();
+            var count = Read(knowledge, home, nowUt, out _);
+            foreach (var (_, vesselId, pid) in OnePerCraft(kerbcast, count))
+            {
+                if (!_labels.TryLabel(pid, out var label) || label.Kind == null || !NeverMembers.Contains(label.Kind))
                 {
-                    if (scope.StartsWith("ground:", StringComparison.Ordinal) && (home == null || string.CompareOrdinal(scope, home) < 0))
-                    {
-                        home = scope;
-                    }
+                    _candidates.Add(VesselCentrePrefix + vesselId);
                 }
             }
-            if (home == null)
-            {
-                return commanders;
-            }
-            foreach (var relay in relays)
-            {
-                commanders[relay] = home;
-            }
-            return commanders;
         }
 
         private string? CentreAt(IKerbcast kerbcast, ILensSites? sites, string siteKey, SiteKind kind, uint vantagePersistentId, uint feedFlightId)
@@ -1436,17 +1530,27 @@ namespace Gonogo.KerbcastUplink
             _log("[Kerbcast][WORLD] launch-site feed=" + feedFlightId + " site=" + siteKey + " " + detail);
         }
 
-        /* A site is commanded by the centre standing at it, whose knowledge reaches the lens at once, unless it is a relay. */
-        private void SyncLensSites(ILensSites? sites, Dictionary<string, string> bindings, Dictionary<string, string> commanders)
+        /*
+         * A ground station is commanded by itself, so what it knows reaches its lens at
+         * once and the screen holds the picture back. A craft is commanded by home,
+         * crewed or not, so its scope runs one path home behind and the picture is
+         * already as old as it should be when it is drawn.
+         */
+        private void SyncLensSites(ILensSites? sites, Dictionary<string, string> bindings, string? home)
         {
             if (sites == null)
             {
                 return;
             }
             var wanted = new HashSet<string>(bindings.Values, StringComparer.Ordinal);
+            wanted.UnionWith(_candidates);
+            if (home == null)
+            {
+                wanted.RemoveWhere(IsCraft);
+            }
             foreach (var centre in wanted)
             {
-                var commander = commanders.TryGetValue(centre, out var home) ? home : centre;
+                var commander = IsCraft(centre) ? home! : centre;
                 if (!_bound.TryGetValue(centre, out var last) || last != commander)
                 {
                     _bound[centre] = commander;
@@ -1458,6 +1562,7 @@ namespace Gonogo.KerbcastUplink
                 if (!wanted.Contains(centre))
                 {
                     _bound.Remove(centre);
+                    _sitePaths.Remove(centre);
                     sites.Unbind(centre, centre);
                 }
             }
