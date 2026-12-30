@@ -69,6 +69,25 @@ function stubRangeGeometry() {
 
 let restoreResizeObserver: () => void = () => {};
 
+/** A link to a game with one script in its Archive. The first `unanswered` asks to open a shared text are refused, as by a game still loading. */
+function link(unanswered = 0) {
+  const transport = new StubTransport();
+  const client = createTestTelemetryClient(transport);
+  const archive = new FakeKosArchive(transport);
+  const docs = new FakeKosDoc(transport, archive);
+  transport.setCommandHandler((command, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    if (command === "kos.doc.open" && unanswered-- > 0) {
+      return { success: false, errorCode: "timeout" };
+    }
+    if (command.startsWith("kos.doc.")) return docs.handle(command, a);
+    if (command.startsWith("kos.archive.")) return archive.handle(command, a);
+    return { success: true };
+  });
+  archive.disk.set("launch.ks", "PRINT 1.\n");
+  return { client, archive, docs };
+}
+
 describe("Script Editor", () => {
   beforeEach(() => {
     restoreResizeObserver = installFixedSizeResizeObserver({ width: 900, height: 600 });
@@ -231,20 +250,6 @@ describe("Script Editor", () => {
   });
 
   it("moves an open file onto a new link to the game, so unsaved typing from before it and typing after it are both in the text", async () => {
-    function link() {
-      const transport = new StubTransport();
-      const client = createTestTelemetryClient(transport);
-      const archive = new FakeKosArchive(transport);
-      const docs = new FakeKosDoc(transport, archive);
-      transport.setCommandHandler((command, args) => {
-        const a = (args ?? {}) as Record<string, unknown>;
-        if (command.startsWith("kos.doc.")) return docs.handle(command, a);
-        if (command.startsWith("kos.archive.")) return archive.handle(command, a);
-        return { success: true };
-      });
-      archive.disk.set("launch.ks", "PRINT 1.\n");
-      return { client, archive, docs };
-    }
     const first = link();
     const second = link();
     let swap: (client: typeof first.client) => void = () => {};
@@ -271,6 +276,33 @@ describe("Script Editor", () => {
     await settle();
 
     expect(second.docs.textOf("launch.ks")).toBe("// after\n// two\n// one\nPRINT 1.\n");
+  });
+
+  it("keeps the tab and the unsaved typing of an open file while a restarted game is not answering yet", async () => {
+    const first = link();
+    const second = link(1);
+    let swap: (client: typeof first.client) => void = () => {};
+    function Link({ children }: { children: ReactNode }) {
+      const [client, setClient] = useState(first.client);
+      swap = setClient;
+      return <TelemetryProvider client={client}>{children}</TelemetryProvider>;
+    }
+    renderWidget("kos-script-editor", { instanceId: "editor", config: {}, wrapper: Link });
+    act(() => first.archive.publishFiles());
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => editorView());
+    act(() => editorView().dispatch({ changes: { from: 0, insert: "// typed\n" } }));
+    await settle();
+
+    act(() => swap(second.client));
+    await settle();
+    expect(second.docs.textOf("launch.ks")).toBeUndefined();
+    expect(screen.getByRole("tab", { name: "launch.ks" })).toBeTruthy();
+    expect(screen.getAllByText(/The Archive did not answer/).length).toBeGreaterThan(0);
+
+    await waitFor(() => expect(second.docs.textOf("launch.ks")).toBe("// typed\nPRINT 1.\n"), { timeout: 5000 });
+    await waitFor(() => expect(editorView().state.doc.toString()).toBe("// typed\nPRINT 1.\n"));
+    expect(screen.queryByText(/The Archive did not answer/)).toBeNull();
   });
 
   it("saves from the keyboard with Ctrl+S and from a bound input", async () => {

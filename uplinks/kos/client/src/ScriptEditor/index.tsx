@@ -159,6 +159,24 @@ function useArchiveClient(client: TelemetryClient | undefined): KosArchiveClient
   return archive;
 }
 
+/** Milliseconds before a file that was already open is asked for again, when the game did not give it. */
+const REOPEN_WAIT_MS = 2000;
+
+/** Opens `doc`. One that replaces an open copy is asked for until it opens or is closed, and `onRefused` hears the first failure. */
+async function openUntilAnswered(doc: KosSharedDoc, carry: KosSharedDoc | undefined, onRefused: (error: unknown) => void): Promise<void> {
+  if (!carry) return doc.open();
+  for (let asked = 0; ; asked++) {
+    try {
+      return await doc.open(carry);
+    } catch (e) {
+      if (doc.isClosed) throw e;
+      if (asked === 0) onRefused(e);
+      await new Promise((resolve) => setTimeout(resolve, REOPEN_WAIT_MS));
+      if (doc.isClosed) throw e;
+    }
+  }
+}
+
 function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const client = useTelemetryClientOptional();
   const name = useScreenNameIfAny()?.trim() || UNNAMED_SCREEN;
@@ -200,7 +218,12 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const activeDoc = active ? docs.get(active) : undefined;
   useDocTick(activeDoc);
 
-  /** Joins the shared text of `path` over `link`, carrying over the unsent typing of the copy it replaces. */
+  /**
+   * Joins the shared text of `path` over `link`, carrying over the unsent
+   * typing of the copy it replaces. A file that was already open keeps its tab
+   * and is asked for until the game answers, since a game still loading may
+   * not answer the first time.
+   */
   const joinDoc = useCallback(
     async (link: TelemetryClient, path: string, carry?: KosSharedDoc) => {
       const doc = new KosSharedDoc(link, path, name, editorExtensions(saveRef, `${path}, shared with every screen`, isScript(path)));
@@ -217,7 +240,12 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
       });
       setDocs((m) => new Map(m).set(path, doc));
       try {
-        await doc.open(carry);
+        let refused: string | undefined;
+        await openUntilAnswered(doc, carry, (e) => {
+          refused = messageFor(e);
+          setNotice({ tone: "warn", text: refused });
+        });
+        if (refused) setNotice((shown) => (shown?.text === refused ? null : shown));
         setDocs((m) => new Map(m));
       } catch (e) {
         // Closed while opening, as by closing its tab, so nothing failed and the tab list is no longer this copy's to change.
