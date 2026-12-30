@@ -42,21 +42,38 @@ function anyRunning(cpus: readonly KosLoadoutCpu[], flight: Flight): boolean | n
   return each.includes(null) ? null : false;
 }
 
+/** Whether a CPU's boot file stopped on an error the last time it ran, and is not running again. */
+function bootFailed(cpu: KosLoadoutCpu, { processors, scripts }: Flight): boolean {
+  const boot = programName(cpu.bootFile ?? "");
+  return (processors ?? [])
+    .filter((p) => (p.tag ?? "") === (cpu.tag ?? ""))
+    .some((processor) => {
+      const row = scripts?.find((r) => r.coreId === processor.coreId);
+      if (!row || (row.script && programName(row.script) === boot)) return false;
+      /* kOS can stop a program before naming it, and then only the file of the error says which it was. */
+      const last = row.recent.find((end) => programName(end.script ?? end.errorFile ?? "") === boot);
+      return last?.how === "error";
+    });
+}
+
 /**
  * The pinned step for the boot files on the craft in the editor, or none when
- * no CPU has one. In flight it says whether any of them still runs.
+ * no CPU has one. In flight it says whether any of them still runs, and whether
+ * any stopped on an error.
  */
 export function bootStep(
   cpus: readonly KosLoadoutCpu[],
   flight: Flight = {},
-): (PinnedPlanStep & { running?: boolean | null })[] {
+): (PinnedPlanStep & { running?: boolean | null; failed?: boolean })[] {
   const booting = cpus.filter((c) => c.bootFile);
   if (booting.length === 0) return [];
   return [
     {
       id: "kos.boot",
       /* A craft still being built has nothing to run yet. */
-      ...(booting.some((c) => c.inFlight) ? { running: anyRunning(booting, flight) } : {}),
+      ...(booting.some((c) => c.inFlight) 
+        ? { running: anyRunning(booting, flight), failed: booting.some((c) => bootFailed(c, flight)) }
+        : {}),
       kind: booting.length === 1 ? BOOT_FILE_STEP : BOOT_FILES_STEP,
       inputs: {
         files: booting.map((c) => `${c.tag || NO_TAG} · ${c.bootFile}`).join(", "),
