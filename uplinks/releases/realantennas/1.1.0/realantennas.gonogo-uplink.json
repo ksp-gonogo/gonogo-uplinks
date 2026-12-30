@@ -1,0 +1,20 @@
+{
+  "id": "realantennas",
+  "name": "RealAntennas",
+  "description": "Integrates RealAntennas' model into Gonogo. Antenna data is shown in the CommNet widget.",
+  "widgets": [],
+  "author": "jpeps",
+  "repo": "https://github.com/ksp-gonogo/gonogo-uplinks",
+  "mod": {
+    "name": "RealAntennas",
+    "builtAgainst": "2.13.0.0"
+  },
+  "version": "1.1.0",
+  "minAppVersion": "0.0.0",
+  "apiVersion": "8.0.0",
+  "contractMajor": 52,
+  "contractMinor": 29,
+  "bundleUrl": "realantennas/realantennas.client.js",
+  "integrity": "sha256-1ed55b94ad12e14c0ff63583d44bd145967546f29abd9681ba170f9ef6328825",
+  "sdkVersion": "1.1.0"
+}
