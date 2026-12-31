@@ -51,10 +51,28 @@ describe("useDelayWindow", () => {
     expect(result.current.movedCamera).toBe(false);
     rerender({ id: null, up: true });
     rerender({ id: 43, up: true });
-    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: true });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: true, switchedOn: false });
     rerender({ id: 43, up: false });
     rerender({ id: 43, up: true });
-    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false, switchedOn: false });
+  });
+
+  it("says when the span began with signal delay switched on, and lasts a little past the delay", () => {
+    const { result, rerender } = renderHook(
+      ({ delay, up }) => useDelayWindow(42, up, delay, view),
+      { initialProps: { delay: 0, up: true } },
+    );
+    tick(10);
+    rerender({ delay: 40, up: true });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false, switchedOn: true });
+    tick(42);
+    expect(result.current.delayWindowOpen).toBe(true);
+    tick(5);
+    expect(result.current.delayWindowOpen).toBe(false);
+
+    rerender({ delay: 40, up: false });
+    rerender({ delay: 40, up: true });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false, switchedOn: false });
   });
 
   it("is never open with no signal delay", () => {

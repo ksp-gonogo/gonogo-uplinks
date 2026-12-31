@@ -27,6 +27,7 @@ const playing: FeedFacts = {
   delaySeconds: 0,
   delayWindowOpen: false,
   movedCamera: false,
+  delaySwitchedOn: false,
   gamePaused: false,
   clockHeard: true,
   telemetryLateSeconds: 0,
@@ -166,6 +167,9 @@ describe("feedFault", () => {
   });
 
   it("names the network for a picture that stops after the first signal delay of the link has passed", () => {
+    expect(
+      feedFault({ ...playing, picture: "stalled", delaySeconds: 500, delayWindowOpen: true, delaySwitchedOn: true }),
+    ).toBeNull();
     expect(label({ picture: "stalled", delaySeconds: 500, delayWindowOpen: false })).toBe(
       "VIDEO STALLED",
     );

@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 
 const CHECK_MS = 1000;
 
+/** How many game seconds past the delay the first picture after signal delay is switched on may take to start. */
+const SWITCH_SLACK_SECONDS = 5;
+
 /**
  * Whether less than one in-game signal delay has passed since the link to the
  * camera came up or the feed started, the span in which no picture taken after
@@ -13,15 +16,22 @@ const CHECK_MS = 1000;
  * `movedCamera` says the span began because the feed went from one camera to
  * another with the link up, where a picture that has not started is no sign of
  * a missing signal.
+ *
+ * `switchedOn` says the span began because signal delay went from none to some
+ * on the same camera with the link up. The video then has no frame until the
+ * first delayed one, so the span lasts a few seconds longer than the delay.
  */
 export function useDelayWindow(
   flightId: number | null,
   linkUp: boolean,
   delaySeconds: number,
   view: DelayClockLike | undefined,
-): { delayWindowOpen: boolean; movedCamera: boolean } {
+): { delayWindowOpen: boolean; movedCamera: boolean; switchedOn: boolean } {
   const [open, setOpen] = useState(false);
   const [movedCamera, setMovedCamera] = useState(false);
+  const [switchedOn, setSwitchedOn] = useState(false);
+  /* The camera last on with its link up and no delay. */
+  const undelayedRef = useRef<number | null>(null);
   /* The camera the span was last opened for, while there is one to move from. */
   const lastRef = useRef<{ flightId: number; moved: boolean } | null>(null);
   const viewRef = useRef(view);
@@ -34,6 +44,8 @@ export function useDelayWindow(
     if (flightId === null || !linkUp || !delayed) {
       /* A moment with no camera between two is still a move; a lost link or no delay starts over. */
       if (!linkUp || !delayed) lastRef.current = null;
+      undelayedRef.current = linkUp && !delayed ? flightId : null;
+      setSwitchedOn(false);
       setOpen(false);
       return;
     }
@@ -41,6 +53,9 @@ export function useDelayWindow(
     const moved = last !== null && (last.flightId !== flightId || last.moved);
     lastRef.current = { flightId, moved };
     setMovedCamera(moved);
+    const switched = undelayedRef.current === flightId;
+    undelayedRef.current = null;
+    setSwitchedOn(switched);
     const present = (): number | null => {
       const current = viewRef.current as { utNowEstimate?: () => number } | undefined;
       const now =
@@ -54,12 +69,12 @@ export function useDelayWindow(
     }
     const check = () => {
       const now = present();
-      setOpen(now !== null && now - started < delayRef.current);
+      setOpen(now !== null && now - started < delayRef.current + (switched ? SWITCH_SLACK_SECONDS : 0));
     };
     check();
     const timer = setInterval(check, CHECK_MS);
     return () => clearInterval(timer);
   }, [flightId, linkUp, delayed]);
 
-  return { delayWindowOpen: open, movedCamera };
+  return { delayWindowOpen: open, movedCamera, switchedOn };
 }

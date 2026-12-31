@@ -1178,6 +1178,80 @@ describe("CameraFeed: camera selection", () => {
       });
     });
 
+    describe("signal delay switched on over a playing picture", () => {
+      const DELAY = 37.5;
+
+      /* The browser empties the video at the switch, and the first delayed frame is one whole delay behind it. */
+      async function switchedOn({ still }: { still: boolean }) {
+        const stream = setupStreamFixture();
+        const tile = await mounted(stream);
+        const { container } = tile.view;
+        const passes = async (seconds: number) => {
+          for (let second = 0; second < seconds; second += 1) {
+            await act(async () => {
+              stream.wall.advanceBy(1);
+              stream.store.beginFrame();
+              await vi.advanceTimersByTimeAsync(1000);
+            });
+          }
+        };
+        if (still) copyableVideo(container);
+        await act(async () => {
+          stream.wall.advanceBy(1000);
+          stream.emit("comms.delay", { oneWaySeconds: 0 }, { validAt: 1000, deliveredAt: 1000 });
+        });
+        await tile.attach(42);
+        await tile.stalled(42, true);
+        await tile.stalled(42, false);
+        await passes(3);
+        expect(tile.staticDrawn()).toBe(false);
+
+        const media = (type: string) =>
+          act(async () => void container.querySelector("video")?.dispatchEvent(new Event(type)));
+        await act(async () => {
+          const now = stream.wall.now();
+          stream.emit("comms.delay", { oneWaySeconds: DELAY }, { validAt: now, deliveredAt: now });
+        });
+        await media("emptied");
+        const shows = () => ({
+          still: container.querySelector("[data-kc-held-frame]") !== null,
+          static: tile.staticDrawn(),
+          words: /NO SIGNAL|NO LINK|STALLED|STALE/.exec(container.textContent ?? "")?.[0] ?? null,
+        });
+        return { tile, passes, media, shows };
+      }
+
+      it("holds the last picture for the whole delay with no words, then plays on", async () => {
+        const { tile, passes, media, shows } = await switchedOn({ still: true });
+        const held = { still: true, static: false, words: null };
+        expect(shows()).toEqual(held);
+        await passes(3);
+        expect(shows()).toEqual(held);
+        await tile.stalled(42, true);
+        await passes(35);
+        expect(shows()).toEqual(held);
+
+        await media("loadeddata");
+        await tile.stalled(42, false);
+        expect(shows()).toEqual({ still: false, static: false, words: null });
+      });
+
+      it("is on static with no words where no still was kept, never black", async () => {
+        const { tile, passes, shows } = await switchedOn({ still: false });
+        await tile.stalled(42, true);
+        await passes(20);
+        expect(shows()).toEqual({ still: false, static: true, words: null });
+      });
+
+      it("says the video has stalled once the delay is long past with no picture", async () => {
+        const { tile, passes, shows } = await switchedOn({ still: true });
+        await tile.stalled(42, true);
+        await passes(DELAY + 10);
+        expect(shows()).toMatchObject({ still: true, static: false });
+        expect(shows().words).not.toBeNull();
+      });
+    });
+
     /* A <video> jsdom can be made to copy from, so the tile holds a last picture. */
     function copyableVideo(container: HTMLElement) {
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(

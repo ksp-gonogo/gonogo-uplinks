@@ -1103,6 +1103,8 @@ function CameraFeedBody({
   // The signal delay is the dashboard header's, not a badge here. The badge
   // describes the downlink of the feed on screen, so with no camera to show
   // (the feed reads "No camera feeds") there is no signal to report.
+  const delaySwitchedOn =
+    delayWindow.switchedOn && delayWindow.delayWindowOpen && firstPicture.shown;
   const fault = stillQuiet ? null : feedFault({
     cannotDelay: unavailableReason !== null,
     linkLost,
@@ -1118,7 +1120,9 @@ function CameraFeedBody({
     endHeld,
     gamePaused,
     delaySeconds: aimOneWay?.magnitude ?? 0,
-    ...delayWindow,
+    delayWindowOpen: delayWindow.delayWindowOpen,
+    movedCamera: delayWindow.movedCamera,
+    delaySwitchedOn,
     ...measured,
     undrawn: history.undrawn,
     heldSeconds: history.heldSeconds,
@@ -1139,17 +1143,20 @@ function CameraFeedBody({
    * Static is the picture of a cause inside the game. For any other fault the
    * SDK holds the last decoded frame still instead, and where the video has no
    * source, or a new one with no frame yet, the last frame copied aside is drawn
-   * in its place.
+   * in its place. The same goes for the wait after signal delay is switched on,
+   * which is no fault: the picture stands until the first delayed one.
    */
   const inGameFault = drawsStatic(fault);
   const holdsLastFrame =
     firstPicture.shown &&
-    fault !== null &&
+    (fault !== null || delaySwitchedOn) &&
     !inGameFault &&
     !covered &&
     !ended &&
     unavailableReason === null &&
-    (feedSignal === "none" || videoEmpty) &&
+    (feedSignal === "none" ||
+      videoEmpty ||
+      (delaySwitchedOn && playoutStatus.kind === "connecting")) &&
     heldFrame.held &&
     heldFrame.frame !== null;
   /*
@@ -1162,6 +1169,7 @@ function CameraFeedBody({
   const awaitsPicture =
     effectiveFlightId !== null &&
     noPictureYet &&
+    !(delaySwitchedOn && holdsLastFrame) &&
     !fault?.black &&
     !fault?.loading &&
     (fault === null || feedSignal === null || undecoded || (videoEmpty && !holdsLastFrame));
@@ -1195,7 +1203,7 @@ function CameraFeedBody({
           ? describeSiteLink(site)
           : describeSignalQuality(commConnected, signalStrength);
   const headerBadges: PanelBadge[] = [
-    ...(feedSignal === "stalled" && !onStatic && !stillQuiet && !awaitingPicture && !stallUnsaid && !slowStart && !gamePaused && !covered && !ended && fault?.side !== "signal"
+    ...(feedSignal === "stalled" && !delaySwitchedOn && !onStatic && !stillQuiet && !awaitingPicture && !stallUnsaid && !slowStart && !gamePaused && !covered && !ended && fault?.side !== "signal"
       ? [STALE_BADGE]
       : []),
     ...(qualityBadge ? [qualityBadge] : []),

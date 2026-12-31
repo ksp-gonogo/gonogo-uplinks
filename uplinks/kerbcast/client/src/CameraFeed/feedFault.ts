@@ -68,6 +68,8 @@ export interface FeedFacts {
   delayWindowOpen: boolean;
   /** The delay window opened on a move from one camera to another. */
   movedCamera: boolean;
+  /** Signal delay was switched on over a picture less than about one delay ago, so the last picture is held until the first delayed one. */
+  delaySwitchedOn: boolean;
   /** The game is paused, so no new picture is being made. */
   gamePaused: boolean;
   /** Whether Kerbcast's clock has been heard in the last few seconds. */
@@ -276,6 +278,7 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
       : { side: "network", label: "NETWORK: NOTHING FROM KERBCAST", tone: "warn" };
   }
   if (telemetryLate) return telemetryLate;
+  if (facts.delaySwitchedOn) return null;
   if (facts.videoArriving === null) {
     return { side: "camera", label: "FEED STALLED", tone: "warn" };
   }
