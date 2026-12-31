@@ -459,4 +459,20 @@ public class KerbcastCameraSite
     /// </summary>
     [SitrepUnit(Units.Seconds)]
     public double? DelaySeconds { get; set; }
+
+    /// <summary>
+    /// When a craft last lost its path to home, at the craft. Home sees the loss
+    /// <c>delaySeconds</c> later. <c>null</c> when it has not been lost, and for a
+    /// ground station.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? LostUt { get; set; }
+
+    /// <summary>
+    /// When the path lost at <c>lostUt</c> came back, at the craft. Home sees its
+    /// picture again <c>delaySeconds</c> later. <c>null</c> while the path is lost,
+    /// and when it has not been.
+    /// </summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double? ReturnedUt { get; set; }
 }

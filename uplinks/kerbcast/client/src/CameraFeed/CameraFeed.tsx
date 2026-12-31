@@ -79,7 +79,7 @@ import {
   useReleasedUt,
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
-import { useCameraSites } from "./useCameraSites.js";
+import { useCameraSites, useNowForLosses } from "./useCameraSites.js";
 import { comesFromHome, delayToHome, releaseBySite } from "./networkRelease.js";
 import {
   NO_DECODER_LABEL,
@@ -525,6 +525,7 @@ function CameraFeedBody({
     separation,
     observedVantage,
     cameraSites,
+    useNowForLosses(cameraSites),
   );
   const isGroundCamera = activeCamera?.kind === CameraKind.Command;
   const viaHome = comesFromHome(activeCamera);

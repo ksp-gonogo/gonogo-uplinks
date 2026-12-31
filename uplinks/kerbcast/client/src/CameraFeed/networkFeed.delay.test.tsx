@@ -238,6 +238,36 @@ describe("a member the roster never lists", () => {
     expect(delayToHome("vessel:1162650813", roster, separation, [] as never)).toBeNull();
   });
 
+  it("loses its link at a farther centre once the loss has come by way of home", () => {
+    const lost = [{ ...(RELAY_SITES as unknown as object[])[0], lostUt: value("ut", 1000), returnedUt: value("ut", 2000) }] as never;
+    const connectedAt = (nowUt: number) =>
+      resolveCameraLink(RELAY, CRAFT, roster, separation, FAR, lost, nowUt).connected;
+
+    expect(connectedAt(1000 + FAR_DELAY)).toBe(true);
+    expect(connectedAt(1000 + FAR_DELAY + 1.9)).toBe(false);
+    expect(connectedAt(2000 + FAR_DELAY)).toBe(false);
+    expect(connectedAt(2000 + FAR_DELAY + 1.9)).toBe(true);
+  });
+
+  it("keeps its link while another member can still be heard from", () => {
+    const lost = (siteKey: string) => ({ siteKey, centre: siteKey, delaySeconds: value("s", 2), lostUt: value("ut", 1000) });
+    const other = { siteKey: "vessel:2", centre: "vessel:2", delaySeconds: value("s", 2) };
+    const withOther = (state: string) =>
+      ({
+        ...(RELAY as object),
+        commandCentre: {
+          stationId: "ground:vessel:1162650813",
+          network: { state: "noView", vantages: [{ siteKey: "vessel:1162650813" }, { siteKey: "vessel:2", state }] },
+        },
+      }) as never;
+    const connected = (sites: unknown[], state = "occluded") =>
+      resolveCameraLink(withOther(state), CRAFT, roster, separation, HOME, sites as never, 1010).connected;
+
+    expect(connected([lost("vessel:1162650813"), other])).toBe(true);
+    expect(connected([lost("vessel:1162650813"), lost("vessel:2")])).toBe(false);
+    expect(connected([lost("vessel:1162650813"), other], "gone")).toBe(false);
+  });
+
   it("claims nothing before the delays have arrived", () => {
     expect(link(undefined).connected).toBeUndefined();
     expect(link(undefined).oneWay).toBeUndefined();

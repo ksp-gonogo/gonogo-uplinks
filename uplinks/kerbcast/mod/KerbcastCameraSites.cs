@@ -8,11 +8,13 @@ namespace Gonogo.KerbcastUplink
     /// <summary>One site a command camera can stand at, and how long its picture takes to be at home.</summary>
     public readonly struct CameraSiteFact
     {
-        public CameraSiteFact(string siteKey, string centre, double? delaySeconds)
+        public CameraSiteFact(string siteKey, string centre, double? delaySeconds, double? lostUt = null, double? returnedUt = null)
         {
             SiteKey = siteKey;
             Centre = centre;
             DelaySeconds = delaySeconds;
+            LostUt = lostUt;
+            ReturnedUt = returnedUt;
         }
 
         /// <summary>The site's own key, as Kerbcast stamps it on every frame.</summary>
@@ -23,6 +25,12 @@ namespace Gonogo.KerbcastUplink
 
         /// <summary>One way from a craft to home, never less than the path takes; null for a ground station, and for a craft nothing has been heard over the path of.</summary>
         public double? DelaySeconds { get; }
+
+        /// <summary>When a craft's path home was last lost, at the craft; null when it has not been.</summary>
+        public double? LostUt { get; }
+
+        /// <summary>When that path came back, at the craft; null while it is lost.</summary>
+        public double? ReturnedUt { get; }
     }
 
     /// <summary>
@@ -46,9 +54,13 @@ namespace Gonogo.KerbcastUplink
                     ["siteKey"] = site.SiteKey,
                     ["centre"] = site.Centre,
                     ["delaySeconds"] = site.DelaySeconds,
+                    ["lostUt"] = site.LostUt,
+                    ["returnedUt"] = site.ReturnedUt,
                 });
                 signature.Append(site.SiteKey).Append('|').Append(site.Centre).Append('|')
-                    .Append(site.DelaySeconds?.ToString("R", CultureInfo.InvariantCulture)).Append(';');
+                    .Append(Text(site.DelaySeconds)).Append('|')
+                    .Append(Text(site.LostUt)).Append('|')
+                    .Append(Text(site.ReturnedUt)).Append(';');
             }
             var text = signature.ToString();
             if (text == _lastSignature)
@@ -58,6 +70,8 @@ namespace Gonogo.KerbcastUplink
             _lastSignature = text;
             return entries;
         }
+
+        private static string? Text(double? figure) => figure?.ToString("R", CultureInfo.InvariantCulture);
 
         /// <summary>Forgets what was sent, so the next tick publishes whatever it holds.</summary>
         public void Reset() => _lastSignature = null;

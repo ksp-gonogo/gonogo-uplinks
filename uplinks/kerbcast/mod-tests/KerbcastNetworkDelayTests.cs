@@ -78,7 +78,9 @@ public class KerbcastNetworkDelayTests
         }
     }
 
-    private double? DelayOf(uint craft) => _said.Single(s => s.SiteKey == "vessel:" + craft).DelaySeconds;
+    private CameraSiteFact SiteOf(uint craft) => _said.Single(s => s.SiteKey == "vessel:" + craft);
+
+    private double? DelayOf(uint craft) => SiteOf(craft).DelaySeconds;
 
     private PublishedRecord? Shown(string scope) => _kc.Command.Published.Last().Find(scope, ProbePid);
 
@@ -178,6 +180,28 @@ public class KerbcastNetworkDelayTests
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AScreenIsToldWhenTheCraftLostItsPathAndWhenItCameBack(bool frontierOnly)
+    {
+        _frontierOnly = frontierOnly;
+        Fly(1000.0, 1200.0);
+        Assert.Null(SiteOf(MemberPid).LostUt);
+        _sites.Lost = true;
+
+        Fly(1201.0, 1400.0);
+
+        Assert.InRange(SiteOf(MemberPid).LostUt!.Value, 1200.0, 1201.0);
+        Assert.Null(SiteOf(MemberPid).ReturnedUt);
+        _sites.Lost = false;
+
+        Fly(1401.0, 1500.0);
+
+        Assert.InRange(SiteOf(MemberPid).LostUt!.Value, 1200.0, 1201.0);
+        Assert.InRange(SiteOf(MemberPid).ReturnedUt!.Value, 1400.0, 1402.0);
+    }
+
     [Fact]
     public void ALinkThatReturnsIsDrawnFromThatMomentSoHomeSeesItOneDelayLater()
     {
@@ -241,6 +265,10 @@ public class KerbcastNetworkDelayTests
         Assert.Equal(1.8, entry["delaySeconds"]);
         Assert.Null(feed.Next(sites));
         Assert.NotNull(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4) }));
+        var lost = Assert.IsType<Dictionary<string, object?>>(Assert.Single(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4, 1200.0) })!));
+        Assert.Equal(1200.0, lost["lostUt"]);
+        Assert.Null(lost["returnedUt"]);
+        Assert.NotNull(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4, 1200.0, 1400.0) }));
     }
 
     [Fact]

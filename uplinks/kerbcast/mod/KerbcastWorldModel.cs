@@ -1152,6 +1152,7 @@ namespace Gonogo.KerbcastUplink
                 };
                 return;
             }
+            var wasLost = path.Lost;
             var paused = nowUt <= path.SeenUt;
             path.SeenUt = nowUt;
             if (delivered > path.DeliveredUt)
@@ -1186,6 +1187,15 @@ namespace Gonogo.KerbcastUplink
                 path.StoodUt = nowUt + path.DelaySeconds;
                 path.StoodRealSeconds = realSeconds;
             }
+            if (path.Lost && !wasLost)
+            {
+                path.LostUt = path.Linked == true && linked == false ? nowUt : path.StoodUt;
+                path.ReturnedUt = null;
+            }
+            else if (wasLost && !path.Lost)
+            {
+                path.ReturnedUt = delivered > path.LostUt ? delivered : nowUt;
+            }
             path.Linked = linked;
             if (!signalsTakeTime)
             {
@@ -1204,21 +1214,23 @@ namespace Gonogo.KerbcastUplink
             var facts = new List<CameraSiteFact>();
             foreach (var binding in bindings)
             {
-                facts.Add(new CameraSiteFact(binding.Key, binding.Value, DelayOf(binding.Value)));
+                facts.Add(SiteFact(binding.Key, binding.Value));
             }
             foreach (var candidate in _candidates)
             {
                 var siteKey = VesselSitePrefix + candidate.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (!bindings.ContainsKey(siteKey))
                 {
-                    facts.Add(new CameraSiteFact(siteKey, candidate.Key, DelayOf(candidate.Key)));
+                    facts.Add(SiteFact(siteKey, candidate.Key));
                 }
             }
             facts.Sort((a, b) => string.CompareOrdinal(a.SiteKey, b.SiteKey));
             return facts;
         }
 
-        private double? DelayOf(string scope) => _sitePaths.TryGetValue(scope, out var path) ? path.DelaySeconds : (double?)null;
+        private CameraSiteFact SiteFact(string siteKey, string scope) => _sitePaths.TryGetValue(scope, out var path)
+            ? new CameraSiteFact(siteKey, scope, path.DelaySeconds, path.LostUt, path.ReturnedUt)
+            : new CameraSiteFact(siteKey, scope, null);
 
         private static bool IsCraft(string scope) => scope.StartsWith(VesselCentrePrefix, StringComparison.Ordinal);
 
@@ -1271,6 +1283,12 @@ namespace Gonogo.KerbcastUplink
             public bool Moved;
 
             public bool Lost;
+
+            /// <summary>The game time the path was last lost at; null when it has not been.</summary>
+            public double? LostUt;
+
+            /// <summary>The game time that path came back at; null while it is lost.</summary>
+            public double? ReturnedUt;
 
             /// <summary>What the game last said of the link home; null when it cannot be asked.</summary>
             public bool? Linked;

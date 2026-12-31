@@ -114,6 +114,8 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   "KerbcastCameraSite": {
     centre: "id",
     delaySeconds: "s",
+    lostUt: "ut",
+    returnedUt: "ut",
     siteKey: "id",
   },
   "KerbcastCraftKnowledgeEntry": {
@@ -163,6 +165,8 @@ export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
   "kerbcast.cameraSites": {
     centre: "id",
     delaySeconds: "s",
+    lostUt: "ut",
+    returnedUt: "ut",
     siteKey: "id",
   },
   "kerbcast.cameras": {

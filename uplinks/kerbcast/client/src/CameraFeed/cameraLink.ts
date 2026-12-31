@@ -3,7 +3,7 @@ import { CameraKind } from "@ksp-gonogo/kerbcast";
 import type { TopicPayload, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import type { KerbcastCameraSite } from "../__generated__/contract.js";
-import { comesFromHome, delayToHome, siteKeyOf } from "./networkRelease.js";
+import { comesFromHome, delayToHome, pathLostAt, siteKeyOf } from "./networkRelease.js";
 
 /** The link a feed's signal level, badge and control mode are read from. */
 export interface CameraLink {
@@ -29,7 +29,10 @@ export interface CameraLink {
  * it. A camera network, and a command camera that stands on a craft, read the
  * way from the site on air to home and on to the viewing centre, since their
  * picture is put together at home. They read no link when nothing gives that
- * site's delay, never full signal. Until the roster has arrived and a viewing
+ * site's delay, never full signal. They also read no link from one delay after
+ * the craft loses its path to home until one delay after it returns, which
+ * `nowUt`, the game's present, tells; a network does only while none of its
+ * members can be heard from. Until the roster has arrived and a viewing
  * centre is known (the observed vantage, else the roster's home), and for a
  * site on a craft until `kerbcast.cameraSites` has, nothing is claimed, so a
  * camera is never shown dark on news that has not arrived.
@@ -41,6 +44,7 @@ export function resolveCameraLink(
   separation: TopicPayload<"commandCentre.separation"> | undefined,
   observedVantage: string | undefined,
   sites: readonly KerbcastCameraSite[] | undefined,
+  nowUt?: number,
 ): CameraLink {
   if (camera?.kind !== CameraKind.Command) return craft;
 
@@ -55,6 +59,13 @@ export function resolveCameraLink(
     const toHome = delayToHome(siteKey, roster, separation, sites);
     if (toHome === null && sites === undefined) return UNKNOWN;
     if (toHome === null || onward == null) return NO_LINK;
+    const heardFrom = (key: string) => {
+      const way = delayToHome(key, roster, separation, sites);
+      if (way === null) return false;
+      const site = sites?.find((entry) => entry.siteKey === key);
+      return nowUt === undefined || !pathLostAt(site, nowUt - way - onward);
+    };
+    if (![siteKey, ...otherMembers(camera, siteKey)].some(heardFrom)) return NO_LINK;
     return { ...FULL, oneWay: value("s", toHome + onward) };
   }
 
@@ -69,6 +80,15 @@ export function resolveCameraLink(
     (p) => p.from === viewing && p.to === centre,
   );
   return pair ? { ...FULL, oneWay: pair.oneWaySeconds } : NO_LINK;
+}
+
+/* Members that are there no longer send nothing, though the last word of them may be of a path that stood. */
+const NOT_THERE = new Set(["gone", "disabled", "unresolved"]);
+
+function otherMembers(camera: Pick<CameraState, "commandCentre">, onAir: string): string[] {
+  return (camera.commandCentre?.network?.vantages ?? [])
+    .filter((member) => member.siteKey !== onAir && !NOT_THERE.has(member.state))
+    .map((member) => member.siteKey);
 }
 
 /**

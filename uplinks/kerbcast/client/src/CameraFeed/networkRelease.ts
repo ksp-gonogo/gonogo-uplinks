@@ -65,6 +65,17 @@ export function delayToHome(
 }
 
 /**
+ * Whether a craft's site had lost its path to home at game time `atUt`, by the
+ * craft's own clock. A screen asks about the instant the news now reaching it
+ * was sent, so a picture still on its way when the path went plays out first.
+ */
+export function pathLostAt(site: KerbcastCameraSite | undefined, atUt: number): boolean {
+  const lost = site?.lostUt?.magnitude;
+  const returned = site?.returnedUt?.magnitude;
+  return lost !== undefined && atUt >= lost && (returned === undefined || atUt < returned);
+}
+
+/**
  * The release of a picture whose site changes, at game time `nowUt`: each
  * frame is held for the delay of the site it was seen from, so after a cut the
  * frames still on their way from the last site arrive at that site's delay and

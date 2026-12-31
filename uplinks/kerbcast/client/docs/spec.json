@@ -126,6 +126,14 @@
           "unit": "s"
         },
         {
+          "name": "lostUt",
+          "unit": "ut"
+        },
+        {
+          "name": "returnedUt",
+          "unit": "ut"
+        },
+        {
           "name": "siteKey",
           "unit": "id"
         }

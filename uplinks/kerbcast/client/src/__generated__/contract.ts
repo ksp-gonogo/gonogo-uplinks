@@ -294,4 +294,16 @@ export interface KerbcastCameraSite
 	* `commandCentre.separation`, and for a craft whose delay is not known.
 	*/
 	delaySeconds?: Value<"s"> | null;
+	/**
+	* When a craft last lost its path to home, at the craft. Home sees the loss
+	* `delaySeconds` later. `null` when it has not been lost, and for a ground
+	* station.
+	*/
+	lostUt?: Value<"ut"> | null;
+	/**
+	* When the path lost at `lostUt` came back, at the craft. Home sees its
+	* picture again `delaySeconds` later. `null` while the path is lost, and when
+	* it has not been.
+	*/
+	returnedUt?: Value<"ut"> | null;
 }

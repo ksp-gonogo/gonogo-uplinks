@@ -3851,6 +3851,65 @@ describe("CameraFeed: a network whose member on air is a relay the roster does n
   });
 });
 
+describe("CameraFeed: a network whose only member loses its path home", () => {
+  const LOST = 1000;
+  const RETURNED = 1200;
+  const DELAY = 40;
+
+  it("reads its signal until the loss has reached home, then NO LINK until the return has", async () => {
+    const { ds, sidecar } = await buildConnectedSource([
+      makeCamera({ flightId: 4294901760, kind: "command", cameraName: "rig", vesselName: "rig" }),
+    ]);
+    allowReceiverDelay(ds);
+    await act(async () => {
+      sidecar.updateCamera(4294901760, {
+        commandCentre: {
+          stationId: "ground:vessel:1",
+          nodeName: "vessel:1",
+          displayName: "Relay",
+          body: "Mun",
+          targetPersistentId: 0,
+          network: { state: "ok", vantages: [] },
+        },
+      } as never);
+    });
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 4294901760 }, stream);
+    const at = { validAt: LOST, deliveredAt: LOST };
+    const site = { siteKey: "vessel:1", centre: "vessel:guid", delaySeconds: DELAY, lostUt: LOST };
+    const now = async (ut: number) => {
+      await act(async () => {
+        stream.wall.advanceBy(ut - stream.wall.now());
+        stream.store.beginFrame();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      });
+    };
+    await act(async () => {
+      stream.wall.advanceBy(LOST - stream.wall.now());
+      stream.emit("commandCentre.roster", [{ id: "stub", isHome: true }], at);
+      stream.emit("commandCentre.separation", { pairs: [] }, at);
+      stream.emit("kerbcast.cameraSites", [site], at);
+    });
+
+    await now(LOST + DELAY - 5);
+    expect(headerText()).toContain("SIGNAL 100%");
+
+    await now(LOST + DELAY + 1);
+    expect(headerText()).toContain("NO LINK");
+
+    await now(RETURNED);
+    await act(async () => {
+      const back = { validAt: RETURNED, deliveredAt: RETURNED };
+      stream.emit("kerbcast.cameraSites", [{ ...site, returnedUt: RETURNED }], back);
+    });
+    await now(RETURNED + DELAY - 5);
+    expect(headerText()).toContain("NO LINK");
+
+    await now(RETURNED + DELAY + 1);
+    expect(headerText()).toContain("SIGNAL 100%");
+  });
+});
+
 describe("CameraFeed: what a network feed says over a picture held by its delay", () => {
   const ID = 4294901760;
   const START = 1000;
