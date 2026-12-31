@@ -72,6 +72,7 @@ public static class KerbcastRtConfig
             typeof(KerbcastCameraEntry),
             typeof(KerbcastCraftKnowledgeEntry),
             typeof(KerbcastFlownCraft),
+            typeof(KerbcastCameraSite),
             typeof(KerbcastRecordEnd),
             typeof(KerbcastSetFieldOfViewArgs),
             typeof(KerbcastSetPanArgs),

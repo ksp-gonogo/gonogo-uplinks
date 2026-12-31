@@ -268,3 +268,30 @@ export interface KerbcastRecordEnd
 	*/
 	endUt?: Value<"ut"> | null;
 }
+/**
+* One place a command camera can stand, and how long its picture takes to
+* reach home, an entry of the `kerbcast.cameraSites` channel. Useful for
+* showing a camera network's picture as late as the signal that brings it. It
+* is not held back by signal delay itself. The list also names craft that
+* could join a network, so a craft's delay is known before its first picture.
+*/
+export interface KerbcastCameraSite
+{
+	/**
+	* The place, as each picture taken from it is marked: a station's or launch
+	* site's name, or `"vessel:<persistentId>"`.
+	*/
+	siteKey: string;
+	/**
+	* The command centre at that place, as `"ground:<name>"` or `"vessel:<guid>"`.
+	* A launch site has the ground station nearest it.
+	*/
+	centre: string;
+	/**
+	* The one-way signal delay from a craft to home, in seconds. It is never
+	* shorter than the path takes, and stays at its last figure while the path is
+	* lost. `null` for a ground station, whose delay is in
+	* `commandCentre.separation`, and for a craft whose delay is not known.
+	*/
+	delaySeconds?: Value<"s"> | null;
+}

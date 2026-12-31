@@ -51,6 +51,7 @@
     <Compile Include="..\mod\KerbcastAuthority.cs" />
     <Compile Include="..\mod\KerbcastLaunchFraming.cs" />
     <Compile Include="..\mod\HomeStation.cs" />
+    <Compile Include="..\mod\KerbcastCameraSites.cs" />
     <Compile Include="..\mod\KerbcastWorldModel.cs" />
     <Compile Include="..\mod\KerbcastGovernor.cs" />
     <Compile Include="..\mod\SidecarDeathDebouncer.cs" />

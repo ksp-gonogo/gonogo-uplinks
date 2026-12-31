@@ -38,6 +38,13 @@ const separation = {
 } as never;
 
 const FAR_DELAY = 240;
+const NEAR_CRAFT = 5;
+const FAR_CRAFT = 60;
+
+const SITES = [
+  { siteKey: "vessel:202", centre: MEMBER, delaySeconds: value("s", FAR_CRAFT) },
+  { siteKey: "vessel:303", centre: "vessel:33333333-3333-3333-3333-333333333333", delaySeconds: value("s", NEAR_CRAFT) },
+] as never;
 
 /* Kerbcast names a craft's site by its persistentId, never by the roster's guid. */
 const network = (stationId: string) =>
@@ -49,31 +56,31 @@ const network = (stationId: string) =>
 const onAirFromMember = network("ground:vessel:202");
 
 const oneWayFrom = (centre: string, camera = onAirFromMember) =>
-  resolveCameraLink(camera, CRAFT, roster, separation, centre).oneWay?.magnitude;
+  resolveCameraLink(camera, CRAFT, roster, separation, centre, SITES).oneWay?.magnitude;
 
 describe("a camera network's picture given by a craft", () => {
-  it("is not held at home, which the picture already reaches at its age", () => {
-    expect(oneWayFrom(HOME)).toBe(0);
+  it("is held at home for the craft's own delay", () => {
+    expect(oneWayFrom(HOME)).toBe(FAR_CRAFT);
   });
 
-  it("is held at another centre for the way from home to it", () => {
-    expect(oneWayFrom(FAR)).toBe(FAR_DELAY);
-    expect(oneWayFrom(MEMBER)).toBe(60);
+  it("is held at another centre for the way from home to it as well", () => {
+    expect(oneWayFrom(FAR)).toBe(FAR_CRAFT + FAR_DELAY);
+    expect(oneWayFrom(MEMBER)).toBe(FAR_CRAFT + 60);
   });
 
-  it("is held the same whichever member is on air, so a cut never stops it", () => {
+  it("is held for a ground member's own way home first, wherever it is watched from", () => {
     expect(oneWayFrom(FAR, network("ground:KSC"))).toBe(FAR_DELAY);
-    expect(oneWayFrom(FAR, network("ground:Duna Base"))).toBe(FAR_DELAY);
+    expect(oneWayFrom(FAR, network("ground:Duna Base"))).toBe(FAR_DELAY * 2);
   });
 
   it("claims nothing while nothing says which centre is home", () => {
-    const link = resolveCameraLink(onAirFromMember, CRAFT, [{ id: FAR, isHome: false }] as never, separation, FAR);
+    const link = resolveCameraLink(onAirFromMember, CRAFT, [{ id: FAR, isHome: false }] as never, separation, FAR, SITES);
 
     expect(link.oneWay).toBeUndefined();
   });
 
   it("is out of reach of a centre no path joins to home", () => {
-    const link = resolveCameraLink(onAirFromMember, CRAFT, roster, { pairs: [] } as never, FAR);
+    const link = resolveCameraLink(onAirFromMember, CRAFT, roster, { pairs: [] } as never, FAR, SITES);
 
     expect(link.connected).toBe(false);
     expect(link.oneWay).toBeNull();
@@ -85,7 +92,7 @@ describe("a pilot's own camera, on a craft that is a member of a network", () =>
     const aboard: CameraLink = { ...CRAFT, oneWay: value("s", 0) };
     const own = { kind: CameraKind.Part, flightId: 42 } as never;
 
-    expect(resolveCameraLink(own, aboard, roster, separation, MEMBER)).toBe(aboard);
+    expect(resolveCameraLink(own, aboard, roster, separation, MEMBER, SITES)).toBe(aboard);
     const { result } = renderHook(() => useGroundCameraClock(viewAt(() => 1000), 0, false));
     expect(result.current).toBeUndefined();
   });
@@ -112,7 +119,7 @@ describe("a camera network cutting between members", () => {
     const clock = { now: CUT };
     const { result } = renderHook(() =>
       useGroundCameraClock(viewAt(() => clock.now), 0, true, (nowUt) =>
-        releaseBySite(runs, nowUt, (key) => delayToHome(key, roster, separation)),
+        releaseBySite(runs, nowUt, (key) => delayToHome(key, roster, separation, SITES)),
       ),
     );
     return (now: number) => {
@@ -149,14 +156,25 @@ describe("a camera network cutting between members", () => {
     expect(edgeAt(CUT + FAR_DELAY + 1)).toBe(CUT + 1);
   });
 
-  it("goes straight on from one craft to another, each drawn at its own age", () => {
+  it("holds the last picture of a near craft until the far one's first arrives", () => {
+    const edgeAt = mount([
+      { fromUt: 0, siteKey: "vessel:303" },
+      { fromUt: CUT, siteKey: "vessel:202" },
+    ]);
+
+    expect(edgeAt(CUT)).toBe(CUT - NEAR_CRAFT);
+    expect(edgeAt(CUT + FAR_CRAFT - 1)).toBeLessThan(CUT);
+    expect(edgeAt(CUT + FAR_CRAFT + 1)).toBe(CUT + 1);
+  });
+
+  it("plays out what a far craft sent before a near one takes over", () => {
     const edgeAt = mount([
       { fromUt: 0, siteKey: "vessel:202" },
       { fromUt: CUT, siteKey: "vessel:303" },
     ]);
 
-    expect(edgeAt(CUT)).toBe(CUT);
-    expect(edgeAt(CUT + 0.04)).toBeCloseTo(CUT + 0.04);
+    expect(edgeAt(CUT + 10)).toBe(CUT + 10 - FAR_CRAFT);
+    expect(edgeAt(CUT + FAR_CRAFT)).toBe(CUT + FAR_CRAFT - NEAR_CRAFT);
   });
 
   it("passes over a station no path reaches once another member is on air", () => {
@@ -188,5 +206,46 @@ describe("where a camera's frames were seen from", () => {
     sites.note(7, 5, 2, "KSC");
     expect(sites.of(7)).toEqual([{ fromUt: 5, siteKey: "KSC" }]);
     expect(sites.of(8)).toEqual([]);
+  });
+});
+
+describe("a member the roster never lists", () => {
+  const RELAY = network("ground:vessel:1162650813");
+  const RELAY_SITES = [
+    { siteKey: "vessel:1162650813", centre: "vessel:9f98b812-24eb-47a3-a4f1-c0cf04d03d8a", delaySeconds: value("s", 1.8) },
+  ] as never;
+  const link = (sites: never | undefined, camera = RELAY, centre = HOME) =>
+    resolveCameraLink(camera, CRAFT, roster, separation, centre, sites);
+
+  it("is held at home for the relay's own delay, crewed or not", () => {
+    expect(link(RELAY_SITES).oneWay?.magnitude).toBe(1.8);
+    expect(delayToHome("vessel:1162650813", roster, separation, RELAY_SITES)).toBe(1.8);
+  });
+
+  it("is held at a farther centre for the way from home as well", () => {
+    expect(link(RELAY_SITES, RELAY, FAR).oneWay?.magnitude).toBe(FAR_DELAY + 1.8);
+  });
+
+  it("is the same for a plain command camera standing on the craft", () => {
+    const plain = { kind: CameraKind.Command, flightId: 9, commandCentre: { stationId: "ground:vessel:1162650813" } } as never;
+    expect(link(RELAY_SITES, plain).oneWay?.magnitude).toBe(1.8);
+  });
+
+  it("reads no link, never no delay, when nothing gives its delay", () => {
+    const unresolved = link([] as never);
+    expect(unresolved.connected).toBe(false);
+    expect(unresolved.oneWay).toBeNull();
+    expect(delayToHome("vessel:1162650813", roster, separation, [] as never)).toBeNull();
+  });
+
+  it("claims nothing before the delays have arrived", () => {
+    expect(link(undefined).connected).toBeUndefined();
+    expect(link(undefined).oneWay).toBeUndefined();
+  });
+
+  it("holds a launch site for its own centre's delay, not as if beside home", () => {
+    const sites = [{ siteKey: "Duna Pad", centre: FAR, delaySeconds: null }] as never;
+    expect(delayToHome("Duna Pad", roster, separation, sites)).toBe(FAR_DELAY);
+    expect(delayToHome("Duna Pad", roster, separation, [] as never)).toBeNull();
   });
 });

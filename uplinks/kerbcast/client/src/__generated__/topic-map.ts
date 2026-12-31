@@ -21,12 +21,14 @@
 
 import type {
   KerbcastCameraEntry,
+  KerbcastCameraSite,
   KerbcastCraftKnowledgeEntry,
   KerbcastFlownCraft,
   KerbcastRecordEnd,
 } from "./contract.js";
 
 export interface GeneratedTopicPayloadMap {
+  "kerbcast.cameraSites": KerbcastCameraSite[];
   "kerbcast.cameras": KerbcastCameraEntry[];
   "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
   "kerbcast.flownCraft": KerbcastFlownCraft;
@@ -34,6 +36,7 @@ export interface GeneratedTopicPayloadMap {
 }
 
 export const GENERATED_TOPIC_IDS = [
+  "kerbcast.cameraSites",
   "kerbcast.cameras",
   "kerbcast.craftKnowledge",
   "kerbcast.flownCraft",
@@ -44,6 +47,7 @@ export const GENERATED_TOPIC_IDS = [
 // field path under one names a field of an element and not of the Topic.
 // The `[]` above says the same to the type system, and a type is erased.
 export const GENERATED_COLLECTION_TOPIC_IDS = [
+  "kerbcast.cameraSites",
   "kerbcast.cameras",
   "kerbcast.craftKnowledge",
   "kerbcast.recordEnds",

@@ -2,7 +2,8 @@ import type { CameraState } from "@ksp-gonogo/kerbcast";
 import { CameraKind } from "@ksp-gonogo/kerbcast";
 import type { TopicPayload, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
-import { comesFromHome } from "./networkRelease.js";
+import type { KerbcastCameraSite } from "../__generated__/contract.js";
+import { comesFromHome, delayToHome, siteKeyOf } from "./networkRelease.js";
 
 /** The link a feed's signal level, badge and control mode are read from. */
 export interface CameraLink {
@@ -20,16 +21,18 @@ export interface CameraLink {
  * widget for its signal badge, the picture degrade, the control mode and the
  * delay its picture is held for.
  *
- * A command camera at the viewing centre, or at a site the roster does not list
- * (a launch pad stands beside home), reads full signal and no delay. A listed
+ * A launch site is reached through the command centre `kerbcast.cameraSites`
+ * names for it. A command camera at the viewing centre, or on the ground where
+ * no command centre is known, reads full signal and no delay. A listed
  * centre other than the viewing one reads the delay of its routed path from the
  * viewing centre, and no link when `commandCentre.separation` holds no pair for
  * it. A camera network, and a command camera that stands on a craft, read the
- * link from the viewing centre to home, whichever member is on air: their
- * picture is put together at home, from what reaches it, and goes on from
- * there. Until the roster has arrived and a viewing centre is known (the observed
- * vantage, else the roster's home) nothing is claimed, so a camera is never
- * shown dark on a roster that has not arrived.
+ * way from the site on air to home and on to the viewing centre, since their
+ * picture is put together at home. They read no link when nothing gives that
+ * site's delay, never full signal. Until the roster has arrived and a viewing
+ * centre is known (the observed vantage, else the roster's home), and for a
+ * site on a craft until `kerbcast.cameraSites` has, nothing is claimed, so a
+ * camera is never shown dark on news that has not arrived.
  */
 export function resolveCameraLink(
   camera: Pick<CameraState, "kind" | "flightId" | "commandCentre"> | undefined,
@@ -37,6 +40,7 @@ export function resolveCameraLink(
   roster: TopicPayload<"commandCentre.roster"> | undefined,
   separation: TopicPayload<"commandCentre.separation"> | undefined,
   observedVantage: string | undefined,
+  sites: readonly KerbcastCameraSite[] | undefined,
 ): CameraLink {
   if (camera?.kind !== CameraKind.Command) return craft;
 
@@ -44,9 +48,19 @@ export function resolveCameraLink(
   const viewing = observedVantage ?? home;
   if (!viewing) return UNKNOWN;
 
-  const fromHome = comesFromHome(camera);
-  if (fromHome && !home) return UNKNOWN;
-  const centre = fromHome ? home : camera.commandCentre?.stationId;
+  if (comesFromHome(camera)) {
+    const siteKey = siteKeyOf(camera);
+    if (!home || !siteKey) return UNKNOWN;
+    const onward = delayFromHome(roster, separation, observedVantage);
+    const toHome = delayToHome(siteKey, roster, separation, sites);
+    if (toHome === null && sites === undefined) return UNKNOWN;
+    if (toHome === null || onward == null) return NO_LINK;
+    return { ...FULL, oneWay: value("s", toHome + onward) };
+  }
+
+  const centre =
+    sites?.find((site) => site.siteKey === siteKeyOf(camera))?.centre ??
+    camera.commandCentre?.stationId;
   const listed =
     centre !== undefined && roster?.some((entry) => entry.id === centre);
   if (!listed || centre === viewing) return FULL;
@@ -54,14 +68,26 @@ export function resolveCameraLink(
   const pair = separation?.pairs.find(
     (p) => p.from === viewing && p.to === centre,
   );
-  if (!pair) {
-    return { connected: false, signalStrength: value("ratio", 0), oneWay: null };
-  }
-  return {
-    connected: true,
-    signalStrength: value("ratio", 1),
-    oneWay: pair.oneWaySeconds,
-  };
+  return pair ? { ...FULL, oneWay: pair.oneWaySeconds } : NO_LINK;
+}
+
+/**
+ * Seconds a picture put together at home takes to reach the command centre the
+ * screen views from: none at home, null while no path joins the two, and
+ * `undefined` while nothing says which centre is home.
+ */
+export function delayFromHome(
+  roster: TopicPayload<"commandCentre.roster"> | undefined,
+  separation: TopicPayload<"commandCentre.separation"> | undefined,
+  observedVantage: string | undefined,
+): number | null | undefined {
+  const home = roster?.find((entry) => entry.isHome)?.id;
+  if (!home) return undefined;
+  if (observedVantage === undefined || observedVantage === home) return 0;
+  return (
+    separation?.pairs.find((p) => p.from === observedVantage && p.to === home)
+      ?.oneWaySeconds?.magnitude ?? null
+  );
 }
 
 const UNKNOWN: CameraLink = {
@@ -74,4 +100,10 @@ const FULL: CameraLink = {
   connected: true,
   signalStrength: value("ratio", 1),
   oneWay: value("s", 0),
+};
+
+const NO_LINK: CameraLink = {
+  connected: false,
+  signalStrength: value("ratio", 0),
+  oneWay: null,
 };

@@ -15,6 +15,7 @@ namespace Gonogo.KerbcastUplink
         public const string CraftKnowledgeTopic = "kerbcast.craftKnowledge";
         public const string FlownCraftTopic = "kerbcast.flownCraft";
         public const string RecordEndsTopic = "kerbcast.recordEnds";
+        public const string CameraSitesTopic = "kerbcast.cameraSites";
         public const string SetFieldOfViewCommand = "kerbcast.setFieldOfView";
         public const string SetPanCommand = "kerbcast.setPan";
 
@@ -92,6 +93,17 @@ namespace Gonogo.KerbcastUplink
                 new ChannelDeclaration
                 {
                     Topic = RecordEndsTopic,
+                    Kind = SampleKind.Discrete,
+                    Delivery = Delivery.LossyLatest,
+                    Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),
+                    Delay = DelayRole.TrueNow,
+                },
+                // The delay a picture is held for has to be known before the
+                // picture it applies to, so it is never itself delayed. Ids
+                // and path lengths only.
+                new ChannelDeclaration
+                {
+                    Topic = CameraSitesTopic,
                     Kind = SampleKind.Discrete,
                     Delivery = Delivery.LossyLatest,
                     Emission = new EmissionPolicy(keyframeIntervalUt: 30, quantum: EmissionQuantum.Absolute(0)),

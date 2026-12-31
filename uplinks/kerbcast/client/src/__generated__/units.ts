@@ -111,6 +111,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     supportsZoom: "flag",
     vesselId: "id",
   },
+  "KerbcastCameraSite": {
+    centre: "id",
+    delaySeconds: "s",
+    siteKey: "id",
+  },
   "KerbcastCraftKnowledgeEntry": {
     centre: "id",
     craftId: "id",
@@ -155,6 +160,11 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
  * fields, which is what a consumer indexes into.
  */
 export const GENERATED_TOPIC_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "kerbcast.cameraSites": {
+    centre: "id",
+    delaySeconds: "s",
+    siteKey: "id",
+  },
   "kerbcast.cameras": {
     cameraId: "id",
     cameraName: "text",

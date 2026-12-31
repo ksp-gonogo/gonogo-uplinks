@@ -3808,6 +3808,49 @@ describe("CameraFeed: ground camera picture", () => {
   });
 });
 
+describe("CameraFeed: a network whose member on air is a relay the roster does not list", () => {
+  const mountRelay = async (sites: unknown[]) => {
+    const { sidecar } = await buildConnectedSource([
+      makeCamera({ flightId: 4294901760, kind: "command", cameraName: "rig", vesselName: "Rig CamLamp" }),
+    ]);
+    await act(async () => {
+      sidecar.updateCamera(4294901760, {
+        commandCentre: {
+          stationId: "ground:vessel:1162650813",
+          nodeName: "vessel:1162650813",
+          displayName: "Rig CamPod",
+          body: "Kerbin",
+          targetPersistentId: 0,
+          network: { state: "ok", vantages: [] },
+        },
+      } as never);
+    });
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 4294901760 }, stream);
+    await act(async () => {
+      emitComms(stream, { signalStrength: 1, connected: true });
+      stream.emit("commandCentre.roster", [{ id: "stub", isHome: true }]);
+      stream.emit("commandCentre.separation", { pairs: [] });
+      stream.emit("kerbcast.cameraSites", sites);
+    });
+  };
+
+  it("reads NO LINK while nothing gives the relay's delay", async () => {
+    await mountRelay([]);
+
+    expect((await screen.findAllByText("NO LINK")).length).toBeGreaterThan(0);
+  });
+
+  it("reads its signal once the relay's delay is known", async () => {
+    await mountRelay([
+      { siteKey: "vessel:1162650813", centre: "vessel:9f98b812-24eb-47a3-a4f1-c0cf04d03d8a", delaySeconds: 1.8 },
+    ]);
+
+    expect((await screen.findAllByText(/100%/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("NO LINK")).toBeNull();
+  });
+});
+
 describe("CameraFeed: signal quality badge", () => {
   it("draws no signal delay badge: the dashboard header carries the delay", async () => {
     await buildConnectedSource();

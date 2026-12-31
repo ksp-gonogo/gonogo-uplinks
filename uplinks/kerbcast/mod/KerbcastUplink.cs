@@ -57,6 +57,7 @@ namespace Gonogo.KerbcastUplink
         public const string CamerasTopic = KerbcastManifest.CamerasTopic;
         public const string CraftKnowledgeTopic = KerbcastManifest.CraftKnowledgeTopic;
         public const string FlownCraftTopic = KerbcastManifest.FlownCraftTopic;
+        public const string CameraSitesTopic = KerbcastManifest.CameraSitesTopic;
         public const string RecordEndsTopic = KerbcastManifest.RecordEndsTopic;
         public const string SetFieldOfViewCommand = KerbcastManifest.SetFieldOfViewCommand;
         public const string SetPanCommand = KerbcastManifest.SetPanCommand;
@@ -84,9 +85,11 @@ namespace Gonogo.KerbcastUplink
         private IChannelPublisher? _cameras;
         private IChannelPublisher? _craftKnowledge;
         private IChannelPublisher? _flownCraft;
+        private IChannelPublisher? _cameraSites;
         private IChannelPublisher? _recordEnds;
         private readonly KerbcastRecordEndFeed _recordEndFeed = new KerbcastRecordEndFeed();
         private readonly KerbcastCraftKnowledgeFeed _craftKnowledgeFeed = new KerbcastCraftKnowledgeFeed();
+        private readonly KerbcastCameraSitesFeed _cameraSitesFeed = new KerbcastCameraSitesFeed();
         private readonly KerbcastModSettings _modSettings;
 
         // Health state, written by the MAIN-THREAD capture and read by Health()
@@ -175,7 +178,7 @@ namespace Gonogo.KerbcastUplink
             _kerbcast = binding.Api;
             _host = host;
             _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge,
-                cameraId => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + KerbcastLensSites.KeyFor(cameraId)), PublishRecordEnds);
+                cameraId => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + KerbcastLensSites.KeyFor(cameraId)), PublishRecordEnds, PublishCameraSites);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
             GameEvents.onGameStatePostLoad.Add(OnGameStatePostLoad);
             GameEvents.onGameStateSave.Add(OnGameStateSave);
@@ -184,6 +187,7 @@ namespace Gonogo.KerbcastUplink
             _cameras = host.Publisher(CamerasTopic);
             _craftKnowledge = host.Publisher(CraftKnowledgeTopic);
             _flownCraft = host.Publisher(FlownCraftTopic);
+            _cameraSites = host.Publisher(CameraSitesTopic);
             _recordEnds = host.Publisher(RecordEndsTopic);
 
             // The UNGATED AddSampledSource overload, deliberately. The gated
@@ -210,7 +214,7 @@ namespace Gonogo.KerbcastUplink
         private static int ReadApiMinor() => Kerbcast.Api.KerbcastApi.ApiMinor;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds) =>
+        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds, Action<IReadOnlyList<CameraSiteFact>, double> onCameraSites) =>
             new KerbcastGovernor(
                 () => Kerbcast.Api.KerbcastApi.Instance,
                 Kerbcast.Api.KerbcastApi.Supports,
@@ -232,7 +236,9 @@ namespace Gonogo.KerbcastUplink
                 onShow: onShow,
                 inContact: ReadInContact,
                 onRecordEnds: onRecordEnds,
-                groundNodes: ReadGroundNodes);
+                groundNodes: ReadGroundNodes,
+                linkedHome: ReadLinkedHome,
+                onCameraSites: onCameraSites);
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -282,6 +288,14 @@ namespace Gonogo.KerbcastUplink
                 if (vessel != null && vessel.id == id)
                     return vessel.Connection == null || vessel.Connection.IsConnected;
             return false;
+        }
+
+        /* Any craft, loaded or not. With no comms network there is no connection to ask, and everything a craft sends arrives. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool ReadLinkedHome(string vesselId)
+        {
+            var vessel = Guid.TryParse(vesselId, out var id) ? FlightGlobals.FindVessel(id) : null;
+            return vessel != null && (vessel.Connection == null || vessel.Connection.IsConnectedHome);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -357,6 +371,15 @@ namespace Gonogo.KerbcastUplink
             if (entries != null)
             {
                 _craftKnowledge?.Publish(entries, ut);
+            }
+        }
+
+        private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut)
+        {
+            var entries = _cameraSitesFeed.Next(sites);
+            if (entries != null)
+            {
+                _cameraSites?.Publish(entries, ut);
             }
         }
 
@@ -525,6 +548,7 @@ namespace Gonogo.KerbcastUplink
         public void OnTimelineReset(bool saveChanged)
         {
             _craftKnowledgeFeed.Reset();
+            _cameraSitesFeed.Reset();
             _recordEndFeed.Reset();
         }
 
@@ -587,6 +611,7 @@ namespace Gonogo.KerbcastUplink
             host.AddChannelSource(CraftKnowledgeTopic, _ => new List<object>());
             host.AddChannelSource(FlownCraftTopic, _ => FlownCraft(null, new List<object?>()));
             host.AddChannelSource(RecordEndsTopic, _ => new List<object>());
+            host.AddChannelSource(CameraSitesTopic, _ => new List<object>());
         }
 
         /* The wire shape of KerbcastFlownCraft. */

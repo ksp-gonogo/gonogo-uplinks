@@ -11,9 +11,9 @@ using Xunit;
 namespace GonogoKerbcastUplink.Tests;
 
 /// <summary>
-/// How old a camera network's picture is when a craft gives it, with a lens
-/// site provider that ages each scope by the path from its commanding centre
-/// as Gonogo's own does.
+/// What a camera network is told to draw when a craft gives its picture, and the
+/// delay screens are told to hold that picture for, with a lens site provider that
+/// ages each scope by the path from its commanding centre as Gonogo's own does.
 /// </summary>
 public class KerbcastNetworkDelayTests
 {
@@ -38,12 +38,16 @@ public class KerbcastNetworkDelayTests
     private readonly Claimant _home = new Claimant();
     private readonly KerbcastAuthority _authority;
     private readonly KerbcastWorldModel _model;
+    private IReadOnlyList<CameraSiteFact> _said = Array.Empty<CameraSiteFact>();
+    /* The game never says a craft is linked, so only the knowledge that arrives can tell. */
+    private bool _frontierOnly;
 
     public KerbcastNetworkDelayTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
-            homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }));
+            homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
+            linkedHome: _ => !_frontierOnly && !_sites.Lost, onCameraSites: (sites, _) => _said = sites);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
         _kc.Cameras.Learn(CandidatePid, CandidateId);
@@ -74,36 +78,9 @@ public class KerbcastNetworkDelayTests
         }
     }
 
+    private double? DelayOf(uint craft) => _said.Single(s => s.SiteKey == "vessel:" + craft).DelaySeconds;
+
     private PublishedRecord? Shown(string scope) => _kc.Command.Published.Last().Find(scope, ProbePid);
-
-    [Fact]
-    public void AnUncrewedMemberShowsTheCraftOneDelayOld()
-    {
-        Fly(1000.0, 1200.0);
-
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1137.0, 1200.0 - PathSeconds);
-    }
-
-    [Fact]
-    public void ACrewedMemberShowsTheCraftOneDelayOld()
-    {
-        MemberIsCrewed();
-
-        Fly(1000.0, 1200.0);
-
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1137.0, 1200.0 - PathSeconds);
-    }
-
-    [Fact]
-    public void APictureAlreadyOnItsWayStillArrivesAfterTheMembersPathIsLost()
-    {
-        Fly(1000.0, 1200.0);
-        _sites.Lost = true;
-
-        Fly(1201.0, 1230.0);
-
-        Assert.NotNull(Shown(MemberScope));
-    }
 
     [Fact]
     public void ACraftAddedAsAMemberShowsAtOnce()
@@ -146,7 +123,7 @@ public class KerbcastNetworkDelayTests
 
         Fly(1201.0, 1210.0);
 
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1146.0, 1150.0);
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1200.0, 1210.0);
     }
 
     [Fact]
@@ -160,7 +137,7 @@ public class KerbcastNetworkDelayTests
         Fly(1000.0, 1200.0);
         shown.Tick(_kc, _authority.Tenure, new[] { MemberId }, _ => 1200.0, 1200.0, 1.0, 200.0);
 
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1136.0, 1140.0);
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
         var told = _kc.Command.ShownTimes[own.FlightId];
         Assert.True(told == null || told.ShownUt >= 1200.0 - 0.1);
     }
@@ -168,7 +145,23 @@ public class KerbcastNetworkDelayTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ALossReachesHomeOneDelayLaterAndTheLastPictureSentIsTheLastShown(bool crewed)
+    public void AMemberIsDrawnFromTheCraftAsItIsNowBecauseTheScreenHoldsThePicture(bool crewed)
+    {
+        if (crewed)
+        {
+            MemberIsCrewed();
+        }
+
+        Fly(1000.0, 1200.0);
+
+        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1190.0, 1200.0);
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALossStopsThePictureAtOnceAndTheDelayStandsForWhatIsStillOnItsWay(bool crewed)
     {
         if (crewed)
         {
@@ -177,26 +170,77 @@ public class KerbcastNetworkDelayTests
         Fly(1000.0, 1200.0);
         _sites.Lost = true;
 
-        Fly(1201.0, 1200.0 + PathSeconds - 1.0);
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1196.0, 1200.0);
+        Fly(1201.0, 1201.0);
 
-        Fly(1200.0 + PathSeconds, 1200.0 + PathSeconds + 2.0);
         Assert.Null(Shown(MemberScope));
+        Fly(1202.0, 1300.0);
+        Assert.Null(Shown(MemberScope));
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
     }
 
     [Fact]
-    public void APathThatReturnsShowsNothingUntilTheFirstPictureSentOverItArrives()
+    public void ALinkThatReturnsIsDrawnFromThatMomentSoHomeSeesItOneDelayLater()
     {
         Fly(1000.0, 1200.0);
         _sites.Lost = true;
         Fly(1201.0, 1400.0);
         _sites.Lost = false;
 
-        Fly(1401.0, 1450.0);
-        Assert.Null(Shown(MemberScope));
+        for (var ut = 1401.0; ut <= 1500.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.NotNull(Shown(MemberScope));
+            Assert.Equal(PathSeconds, DelayOf(MemberPid));
+        }
+    }
 
-        Fly(1451.0, 1462.0);
-        Assert.InRange(Shown(MemberScope)!.ValidFromUt, 1398.0, 1402.0);
+    [Fact]
+    public void WithoutWordOfTheLinkALossIsFoundFromTheKnowledgeThatStopsArriving()
+    {
+        _frontierOnly = true;
+        Fly(1000.0, 1200.0);
+        Assert.NotNull(Shown(MemberScope));
+        _sites.Lost = true;
+
+        Fly(1201.0, 1203.0);
+        Assert.Null(Shown(MemberScope));
+        _sites.Lost = false;
+
+        Fly(1204.0, 1270.0);
+        Assert.NotNull(Shown(MemberScope));
+    }
+
+    [Fact]
+    public void ACraftThatCouldJoinHasItsDelayKnownBeforeItDoes()
+    {
+        Fly(1000.0, 1200.0);
+
+        Assert.Equal(PathSeconds, DelayOf(CandidatePid));
+        Members(MemberPid, CandidatePid);
+        Fly(1201.0, 1201.0);
+        Assert.Equal(PathSeconds, DelayOf(CandidatePid));
+    }
+
+    [Fact]
+    public void AGroundMemberIsNamedByItsCentreWithNoDelayOfItsOwn()
+    {
+        Fly(1000.0, 1010.0);
+
+        var station = _said.Single(s => s.SiteKey == "KSC");
+        Assert.Equal(Ksc, station.Centre);
+        Assert.Null(station.DelaySeconds);
+    }
+
+    [Fact]
+    public void TheSitesAreSentOnlyWhenTheyChange()
+    {
+        var feed = new KerbcastCameraSitesFeed();
+        var sites = new[] { new CameraSiteFact("vessel:202", MemberScope, 1.8) };
+
+        var entry = Assert.IsType<Dictionary<string, object?>>(Assert.Single(feed.Next(sites)!));
+        Assert.Equal(1.8, entry["delaySeconds"]);
+        Assert.Null(feed.Next(sites));
+        Assert.NotNull(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4) }));
     }
 
     [Fact]

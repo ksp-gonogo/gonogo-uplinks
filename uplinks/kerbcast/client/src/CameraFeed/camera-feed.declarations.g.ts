@@ -5,6 +5,7 @@ export default {
     "commandCentre.separation",
     "comms.delay",
     "comms.link",
+    "kerbcast.cameraSites",
     "kerbcast.cameras",
     "kerbcast.craftKnowledge",
     "kerbcast.flownCraft",

@@ -2,6 +2,7 @@ import type { CameraState } from "@ksp-gonogo/kerbcast";
 import { CameraKind } from "@ksp-gonogo/kerbcast";
 import { isNetworkCamera } from "@ksp-gonogo/kerbcast-react";
 import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
+import type { KerbcastCameraSite } from "../__generated__/contract.js";
 import type { SiteRun } from "../siteRuns.js";
 
 /** Up to which instant a picture may be released, and at what delay. */
@@ -18,35 +19,47 @@ const BEFORE_CUT_SECONDS = 0.001;
 /**
  * Whether a command camera's picture comes from home: a camera network, which
  * home puts together from what its members send, or a camera that stands on a
- * craft. The mod draws both as old as they are when they reach home.
+ * craft. Each frame is drawn as its site sees it at that moment, so it is held
+ * for the way from that site to home.
  */
 export function comesFromHome(
   camera: Pick<CameraState, "kind" | "flightId" | "commandCentre"> | undefined,
 ): boolean {
   if (camera?.kind !== CameraKind.Command) return false;
-  return (
-    isNetworkCamera(camera) ||
-    camera.commandCentre?.stationId?.startsWith("ground:vessel:") === true
-  );
+  return isNetworkCamera(camera) || isCraftSite(siteKeyOf(camera));
 }
 
+const STATION_PREFIX = "ground:";
+
+/** Kerbcast's key for the site `camera` is seen from now, as its frames carry it. */
+export function siteKeyOf(camera: Pick<CameraState, "commandCentre">): string | undefined {
+  const id = camera.commandCentre?.stationId;
+  return id?.startsWith(STATION_PREFIX) ? id.slice(STATION_PREFIX.length) : id;
+}
+
+const isCraftSite = (siteKey: string | undefined) => siteKey?.startsWith("vessel:") === true;
+
 /**
- * How long a network's frame seen from `siteKey` takes to be at home, over the
- * age it was drawn with: nothing for a craft, whose picture is drawn that old
- * already, and the station's own delay for a ground station, whose picture is
- * drawn live. A site the roster does not list stands beside home. Null while no
- * path reaches the station.
+ * How long a network's frame seen from `siteKey` takes to be at home: a craft's
+ * own delay from `kerbcast.cameraSites`, which the roster does not list by that
+ * key, and the routed path to its command centre for a ground station or launch
+ * site. Null while no path reaches the site, and for a site nothing says the
+ * delay of, which must never be shown as if it had none.
  */
 export function delayToHome(
   siteKey: string,
   roster: TopicPayload<"commandCentre.roster"> | undefined,
   separation: TopicPayload<"commandCentre.separation"> | undefined,
+  sites: readonly KerbcastCameraSite[] | undefined,
 ): number | null {
+  const site = sites?.find((entry) => entry.siteKey === siteKey);
+  if (isCraftSite(siteKey)) return site?.delaySeconds?.magnitude ?? null;
   const home = roster?.find((entry) => entry.isHome)?.id;
-  const station = `ground:${siteKey}`;
-  if (!home || station === home || !roster?.some((entry) => entry.id === station)) return 0;
+  const centre = site?.centre ?? `${STATION_PREFIX}${siteKey}`;
+  if (!home) return null;
+  if (centre === home) return 0;
   return (
-    separation?.pairs.find((p) => p.from === home && p.to === station)
+    separation?.pairs.find((p) => p.from === home && p.to === centre)
       ?.oneWaySeconds?.magnitude ?? null
   );
 }

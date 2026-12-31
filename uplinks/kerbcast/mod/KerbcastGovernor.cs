@@ -61,6 +61,7 @@ namespace Gonogo.KerbcastUplink
         private readonly Action<bool>? _onFollowing;
         private readonly Action<IReadOnlyList<CraftKnowledgeFact>, double>? _onKnowledge;
         private readonly Action<IReadOnlyList<RecordEnd>, double>? _onRecordEnds;
+        private readonly Action<IReadOnlyList<CameraSiteFact>, double>? _onCameraSites;
         private readonly Func<ApiFeature, bool> _supports;
         private readonly Func<ICraftEdges?> _edges;
         private readonly Func<IReadOnlyList<Guid>> _loadedCraft;
@@ -81,6 +82,8 @@ namespace Gonogo.KerbcastUplink
         /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; null means it can not be told.</param>
         /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="groundNodes">Every ground station in the scene, which the elected <c>homeCommand</c> claimant picks home from.</param>
+        /// <param name="linkedHome">Whether any craft, loaded or not, has a link home now, by its <c>Vessel.id</c> string.</param>
+        /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, empty while nothing is governed.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -105,9 +108,12 @@ namespace Gonogo.KerbcastUplink
             Func<uint, bool>? onShow = null,
             Func<string, bool>? inContact = null,
             Action<IReadOnlyList<RecordEnd>, double>? onRecordEnds = null,
-            Func<IReadOnlyList<GroundNode>>? groundNodes = null)
+            Func<IReadOnlyList<GroundNode>>? groundNodes = null,
+            Func<string, bool>? linkedHome = null,
+            Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null)
         {
             _log = log;
+            _onCameraSites = onCameraSites;
             _onRecordEnds = onRecordEnds;
             _supports = supports;
             _shown = new KerbcastShownTime(crewStill: () => supports(KerbcastApiMinor6.CrewStill), crewCameras: crewCameras, crewAboard: crewAboard, onShow: onShow, log: log, inContact: inContact);
@@ -120,7 +126,9 @@ namespace Gonogo.KerbcastUplink
             _kernel = kernel;
             _authority = new KerbcastAuthority(kerbcast, supports, () => DrivesShownTime && TellsEveryCamera);
             _model = new KerbcastWorldModel(labels, supports, places, log, onFeedSites, launchSite, activeCraft, bodyMu, supportsAcceleration, supportsOcclusion, onKnowledge, KerbcastApiMinor5.Supported,
-                groundNodes == null ? null : sites => HomeStation.Find(sites, Query<IHomeCommandProvider>(HomeCommandCapability.Id), groundNodes()));
+                groundNodes == null ? null : sites => HomeStation.Find(sites, Query<IHomeCommandProvider>(HomeCommandCapability.Id), groundNodes()),
+                linkedHome,
+                onCameraSites);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
@@ -144,6 +152,7 @@ namespace Gonogo.KerbcastUplink
                 // A centre that is not being governed is not known to know anything: say so, so no entry outlives its tick.
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
                 _onRecordEnds?.Invoke(_shown.RecordEnds, nowUt);
+                _onCameraSites?.Invoke(Array.Empty<CameraSiteFact>(), nowUt);
                 return;
             }
             /* Apart, because a camera told no time is black: what the command feeds

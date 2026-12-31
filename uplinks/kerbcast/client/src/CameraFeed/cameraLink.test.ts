@@ -31,12 +31,12 @@ const commandAt = (stationId: string) =>
 describe("resolveCameraLink", () => {
   it("leaves a part camera on the craft's link", () => {
     expect(
-      resolveCameraLink({ kind: CameraKind.Part } as never, DOWN, roster, separation, HOME),
+      resolveCameraLink({ kind: CameraKind.Part } as never, DOWN, roster, separation, HOME, undefined),
     ).toBe(DOWN);
   });
 
   it("keeps a camera at the viewing centre at full signal through a craft blackout", () => {
-    const link = resolveCameraLink(commandAt(HOME), DOWN, roster, separation, HOME);
+    const link = resolveCameraLink(commandAt(HOME), DOWN, roster, separation, HOME, undefined);
 
     expect(link.connected).toBe(true);
     expect(link.signalStrength?.magnitude).toBe(1);
@@ -44,33 +44,33 @@ describe("resolveCameraLink", () => {
   });
 
   it("keeps a launch pad that the roster does not list at full signal", () => {
-    const link = resolveCameraLink(commandAt("ground:LaunchPad"), DOWN, roster, separation, HOME);
+    const link = resolveCameraLink(commandAt("ground:LaunchPad"), DOWN, roster, separation, HOME, undefined);
 
     expect(link.connected).toBe(true);
     expect(link.oneWay?.magnitude).toBe(0);
   });
 
   it("reads the routed delay from the viewing centre to a listed station", () => {
-    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, HOME);
+    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, HOME, undefined);
 
     expect(link.connected).toBe(true);
     expect(link.oneWay?.magnitude).toBe(0.4);
   });
 
   it("reads the delay from a viewing centre that is not home", () => {
-    const link = resolveCameraLink(commandAt(HOME), DOWN, roster, separation, DISH);
+    const link = resolveCameraLink(commandAt(HOME), DOWN, roster, separation, DISH, undefined);
 
     expect(link.oneWay?.magnitude).toBe(0.4);
   });
 
   it("reads a camera at the viewing centre as live even when that is not home", () => {
-    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, DISH);
+    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, DISH, undefined);
 
     expect(link.oneWay?.magnitude).toBe(0);
   });
 
   it("reads no link to a listed station with no route from the viewing centre", () => {
-    const link = resolveCameraLink(commandAt("ground:Island"), DOWN, roster, separation, HOME);
+    const link = resolveCameraLink(commandAt("ground:Island"), DOWN, roster, separation, HOME, undefined);
 
     expect(link.connected).toBe(false);
     expect(link.signalStrength?.magnitude).toBe(0);
@@ -78,18 +78,18 @@ describe("resolveCameraLink", () => {
   });
 
   it("falls back to the roster's home before a vantage is observed", () => {
-    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, undefined);
+    const link = resolveCameraLink(commandAt(DISH), DOWN, roster, separation, undefined, undefined);
 
     expect(link.oneWay?.magnitude).toBe(0.4);
   });
 
   it("claims nothing until a viewing centre is known", () => {
-    const link = resolveCameraLink(commandAt(DISH), DOWN, undefined, undefined, undefined);
+    const link = resolveCameraLink(commandAt(DISH), DOWN, undefined, undefined, undefined, undefined);
 
     expect(link).toEqual({ connected: undefined, signalStrength: undefined, oneWay: undefined });
   });
 
   it("claims nothing for no camera", () => {
-    expect(resolveCameraLink(undefined, DOWN, roster, separation, HOME)).toBe(DOWN);
+    expect(resolveCameraLink(undefined, DOWN, roster, separation, HOME, undefined)).toBe(DOWN);
   });
 });

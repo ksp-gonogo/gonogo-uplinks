@@ -428,3 +428,35 @@ public class KerbcastRecordEnd
     [SitrepUnit(Units.UniversalTime)]
     public double? EndUt { get; set; }
 }
+
+/// <summary>
+/// One place a command camera can stand, and how long its picture takes to
+/// reach home, an entry of the <c>kerbcast.cameraSites</c> channel. Useful for
+/// showing a camera network's picture as late as the signal that brings it. It
+/// is not held back by signal delay itself. The list also names craft that
+/// could join a network, so a craft's delay is known before its first picture.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+[SitrepTopic("kerbcast.cameraSites", isArray: true)]
+public class KerbcastCameraSite
+{
+    /// <summary>The place, as each picture taken from it is marked: a station's or launch site's name, or <c>"vessel:&lt;persistentId&gt;"</c>.</summary>
+    [SitrepUnit(Units.Id)]
+    public string SiteKey { get; set; } = "";
+
+    /// <summary>The command centre at that place, as <c>"ground:&lt;name&gt;"</c> or <c>"vessel:&lt;guid&gt;"</c>. A launch site has the ground station nearest it.</summary>
+    [SitrepUnit(Units.Id)]
+    public string Centre { get; set; } = "";
+
+    /// <summary>
+    /// The one-way signal delay from a craft to home, in seconds. It is never
+    /// shorter than the path takes, and stays at its last figure while the path
+    /// is lost. <c>null</c> for a ground station, whose delay is in
+    /// <c>commandCentre.separation</c>, and for a craft whose delay is not known.
+    /// </summary>
+    [SitrepUnit(Units.Seconds)]
+    public double? DelaySeconds { get; set; }
+}

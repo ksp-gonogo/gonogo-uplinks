@@ -66,6 +66,7 @@ A live view from a camera on the active craft.
 
 | Topic | Payload | Delivery | Delay |
 | --- | --- | --- | --- |
+| `kerbcast.cameraSites` | `KerbcastCameraSite[]` | lossy-latest | true-now |
 | `kerbcast.cameras` | `KerbcastCameraEntry[]` | lossy-latest | delayed |
 | `kerbcast.craftKnowledge` | `KerbcastCraftKnowledgeEntry[]` | lossy-latest | true-now |
 | `kerbcast.flownCraft` | `KerbcastFlownCraft` | lossy-latest | true-now |

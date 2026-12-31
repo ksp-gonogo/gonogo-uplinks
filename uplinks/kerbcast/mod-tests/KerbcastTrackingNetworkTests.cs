@@ -329,12 +329,12 @@ public class KerbcastTrackingNetworkTests
         var record = RelayRecord();
         Assert.NotNull(record);
         Assert.Equal(CraftFixState.Positioned, record!.State);
-        Assert.Equal(93.0, record.ValidFromUt);
-        Assert.Equal(1093.0, record.Position.X, 3);
+        Assert.Equal(98.0, record.ValidFromUt);
+        Assert.Equal(1098.0, record.Position.X, 3);
     }
 
     [Fact]
-    public void LineOfSightIsAskedAtTheRelaysObserveTime()
+    public void LineOfSightIsAskedAtThePresent()
     {
         RelayNetwork();
 
@@ -342,7 +342,7 @@ public class KerbcastTrackingNetworkTests
 
         var asks = _kc.Calls.Where(c => c.StartsWith("LineOfSight ", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(asks);
-        Assert.All(asks, c => Assert.Contains($"Vessel({RelayPid}) 95 1 ", c));
+        Assert.All(asks, c => Assert.Contains($"Vessel({RelayPid}) 100 1 ", c));
     }
 
     [Fact]
@@ -424,18 +424,17 @@ public class KerbcastTrackingNetworkTests
     }
 
     [Fact]
-    public void ARelayWhosePathHomeIsLostShowsTheCraftUntilTheLossReachesHome()
+    public void ARelayWhoseKnowledgeOfHomeStopsMovingShowsNothing()
     {
         RelayNetwork();
         Publish(100.0, 0.0, SlowLight);
         _sites.Delivered[RelayScope] = 96.0;
         Publish(101.0, 1.0, SlowLight);
 
-        // The frontier holds still from here: the path was lost at 101 and is 5 seconds long.
-        Publish(105.0, 5.0, SlowLight);
-        Assert.Equal(98.0, RelayRecord()!.ValidFromUt);
+        Publish(102.0, 2.0, SlowLight);
+        Assert.NotNull(RelayRecord());
 
-        Publish(107.0, 7.0, SlowLight);
+        Publish(103.0, 3.0, SlowLight);
         Assert.Null(RelayRecord());
     }
 
@@ -464,7 +463,7 @@ public class KerbcastTrackingNetworkTests
         var record = RelayRecord();
         Assert.NotNull(record);
         Assert.Equal(CraftFixState.Positioned, record!.State);
-        Assert.Equal(1095.0, record.Position.X, 3);
+        Assert.Equal(1100.0, record.Position.X, 3);
     }
 
     [Fact]

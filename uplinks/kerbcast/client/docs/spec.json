@@ -113,6 +113,29 @@
       }
     },
     {
+      "id": "kerbcast.cameraSites",
+      "payload": "KerbcastCameraSite",
+      "array": true,
+      "fields": [
+        {
+          "name": "centre",
+          "unit": "id"
+        },
+        {
+          "name": "delaySeconds",
+          "unit": "s"
+        },
+        {
+          "name": "siteKey",
+          "unit": "id"
+        }
+      ],
+      "disposition": {
+        "delivery": "lossy-latest",
+        "delay": "true-now"
+      }
+    },
+    {
       "id": "kerbcast.craftKnowledge",
       "payload": "KerbcastCraftKnowledgeEntry",
       "array": true,

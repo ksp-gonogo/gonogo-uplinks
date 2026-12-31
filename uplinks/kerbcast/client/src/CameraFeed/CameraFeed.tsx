@@ -70,7 +70,7 @@ import {
   type KerbcastDataSource,
   NO_H264_MESSAGE,
 } from "../KerbcastDataSource.js";
-import { resolveCameraLink } from "./cameraLink.js";
+import { delayFromHome, resolveCameraLink } from "./cameraLink.js";
 import { AimQueue, withDelayedAim } from "./delayedAim.js";
 import { groundBracketOverlay } from "./groundBracketOverlay.js";
 import {
@@ -78,6 +78,7 @@ import {
   useGroundCameraClock,
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
+import { useCameraSites } from "./useCameraSites.js";
 import { comesFromHome, delayToHome, releaseBySite } from "./networkRelease.js";
 import {
   NO_DECODER_LABEL,
@@ -506,6 +507,8 @@ function CameraFeedBody({
   const separation = useLatestValue<TopicPayload<"commandCentre.separation">>(
     "commandCentre.separation",
   );
+  const observedVantage = useObservedVantage();
+  const cameraSites = useCameraSites();
   const {
     connected: commConnected,
     signalStrength,
@@ -519,18 +522,22 @@ function CameraFeedBody({
     },
     roster,
     separation,
-    useObservedVantage(),
+    observedVantage,
+    cameraSites,
   );
   const isGroundCamera = activeCamera?.kind === CameraKind.Command;
+  const viaHome = comesFromHome(activeCamera);
+  const fromHome = delayFromHome(roster, separation, observedVantage);
   const groundClock = useGroundCameraClock(
     useViewClockOptional(),
-    signalDelay === undefined ? undefined : (signalDelay?.magnitude ?? null),
+    /* A picture that comes by way of home is held while its delay is not known, never shown at the active craft's. */
+    signalDelay === undefined && !viaHome ? undefined : (signalDelay?.magnitude ?? null),
     isGroundCamera,
-    ds && activeCamera && signalDelay && comesFromHome(activeCamera)
+    ds && activeCamera && signalDelay && viaHome && fromHome != null
       ? (nowUt) =>
           releaseBySite(ds.frameSites(activeCamera.flightId), nowUt, (siteKey) => {
-            const toHome = delayToHome(siteKey, roster, separation);
-            return toHome === null ? null : toHome + signalDelay.magnitude;
+            const toHome = delayToHome(siteKey, roster, separation, cameraSites);
+            return toHome === null ? null : toHome + fromHome;
           })
       : undefined,
   );

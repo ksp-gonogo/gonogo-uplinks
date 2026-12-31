@@ -38,6 +38,7 @@ import {
 import type {
   KerbcastCameraEntry,
   KerbcastCraftKnowledgeEntry,
+  KerbcastCameraSite,
   KerbcastFlownCraft,
   KerbcastRecordEnd,
 } from "./__generated__/contract.js";
@@ -90,6 +91,13 @@ export const KERBCAST_RECORD_ENDS_TOPIC = "kerbcast.recordEnds";
  */
 export const CAMERA_TOPIC_PREFIX = "kerbcast.lens.";
 
+/**
+ * The places command cameras can stand and how long their pictures take to
+ * reach home. Its value must match `KerbcastManifest.CameraSitesTopic` in
+ * ../mod/KerbcastManifest.cs: `topics.test.ts` asserts that.
+ */
+export const KERBCAST_CAMERA_SITES_TOPIC = "kerbcast.cameraSites";
+
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kerbcast.available": boolean;
@@ -97,6 +105,7 @@ declare module "@ksp-gonogo/sitrep-sdk" {
     "kerbcast.flownCraft": KerbcastFlownCraft;
     "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
     "kerbcast.recordEnds": KerbcastRecordEnd[];
+    "kerbcast.cameraSites": KerbcastCameraSite[];
   }
 }
 
@@ -105,6 +114,7 @@ registerUplinkTopic(KERBCAST_CAMERAS_TOPIC);
 registerUplinkTopic(KERBCAST_CRAFT_KNOWLEDGE_TOPIC);
 registerUplinkTopic(KERBCAST_FLOWN_CRAFT_TOPIC);
 registerUplinkTopic(KERBCAST_RECORD_ENDS_TOPIC);
+registerUplinkTopic(KERBCAST_CAMERA_SITES_TOPIC);
 registerDynamicTopicPrefix(CAMERA_TOPIC_PREFIX);
 
 // The runtime half. The SDK's own generated unit map knows nothing about
@@ -146,6 +156,14 @@ registerTopicUnits(
   GENERATED_TOPIC_ENUMS[KERBCAST_RECORD_ENDS_TOPIC] ?? {},
 );
 
+registerTopicUnits(
+  KERBCAST_CAMERA_SITES_TOPIC,
+  GENERATED_TOPIC_UNITS[KERBCAST_CAMERA_SITES_TOPIC] ?? {},
+  GENERATED_TOPIC_SHAPES[KERBCAST_CAMERA_SITES_TOPIC] ?? {},
+  GENERATED_TOPIC_STATICS[KERBCAST_CAMERA_SITES_TOPIC] ?? [],
+  GENERATED_TOPIC_ENUMS[KERBCAST_CAMERA_SITES_TOPIC] ?? {},
+);
+
 for (const [enumName, members] of Object.entries(GENERATED_ENUM_MEMBERS)) {
   registerEnumMembers(enumName, members);
 }
@@ -181,4 +199,7 @@ export type _ResolvesKerbcastCraftKnowledge = Expect<
 >;
 export type _ResolvesKerbcastRecordEnds = Expect<
   Equal<TopicPayload<"kerbcast.recordEnds">, KerbcastRecordEnd[]>
+>;
+export type _ResolvesKerbcastCameraSites = Expect<
+  Equal<TopicPayload<"kerbcast.cameraSites">, KerbcastCameraSite[]>
 >;
