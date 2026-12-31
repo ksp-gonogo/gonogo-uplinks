@@ -73,6 +73,27 @@ describe("a camera network's picture given by a craft", () => {
     expect(oneWayFrom(FAR, network("ground:Duna Base"))).toBe(FAR_DELAY * 2);
   });
 
+  it("reaches a pilot over the route the game has their craft on, not the quickest one planned", () => {
+    const centre = "vessel:33333333-3333-3333-3333-333333333333";
+    const near = {
+      pairs: [
+        { from: HOME, to: centre, oneWaySeconds: value("s", 2) },
+        { from: centre, to: HOME, oneWaySeconds: value("s", 2) },
+      ],
+    } as never;
+    const from = (pairs: never) => resolveCameraLink(onAirFromMember, CRAFT, roster, pairs, centre, SITES);
+
+    expect(from(near).oneWay?.magnitude).toBe(FAR_CRAFT + NEAR_CRAFT);
+    expect(from({ pairs: [] } as never).connected).toBe(false);
+
+    const unknown = resolveCameraLink(onAirFromMember, CRAFT, roster, near, centre, [
+      (SITES as unknown as object[])[0],
+      { siteKey: "vessel:303", centre, delaySeconds: null },
+    ] as never);
+    expect(unknown.connected).toBeUndefined();
+    expect(unknown.oneWay).toBeUndefined();
+  });
+
   it("claims nothing while nothing says which centre is home", () => {
     const link = resolveCameraLink(onAirFromMember, CRAFT, [{ id: FAR, isHome: false }] as never, separation, FAR, SITES);
 

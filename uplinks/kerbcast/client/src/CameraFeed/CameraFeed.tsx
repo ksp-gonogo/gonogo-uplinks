@@ -529,7 +529,7 @@ function CameraFeedBody({
   );
   const isGroundCamera = activeCamera?.kind === CameraKind.Command;
   const viaHome = comesFromHome(activeCamera);
-  const fromHome = delayFromHome(roster, separation, observedVantage);
+  const fromHome = delayFromHome(roster, separation, observedVantage, cameraSites);
   const groundClock = useGroundCameraClock(
     useViewClockOptional(),
     /* A picture that comes by way of home is held while its delay is not known, never shown at the active craft's. */

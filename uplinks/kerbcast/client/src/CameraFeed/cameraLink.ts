@@ -55,9 +55,10 @@ export function resolveCameraLink(
   if (comesFromHome(camera)) {
     const siteKey = siteKeyOf(camera);
     if (!home || !siteKey) return UNKNOWN;
-    const onward = delayFromHome(roster, separation, observedVantage);
+    const onward = delayFromHome(roster, separation, observedVantage, sites);
     const toHome = delayToHome(siteKey, roster, separation, sites);
-    if (onward == null) return NO_LINK;
+    if (onward === null) return NO_LINK;
+    if (onward === undefined) return UNKNOWN;
     /* `undefined` where nothing says: a delay that is not known is not a lost path. */
     const heardFrom = (key: string): boolean | undefined => {
       const way = delayToHome(key, roster, separation, sites);
@@ -96,20 +97,25 @@ function otherMembers(camera: Pick<CameraState, "commandCentre">, onAir: string)
 /**
  * Seconds a picture put together at home takes to reach the command centre the
  * screen views from: none at home, null while no path joins the two, and
- * `undefined` while nothing says which centre is home.
+ * `undefined` while nothing says which centre is home or how far the craft
+ * viewed from is. A viewing centre on a
+ * craft is as far from home as `kerbcast.cameraSites` says, which is the route
+ * the game has the craft on; `commandCentre.separation` gives the quickest one
+ * planned, which can be another.
  */
 export function delayFromHome(
   roster: TopicPayload<"commandCentre.roster"> | undefined,
   separation: TopicPayload<"commandCentre.separation"> | undefined,
   observedVantage: string | undefined,
+  sites: readonly KerbcastCameraSite[] | undefined,
 ): number | null | undefined {
   const home = roster?.find((entry) => entry.isHome)?.id;
   if (!home) return undefined;
   if (observedVantage === undefined || observedVantage === home) return 0;
-  return (
-    separation?.pairs.find((p) => p.from === observedVantage && p.to === home)
-      ?.oneWaySeconds?.magnitude ?? null
-  );
+  const planned = separation?.pairs.find((p) => p.from === observedVantage && p.to === home);
+  if (!planned) return null;
+  const own = sites?.find((site) => site.centre === observedVantage && isCraftSite(site.siteKey));
+  return own ? own.delaySeconds?.magnitude : planned.oneWaySeconds.magnitude;
 }
 
 const UNKNOWN: CameraLink = {
