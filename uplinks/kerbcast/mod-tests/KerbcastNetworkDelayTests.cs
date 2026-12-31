@@ -312,6 +312,54 @@ public class KerbcastNetworkDelayTests
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
     }
 
+    /* A quickload goes back in time, a scene change goes on from about where it was; both may leave the model unread for a while. */
+    [Theory]
+    [InlineData(1400.0, 1.0, false)]
+    [InlineData(1400.0, 1.0, true)]
+    [InlineData(1400.0, 60.0, false)]
+    [InlineData(1400.0, 60.0, true)]
+    [InlineData(1501.0, 60.0, false)]
+    [InlineData(1501.0, 60.0, true)]
+    [InlineData(1560.0, 60.0, false)]
+    [InlineData(1560.0, 60.0, true)]
+    public void AfterAQuickloadOrASceneChangeTheDelayIsItsLengthOrUnknownAndNeverNought(double resumesUt, double unreadSeconds, bool frontierOnly)
+    {
+        _frontierOnly = frontierOnly;
+        Fly(1000.0, 1500.0);
+
+        for (var i = 0; i <= 200; i++)
+        {
+            var ut = resumesUt + i;
+            var real = 1500.0 + unreadSeconds + i;
+            _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
+            _sites.Advance(ut, _pathSeconds);
+            _authority.Tick(real, Light);
+            _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut, real, Light);
+            var site = _said.SingleOrDefault(s => s.SiteKey == "vessel:" + MemberPid);
+            if (site.DelaySeconds is double said) Assert.True(said >= PathSeconds, $"{said} s at {ut}");
+            else Assert.True(frontierOnly, $"not known at {ut} with a route to read");
+            Assert.Null(site.LostUt);
+        }
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Fact]
+    public void ALossAndItsReturnInsideOneStepLeaveNothingLost()
+    {
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+        _sites.Advance(1210.0, PathSeconds);
+        _sites.Lost = false;
+
+        for (var ut = 1250.0; ut <= 1400.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            var site = SiteOf(MemberPid);
+            Assert.True(site.LostUt == null || site.ReturnedUt != null || ut < 1250.0 + 2 * PathSeconds, $"still lost at {ut}");
+        }
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
     [Theory]
     [InlineData(5.0)]
     [InlineData(100.0)]

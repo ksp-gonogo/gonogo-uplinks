@@ -4144,6 +4144,36 @@ describe("CameraFeed: what a network feed says over a picture held by its delay"
     expect(covered()).toEqual({ static: false, video: "" });
   }, 60_000);
 
+  it.each([
+    ["told together, inside one warp step", true],
+    ["whose return is never told, only that nothing is lost", false],
+  ])("ends with the picture and no words after a loss %s", async (_, together) => {
+    const rate = 50;
+    const { draws, say, warps, now } = await mountNetwork();
+    const covered = () => ({
+      static: document.querySelector("canvas[data-kc-lost-signal]") !== null,
+      video: document.querySelector("video")?.style.visibility,
+    });
+    await draws(FAR, 45);
+    await warps(rate, 3);
+
+    const lostUt = now();
+    if (together) {
+      await say({ lostUt: lostUt - 6, returnedUt: lostUt - 2 });
+    } else {
+      await say({ lostUt });
+      await warps(rate, 90 / rate + 2);
+      expect(covered()).toEqual({ static: true, video: "hidden" });
+      expect(headerText()).toContain("NO LINK");
+      await say({});
+    }
+    await warps(rate, 90 / rate + 4);
+
+    expect(headerText()).toContain("SIGNAL 100%");
+    expect(headerText()).not.toContain("NO LINK");
+    expect(covered()).toEqual({ static: false, video: "" });
+  }, 60_000);
+
   it("follows signal delay switched off and on again with no lost link at either change", async () => {
     const { draws, delays } = await mountNetwork();
     await draws(FAR, 45);
