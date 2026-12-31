@@ -98,6 +98,9 @@ namespace Gonogo.KerbcastUplink
         /* Real seconds a path may go unlooked at before what was known of it is dropped, as across a change of scene. */
         private const double UnfollowedSeconds = 5.0;
 
+        /* How long after a load a craft must still have no route before that is a loss, in game seconds and in real ones. */
+        private const double NetworkSettleSeconds = 2.0;
+
         /// <summary>How much shorter a craft's delay home has to read before the figure said comes down, so a tick's jitter does not move the picture.</summary>
         private const double DelaySlackSeconds = 0.5;
 
@@ -138,6 +141,9 @@ namespace Gonogo.KerbcastUplink
         private readonly HashSet<uint> _networksFollowing = new HashSet<uint>();
         private readonly ConcurrentQueue<uint> _viewerAims = new ConcurrentQueue<uint>();
         private readonly Dictionary<uint, HashSet<string>> _networkScopes = new Dictionary<uint, HashSet<string>>();
+        /* When the craft of a game or scene just loaded were first asked for their links; null once "no route" can be believed. */
+        private (double Ut, double RealSeconds)? _networkSettles;
+        private (double Ut, double RealSeconds)? _linksAsked;
         private readonly Dictionary<string, SitePath> _sitePaths = new Dictionary<string, SitePath>(StringComparer.Ordinal);
         private readonly Func<ILensSites, string?>? _homeStation;
         private readonly Func<string, bool?>? _linkedHome;
@@ -247,6 +253,7 @@ namespace Gonogo.KerbcastUplink
             _logged.Clear();
             _recordRadius.Clear();
             _sitePaths.Clear();
+            _linksAsked = null;
             _relayReadings.Clear();
             _candidates.Clear();
             _candidatesRead = null;
@@ -1153,14 +1160,20 @@ namespace Gonogo.KerbcastUplink
             /* A route is costly to find, so none is looked for where nobody would see the difference. */
             var asked = _onShow == null || _watchedCraft.Contains(scope);
             var linked = asked ? _linkedHome?.Invoke(craft) : null;
+            var known = _sitePaths.TryGetValue(scope, out var path)
+                && nowUt >= path.SeenUt && realSeconds - path.SeenRealSeconds <= UnfollowedSeconds;
+            var settling = Settling(nowUt, realSeconds);
+            var lostInTheSave = linked == false && settling && !(known && path!.Linked == true);
+            if (lostInTheSave)
+            {
+                linked = null;
+            }
             var takesTime = lightSpeed.HasValue;
             /* The frontier never moves back, so after a revert it is ahead of the present and says nothing until time passes it. */
             var frontier = takesTime && deliveredUt <= nowUt ? deliveredUt : null;
             var route = !(lightSpeed is double speed) ? 0.0
                 : asked && _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
 
-            var known = _sitePaths.TryGetValue(scope, out var path)
-                && nowUt >= path.SeenUt && realSeconds - path.SeenRealSeconds <= UnfollowedSeconds;
             if (!known)
             {
                 if (frontier == null && route == null && linked != false)
@@ -1170,12 +1183,14 @@ namespace Gonogo.KerbcastUplink
                 }
                 _sitePaths[scope] = path = new SitePath();
             }
-            if (!known || path!.TakesTime != takesTime)
+            if (!known || path!.TakesTime != takesTime || (path.Unsettled && !settling && linked == false))
             {
                 Restart(path!, frontier, route, linked, nowUt, realSeconds, takesTime);
+                path!.Unsettled = lostInTheSave;
                 return;
             }
 
+            path.Unsettled = lostInTheSave;
             var wasLost = path.Lost;
             var paused = nowUt <= path.SeenUt;
             path.SeenUt = nowUt;
@@ -1241,6 +1256,25 @@ namespace Gonogo.KerbcastUplink
                 }
             }
             path.Linked = linked;
+        }
+
+        /*
+         * The game puts its comms network back together over the first frames after a load, and until then no craft
+         * has a route. That is not a loss, and said as one it would stay on screen for the craft's whole delay. A craft
+         * with no route once this is over has been lost since before the game was saved.
+         */
+        private bool Settling(double nowUt, double realSeconds)
+        {
+            if (!(_linksAsked is { } last) || nowUt < last.Ut || realSeconds - last.RealSeconds > UnfollowedSeconds)
+            {
+                _networkSettles = (nowUt, realSeconds);
+            }
+            _linksAsked = (nowUt, realSeconds);
+            if (_networkSettles is { } since && nowUt - since.Ut >= NetworkSettleSeconds && realSeconds - since.RealSeconds >= NetworkSettleSeconds)
+            {
+                _networkSettles = null;
+            }
+            return _networkSettles.HasValue;
         }
 
         /* A path first seen, or one the switch of signal delay has given another delay. What was lost before is news already shown. */
@@ -1444,6 +1478,9 @@ namespace Gonogo.KerbcastUplink
             public bool Moved;
 
             public bool Lost;
+
+            /// <summary>Whether the craft had no route when last asked, too soon after a load to be called lost.</summary>
+            public bool Unsettled;
 
             /// <summary>The game time the path was last lost at; null when it has not been.</summary>
             public double? LostUt;

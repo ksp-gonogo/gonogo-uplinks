@@ -46,6 +46,8 @@ public class KerbcastNetworkDelayTests
     /* What a craft that is not loaded last read of its own link, which the game leaves as it was. */
     private bool? _lastRead;
     private bool _onShow = true;
+    /* The game has not yet put the network back together, as for a moment after a load: no craft has a route. */
+    private bool _unbuilt;
     private readonly List<string> _askedOf = new List<string>();
 
     public KerbcastNetworkDelayTests()
@@ -53,8 +55,8 @@ public class KerbcastNetworkDelayTests
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            onShow: feed => _onShow && feed == Network, linkedHome: craft => Ask(craft) && _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_sites.Lost) : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
-            routeMetres: _ => _frontierOnly || _sites.Lost ? null : _pathSeconds * Light);
+            onShow: feed => _onShow && feed == Network, linkedHome: craft => Ask(craft) && _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_unbuilt && !_sites.Lost) : !_unbuilt && !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
+            routeMetres: _ => _frontierOnly || _unbuilt || _sites.Lost ? null : _pathSeconds * Light);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
         _kc.Cameras.Learn(CandidatePid, CandidateId);
@@ -391,6 +393,80 @@ public class KerbcastNetworkDelayTests
         FlyWithDelayOff(1002.0, 1003.0);
         Assert.Equal(MemberScope, _lenses[KerbcastLensSites.KeyFor(made)]);
         Assert.Equal(Ksc, _lenses[KerbcastLensSites.KeyFor(Network)]);
+    }
+
+    /* Real seconds pass slowly for the first frames after a load, while the game's own clock hardly moves. */
+    private void Load(double ut, double real, double builtAfterUt)
+    {
+        _model.OnGameLoaded();
+        for (var i = 0; i <= 200; i++)
+        {
+            var now = i < 5 ? ut + i * 0.1 : ut + i - 4.5;
+            _unbuilt = now < ut + builtAfterUt;
+            _places.Learn(ProbeId, CraftPlace.State(now, 1, 1000.0 + now, 0.0, 700000.0, 1.0, 0.0, 0.0));
+            _sites.Advance(now, _pathSeconds);
+            _authority.Tick(real + i, Light);
+            _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, now, real + i, Light);
+            _afterLoad?.Invoke(now - ut);
+        }
+    }
+
+    private Action<double>? _afterLoad;
+
+    [Theory]
+    [InlineData(1400.0, 0.0, false)]
+    [InlineData(1400.0, 0.4, false)]
+    [InlineData(1400.0, 0.4, null)]
+    [InlineData(1400.0, 1.5, null)]
+    [InlineData(1010.0, 0.0, false)]
+    [InlineData(1010.0, 0.4, false)]
+    [InlineData(1010.0, 0.4, null)]
+    [InlineData(1500.0, 0.4, null)]
+    public void ARelayInContactThroughAQuickloadOrARevertIsNeverSaidToHaveLostItsPath(double loadedUt, double builtAfterUt, bool? lastRead)
+    {
+        Fly(1000.0, 1500.0);
+        _lastRead = lastRead;
+        _afterLoad = since =>
+        {
+            Assert.All(_said.Where(s => s.SiteKey == "vessel:" + MemberPid), s => Assert.Equal((since, (double?)null), (since, s.LostUt)));
+            if (since > builtAfterUt) Assert.Equal((since, PathSeconds), (since, DelayOf(MemberPid)));
+        };
+
+        Load(loadedUt, 1510.0, builtAfterUt);
+    }
+
+    [Theory]
+    [InlineData(1400.0, true)]
+    [InlineData(1400.0, false)]
+    [InlineData(1010.0, true)]
+    [InlineData(1010.0, false)]
+    public void ALossThatStandsInTheGameLoadedIsSaidSoonAfterTheLoadAndUntilTheReturn(double loadedUt, bool lastRead)
+    {
+        Fly(1000.0, 1500.0);
+        _sites.Lost = true;
+        _lastRead = lastRead;
+        _afterLoad = since =>
+        {
+            if (since < 4.0) return;
+            var site = SiteOf(MemberPid);
+            Assert.True(site.LostUt <= loadedUt + 4.0, $"not lost {since} s after the load");
+            Assert.Null(site.ReturnedUt);
+            Assert.Null(Shown(MemberScope));
+        };
+        Load(loadedUt, 1510.0, 0.4);
+        _sites.Lost = false;
+
+        _afterLoad = null;
+        var back = loadedUt + 196.0;
+        for (var ut = back; ut <= back + 100.0; ut += 1.0)
+        {
+            _sites.Advance(ut, _pathSeconds);
+            _authority.Tick(1711.0 + ut - back, Light);
+            _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut, 1711.0 + ut - back, Light);
+        }
+
+        Assert.Equal(back, SiteOf(MemberPid).ReturnedUt);
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
     }
 
     /* A quickload goes back in time, a scene change goes on from about where it was; both may leave the model unread for a while. */
