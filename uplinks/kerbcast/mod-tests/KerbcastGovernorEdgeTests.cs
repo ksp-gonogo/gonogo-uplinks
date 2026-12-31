@@ -147,6 +147,43 @@ public class KerbcastGovernorEdgeTests
     }
 
     [Fact]
+    public void With_signal_delay_off_a_craft_the_game_says_is_out_of_contact_is_said_to_be_lost_until_it_is_back()
+    {
+        var kc = WithCameraAndFeed();
+        kc.Command.AddFeed(new CommandFeed { FlightId = 2, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99 });
+        var linked = true;
+        var real = 0.0;
+        IReadOnlyList<CameraSiteFact> said = Array.Empty<CameraSiteFact>();
+        var kernel = KernelWith(null, sites: new Sites(), speed: new Speed { MetresPerSecond = null });
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, linkedHome: _ => linked, onCameraSites: (facts, _) => said = facts);
+        CameraSiteFact At(double ut)
+        {
+            governor.Tick(ut, real += 1.0);
+            return said.Single(s => s.SiteKey == "vessel:99");
+        }
+
+        Assert.Null(At(10000.0).LostUt);
+        linked = false;
+        Assert.Equal(10001.0, At(10001.0).LostUt);
+        Assert.Equal(10001.0, At(10500.0).LostUt);
+        Assert.Null(At(10500.0).ReturnedUt);
+        linked = true;
+        Assert.Equal(10501.0, At(10501.0).ReturnedUt);
+        Assert.Equal(0.0, At(10502.0).DelaySeconds);
+    }
+
+    [Theory]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, true, null, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, true)]
+    [InlineData(null, true, false, false)]
+    [InlineData(null, true, null, true)]
+    [InlineData(true, false, null, false)]
+    public void A_craft_is_never_out_of_contact_in_a_save_with_no_comms_network(bool? networkInSave, bool craftFound, bool? connectedHome, bool stands) =>
+        Assert.Equal(stands, CraftLinkHome.Stands(networkInSave, craftFound, connectedHome));
+
+    [Fact]
     public void Each_load_or_revert_is_counted_and_a_save_file_being_read_is_not()
     {
         var kc = WithCamera();

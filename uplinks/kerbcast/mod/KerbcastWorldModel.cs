@@ -1287,7 +1287,8 @@ namespace Gonogo.KerbcastUplink
         /// <summary>
         /// Every site a command camera stands at or can cut to while Gonogo governs no feed:
         /// each with no delay while signal delay is off, and each craft with the delay of its
-        /// route home while it is on and another mod or the player has the lock.
+        /// route home while it is on and another mod or the player has the lock. A craft the
+        /// game says is out of contact is said to be lost either way.
         /// </summary>
         /// <param name="lightSpeed">How fast signals travel, in metres per second; null while signal delay is off.</param>
         public IReadOnlyList<CameraSiteFact> UngovernedSites(IKerbcast kerbcast, ILensSites? sites, double nowUt, double realSeconds, double? lightSpeed)
@@ -1307,7 +1308,7 @@ namespace Gonogo.KerbcastUplink
                 if (centre != null && IsCraft(centre))
                 {
                     FollowPath(centre, null, nowUt, realSeconds, lightSpeed);
-                    facts[siteKey] = lightSpeed.HasValue ? SiteFact(siteKey, centre) : new CameraSiteFact(siteKey, centre, 0.0);
+                    facts[siteKey] = SiteFact(siteKey, centre);
                     return;
                 }
                 facts[siteKey] = new CameraSiteFact(siteKey, centre ?? (kind == SiteKind.Vessel ? siteKey : "ground:" + siteKey),

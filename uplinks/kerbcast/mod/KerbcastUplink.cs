@@ -291,12 +291,15 @@ namespace Gonogo.KerbcastUplink
             return false;
         }
 
-        /* Any craft, loaded or not. With no comms network there is no connection to ask, and everything a craft sends arrives. */
+        /* Any craft, loaded or not. With no comms network everything a craft sends arrives. */
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool? ReadLinkedHome(string vesselId)
         {
             var vessel = Guid.TryParse(vesselId, out var id) ? FlightGlobals.FindVessel(id) : null;
-            return vessel != null && (vessel.Connection == null || vessel.Connection.IsConnectedHome);
+            return CraftLinkHome.Stands(
+                HighLogic.CurrentGame?.Parameters?.Difficulty?.EnableCommNet,
+                vessel != null,
+                vessel?.Connection == null ? (bool?)null : vessel.Connection.IsConnectedHome);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
