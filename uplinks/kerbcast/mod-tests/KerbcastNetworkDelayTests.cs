@@ -39,6 +39,7 @@ public class KerbcastNetworkDelayTests
     private readonly KerbcastAuthority _authority;
     private readonly KerbcastWorldModel _model;
     private IReadOnlyList<CameraSiteFact> _said = Array.Empty<CameraSiteFact>();
+    private IReadOnlyDictionary<string, string> _lenses = new Dictionary<string, string>();
     /* The game cannot be asked of a link or a route, so only the knowledge that arrives can tell. */
     private bool _frontierOnly;
     private double _pathSeconds = PathSeconds;
@@ -48,7 +49,7 @@ public class KerbcastNetworkDelayTests
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            linkedHome: _ => _frontierOnly ? null : !_sites.Lost, onCameraSites: (sites, _) => _said = sites,
+            linkedHome: _ => _frontierOnly ? null : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
             routeMetres: _ => _frontierOnly || _sites.Lost ? null : _pathSeconds * Light);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
@@ -310,6 +311,20 @@ public class KerbcastNetworkDelayTests
             Assert.Equal((ut, PathSeconds), (ut, site.DelaySeconds));
         }
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Fact]
+    public void ACommandCameraMadeOrMovedWithSignalDelayOffHasItsPlaceToldSoItCanBeAimed()
+    {
+        const uint made = Network + 1;
+        FlyWithDelayOff(1000.0, 1001.0);
+        Assert.Equal(Ksc, _lenses[KerbcastLensSites.KeyFor(Network)]);
+        Assert.False(_lenses.ContainsKey(KerbcastLensSites.KeyFor(made)));
+
+        _kc.Command.AddFeed(new CommandFeed { FlightId = made, SiteKey = "vessel:" + MemberPid, SiteKind = SiteKind.Vessel, VantagePersistentId = MemberPid, Network = true });
+        FlyWithDelayOff(1002.0, 1003.0);
+        Assert.Equal(MemberScope, _lenses[KerbcastLensSites.KeyFor(made)]);
+        Assert.Equal(Ksc, _lenses[KerbcastLensSites.KeyFor(Network)]);
     }
 
     /* A quickload goes back in time, a scene change goes on from about where it was; both may leave the model unread for a while. */

@@ -1290,7 +1290,8 @@ namespace Gonogo.KerbcastUplink
         /// Every site a command camera stands at or can cut to while Gonogo governs no feed:
         /// each with no delay while signal delay is off, and each craft with the delay of its
         /// route home while it is on and another mod or the player has the lock. A craft the
-        /// game says is out of contact is said to be lost either way.
+        /// game says is out of contact is said to be lost either way. The place of each camera's
+        /// lens is told too, so a command to one made or moved meanwhile has somewhere to go.
         /// </summary>
         /// <param name="lightSpeed">How fast signals travel, in metres per second; null while signal delay is off.</param>
         public IReadOnlyList<CameraSiteFact> UngovernedSites(IKerbcast kerbcast, ILensSites? sites, double nowUt, double realSeconds, double? lightSpeed)
@@ -1300,13 +1301,22 @@ namespace Gonogo.KerbcastUplink
             {
                 return Array.Empty<CameraSiteFact>();
             }
-            void Say(string siteKey, SiteKind kind, uint craft, uint feed)
+            var lenses = new Dictionary<string, string>(StringComparer.Ordinal);
+            void Say(string siteKey, SiteKind kind, uint craft, uint feed, bool lens)
             {
-                if (string.IsNullOrEmpty(siteKey) || facts.ContainsKey(siteKey))
+                if (string.IsNullOrEmpty(siteKey) || (!lens && facts.ContainsKey(siteKey)))
                 {
                     return;
                 }
                 var centre = CentreAt(kerbcast, sites, siteKey, kind, craft, feed);
+                if (lens && centre != null)
+                {
+                    lenses[KerbcastLensSites.KeyFor(feed)] = centre;
+                }
+                if (facts.ContainsKey(siteKey))
+                {
+                    return;
+                }
                 if (centre != null && IsCraft(centre))
                 {
                     FollowPath(centre, null, nowUt, realSeconds, lightSpeed);
@@ -1322,15 +1332,16 @@ namespace Gonogo.KerbcastUplink
                 {
                     continue;
                 }
-                Say(feed.SiteKey, feed.SiteKind, feed.VantagePersistentId, feed.FlightId);
+                Say(feed.SiteKey, feed.SiteKind, feed.VantagePersistentId, feed.FlightId, true);
                 if (IsNetwork(feed))
                 {
                     foreach (var vantage in KerbcastApiMinor5.Vantages(kerbcast, feed.FlightId))
                     {
-                        Say(vantage.SiteKey, vantage.SiteKind, vantage.VantagePersistentId, feed.FlightId);
+                        Say(vantage.SiteKey, vantage.SiteKind, vantage.VantagePersistentId, feed.FlightId, false);
                     }
                 }
             }
+            _onFeedSites?.Invoke(lenses);
             return new List<CameraSiteFact>(facts.Values);
         }
 
