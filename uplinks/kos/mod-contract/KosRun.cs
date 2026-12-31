@@ -68,8 +68,8 @@ public class KosRunArgs
     /// <c>1:</c> path, and that copy is run, so the run needs no link home when
     /// it arrives. Refused with <c>kos.noRoom</c> when the drive cannot hold it,
     /// and with <c>kos.fileChanged</c> or <c>kos.fileExists</c> when the file
-    /// there is not the one <see cref="ExpectedHash"/> names; nothing is saved
-    /// or run then. Null runs whatever is at <see cref="Path"/> already.
+    /// there holds other text and is not the one <see cref="ExpectedHash"/>
+    /// names; nothing is saved or run then. Null runs whatever is at <see cref="Path"/> already.
     /// </summary>
     [SitrepUnit(Units.Text)]
     public string? Text { get; set; }

@@ -207,6 +207,28 @@ describe("Script Editor with a craft", () => {
     await act(async () => {});
   });
 
+  it("runs a file whose changed copy was put back on the craft since it was last read", async () => {
+    const { cpus, archive } = renderWithCraft();
+    const saved = archive.disk.get("launch.ks")!;
+    cpus.driveOf(7).set("launch.ks", saved);
+    cpus.registerScript("1:/launch.ks", () => ({ ended: true }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "CPUs for launch.ks" }).textContent).toBe("flight"));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    cpus.driveOf(7).set("launch.ks", "PRINT \"logged by the craft\".\n");
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+    await screen.findAllByText(/This file changed since it was opened/);
+    cpus.driveOf(7).set("launch.ks", saved);
+
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+
+    await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 1").length).toBeGreaterThan(0));
+    expect(screen.queryAllByText(/This file changed since it was opened/)).toHaveLength(0);
+    await act(async () => {});
+  });
+
   it("takes down the changed-copy refusal once a later run of that file saves over the copy", async () => {
     const { cpus, archive } = renderWithCraft();
     cpus.driveOf(7).set("launch.ks", archive.disk.get("launch.ks")!);

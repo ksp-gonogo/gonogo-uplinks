@@ -874,7 +874,7 @@ export interface KosRunArgs
 	* CPU's own drive at `KosRunArgs.path`, which must then be a `1:` path, and
 	* that copy is run, so the run needs no link home when it arrives. Refused
 	* with `kos.noRoom` when the drive cannot hold it, and with `kos.fileChanged`
-	* or `kos.fileExists` when the file there is not the one
+	* or `kos.fileExists` when the file there holds other text and is not the one
 	* `KosRunArgs.expectedHash` names; nothing is saved or run then. Null runs
 	* whatever is at `KosRunArgs.path` already.
 	*/

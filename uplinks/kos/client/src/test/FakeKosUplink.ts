@@ -218,8 +218,9 @@ export class FakeKosUplink {
     const text = (rawArgs as { text?: unknown }).text;
     if (typeof text === "string") {
       if (!path.startsWith("1:/")) return { success: false, errorCode: "range", reason: "kos.badPath" };
-      // A run saves over nothing where its file is gone, so there is nothing to compare.
-      if (this.driveOf(coreId).has(path.slice(3))) {
+      // A run loses nothing where its file is gone or already holds its text, so there is nothing to compare.
+      const there = this.driveOf(coreId).get(path.slice(3));
+      if (there !== undefined && there !== text) {
         const refused = this.compareRefusal(coreId, path.slice(3), Reflect.get(rawArgs as object, "expectedHash"));
         if (refused) return refused;
       }

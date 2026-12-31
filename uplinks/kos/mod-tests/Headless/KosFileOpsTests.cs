@@ -208,6 +208,18 @@ namespace GonogoKosUplink.Tests.Headless
             Assert.Equal("new", TextAt(disk, "a.ks"));
         }
 
+        [Theory]
+        [InlineData("changed")]
+        [InlineData(null)]
+        public void SaveForRun_WhereTheFileAlreadyHoldsTheText_IsNotRefused(string? lastRead)
+        {
+            var disk = DiskWith(5000, "a.ks", "new");
+
+            Assert.Null(KosFileOps.SaveForRun(disk, VolumePath.FromString("a.ks"), "new", lastRead == null ? null : HashOf(lastRead)));
+
+            Assert.Equal("new", TextAt(disk, "a.ks"));
+        }
+
         [Fact]
         public void SaveForRun_WithTheHashLastReadOrANewPath_SavesTheText()
         {

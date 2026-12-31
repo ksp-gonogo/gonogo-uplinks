@@ -184,8 +184,8 @@ export class KosDataSource {
    * Run `text` on the named CPU: it is carried with the one `kos.run` command,
    * saved on the CPU's own drive at `localPath` (a `1:` path) and run there, so
    * the run needs no link home when it arrives. `expectedHash` is the hash of
-   * the file last known there, or null for none: a file that is not that one
-   * is left as it is and nothing runs, as {@link writeFile} refuses it.
+   * the file last known there, or null for none: a file that holds other text
+   * than `text` and is not that one is left as it is and nothing runs.
    * Resolves and rejects as
    * {@link executeScript} does, except that it is untimed: the run is waited
    * on until it ends and never cancelled for taking long. A script error
