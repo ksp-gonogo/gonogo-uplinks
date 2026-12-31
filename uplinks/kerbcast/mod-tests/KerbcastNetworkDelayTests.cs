@@ -381,6 +381,45 @@ public class KerbcastNetworkDelayTests
         Assert.Equal(10, _askedOf.Count);
     }
 
+    /* The length of the route is not known while nobody watches, and what was sent when the delay came on is due only one length later. */
+    [Theory]
+    [InlineData(3.0)]
+    [InlineData(17.0)]
+    [InlineData(59.0)]
+    public void ACameraOpenedSoonAfterTheDelayIsSwitchedOnIsNotSaidToHaveLostItsPath(double openedAfter)
+    {
+        Fly(800.0, 999.0);
+        FlyWithDelayOff(1000.0, 1060.0);
+        _onShow = false;
+        Fly(1061.0, 1060.0 + openedAfter);
+        Assert.Null(DelayOf(MemberPid));
+
+        _onShow = true;
+        for (var ut = 1061.0 + openedAfter; ut <= 1300.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.Equal((ut, PathSeconds, (double?)null), (ut, SiteOf(MemberPid).DelaySeconds, SiteOf(MemberPid).LostUt));
+        }
+
+        _sites.Lost = true;
+        Fly(1301.0, 1301.0);
+        Assert.Equal(1301.0, SiteOf(MemberPid).LostUt);
+    }
+
+    [Fact]
+    public void ARouteThatGrowsBeforeAnythingHasArrivedByItIsNotALoss()
+    {
+        Fly(800.0, 999.0);
+        FlyWithDelayOff(1000.0, 1060.0);
+        Fly(1061.0, 1090.0);
+        _pathSeconds = PathSeconds + 6.0;
+        for (var ut = 1091.0; ut <= 1300.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.Equal((ut, _pathSeconds, (double?)null), (ut, SiteOf(MemberPid).DelaySeconds, SiteOf(MemberPid).LostUt));
+        }
+    }
+
     [Fact]
     public void ACommandCameraMadeOrMovedWithSignalDelayOffHasItsPlaceToldSoItCanBeAimed()
     {

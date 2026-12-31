@@ -1238,7 +1238,14 @@ namespace Gonogo.KerbcastUplink
             }
             if (!path.Moved && route is double way)
             {
+                /* The frontier is due to move one delay after it stood, so a delay found or grown since then makes it due later. */
+                var before = path.DelaySeconds ?? 0.0;
                 Say(path, way, false);
+                if (path.DelaySeconds > before)
+                {
+                    path.StoodUt += path.DelaySeconds.Value - before;
+                    path.StoodRealSeconds = realSeconds;
+                }
             }
             if (path.Linked == true && linked == false)
             {
