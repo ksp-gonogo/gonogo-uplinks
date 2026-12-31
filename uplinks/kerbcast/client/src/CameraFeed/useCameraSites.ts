@@ -1,6 +1,6 @@
 import type { TopicPayload } from "@ksp-gonogo/sitrep-sdk";
 import { useLatestValue, useViewClockOptional } from "@ksp-gonogo/sitrep-sdk";
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KerbcastCameraSite } from "../__generated__/contract.js";
 
 /**
@@ -32,12 +32,17 @@ export function useNowForLosses(
   sites: readonly KerbcastCameraSite[] | undefined,
 ): number | undefined {
   const clock = useViewClockOptional();
-  const [, look] = useReducer((n: number) => n + 1, 0);
+  /* Kept as state, never read from the clock while drawing: React may throw away the effects of a draw in which no
+     state changed and still remember what they were given, so a link read back then would never clear its static. */
+  const [now, setNow] = useState(() => clock?.utNowEstimate());
   const anyLost = sites?.some((site) => site.lostUt != null) ?? false;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new list of sites is a reason to look again
   useEffect(() => {
+    const look = () => setNow(clock?.utNowEstimate());
+    look();
     if (!anyLost) return;
     const timer = setInterval(look, ARRIVAL_CHECK_MS);
     return () => clearInterval(timer);
-  }, [anyLost]);
-  return clock?.utNowEstimate();
+  }, [clock, anyLost, sites]);
+  return clock && now;
 }

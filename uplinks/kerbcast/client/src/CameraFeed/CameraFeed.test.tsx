@@ -3999,15 +3999,24 @@ describe("CameraFeed: what a network feed says over a picture held by its delay"
       makeCamera({ flightId: ID, kind: "command", cameraName: "rig", vesselName: "rig" }),
     ]);
     allowReceiverDelay(ds);
+    holdStream(ds, ID, "network");
     const stream = setupStreamFixture();
     renderFeedWithComms({ flightId: ID }, stream);
+    await act(async () => {
+      const handle = ds.getClient().camera(ID) as unknown as {
+        _setHasSource(has: boolean): void;
+        _setStalled(stalled: boolean): void;
+      };
+      handle._setHasSource(true);
+      handle._setStalled(false);
+    });
     let frame = 0;
     stream.wall.advanceBy(START - stream.wall.now());
-    const stampFrame = (member: Member) =>
+    const stampFrame = (member: Member, captureUt = START + frame / FRAMES_PER_SECOND) =>
       sidecar.fireFrameStamp({
         flightId: ID,
         rtpTimestamp: rtpOf(frame),
-        captureUt: START + frame / FRAMES_PER_SECOND,
+        captureUt,
         captureEpoch: 0,
         command: {
           hasFix: true,
@@ -4073,8 +4082,67 @@ describe("CameraFeed: what a network feed says over a picture held by its delay"
           { validAt: now, deliveredAt: now },
         );
       });
-    return { draws, delays };
+    const say = (site: object) =>
+      act(async () => {
+        const now = stream.wall.now();
+        stream.emit("kerbcast.cameraSites", [{ siteKey: FAR.siteKey, centre: FAR.siteKey, delaySeconds: FAR.delay, ...site }], {
+          validAt: now,
+          deliveredAt: now,
+        });
+      });
+    /* The far member's frames under time warp, each on screen once its own delay has passed. */
+    const sent: Array<{ frame: number; ut: number }> = [];
+    const warps = async (rate: number, seconds: number) => {
+      const perSecond = 6;
+      for (let i = 0; i < seconds * perSecond; i += 1) {
+        await act(async () => {
+          stream.wall.advanceBy(rate / perSecond);
+          frame += 1;
+          const ut = stream.wall.now();
+          sent.push({ frame, ut });
+          stampFrame(FAR, ut);
+          stream.store.beginFrame();
+          const due = sent.filter((s) => s.ut <= ut - FAR.delay).at(-1);
+          if (due) present(due.frame);
+          await new Promise((resolve) => setTimeout(resolve, 1000 / perSecond));
+        });
+      }
+    };
+    /* The pointer crossing the picture between two updates: the tile draws once with nothing of its own changed. */
+    const pointerCrosses = async (afterSeconds: number) => {
+      const picture = document.querySelector("video") as HTMLElement;
+      await act(async () => {
+        stream.wall.advanceBy(afterSeconds);
+        fireEvent.pointerMove(picture);
+        fireEvent.pointerLeave(picture);
+      });
+    };
+    return { draws, delays, say, warps, pointerCrosses, now: () => stream.wall.now() };
   }
+
+  it("clears its static after a loss and a return, though the tile is drawn for another reason as the return arrives", async () => {
+    const rate = 50;
+    const { draws, say, warps, pointerCrosses, now } = await mountNetwork();
+    const covered = () => ({
+      static: document.querySelector("canvas[data-kc-lost-signal]") !== null,
+      video: document.querySelector("video")?.style.visibility,
+    });
+    await draws(FAR, 45);
+    await warps(rate, 3);
+    expect(covered()).toEqual({ static: false, video: "" });
+
+    const lostUt = now();
+    await say({ lostUt });
+    await warps(rate, 90 / rate + 2);
+    expect(covered()).toEqual({ static: true, video: "hidden" });
+
+    const returnedUt = now();
+    await say({ lostUt, returnedUt });
+    await pointerCrosses(FAR.delay + 1);
+    await warps(rate, 90 / rate + 4);
+    expect(headerText()).toContain("SIGNAL 100%");
+    expect(covered()).toEqual({ static: false, video: "" });
+  }, 60_000);
 
   it("follows signal delay switched off and on again with no lost link at either change", async () => {
     const { draws, delays } = await mountNetwork();
