@@ -198,15 +198,6 @@
       }
     },
     {
-      "id": "kerbcast.networks",
-      "array": false,
-      "fields": [],
-      "disposition": {
-        "delivery": "lossy-latest",
-        "delay": "true-now"
-      }
-    },
-    {
       "id": "kerbcast.recordEnds",
       "payload": "KerbcastRecordEnd",
       "array": true,
@@ -226,59 +217,7 @@
       }
     }
   ],
-  "nestedPayloads": [
-    {
-      "name": "KerbcastNetwork",
-      "fields": [
-        {
-          "name": "cameraId",
-          "unit": "id"
-        },
-        {
-          "name": "members",
-          "shape": "KerbcastNetworkMember[]"
-        }
-      ]
-    },
-    {
-      "name": "KerbcastNetworkCraft",
-      "fields": [
-        {
-          "name": "craftId",
-          "unit": "id"
-        },
-        {
-          "name": "vesselId",
-          "unit": "id"
-        }
-      ]
-    },
-    {
-      "name": "KerbcastNetworkMember",
-      "fields": [
-        {
-          "name": "craftId",
-          "unit": "id"
-        },
-        {
-          "name": "occluder",
-          "unit": "text"
-        },
-        {
-          "name": "onAir",
-          "unit": "flag"
-        },
-        {
-          "name": "siteKey",
-          "unit": "id"
-        },
-        {
-          "name": "state",
-          "unit": "text"
-        }
-      ]
-    }
-  ],
+  "nestedPayloads": [],
   "otherPayloads": [],
   "commands": [
     {

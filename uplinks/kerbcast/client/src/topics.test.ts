@@ -22,7 +22,6 @@ import {
   KERBCAST_CRAFT_KNOWLEDGE_TOPIC,
   KERBCAST_FLOWN_CRAFT_TOPIC,
   KERBCAST_CAMERA_SITES_TOPIC,
-  KERBCAST_NETWORKS_TOPIC,
   KERBCAST_RECORD_ENDS_TOPIC,
 } from "./topics.js";
 import { GENERATED_TOPIC_UNITS } from "./__generated__/units.js";
@@ -178,14 +177,5 @@ describe("kerbcast.cameraSites Topic", () => {
     expect(src).toContain(`const string CameraSitesTopic = "${KERBCAST_CAMERA_SITES_TOPIC}"`);
     expect(isTopicId(KERBCAST_CAMERA_SITES_TOPIC)).toBe(true);
     expect(GENERATED_TOPIC_UNITS[KERBCAST_CAMERA_SITES_TOPIC]?.delaySeconds).toBe("s");
-  });
-});
-
-describe("kerbcast.networks Topic", () => {
-  it("registers the same string the C# Uplink declares", () => {
-    const src = readFileSync(join(MOD_ROOT, "KerbcastManifest.cs"), "utf8");
-    expect(src).toContain(
-      `const string NetworksTopic = "${KERBCAST_NETWORKS_TOPIC}"`,
-    );
   });
 });

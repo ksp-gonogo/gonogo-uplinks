@@ -24,7 +24,6 @@ import type {
   KerbcastCameraSite,
   KerbcastCraftKnowledgeEntry,
   KerbcastFlownCraft,
-  KerbcastNetworks,
   KerbcastRecordEnd,
 } from "./contract.js";
 
@@ -33,7 +32,6 @@ export interface GeneratedTopicPayloadMap {
   "kerbcast.cameras": KerbcastCameraEntry[];
   "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
   "kerbcast.flownCraft": KerbcastFlownCraft;
-  "kerbcast.networks": KerbcastNetworks;
   "kerbcast.recordEnds": KerbcastRecordEnd[];
 }
 
@@ -42,7 +40,6 @@ export const GENERATED_TOPIC_IDS = [
   "kerbcast.cameras",
   "kerbcast.craftKnowledge",
   "kerbcast.flownCraft",
-  "kerbcast.networks",
   "kerbcast.recordEnds",
 ] as const;
 

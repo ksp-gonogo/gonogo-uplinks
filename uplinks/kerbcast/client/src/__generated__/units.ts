@@ -135,20 +135,6 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     remainingSeconds: "s",
     running: "flag",
   },
-  "KerbcastNetwork": {
-    cameraId: "id",
-  },
-  "KerbcastNetworkCraft": {
-    craftId: "id",
-    vesselId: "id",
-  },
-  "KerbcastNetworkMember": {
-    craftId: "id",
-    occluder: "text",
-    onAir: "flag",
-    siteKey: "id",
-    state: "text",
-  },
   "KerbcastRecordEnd": {
     endUt: "ut",
     flightId: "id",
@@ -252,21 +238,10 @@ export type ShapesByField = Readonly<Record<string, string>>;
  * sample reaches an `agent` under it.
  */
 export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
-  "KerbcastNetwork": {
-    members: "KerbcastNetworkMember[]",
-  },
-  "KerbcastNetworks": {
-    craft: "KerbcastNetworkCraft[]",
-    networks: "KerbcastNetwork[]",
-  },
 };
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
-  "kerbcast.networks": {
-    craft: "KerbcastNetworkCraft[]",
-    networks: "KerbcastNetwork[]",
-  },
 };
 
 /**

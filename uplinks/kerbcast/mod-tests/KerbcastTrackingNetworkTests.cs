@@ -199,32 +199,6 @@ public class KerbcastTrackingNetworkTests
     }
 
     [Fact]
-    public void ANetworkSetBackToTheActiveCraftFollowsItAgain()
-    {
-        AddNetwork(OtherPid);
-        Heard();
-        Publish(100.0, 0.0);
-        _kc.ClearCalls();
-
-        _model.SayViewerFollow(Network);
-        Publish(101.0, 1.0);
-
-        Assert.Contains($"SetAim {Network} Vessel({ProbePid}) gonogo", _kc.Calls);
-    }
-
-    [Fact]
-    public void ANetworkSetBackToTheActiveCraftLetsGoOfTheOldOneWhileTheActiveOneIsUnknown()
-    {
-        AddNetwork(OtherPid);
-        Publish(100.0, 0.0);
-
-        _model.SayViewerFollow(Network);
-        Publish(101.0, 1.0);
-
-        Assert.False(_kc.Command.Aims.ContainsKey(Network));
-    }
-
-    [Fact]
     public void AViewerAimAtAGroundFeedIsNotOverwrittenByTheFollow()
     {
         const uint ground = 9;

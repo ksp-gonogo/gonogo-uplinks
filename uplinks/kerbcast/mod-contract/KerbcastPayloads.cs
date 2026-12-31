@@ -250,8 +250,7 @@ public class KerbcastSetPanArgs
 /// <summary>
 /// Args for the <c>kerbcast.setCommandAim</c> command: point one command
 /// camera at a craft. The camera keeps following that craft, at the place its
-/// command centre reckons it to be, until it is aimed at another. A camera
-/// network can also be set back to following the active craft.
+/// command centre reckons it to be, until it is aimed at another.
 /// </summary>
 [SitrepContract]
 #if SITREP_CODEGEN
@@ -272,13 +271,9 @@ public class KerbcastSetCommandAimArgs
     [SitrepUnit(Units.Text)]
     public string LensKey { get; set; } = "";
 
-    /// <summary>
-    /// The craft to watch, by the persistent id the camera's list of craft gives it.
-    /// <c>null</c> sets a camera network back to following the active craft, and
-    /// changes nothing on any other camera.
-    /// </summary>
+    /// <summary>The craft to watch, by the persistent id the camera's list of craft gives it.</summary>
     [SitrepUnit(Units.Id)]
-    public long? SubjectPersistentId { get; set; }
+    public long SubjectPersistentId { get; set; }
 }
 
 /// <summary>
@@ -481,92 +476,4 @@ public class KerbcastCameraSite
     /// </summary>
     [SitrepUnit(Units.UniversalTime)]
     public double? ReturnedUt { get; set; }
-}
-
-/// <summary>
-/// The camera networks that are running and the craft that could join one, the
-/// value of the <c>kerbcast.networks</c> channel. Useful for telling the
-/// operator which member of a network gives the picture and why the others do
-/// not.
-///
-/// <para>Each member's state is the one it is in now, not held back by signal
-/// delay. Hold it for the delay <c>kerbcast.cameraSites</c> gives for that
-/// member before showing it, as its picture is held.</para>
-/// </summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-[SitrepTopic("kerbcast.networks")]
-public class KerbcastNetworks
-{
-    /// <summary>Every craft home knows of that could be a member or be watched. Debris, flags and dropped parts are left out.</summary>
-    public List<KerbcastNetworkCraft> Craft { get; set; } = new List<KerbcastNetworkCraft>();
-
-    /// <summary>One entry for each network that has a camera running.</summary>
-    public List<KerbcastNetwork> Networks { get; set; } = new List<KerbcastNetwork>();
-}
-
-/// <summary>One craft home knows of, by the two ids it goes by.</summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-public class KerbcastNetworkCraft
-{
-    /// <summary>The craft's <c>Vessel.persistentId</c>, the id Kerbcast names it by.</summary>
-    [SitrepUnit(Units.Id)]
-    public long CraftId { get; set; }
-
-    /// <summary>The craft as <c>"vessel:&lt;guid&gt;"</c>.</summary>
-    [SitrepUnit(Units.Id)]
-    public string VesselId { get; set; } = "";
-}
-
-/// <summary>One running camera network.</summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-public class KerbcastNetwork
-{
-    /// <summary>The network's camera, as the id every Kerbcast command takes.</summary>
-    [SitrepUnit(Units.Id)]
-    public long CameraId { get; set; }
-
-    /// <summary>Every member, in the network's own order.</summary>
-    public List<KerbcastNetworkMember> Members { get; set; } = new List<KerbcastNetworkMember>();
-}
-
-/// <summary>One member of a camera network.</summary>
-[SitrepContract]
-#if SITREP_CODEGEN
-[TsInterface]
-#endif
-public class KerbcastNetworkMember
-{
-    /// <summary>The place the member stands, as Kerbcast names it: a ground station's node name, or a craft's own key.</summary>
-    [SitrepUnit(Units.Id)]
-    public string SiteKey { get; set; } = "";
-
-    /// <summary>The craft's <c>Vessel.persistentId</c>, or <c>null</c> for a ground station.</summary>
-    [SitrepUnit(Units.Id)]
-    public long? CraftId { get; set; }
-
-    /// <summary>
-    /// What the member sees: <c>ok</c>, or why it cannot see the craft, such as
-    /// <c>occluded</c>, <c>belowHorizon</c>, <c>tooFar</c>, <c>subject</c>,
-    /// <c>disabled</c>, <c>noSubject</c>, or <c>noPath</c> when no signal reaches home
-    /// from it. More words may be added. <c>null</c> when it is not known.
-    /// </summary>
-    [SitrepUnit(Units.Text)]
-    public string? State { get; set; }
-
-    /// <summary>The name of the body in the way while the state is <c>occluded</c>, else <c>null</c>.</summary>
-    [SitrepUnit(Units.Text)]
-    public string? Occluder { get; set; }
-
-    /// <summary>Whether the picture comes from this member now.</summary>
-    [SitrepUnit(Units.Flag)]
-    public bool OnAir { get; set; }
 }

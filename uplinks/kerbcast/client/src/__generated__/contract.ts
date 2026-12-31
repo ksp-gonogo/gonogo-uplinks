@@ -142,8 +142,7 @@ export interface KerbcastSetPanArgs
 /**
 * Args for the `kerbcast.setCommandAim` command: point one command camera at a
 * craft. The camera keeps following that craft, at the place its command
-* centre reckons it to be, until it is aimed at another. A camera network can
-* also be set back to following the active craft.
+* centre reckons it to be, until it is aimed at another.
 */
 export interface KerbcastSetCommandAimArgs
 {
@@ -157,10 +156,9 @@ export interface KerbcastSetCommandAimArgs
 	lensKey: string;
 	/**
 	* The craft to watch, by the persistent id the camera's list of craft gives
-	* it. `null` sets a camera network back to following the active craft, and
-	* changes nothing on any other camera.
+	* it.
 	*/
-	subjectPersistentId?: number;
+	subjectPersistentId: number;
 }
 /**
 * Args for the `kerbcast.launchCountdown` command: tells the launchpad cameras
@@ -309,61 +307,4 @@ export interface KerbcastCameraSite
 	* it has not been.
 	*/
 	returnedUt?: Value<"ut"> | null;
-}
-/**
-* The camera networks that are running and the craft that could join one, the
-* value of the `kerbcast.networks` channel. Useful for telling the operator
-* which member of a network gives the picture and why the others do not.
-*
-* Each member's state is the one it is in now, not held back by signal delay.
-* Hold it for the delay `kerbcast.cameraSites` gives for that member before
-* showing it, as its picture is held.
-*/
-export interface KerbcastNetworks
-{
-	/**
-	* Every craft home knows of that could be a member or be watched. Debris,
-	* flags and dropped parts are left out.
-	*/
-	craft: KerbcastNetworkCraft[];
-	/** One entry for each network that has a camera running. */
-	networks: KerbcastNetwork[];
-}
-/** One craft home knows of, by the two ids it goes by. */
-export interface KerbcastNetworkCraft
-{
-	/** The craft's `Vessel.persistentId`, the id Kerbcast names it by. */
-	craftId: number;
-	/** The craft as `"vessel:<guid>"`. */
-	vesselId: string;
-}
-/** One running camera network. */
-export interface KerbcastNetwork
-{
-	/** The network's camera, as the id every Kerbcast command takes. */
-	cameraId: number;
-	/** Every member, in the network's own order. */
-	members: KerbcastNetworkMember[];
-}
-/** One member of a camera network. */
-export interface KerbcastNetworkMember
-{
-	/**
-	* The place the member stands, as Kerbcast names it: a ground station's node
-	* name, or a craft's own key.
-	*/
-	siteKey: string;
-	/** The craft's `Vessel.persistentId`, or `null` for a ground station. */
-	craftId?: number | null;
-	/**
-	* What the member sees: `ok`, or why it cannot see the craft, such as
-	* `occluded`, `belowHorizon`, `tooFar`, `subject`, `disabled`, `noSubject`, or
-	* `noPath` when no signal reaches home from it. More words may be added.
-	* `null` when it is not known.
-	*/
-	state?: string | null;
-	/** The name of the body in the way while the state is `occluded`, else `null`. */
-	occluder?: string | null;
-	/** Whether the picture comes from this member now. */
-	onAir: boolean;
 }

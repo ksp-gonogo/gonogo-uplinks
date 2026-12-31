@@ -40,7 +40,6 @@ import type {
   KerbcastCraftKnowledgeEntry,
   KerbcastCameraSite,
   KerbcastFlownCraft,
-  KerbcastNetworks,
   KerbcastRecordEnd,
 } from "./__generated__/contract.js";
 import {
@@ -99,20 +98,12 @@ export const CAMERA_TOPIC_PREFIX = "kerbcast.lens.";
  */
 export const KERBCAST_CAMERA_SITES_TOPIC = "kerbcast.cameraSites";
 
-/**
- * Each running camera network and the craft that could join one, as they
- * are now. Its value must match `KerbcastManifest.NetworksTopic` in
- * ../mod/KerbcastManifest.cs: `topics.test.ts` asserts that.
- */
-export const KERBCAST_NETWORKS_TOPIC = "kerbcast.networks";
-
 declare module "@ksp-gonogo/sitrep-sdk" {
   interface TopicPayloadMap {
     "kerbcast.available": boolean;
     "kerbcast.cameras": KerbcastCameraEntry[];
     "kerbcast.flownCraft": KerbcastFlownCraft;
     "kerbcast.craftKnowledge": KerbcastCraftKnowledgeEntry[];
-    "kerbcast.networks": KerbcastNetworks;
     "kerbcast.recordEnds": KerbcastRecordEnd[];
     "kerbcast.cameraSites": KerbcastCameraSite[];
   }
@@ -122,7 +113,6 @@ registerUplinkTopic(KERBCAST_AVAILABLE_TOPIC);
 registerUplinkTopic(KERBCAST_CAMERAS_TOPIC);
 registerUplinkTopic(KERBCAST_CRAFT_KNOWLEDGE_TOPIC);
 registerUplinkTopic(KERBCAST_FLOWN_CRAFT_TOPIC);
-registerUplinkTopic(KERBCAST_NETWORKS_TOPIC);
 registerUplinkTopic(KERBCAST_RECORD_ENDS_TOPIC);
 registerUplinkTopic(KERBCAST_CAMERA_SITES_TOPIC);
 registerDynamicTopicPrefix(CAMERA_TOPIC_PREFIX);
@@ -156,14 +146,6 @@ registerTopicUnits(
   GENERATED_TOPIC_SHAPES[KERBCAST_FLOWN_CRAFT_TOPIC] ?? {},
   GENERATED_TOPIC_STATICS[KERBCAST_FLOWN_CRAFT_TOPIC] ?? [],
   GENERATED_TOPIC_ENUMS[KERBCAST_FLOWN_CRAFT_TOPIC] ?? {},
-);
-
-registerTopicUnits(
-  KERBCAST_NETWORKS_TOPIC,
-  GENERATED_TOPIC_UNITS[KERBCAST_NETWORKS_TOPIC] ?? {},
-  GENERATED_TOPIC_SHAPES[KERBCAST_NETWORKS_TOPIC] ?? {},
-  GENERATED_TOPIC_STATICS[KERBCAST_NETWORKS_TOPIC] ?? [],
-  GENERATED_TOPIC_ENUMS[KERBCAST_NETWORKS_TOPIC] ?? {},
 );
 
 registerTopicUnits(
@@ -214,9 +196,6 @@ export type _ResolvesKerbcastCraftKnowledge = Expect<
     TopicPayload<"kerbcast.craftKnowledge">,
     KerbcastCraftKnowledgeEntry[]
   >
->;
-export type _ResolvesKerbcastNetworks = Expect<
-  Equal<TopicPayload<"kerbcast.networks">, KerbcastNetworks>
 >;
 export type _ResolvesKerbcastRecordEnds = Expect<
   Equal<TopicPayload<"kerbcast.recordEnds">, KerbcastRecordEnd[]>

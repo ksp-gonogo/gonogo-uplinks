@@ -4,7 +4,6 @@ import {
   isCameraDestroyed,
   KerbcastProvider,
   type KerbcastSubscriptions,
-  NetworkIcon,
   CameraFeed as SharedCameraFeed,
 } from "@ksp-gonogo/kerbcast-react";
 import type {
@@ -79,7 +78,6 @@ import {
   useGroundCameraClock,
   useReleasedUt,
 } from "./groundFeedClock.js";
-import { FeedNetworks } from "../CameraNetworks/FeedNetworks.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import { useCameraSites, useNowForLosses } from "./useCameraSites.js";
 import { comesFromHome, delayToHome, releaseBySite } from "./networkRelease.js";
@@ -120,7 +118,6 @@ import { FullscreenExit } from "./FullscreenExit.js";
 import { useTrackUnheard, useUnheardCameras } from "./unheardCameras.js";
 import { useCameraAway } from "./useCameraAway.js";
 import { useVideoEmpty } from "./useVideoEmpty.js";
-import { useFullscreen } from "./useFullscreen.js";
 import { useSwitchPick } from "./useSwitchPick.js";
 import {
   useDelayedKerbcastStream,
@@ -186,23 +183,6 @@ export interface CameraFeedConfig extends Record<string, unknown> {
  */
 export function isPartCamera(camera: CameraState): boolean {
   return camera.kind !== CameraKind.Kerbal;
-}
-
-/** The narrowest picture, in px, whose bar holds the networks button and still has room for the camera's name. */
-const NETWORKS_BUTTON_MIN_PX = 300;
-
-/* The camera networks button in the picture's own bar. */
-function networksAction(open: RefObject<(() => void) | null>) {
-  return {
-    id: "camera-networks",
-    label: "Camera Networks",
-    icon: <NetworkIcon />,
-    /* A dialog is drawn over the page, so behind a feed that fills the screen nobody would see it. */
-    onClick: async () => {
-      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
-      open.current?.();
-    },
-  };
 }
 
 /**
@@ -961,9 +941,6 @@ function CameraFeedBody({
     setReportedFlightId(flightId);
   }, []);
 
-  const openNetworks = useRef<(() => void) | null>(null);
-  const [networksOffered, setNetworksOffered] = useState(false);
-
   // ---- Frame shape ----
   // The box the frame is fitted INTO, measured so the frame itself can be given
   // a fixed 16:9 rather than the tile's shape (see `frameShape.ts`). Seeded 16:9
@@ -1266,9 +1243,6 @@ function CameraFeedBody({
   const steerable =
     activeCamera !== undefined && (setpointAxes.pan || setpointAxes.zoom);
   const frame = borderedFrameBox(stageBox, FRAME_BORDER_PX);
-  const fullscreen = useFullscreen();
-  const showNetworksAction =
-    networksOffered && (fullscreen || stageBox.w >= NETWORKS_BUTTON_MIN_PX);
   const showSetpointSurface =
     controlMode !== "live" &&
     effectiveFlightId !== null &&
@@ -1293,24 +1267,15 @@ function CameraFeedBody({
           panelTitle="Camera Feed"
           panelBadges={headerBadges.length > 0 ? headerBadges : undefined}
           panelAside={
-            <>
-              <LostCameraMenu
-                cameras={cameras.filter(
-                  (c) =>
-                    isPartCamera(c) &&
-                    !pickerIds.has(c.flightId) &&
-                    !(unheard.has(c.flightId) && !activeCameraIds.has(c.flightId)),
-                )}
-                onSelect={choose}
-              />
-              <FeedNetworks
-                shownFlightId={effectiveFlightId}
-                onShow={choose}
-                button={effectiveFlightId === null}
-                openRef={openNetworks}
-                onOffered={setNetworksOffered}
-              />
-            </>
+            <LostCameraMenu
+              cameras={cameras.filter(
+                (c) =>
+                  isPartCamera(c) &&
+                  !pickerIds.has(c.flightId) &&
+                  !(unheard.has(c.flightId) && !activeCameraIds.has(c.flightId)),
+              )}
+              onSelect={choose}
+            />
           }
           sections={
             <Section full fill>
@@ -1347,12 +1312,7 @@ function CameraFeedBody({
                         ) : undefined
                       }
                       actions={
-                        pinChoices.length > 0 || showNetworksAction
-                          ? [
-                              ...(pinChoices.length > 0 ? pinStepActions(step) : []),
-                              ...(showNetworksAction ? [networksAction(openNetworks)] : []),
-                            ]
-                          : undefined
+                        pinChoices.length > 0 ? pinStepActions(step) : undefined
                       }
                       onDisplayedCameraChange={onDisplayedCameraChange}
                       showDebugInfo={showDebugInfo}
