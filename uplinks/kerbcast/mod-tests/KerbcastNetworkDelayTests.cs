@@ -293,6 +293,52 @@ public class KerbcastNetworkDelayTests
         Every(120, true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARevertLeavesTheDelayAsItWasThoughTheKnowledgeDeliveredIsStillFromLater(bool frontierOnly)
+    {
+        _frontierOnly = frontierOnly;
+        Fly(1000.0, 1500.0);
+
+        for (var ut = 1200.0; ut <= 1600.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            var site = SiteOf(MemberPid);
+            Assert.Equal((ut, (double?)null), (ut, site.LostUt));
+            if (frontierOnly && site.DelaySeconds == null) continue;
+            Assert.Equal((ut, PathSeconds), (ut, site.DelaySeconds));
+        }
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Theory]
+    [InlineData(5.0)]
+    [InlineData(100.0)]
+    public void WarpNeverShortensTheDelayAndItIsExactAgainOnceTheWarpEnds(double rate)
+    {
+        Fly(1000.0, 1200.0);
+        var ut = 1200.0;
+        for (var real = 1201.0; real <= 1260.0; real += 1.0)
+        {
+            /* The courier is one tick behind the capture, which at a high rate is many seconds of game time. */
+            _sites.Advance(ut, PathSeconds);
+            ut += rate;
+            _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
+            _authority.Tick(real, Light);
+            _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut, real, Light);
+            Assert.InRange(DelayOf(MemberPid)!.Value, PathSeconds, PathSeconds + rate);
+            Assert.Null(SiteOf(MemberPid).LostUt);
+        }
+
+        _sites.Advance(ut + 1.0, PathSeconds);
+        _authority.Tick(1261.0, Light);
+        _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut + 1.0, 1261.0, Light);
+
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+        Assert.Null(SiteOf(MemberPid).LostUt);
+    }
+
     [Fact]
     public void ALinkThatReturnsIsDrawnFromThatMomentSoHomeSeesItOneDelayLater()
     {

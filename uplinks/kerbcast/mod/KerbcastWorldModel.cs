@@ -1132,7 +1132,8 @@ namespace Gonogo.KerbcastUplink
          * courier ticks, so a reading is up to a tick too long and never too short. It
          * moves only once a whole delay has passed since the path was first seen, since
          * it returned, or since signal delay was switched on, so until then the delay is
-         * the length of the route the game has the craft on. With signal delay off, or
+         * the length of the route the game has the craft on, or not known with no route to
+         * read, when a frontier that stands still says nothing either. With signal delay off, or
          * with nothing governed, there is no frontier to follow and only the route and
          * the game's own word of the link are read.
          *
@@ -1145,7 +1146,8 @@ namespace Gonogo.KerbcastUplink
             var craft = scope.Substring(VesselCentrePrefix.Length);
             var linked = _linkedHome?.Invoke(craft);
             var takesTime = lightSpeed.HasValue;
-            var frontier = takesTime ? deliveredUt : null;
+            /* The frontier never moves back, so after a revert it is ahead of the present and says nothing until time passes it. */
+            var frontier = takesTime && deliveredUt <= nowUt ? deliveredUt : null;
             var route = !(lightSpeed is double speed) ? 0.0
                 : _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
 
@@ -1197,7 +1199,7 @@ namespace Gonogo.KerbcastUplink
             {
                 path.StoodRealSeconds = realSeconds;
             }
-            else if (realSeconds - path.StoodRealSeconds >= PathLostSeconds)
+            else if (path.DelaySeconds.HasValue && realSeconds - path.StoodRealSeconds >= PathLostSeconds)
             {
                 path.Lost = true;
             }
@@ -1238,7 +1240,7 @@ namespace Gonogo.KerbcastUplink
         {
             path.TakesTime = takesTime;
             path.DeliveredUt = frontier;
-            path.DelaySeconds = route ?? (frontier is double delivered ? SaidDelay(nowUt - delivered) : (double?)null);
+            path.DelaySeconds = route;
             path.Moved = false;
             path.Lost = linked == false || (path.Lost && linked == null);
             path.LostUt = path.Lost ? Math.Min(path.LostUt ?? nowUt, nowUt - (path.DelaySeconds ?? 0.0)) : (double?)null;
