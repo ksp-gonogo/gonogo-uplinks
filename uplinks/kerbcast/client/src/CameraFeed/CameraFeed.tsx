@@ -117,6 +117,7 @@ import { borderedFrameBox } from "./frameShape.js";
 import { FullscreenExit } from "./FullscreenExit.js";
 import { useTrackUnheard, useUnheardCameras } from "./unheardCameras.js";
 import { useCameraAway } from "./useCameraAway.js";
+import { useVideoEmpty } from "./useVideoEmpty.js";
 import { useSwitchPick } from "./useSwitchPick.js";
 import {
   useDelayedKerbcastStream,
@@ -1067,6 +1068,7 @@ function CameraFeedBody({
     slowStart ? UNDRAWN_LABEL.withheld : null,
     WAITING_LABEL_AFTER_SECONDS,
   ).lasted;
+  const videoEmpty = useVideoEmpty(overlayWrapEl);
   const heldFrame = useHeldFrame(
     effectiveFlightId,
     overlayWrapEl,
@@ -1136,7 +1138,8 @@ function CameraFeedBody({
   /*
    * Static is the picture of a cause inside the game. For any other fault the
    * SDK holds the last decoded frame still instead, and where the video has no
-   * source at all the last frame copied aside is drawn in its place.
+   * source, or a new one with no frame yet, the last frame copied aside is drawn
+   * in its place.
    */
   const inGameFault = drawsStatic(fault);
   const holdsLastFrame =
@@ -1146,7 +1149,7 @@ function CameraFeedBody({
     !covered &&
     !ended &&
     unavailableReason === null &&
-    feedSignal === "none" &&
+    (feedSignal === "none" || videoEmpty) &&
     heldFrame.held &&
     heldFrame.frame !== null;
   /*
@@ -1155,13 +1158,13 @@ function CameraFeedBody({
    * static covers that wait too.
    */
   const noPictureYet =
-    undecoded || playoutStatus.kind === "connecting" || feedSignal === "none";
+    undecoded || videoEmpty || playoutStatus.kind === "connecting" || feedSignal === "none";
   const awaitsPicture =
     effectiveFlightId !== null &&
     noPictureYet &&
     !fault?.black &&
     !fault?.loading &&
-    (fault === null || feedSignal === null || undecoded);
+    (fault === null || feedSignal === null || undecoded || (videoEmpty && !holdsLastFrame));
   /* An ended camera has no picture left, whether Kerbcast sends empty frames for it or none. */
   const onStatic =
     unshown ||

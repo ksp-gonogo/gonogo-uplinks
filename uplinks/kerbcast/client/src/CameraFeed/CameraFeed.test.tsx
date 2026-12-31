@@ -1137,6 +1137,47 @@ describe("CameraFeed: camera selection", () => {
       });
     });
 
+    describe("a shown picture whose video is emptied while the feed is stalled", () => {
+      const media = (container: HTMLElement, type: string) =>
+        act(async () => {
+          container.querySelector("video")?.dispatchEvent(new Event(type));
+        });
+
+      it("holds the last still until the new video has a frame", async () => {
+        const tile = await firstPicture();
+        const { container } = tile.view;
+        const still = () => container.querySelector("[data-kc-held-frame]") !== null;
+        copyableVideo(container);
+        await tile.arrives(42);
+        await tile.wait(3000);
+        await tile.stalled(42, true);
+        await tile.wait(3000);
+        expect(still()).toBe(false);
+
+        await media(container, "emptied");
+        expect(still()).toBe(true);
+        expect(tile.staticDrawn()).toBe(false);
+
+        await media(container, "loadeddata");
+        expect(still()).toBe(false);
+      });
+
+      it("is on static where no still was kept", async () => {
+        const tile = await firstPicture();
+        const { container } = tile.view;
+        await tile.arrives(42);
+        await tile.wait(3000);
+        await tile.stalled(42, true);
+        await tile.wait(3000);
+
+        await media(container, "emptied");
+        expect(tile.staticDrawn()).toBe(true);
+
+        await media(container, "loadeddata");
+        expect(tile.staticDrawn()).toBe(false);
+      });
+    });
+
     /* A <video> jsdom can be made to copy from, so the tile holds a last picture. */
     function copyableVideo(container: HTMLElement) {
       vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
