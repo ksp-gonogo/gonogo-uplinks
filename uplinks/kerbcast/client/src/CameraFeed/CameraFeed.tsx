@@ -857,7 +857,7 @@ function CameraFeedBody({
   const delayWindow = useDelayWindow(
     effectiveFlightId,
     !linkLost,
-    aimOneWay?.magnitude ?? 0,
+    aimOneWay?.magnitude ?? null,
     viewClock,
   );
   useEffect(() => {

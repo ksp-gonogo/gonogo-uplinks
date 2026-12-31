@@ -20,11 +20,14 @@ const SWITCH_SLACK_SECONDS = 5;
  * `switchedOn` says the span began because signal delay went from none to some
  * on the same camera with the link up. The video then has no frame until the
  * first delayed one, so the span lasts a few seconds longer than the delay.
+ *
+ * `delaySeconds` is null while the delay is not known, which is not the same as
+ * none: the first delay a screen hears was not switched on.
  */
 export function useDelayWindow(
   flightId: number | null,
   linkUp: boolean,
-  delaySeconds: number,
+  delaySeconds: number | null,
   view: DelayClockLike | undefined,
 ): { delayWindowOpen: boolean; movedCamera: boolean; switchedOn: boolean } {
   const [open, setOpen] = useState(false);
@@ -36,15 +39,16 @@ export function useDelayWindow(
   const lastRef = useRef<{ flightId: number; moved: boolean } | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
-  const delayRef = useRef(delaySeconds);
-  delayRef.current = delaySeconds;
-  const delayed = delaySeconds > 0;
+  const delayRef = useRef(0);
+  delayRef.current = delaySeconds ?? 0;
+  const delayed = delaySeconds === null ? null : delaySeconds > 0;
 
   useEffect(() => {
     if (flightId === null || !linkUp || !delayed) {
       /* A moment with no camera between two is still a move; a lost link or no delay starts over. */
       if (!linkUp || !delayed) lastRef.current = null;
-      undelayedRef.current = linkUp && !delayed ? flightId : null;
+      if (!linkUp) undelayedRef.current = null;
+      else if (delayed !== null) undelayedRef.current = delayed ? null : flightId;
       setSwitchedOn(false);
       setOpen(false);
       return;

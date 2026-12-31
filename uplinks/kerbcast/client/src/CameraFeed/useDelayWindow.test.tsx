@@ -75,6 +75,28 @@ describe("useDelayWindow", () => {
     expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false, switchedOn: false });
   });
 
+  it("does not take the first delay a screen hears for signal delay switched on", () => {
+    const { result, rerender } = renderHook(
+      ({ delay }) => useDelayWindow(42, true, delay, view),
+      { initialProps: { delay: null as number | null } },
+    );
+    tick(1);
+    rerender({ delay: 40 });
+    expect(result.current).toEqual({ delayWindowOpen: true, movedCamera: false, switchedOn: false });
+  });
+
+  it("knows signal delay was switched on though its length is heard a moment later", () => {
+    const { result, rerender } = renderHook(
+      ({ delay }) => useDelayWindow(42, true, delay, view),
+      { initialProps: { delay: 0 as number | null } },
+    );
+    tick(10);
+    rerender({ delay: null });
+    tick(1);
+    rerender({ delay: 40 });
+    expect(result.current.switchedOn).toBe(true);
+  });
+
   it("is never open with no signal delay", () => {
     const { result } = renderHook(() => useDelayWindow(42, true, 0, view));
     expect(result.current.delayWindowOpen).toBe(false);
