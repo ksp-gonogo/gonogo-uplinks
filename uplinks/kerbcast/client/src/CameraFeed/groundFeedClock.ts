@@ -111,16 +111,29 @@ export function useGroundCameraClock(
  * on screen, so the title, the target brackets, the readout and the target list
  * stay with a held picture. Used by the camera feed widget.
  *
- * While no route reaches the camera it stays at the last time released.
- * `undefined` with no `clock`, and until the clock has released anything.
+ * It stays at the last time released while no route reaches the camera, and
+ * while the delay has grown and that picture is held until later ones arrive.
+ * It starts over when `cameraId` changes, and when the game goes back to before
+ * the picture on screen. `undefined` with no `clock`, and until the clock has
+ * released anything.
  */
-export function useReleasedUt(clock: SnapshottableDelayClock | undefined): number | undefined {
+export function useReleasedUt(
+  clock: SnapshottableDelayClock | undefined,
+  cameraId?: number | null,
+): number | undefined {
   const [ut, setUt] = useState(() => releasedUt(clock));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the camera id is the trigger, not a value read
   useEffect(() => {
-    const take = () => setUt((last) => releasedUt(clock) ?? last);
-    take();
-    return clock?.onFrame(take);
-  }, [clock]);
+    setUt(releasedUt(clock));
+    return clock?.onFrame(() =>
+      setUt((last) => {
+        const next = releasedUt(clock);
+        if (next === undefined || last === undefined) return next ?? last;
+        const present = (clock as Partial<ViewClockLike>).utNowEstimate?.() ?? next;
+        return next < last && last <= present ? last : next;
+      }),
+    );
+  }, [clock, cameraId]);
   return clock && ut;
 }
 

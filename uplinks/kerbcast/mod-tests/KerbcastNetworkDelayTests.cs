@@ -39,15 +39,17 @@ public class KerbcastNetworkDelayTests
     private readonly KerbcastAuthority _authority;
     private readonly KerbcastWorldModel _model;
     private IReadOnlyList<CameraSiteFact> _said = Array.Empty<CameraSiteFact>();
-    /* The game never says a craft is linked, so only the knowledge that arrives can tell. */
+    /* The game cannot be asked of a link or a route, so only the knowledge that arrives can tell. */
     private bool _frontierOnly;
+    private double _pathSeconds = PathSeconds;
 
     public KerbcastNetworkDelayTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            linkedHome: _ => !_frontierOnly && !_sites.Lost, onCameraSites: (sites, _) => _said = sites);
+            linkedHome: _ => _frontierOnly ? null : !_sites.Lost, onCameraSites: (sites, _) => _said = sites,
+            routeMetres: _ => _frontierOnly || _sites.Lost ? null : _pathSeconds * Light);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
         _kc.Cameras.Learn(CandidatePid, CandidateId);
@@ -72,10 +74,62 @@ public class KerbcastNetworkDelayTests
         for (var ut = from; ut <= to; ut += 1.0)
         {
             _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
-            _sites.Advance(ut);
+            _sites.Advance(ut, _pathSeconds);
             _authority.Tick(ut, Light);
             _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, ut, ut, Light);
         }
+    }
+
+    private void FlyWithDelayOff(double from, double to)
+    {
+        for (var ut = from; ut <= to; ut += 1.0)
+        {
+            _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
+            _sites.Advance(ut, 0.0);
+            _authority.Tick(ut, null);
+            _said = _model.UngovernedSites(_kc, _sites, ut, ut, null);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACraftOutOfContactWhenTheDelayIsSwitchedOnIsLostUntilOneDelayAfterItsReturn(bool lostBefore)
+    {
+        if (lostBefore)
+        {
+            Fly(1000.0, 1200.0);
+        }
+        _sites.Lost = true;
+        FlyWithDelayOff(1201.0, 1300.0);
+
+        for (var ut = 1301.0; ut <= 1320.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.NotNull(SiteOf(MemberPid).LostUt);
+            Assert.Null(SiteOf(MemberPid).ReturnedUt);
+            Assert.Null(Shown(MemberScope));
+        }
+        _sites.Lost = false;
+        Fly(1321.0, 1400.0);
+
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+        Assert.InRange(SiteOf(MemberPid).LostUt!.Value, 0.0, 1321.0 - PathSeconds);
+        Assert.Equal(1321.0, SiteOf(MemberPid).ReturnedUt);
+    }
+
+    [Fact]
+    public void ACraftIsHeldForItsRouteWhileAnotherModHasTheLock()
+    {
+        _said = _model.UngovernedSites(_kc, _sites, 1000.0, 0.0, Light);
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+        Assert.Null(_said.Single(s => s.SiteKey == "KSC").DelaySeconds);
+        _sites.Lost = true;
+
+        _said = _model.UngovernedSites(_kc, _sites, 1001.0, 1.0, Light);
+
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+        Assert.Equal(1001.0, SiteOf(MemberPid).LostUt);
     }
 
     private CameraSiteFact SiteOf(uint craft) => _said.Single(s => s.SiteKey == "vessel:" + craft);
@@ -202,21 +256,41 @@ public class KerbcastNetworkDelayTests
         Assert.InRange(SiteOf(MemberPid).ReturnedUt!.Value, 1400.0, 1402.0);
     }
 
-    [Fact]
-    public void SwitchingTheDelayOffAndOnAgainIsNotALostPath()
+    [Theory]
+    [InlineData(PathSeconds, true)]
+    [InlineData(PathSeconds, false)]
+    [InlineData(2.0, true)]
+    [InlineData(2.0, false)]
+    public void SignalDelaySwitchedOffAndOnIsFollowedEverySecond(double pathSeconds, bool onFirst)
     {
-        Fly(1000.0, 1200.0);
-        for (var ut = 1201.0; ut <= 1300.0; ut += 1.0)
+        _pathSeconds = pathSeconds;
+        var ut = 1000.0;
+        void Every(int seconds, bool on)
         {
-            _authority.Tick(ut, null);
+            for (var i = 0; i < seconds; i++, ut += 1.0)
+            {
+                if (on)
+                {
+                    Fly(ut, ut);
+                    if (ut > 1002.0 && Shown(MemberScope) == null) throw new Exception("no picture at " + ut);
+                }
+                else
+                {
+                    FlyWithDelayOff(ut, ut);
+                }
+                var site = SiteOf(MemberPid);
+                Assert.Equal((ut, on ? pathSeconds : 0.0, (double?)null), (ut, site.DelaySeconds, site.LostUt));
+            }
         }
 
-        /* The courier has not said anything new of the craft yet. */
-        _authority.Tick(1301.0, Light);
-        _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, 1301.0, 1301.0, Light);
-
-        Assert.Null(SiteOf(MemberPid).LostUt);
-        Assert.NotNull(Shown(MemberScope));
+        if (onFirst)
+        {
+            Every(60, true);
+        }
+        Every(60, false);
+        Every(120, true);
+        Every(60, false);
+        Every(120, true);
     }
 
     [Fact]
@@ -340,13 +414,13 @@ public class KerbcastNetworkDelayTests
         public double? KnowledgeUt(string scope) => _delivered.TryGetValue(scope, out var ut) ? ut : null;
 
         /* Nothing sent before the first tick that saw the path counts as reached. */
-        public void Advance(double nowUt)
+        public void Advance(double nowUt, double pathSeconds = PathSeconds)
         {
             foreach (var scope in _bound.Keys.ToList())
             {
                 var (commander, seen) = _bound[scope];
-                var path = commander == scope ? 0.0 : PathSeconds;
-                if (path > 0.0 && Lost)
+                var path = commander == scope ? 0.0 : pathSeconds;
+                if (commander != scope && Lost)
                 {
                     _bound[scope] = (commander, double.NaN);
                     continue;

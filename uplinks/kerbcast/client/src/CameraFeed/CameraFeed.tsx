@@ -543,7 +543,7 @@ function CameraFeedBody({
           })
       : undefined,
   );
-  const pictureUt = useReleasedUt(groundClock);
+  const pictureUt = useReleasedUt(groundClock, activeCamera?.flightId);
   const craftKnowledge = observedValue(
     useTelemetry("kerbcast.craftKnowledge"),
   );

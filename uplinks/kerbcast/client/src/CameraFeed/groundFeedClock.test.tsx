@@ -205,6 +205,40 @@ describe("useReleasedUt", () => {
     expect(at(97)).toBe(97);
   });
 
+  it("stays with the picture held on screen when the delay grows, and starts over after a revert or with another camera", () => {
+    let present = 100;
+    let delay = 0;
+    let tick: (viewUt: number) => void = () => {};
+    const clock = {
+      utNowEstimate: () => present,
+      confirmedEdgeUt: () => present - delay,
+      snapshot: () => craftSnapshot,
+      onFrame: (cb: typeof tick) => {
+        tick = cb;
+        return () => {};
+      },
+    };
+    const { result, rerender } = renderHook(({ camera }) => useReleasedUt(clock, camera), {
+      initialProps: { camera: 1 },
+    });
+    const at = (ut: number, held: number) => {
+      present = ut;
+      delay = held;
+      act(() => tick(ut));
+      return result.current;
+    };
+
+    expect(at(200, 0)).toBe(200);
+    expect(at(201, 40)).toBe(200);
+    expect(at(239, 40)).toBe(200);
+    expect(at(241, 40)).toBe(201);
+    expect(at(150, 40)).toBe(110);
+    expect(at(151, 0)).toBe(151);
+    at(152, 40);
+    rerender({ camera: 2 });
+    expect(result.current).toBe(112);
+  });
+
   it("says nothing for a feed with no clock of its own", () => {
     const { result } = renderHook(() => useReleasedUt(undefined));
 

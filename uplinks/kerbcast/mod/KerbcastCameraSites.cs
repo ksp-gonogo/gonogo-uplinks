@@ -23,7 +23,7 @@ namespace Gonogo.KerbcastUplink
         /// <summary>The command centre standing there: <c>ground:&lt;name&gt;</c> or <c>vessel:&lt;guid&gt;</c>.</summary>
         public string Centre { get; }
 
-        /// <summary>One way from a craft to home, never less than the path takes; zero for every site while signal delay is off, otherwise null for a ground station and for a craft nothing has been heard over the path of.</summary>
+        /// <summary>One way from a craft to home, never less than the path takes; zero for every site while signal delay is off, otherwise null for a ground station and for a craft with no route home that none has been known for.</summary>
         public double? DelaySeconds { get; }
 
         /// <summary>When a craft's path home was last lost, at the craft; null when it has not been.</summary>

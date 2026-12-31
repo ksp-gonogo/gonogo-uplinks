@@ -83,7 +83,8 @@ namespace Gonogo.KerbcastUplink
         /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="groundNodes">Every ground station in the scene, which the elected <c>homeCommand</c> claimant picks home from.</param>
         /// <param name="linkedHome">Whether any craft, loaded or not, has a link home now, by its <c>Vessel.id</c> string.</param>
-        /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home: none of it while signal delay is off, and no site at all while delay is on and nothing is governed.</param>
+        /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, governed or not; no site at all with no Kerbcast in the scene.</param>
+        /// <param name="routeMetres">How long the route from a craft to home is now, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -109,8 +110,9 @@ namespace Gonogo.KerbcastUplink
             Func<string, bool>? inContact = null,
             Action<IReadOnlyList<RecordEnd>, double>? onRecordEnds = null,
             Func<IReadOnlyList<GroundNode>>? groundNodes = null,
-            Func<string, bool>? linkedHome = null,
-            Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null)
+            Func<string, bool?>? linkedHome = null,
+            Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null,
+            Func<string, double?>? routeMetres = null)
         {
             _log = log;
             _onCameraSites = onCameraSites;
@@ -128,7 +130,8 @@ namespace Gonogo.KerbcastUplink
             _model = new KerbcastWorldModel(labels, supports, places, log, onFeedSites, launchSite, activeCraft, bodyMu, supportsAcceleration, supportsOcclusion, onKnowledge, KerbcastApiMinor5.Supported,
                 groundNodes == null ? null : sites => HomeStation.Find(sites, Query<IHomeCommandProvider>(HomeCommandCapability.Id), groundNodes()),
                 linkedHome,
-                onCameraSites);
+                onCameraSites,
+                routeMetres);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
@@ -153,10 +156,10 @@ namespace Gonogo.KerbcastUplink
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
                 _onRecordEnds?.Invoke(_shown.RecordEnds, nowUt);
                 IReadOnlyList<CameraSiteFact> cameraSites = Array.Empty<CameraSiteFact>();
-                if (state == AuthorityState.DelayOff && kerbcast != null)
+                if (kerbcast != null)
                 {
                     Attempt("listing where the command cameras stand", () =>
-                        cameraSites = _model.UndelayedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id)));
+                        cameraSites = _model.UngovernedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id), nowUt, realSeconds, speed));
                 }
                 _onCameraSites?.Invoke(cameraSites, nowUt);
                 return;

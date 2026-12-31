@@ -95,6 +95,9 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Real seconds a craft site's frontier may stand still between courier ticks before its path home is called lost.</summary>
         private const double PathLostSeconds = 2.0;
 
+        /* Real seconds a path may go unlooked at before what was known of it is dropped, as across a change of scene. */
+        private const double UnfollowedSeconds = 5.0;
+
         /// <summary>How much shorter a craft's delay home has to read before the figure said comes down, so a tick's jitter does not move the picture.</summary>
         private const double DelaySlackSeconds = 0.5;
 
@@ -137,7 +140,8 @@ namespace Gonogo.KerbcastUplink
         private readonly Dictionary<uint, HashSet<string>> _networkScopes = new Dictionary<uint, HashSet<string>>();
         private readonly Dictionary<string, SitePath> _sitePaths = new Dictionary<string, SitePath>(StringComparer.Ordinal);
         private readonly Func<ILensSites, string?>? _homeStation;
-        private readonly Func<string, bool>? _linkedHome;
+        private readonly Func<string, bool?>? _linkedHome;
+        private readonly Func<string, double?>? _routeMetres;
         private readonly Action<IReadOnlyList<CameraSiteFact>, double>? _onCameraSites;
         /* Each craft that could join a network, by its centre id, with its persistentId. */
         private readonly Dictionary<string, uint> _candidates = new Dictionary<string, uint>(StringComparer.Ordinal);
@@ -185,10 +189,12 @@ namespace Gonogo.KerbcastUplink
         /// <param name="supportsNetworks">Whether this Kerbcast says which vantages a tracking network has and which feeds follow the active craft (API 1.5), normally <see cref="KerbcastApiMinor5.Supported"/>; null means it does not.</param>
         /// <param name="homeStation">The roster id of the ground station that is home, normally <see cref="HomeStation.Find"/>; null, or a null answer, leaves every camera that stands on a craft without a picture, since nothing says how old it should be.</param>
         /// <param name="linkedHome">Whether a craft has a link home now, by its <c>Vessel.id</c> string; null leaves it to what the craft's knowledge shows, which is slower to say so.</param>
+        /// <param name="routeMetres">How long the route from a craft to home is now, hop by hop, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
         /// <param name="onCameraSites">Receives, on every publish attempt, each site a command camera can stand at with its delay home, and the game time; null reports nothing.</param>
-        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null)
+        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool?>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null, Func<string, double?>? routeMetres = null)
         {
             _linkedHome = linkedHome;
+            _routeMetres = routeMetres;
             _onCameraSites = onCameraSites;
             _homeStation = homeStation;
             _supportsNetworks = supportsNetworks;
@@ -313,8 +319,6 @@ namespace Gonogo.KerbcastUplink
                 _refusedSincePublish.Clear();
                 _networksSeen.Clear();
                 _networksFollowing.Clear();
-                /* A path not followed between two tenures would read as one that has stood still, so as lost. */
-                _sitePaths.Clear();
                 _followTenure = tenure;
             }
             while (_viewerAims.TryDequeue(out var aimed))
@@ -336,7 +340,7 @@ namespace Gonogo.KerbcastUplink
             {
                 if (IsCraft(centre))
                 {
-                    FollowPath(centre, sites?.KnowledgeUt(centre), nowUt, realSeconds, lightSpeed.HasValue);
+                    FollowPath(centre, sites?.KnowledgeUt(centre), nowUt, realSeconds, lightSpeed);
                 }
             }
             _onCameraSites?.Invoke(CameraSites(bindings), nowUt);
@@ -1125,46 +1129,65 @@ namespace Gonogo.KerbcastUplink
          * and the model describes the present for as long as the path stands.
          *
          * The delay is how far the craft's frontier runs behind. The frontier moves in
-         * courier ticks, so a reading is up to a tick too long and never too short. One
-         * not yet seen to move may be left from an earlier bind, which only makes the
-         * delay longer until it moves.
+         * courier ticks, so a reading is up to a tick too long and never too short. It
+         * moves only once a whole delay has passed since the path was first seen, since
+         * it returned, or since signal delay was switched on, so until then the delay is
+         * the length of the route the game has the craft on. With signal delay off, or
+         * with nothing governed, there is no frontier to follow and only the route and
+         * the game's own word of the link are read.
          *
          * The game saying the link has come or gone is taken at once. The frontier alone
          * says so late: it stands still between two ticks, so nothing is called lost
-         * before PathLostSeconds, and after a loss it moves again only once a whole delay
-         * has passed. A paused game moves neither clock.
+         * before PathLostSeconds. A paused game moves neither clock.
          */
-        private void FollowPath(string scope, double? deliveredUt, double nowUt, double realSeconds, bool signalsTakeTime)
+        private void FollowPath(string scope, double? deliveredUt, double nowUt, double realSeconds, double? lightSpeed)
         {
-            if (!(deliveredUt is double delivered))
+            var craft = scope.Substring(VesselCentrePrefix.Length);
+            var linked = _linkedHome?.Invoke(craft);
+            var takesTime = lightSpeed.HasValue;
+            var frontier = takesTime ? deliveredUt : null;
+            var route = !(lightSpeed is double speed) ? 0.0
+                : _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
+
+            var known = _sitePaths.TryGetValue(scope, out var path)
+                && nowUt >= path.SeenUt && realSeconds - path.SeenRealSeconds <= UnfollowedSeconds;
+            if (!known)
             {
-                return;
-            }
-            var linked = _linkedHome?.Invoke(scope.Substring(VesselCentrePrefix.Length));
-            if (!_sitePaths.TryGetValue(scope, out var path))
-            {
-                _sitePaths[scope] = new SitePath
+                if (frontier == null && route == null && linked != false)
                 {
-                    DeliveredUt = delivered,
-                    DelaySeconds = signalsTakeTime ? SaidDelay(nowUt - delivered) : 0.0,
-                    StoodUt = nowUt,
-                    StoodRealSeconds = realSeconds,
-                    SeenUt = nowUt,
-                    Linked = linked,
-                };
+                    _sitePaths.Remove(scope);
+                    return;
+                }
+                _sitePaths[scope] = path = new SitePath();
+            }
+            if (!known || path!.TakesTime != takesTime)
+            {
+                Restart(path!, frontier, route, linked, nowUt, realSeconds, takesTime);
                 return;
             }
+
             var wasLost = path.Lost;
             var paused = nowUt <= path.SeenUt;
             path.SeenUt = nowUt;
-            if (delivered > path.DeliveredUt)
+            path.SeenRealSeconds = realSeconds;
+            if (!(frontier is double delivered))
+            {
+                path.DeliveredUt = null;
+                path.Moved = false;
+                path.Lost = linked == false;
+                path.StoodUt = nowUt;
+                path.StoodRealSeconds = realSeconds;
+            }
+            else if (path.DeliveredUt == null)
             {
                 path.DeliveredUt = delivered;
-                var delay = SaidDelay(nowUt - delivered);
-                if (!path.Moved || delay > path.DelaySeconds || delay < path.DelaySeconds - DelaySlackSeconds)
-                {
-                    path.DelaySeconds = delay;
-                }
+                path.StoodUt = nowUt + (path.DelaySeconds ?? 0.0);
+                path.StoodRealSeconds = realSeconds;
+            }
+            else if (delivered > path.DeliveredUt)
+            {
+                path.DeliveredUt = delivered;
+                Say(path, SaidDelay(nowUt - delivered), !path.Moved);
                 path.Moved = true;
                 path.Lost = false;
                 path.StoodUt = nowUt;
@@ -1178,15 +1201,19 @@ namespace Gonogo.KerbcastUplink
             {
                 path.Lost = true;
             }
+            if (!path.Moved && route is double way)
+            {
+                Say(path, way, false);
+            }
             if (path.Linked == true && linked == false)
             {
                 path.Lost = true;
             }
-            else if (path.Linked == false && linked == true && path.Lost)
+            else if (path.Linked == false && linked == true && (path.Lost || wasLost))
             {
                 /* The frontier is not due to move again until what is sent now arrives. */
                 path.Lost = false;
-                path.StoodUt = nowUt + path.DelaySeconds;
+                path.StoodUt = nowUt + (path.DelaySeconds ?? 0.0);
                 path.StoodRealSeconds = realSeconds;
             }
             if (path.Lost && !wasLost)
@@ -1196,12 +1223,39 @@ namespace Gonogo.KerbcastUplink
             }
             else if (wasLost && !path.Lost)
             {
-                path.ReturnedUt = delivered > path.LostUt ? delivered : nowUt;
+                path.ReturnedUt = path.Moved && path.DeliveredUt > path.LostUt ? path.DeliveredUt : nowUt;
+                if (!path.Moved)
+                {
+                    /* Its delay may only now be known, and the news of it is still nothing until one delay from here. */
+                    path.LostUt = Math.Min(path.LostUt ?? nowUt, nowUt - (path.DelaySeconds ?? 0.0));
+                }
             }
             path.Linked = linked;
-            if (!signalsTakeTime)
+        }
+
+        /* A path first seen, or one the switch of signal delay has given another delay. What was lost before is news already shown. */
+        private static void Restart(SitePath path, double? frontier, double? route, bool? linked, double nowUt, double realSeconds, bool takesTime)
+        {
+            path.TakesTime = takesTime;
+            path.DeliveredUt = frontier;
+            path.DelaySeconds = route ?? (frontier is double delivered ? SaidDelay(nowUt - delivered) : (double?)null);
+            path.Moved = false;
+            path.Lost = linked == false || (path.Lost && linked == null);
+            path.LostUt = path.Lost ? Math.Min(path.LostUt ?? nowUt, nowUt - (path.DelaySeconds ?? 0.0)) : (double?)null;
+            path.ReturnedUt = null;
+            path.Linked = linked;
+            path.StoodUt = route is double way ? nowUt + way : nowUt;
+            path.StoodRealSeconds = realSeconds;
+            path.SeenUt = nowUt;
+            path.SeenRealSeconds = realSeconds;
+        }
+
+        /* Rises at once and falls only past the slack, so a figure that steps does not move the picture with it. */
+        private static void Say(SitePath path, double delay, bool replace)
+        {
+            if (replace || !(path.DelaySeconds is double said) || delay > said || delay < said - DelaySlackSeconds)
             {
-                path.DelaySeconds = 0.0;
+                path.DelaySeconds = delay;
             }
         }
 
@@ -1230,8 +1284,13 @@ namespace Gonogo.KerbcastUplink
             return facts;
         }
 
-        /// <summary>Every site a command camera stands at or can cut to, each with no delay, for while signal delay is off and every picture is shown as it comes.</summary>
-        public IReadOnlyList<CameraSiteFact> UndelayedSites(IKerbcast kerbcast, ILensSites? sites)
+        /// <summary>
+        /// Every site a command camera stands at or can cut to while Gonogo governs no feed:
+        /// each with no delay while signal delay is off, and each craft with the delay of its
+        /// route home while it is on and another mod or the player has the lock.
+        /// </summary>
+        /// <param name="lightSpeed">How fast signals travel, in metres per second; null while signal delay is off.</param>
+        public IReadOnlyList<CameraSiteFact> UngovernedSites(IKerbcast kerbcast, ILensSites? sites, double nowUt, double realSeconds, double? lightSpeed)
         {
             var facts = new SortedDictionary<string, CameraSiteFact>(StringComparer.Ordinal);
             if (!_supports(ApiFeature.CommandFeeds))
@@ -1240,13 +1299,19 @@ namespace Gonogo.KerbcastUplink
             }
             void Say(string siteKey, SiteKind kind, uint craft, uint feed)
             {
-                if (!string.IsNullOrEmpty(siteKey) && !facts.ContainsKey(siteKey))
+                if (string.IsNullOrEmpty(siteKey) || facts.ContainsKey(siteKey))
                 {
-                    /* Said even where the centre is not known: a site left out would be taken for one out of reach. */
-                    var centre = CentreAt(kerbcast, sites, siteKey, kind, craft, feed)
-                        ?? (kind == SiteKind.Vessel ? siteKey : "ground:" + siteKey);
-                    facts[siteKey] = new CameraSiteFact(siteKey, centre, 0.0);
+                    return;
                 }
+                var centre = CentreAt(kerbcast, sites, siteKey, kind, craft, feed);
+                if (centre != null && IsCraft(centre))
+                {
+                    FollowPath(centre, null, nowUt, realSeconds, lightSpeed);
+                    facts[siteKey] = lightSpeed.HasValue ? SiteFact(siteKey, centre) : new CameraSiteFact(siteKey, centre, 0.0);
+                    return;
+                }
+                facts[siteKey] = new CameraSiteFact(siteKey, centre ?? (kind == SiteKind.Vessel ? siteKey : "ground:" + siteKey),
+                    lightSpeed.HasValue ? (double?)null : 0.0);
             }
             foreach (var feed in kerbcast.Command.Feeds())
             {
@@ -1312,10 +1377,14 @@ namespace Gonogo.KerbcastUplink
         /// <summary>What has been seen of the path from home to one craft that carries a camera's lens.</summary>
         private sealed class SitePath
         {
-            public double DeliveredUt;
+            /// <summary>The newest instant of home's knowledge that has reached the craft; null while nothing tells.</summary>
+            public double? DeliveredUt;
 
-            /// <summary>One way home, kept through a loss for what was sent before it.</summary>
-            public double DelaySeconds;
+            /// <summary>One way home, kept through a loss for what was sent before it; null while nothing gives it.</summary>
+            public double? DelaySeconds;
+
+            /// <summary>Whether signal delay was on when the path was last looked at.</summary>
+            public bool TakesTime;
 
             /// <summary>Whether the frontier has been seen to move, before which its age may be left from an earlier bind.</summary>
             public bool Moved;
@@ -1337,6 +1406,8 @@ namespace Gonogo.KerbcastUplink
             public double StoodRealSeconds;
 
             public double SeenUt;
+
+            public double SeenRealSeconds;
         }
 
         private readonly struct RelayReading

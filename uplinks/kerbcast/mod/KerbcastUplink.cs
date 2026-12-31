@@ -238,7 +238,8 @@ namespace Gonogo.KerbcastUplink
                 onRecordEnds: onRecordEnds,
                 groundNodes: ReadGroundNodes,
                 linkedHome: ReadLinkedHome,
-                onCameraSites: onCameraSites);
+                onCameraSites: onCameraSites,
+                routeMetres: ReadRouteMetres);
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -292,10 +293,27 @@ namespace Gonogo.KerbcastUplink
 
         /* Any craft, loaded or not. With no comms network there is no connection to ask, and everything a craft sends arrives. */
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static bool ReadLinkedHome(string vesselId)
+        private static bool? ReadLinkedHome(string vesselId)
         {
             var vessel = Guid.TryParse(vesselId, out var id) ? FlightGlobals.FindVessel(id) : null;
             return vessel != null && (vessel.Connection == null || vessel.Connection.IsConnectedHome);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static double? ReadRouteMetres(string vesselId)
+        {
+            if (ReadLinkedHome(vesselId) != true) return null;
+            var route = FlightGlobals.FindVessel(new Guid(vesselId)).Connection?.ControlPath;
+            if (route == null) return null;
+            var metres = 0.0;
+            var hops = 0;
+            foreach (var hop in route)
+            {
+                if (hop?.a == null || hop.b == null) continue;
+                metres += (hop.a.precisePosition - hop.b.precisePosition).magnitude;
+                hops++;
+            }
+            return hops == 0 ? (double?)null : metres;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

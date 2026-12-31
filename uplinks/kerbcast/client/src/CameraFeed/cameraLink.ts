@@ -3,7 +3,7 @@ import { CameraKind } from "@ksp-gonogo/kerbcast";
 import type { TopicPayload, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import type { KerbcastCameraSite } from "../__generated__/contract.js";
-import { comesFromHome, delayToHome, pathLostAt, siteKeyOf } from "./networkRelease.js";
+import { comesFromHome, delayToHome, isCraftSite, pathLostAt, siteKeyOf } from "./networkRelease.js";
 
 /** The link a feed's signal level, badge and control mode are read from. */
 export interface CameraLink {
@@ -28,8 +28,8 @@ export interface CameraLink {
  * viewing centre, and no link when `commandCentre.separation` holds no pair for
  * it. A camera network, and a command camera that stands on a craft, read the
  * way from the site on air to home and on to the viewing centre, since their
- * picture is put together at home. They read no link when nothing gives that
- * site's delay, never full signal. They also read no link from one delay after
+ * picture is put together at home. While nothing gives a craft's delay nothing
+ * is claimed, neither full signal nor a lost link. They read no link from one delay after
  * the craft loses its path to home until one delay after it returns, which
  * `nowUt`, the game's present, tells; a network does only while none of its
  * members can be heard from. Until the roster has arrived and a viewing
@@ -57,16 +57,18 @@ export function resolveCameraLink(
     if (!home || !siteKey) return UNKNOWN;
     const onward = delayFromHome(roster, separation, observedVantage);
     const toHome = delayToHome(siteKey, roster, separation, sites);
-    if (toHome === null && sites === undefined) return UNKNOWN;
-    if (toHome === null || onward == null) return NO_LINK;
-    const heardFrom = (key: string) => {
+    if (onward == null) return NO_LINK;
+    /* `undefined` where nothing says: a delay that is not known is not a lost path. */
+    const heardFrom = (key: string): boolean | undefined => {
       const way = delayToHome(key, roster, separation, sites);
-      if (way === null) return false;
       const site = sites?.find((entry) => entry.siteKey === key);
-      return nowUt === undefined || !pathLostAt(site, nowUt - way - onward);
+      if (way !== null) return nowUt === undefined || !pathLostAt(site, nowUt - way - onward);
+      if (!isCraftSite(key)) return separation ? false : undefined;
+      return site?.lostUt != null && site.returnedUt == null ? false : undefined;
     };
-    if (![siteKey, ...otherMembers(camera, siteKey)].some(heardFrom)) return NO_LINK;
-    return { ...FULL, oneWay: value("s", toHome + onward) };
+    const members = [siteKey, ...otherMembers(camera, siteKey)].map(heardFrom);
+    if (!members.includes(true)) return members.includes(undefined) ? UNKNOWN : NO_LINK;
+    return { ...FULL, oneWay: toHome === null ? undefined : value("s", toHome + onward) };
   }
 
   const centre =

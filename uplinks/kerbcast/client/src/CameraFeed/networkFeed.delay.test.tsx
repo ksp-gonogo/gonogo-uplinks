@@ -231,11 +231,18 @@ describe("a member the roster never lists", () => {
     expect(link(RELAY_SITES, plain).oneWay?.magnitude).toBe(1.8);
   });
 
-  it("reads no link, never no delay, when nothing gives its delay", () => {
-    const unresolved = link([] as never);
-    expect(unresolved.connected).toBe(false);
-    expect(unresolved.oneWay).toBeNull();
+  it("claims neither a lost link nor full signal when nothing gives its delay", () => {
+    for (const sites of [[], [{ siteKey: "vessel:1162650813", centre: "vessel:1", delaySeconds: null }]]) {
+      const unresolved = link(sites as never);
+      expect(unresolved.connected).toBeUndefined();
+      expect(unresolved.oneWay).toBeUndefined();
+    }
     expect(delayToHome("vessel:1162650813", roster, separation, [] as never)).toBeNull();
+  });
+
+  it("reads no link when its path is lost and no delay was ever known", () => {
+    const lost = link([{ siteKey: "vessel:1162650813", centre: "vessel:1", delaySeconds: null, lostUt: value("ut", 1000) }] as never);
+    expect(lost.connected).toBe(false);
   });
 
   it("loses its link at a farther centre once the loss has come by way of home", () => {

@@ -3835,10 +3835,20 @@ describe("CameraFeed: a network whose member on air is a relay the roster does n
     });
   };
 
-  it("reads NO LINK while nothing gives the relay's delay", async () => {
+  const RELAY = { siteKey: "vessel:1162650813", centre: "vessel:9f98b812-24eb-47a3-a4f1-c0cf04d03d8a" };
+
+  it("claims no lost link and no signal while nothing gives the relay's delay", async () => {
     await mountRelay([]);
 
-    expect((await screen.findAllByText("NO LINK")).length).toBeGreaterThan(0);
+    expect(headerText()).not.toContain("NO LINK");
+    expect(headerText()).not.toContain("100%");
+  });
+
+  it("reads its signal on a page opened with signal delay off", async () => {
+    await mountRelay([{ ...RELAY, delaySeconds: 0 }]);
+
+    expect((await screen.findAllByText(/100%/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("NO LINK")).toBeNull();
   });
 
   it("reads its signal once the relay's delay is known", async () => {
@@ -4013,8 +4023,34 @@ describe("CameraFeed: what a network feed says over a picture held by its delay"
         at,
       );
     });
-    return { draws };
+    const delays = (near: number, far: number) =>
+      act(async () => {
+        const now = stream.wall.now();
+        stream.emit(
+          "kerbcast.cameraSites",
+          [{ ...NEAR, delay: near }, { ...FAR, delay: far }].map(({ siteKey, delay }) => ({ siteKey, centre: siteKey, delaySeconds: delay })),
+          { validAt: now, deliveredAt: now },
+        );
+      });
+    return { draws, delays };
   }
+
+  it("follows signal delay switched off and on again with no lost link at either change", async () => {
+    const { draws, delays } = await mountNetwork();
+    await draws(FAR, 45);
+    await draws(NEAR, 5, FAR);
+    expect(frameText()).toContain("Far Relay");
+
+    await delays(0, 0);
+    await draws({ ...NEAR, delay: 0 }, 2);
+    expect(frameText()).toContain("Near Relay");
+    expect(headerText()).toContain("SIGNAL 100%");
+
+    await delays(2, 40);
+    await draws(NEAR, 1, { ...NEAR, delay: 1 });
+    expect(frameText()).toContain("Near Relay");
+    expect(headerText()).toContain("SIGNAL 100%");
+  });
 
   it("names the far member for as long as its picture is still arriving, past the stamps Kerbcast keeps", async () => {
     const { draws } = await mountNetwork();

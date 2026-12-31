@@ -37,7 +37,9 @@ export function siteKeyOf(camera: Pick<CameraState, "commandCentre">): string | 
   return id?.startsWith(STATION_PREFIX) ? id.slice(STATION_PREFIX.length) : id;
 }
 
-const isCraftSite = (siteKey: string | undefined) => siteKey?.startsWith("vessel:") === true;
+/** Whether Kerbcast's key for a site names a craft and not a place on the ground. */
+export const isCraftSite = (siteKey: string | undefined): boolean =>
+  siteKey?.startsWith("vessel:") === true;
 
 /**
  * How long a network's frame seen from `siteKey` takes to be at home: a craft's
