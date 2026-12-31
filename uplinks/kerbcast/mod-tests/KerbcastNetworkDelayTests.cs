@@ -43,13 +43,15 @@ public class KerbcastNetworkDelayTests
     /* The game cannot be asked of a link or a route, so only the knowledge that arrives can tell. */
     private bool _frontierOnly;
     private double _pathSeconds = PathSeconds;
+    /* What a craft that is not loaded last read of its own link, which the game leaves as it was. */
+    private bool? _lastRead;
 
     public KerbcastNetworkDelayTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            linkedHome: _ => _frontierOnly ? null : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
+            linkedHome: _ => _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_sites.Lost) : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
             routeMetres: _ => _frontierOnly || _sites.Lost ? null : _pathSeconds * Light);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
@@ -311,6 +313,44 @@ public class KerbcastNetworkDelayTests
             Assert.Equal((ut, PathSeconds), (ut, site.DelaySeconds));
         }
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    /* A relay behind the Mun for 1000 s and out again, whose own reading stays as it was throughout. */
+    [Theory]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, false, true, true)]
+    public void ARelayIsLostAndComesBackByTheRouteItHasWhateverItLastRead(bool delayBefore, bool delayWhileLost, bool delayAfter, bool lastRead)
+    {
+        _lastRead = lastRead;
+        void Goes(bool delay, double from, double to)
+        {
+            if (delay) Fly(from, to);
+            else FlyWithDelayOff(from, to);
+        }
+        Goes(delayBefore, 1000.0, 1200.0);
+        Assert.Null(SiteOf(MemberPid).LostUt);
+
+        _sites.Lost = true;
+        Goes(delayBefore, 1201.0, 1210.0);
+        Assert.Equal(1201.0, SiteOf(MemberPid).LostUt);
+        Goes(delayWhileLost, 1211.0, 2200.0);
+        Assert.NotNull(SiteOf(MemberPid).LostUt);
+        Assert.Null(SiteOf(MemberPid).ReturnedUt);
+
+        _sites.Lost = false;
+        Goes(delayWhileLost, 2201.0, 2210.0);
+        Assert.Equal(2201.0, SiteOf(MemberPid).ReturnedUt);
+        Goes(delayAfter, 2211.0, 2400.0);
+        Assert.True(SiteOf(MemberPid).LostUt == null || SiteOf(MemberPid).ReturnedUt == 2201.0);
+        Assert.Equal(delayAfter ? PathSeconds : 0.0, DelayOf(MemberPid));
     }
 
     [Fact]

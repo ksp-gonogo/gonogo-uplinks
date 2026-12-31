@@ -181,7 +181,19 @@ public class KerbcastGovernorEdgeTests
     [InlineData(null, true, null, true)]
     [InlineData(true, false, null, false)]
     public void A_craft_is_never_out_of_contact_in_a_save_with_no_comms_network(bool? networkInSave, bool craftFound, bool? connectedHome, bool stands) =>
-        Assert.Equal(stands, CraftLinkHome.Stands(networkInSave, craftFound, connectedHome));
+        Assert.Equal(stands, CraftLinkHome.Stands(networkInSave, craftFound, true, connectedHome, () => null));
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, null, true)]
+    public void A_craft_that_is_not_loaded_is_in_contact_by_the_route_it_has_now_whatever_it_last_read(bool lastRead, bool? routeHome, bool stands)
+    {
+        Assert.Equal(stands, CraftLinkHome.Stands(true, true, false, lastRead, () => routeHome));
+        Assert.True(CraftLinkHome.Stands(false, true, false, lastRead, () => routeHome));
+        Assert.Equal(lastRead, CraftLinkHome.Stands(true, true, true, lastRead, () => routeHome));
+    }
 
     [Fact]
     public void Each_load_or_revert_is_counted_and_a_save_file_being_read_is_not()

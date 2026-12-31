@@ -52,6 +52,7 @@
     <Compile Include="..\mod\KerbcastLaunchFraming.cs" />
     <Compile Include="..\mod\HomeStation.cs" />
     <Compile Include="..\mod\CraftLinkHome.cs" />
+    <Compile Include="..\mod\CraftRouteHome.cs" />
     <Compile Include="..\mod\KerbcastCameraSites.cs" />
     <Compile Include="..\mod\KerbcastWorldModel.cs" />
     <Compile Include="..\mod\KerbcastGovernor.cs" />

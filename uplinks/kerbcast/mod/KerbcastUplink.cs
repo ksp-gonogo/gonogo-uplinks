@@ -237,9 +237,9 @@ namespace Gonogo.KerbcastUplink
                 inContact: ReadInContact,
                 onRecordEnds: onRecordEnds,
                 groundNodes: ReadGroundNodes,
-                linkedHome: ReadLinkedHome,
+                linkedHome: craft => ReadLinkedHome(craft, kernel),
                 onCameraSites: onCameraSites,
-                routeMetres: ReadRouteMetres);
+                routeMetres: craft => ReadRouteMetres(craft, kernel));
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -293,20 +293,59 @@ namespace Gonogo.KerbcastUplink
 
         /* Any craft, loaded or not. With no comms network everything a craft sends arrives. */
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static bool? ReadLinkedHome(string vesselId)
+        private static bool? ReadLinkedHome(string vesselId, Func<Kernel?> kernel)
         {
             var vessel = Guid.TryParse(vesselId, out var id) ? FlightGlobals.FindVessel(id) : null;
             return CraftLinkHome.Stands(
                 HighLogic.CurrentGame?.Parameters?.Difficulty?.EnableCommNet,
                 vessel != null,
-                vessel?.Connection == null ? (bool?)null : vessel.Connection.IsConnectedHome);
+                vessel?.loaded == true,
+                vessel?.Connection == null ? (bool?)null : vessel.Connection.IsConnectedHome,
+                () => ReadRouteHome(vessel!, kernel).Stands);
+        }
+
+        private static readonly Dictionary<Guid, CraftRouteHome> _routesHome = new Dictionary<Guid, CraftRouteHome>();
+        private static readonly List<CommsNodeHandle> _homeNodes = new List<CommsNodeHandle>();
+        private static int _routesFrame = -1;
+
+        /* The route of a craft that is not loaded, solved once a frame however often it is asked for. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static CraftRouteHome ReadRouteHome(Vessel vessel, Func<Kernel?> kernel)
+        {
+            if (_routesFrame != UnityEngine.Time.frameCount)
+            {
+                _routesFrame = UnityEngine.Time.frameCount;
+                _routesHome.Clear();
+                _homeNodes.Clear();
+                var network = CommNet.CommNetNetwork.Instance?.CommNet;
+                for (var i = 0; network != null && i < network.Count; i++)
+                {
+                    if (network[i]?.isHome == true && CommsNodeHandle.Of(network[i]) is { } home) _homeNodes.Add(home);
+                }
+            }
+            if (_routesHome.TryGetValue(vessel.id, out var route)) return route;
+            try
+            {
+                var craft = CommsNodeHandle.Of(vessel.Connection?.Comm);
+                var backend = kernel()?.Query<ICommsBackend>("comms");
+                if (craft != null && backend != null)
+                    route = CraftRouteHome.Solve(_homeNodes, home => backend.RouteBetween(craft, home));
+            }
+            catch (Exception)
+            {
+                /* No comms mod elected yet, or a network being torn down: nothing can be said of the craft. */
+                route = default;
+            }
+            return _routesHome[vessel.id] = route;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static double? ReadRouteMetres(string vesselId)
+        private static double? ReadRouteMetres(string vesselId, Func<Kernel?> kernel)
         {
-            if (ReadLinkedHome(vesselId) != true) return null;
-            var route = FlightGlobals.FindVessel(new Guid(vesselId)).Connection?.ControlPath;
+            if (ReadLinkedHome(vesselId, kernel) != true) return null;
+            var vessel = FlightGlobals.FindVessel(new Guid(vesselId));
+            if (!vessel.loaded) return ReadRouteHome(vessel, kernel).Metres;
+            var route = vessel.Connection?.ControlPath;
             if (route == null) return null;
             var metres = 0.0;
             var hops = 0;
