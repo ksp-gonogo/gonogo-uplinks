@@ -131,7 +131,8 @@ namespace Gonogo.KerbcastUplink
                 groundNodes == null ? null : sites => HomeStation.Find(sites, Query<IHomeCommandProvider>(HomeCommandCapability.Id), groundNodes()),
                 linkedHome,
                 onCameraSites,
-                routeMetres);
+                routeMetres,
+                onShow);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 

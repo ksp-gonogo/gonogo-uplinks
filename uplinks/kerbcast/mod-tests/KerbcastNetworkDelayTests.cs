@@ -45,13 +45,15 @@ public class KerbcastNetworkDelayTests
     private double _pathSeconds = PathSeconds;
     /* What a craft that is not loaded last read of its own link, which the game leaves as it was. */
     private bool? _lastRead;
+    private bool _onShow = true;
+    private readonly List<string> _askedOf = new List<string>();
 
     public KerbcastNetworkDelayTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            linkedHome: _ => _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_sites.Lost) : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
+            onShow: feed => _onShow && feed == Network, linkedHome: craft => Ask(craft) && _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_sites.Lost) : !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
             routeMetres: _ => _frontierOnly || _sites.Lost ? null : _pathSeconds * Light);
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
@@ -62,6 +64,12 @@ public class KerbcastNetworkDelayTests
         _kc.Command.AddFeed(new CommandFeed { FlightId = Network, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true });
         _kc.Command.SetLineOfSight(new LineOfSightResult(true, true, null, false, 2000.0, false));
         Members(MemberPid);
+    }
+
+    private bool Ask(string craft)
+    {
+        _askedOf.Add(craft);
+        return true;
     }
 
     private void Members(params uint[] craft) => _kc.Command.SetNetworkStatus(Network, new[]
@@ -351,6 +359,24 @@ public class KerbcastNetworkDelayTests
         Goes(delayAfter, 2211.0, 2400.0);
         Assert.True(SiteOf(MemberPid).LostUt == null || SiteOf(MemberPid).ReturnedUt == 2201.0);
         Assert.Equal(delayAfter ? PathSeconds : 0.0, DelayOf(MemberPid));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARouteIsLookedForOnlyForTheCraftOfACameraSomeoneIsWatching(bool delay)
+    {
+        _onShow = false;
+        if (delay) Fly(1000.0, 1200.0);
+        else FlyWithDelayOff(1000.0, 1200.0);
+        Assert.Empty(_askedOf);
+        if (delay) Assert.Equal(PathSeconds, DelayOf(MemberPid));
+
+        _onShow = true;
+        if (delay) Fly(1201.0, 1210.0);
+        else FlyWithDelayOff(1201.0, 1210.0);
+        Assert.Equal(new[] { MemberId.ToString() }, _askedOf.Distinct());
+        Assert.Equal(10, _askedOf.Count);
     }
 
     [Fact]

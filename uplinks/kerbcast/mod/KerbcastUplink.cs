@@ -304,39 +304,36 @@ namespace Gonogo.KerbcastUplink
                 () => ReadRouteHome(vessel!, kernel).Stands);
         }
 
-        private static readonly Dictionary<Guid, CraftRouteHome> _routesHome = new Dictionary<Guid, CraftRouteHome>();
-        private static readonly List<CommsNodeHandle> _homeNodes = new List<CommsNodeHandle>();
-        private static int _routesFrame = -1;
+        private static readonly HomeRoutes _homeRoutes = new HomeRoutes();
 
-        /* The route of a craft that is not loaded, solved once a frame however often it is asked for. */
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static CraftRouteHome ReadRouteHome(Vessel vessel, Func<Kernel?> kernel)
         {
-            if (_routesFrame != UnityEngine.Time.frameCount)
-            {
-                _routesFrame = UnityEngine.Time.frameCount;
-                _routesHome.Clear();
-                _homeNodes.Clear();
-                var network = CommNet.CommNetNetwork.Instance?.CommNet;
-                for (var i = 0; network != null && i < network.Count; i++)
-                {
-                    if (network[i]?.isHome == true && CommsNodeHandle.Of(network[i]) is { } home) _homeNodes.Add(home);
-                }
-            }
-            if (_routesHome.TryGetValue(vessel.id, out var route)) return route;
             try
             {
                 var craft = CommsNodeHandle.Of(vessel.Connection?.Comm);
                 var backend = kernel()?.Query<ICommsBackend>("comms");
-                if (craft != null && backend != null)
-                    route = CraftRouteHome.Solve(_homeNodes, home => backend.RouteBetween(craft, home));
+                return craft == null || backend == null
+                    ? default
+                    : _homeRoutes.Read(vessel.id, UnityEngine.Time.realtimeSinceStartup, ReadHomeNodes, home => backend.RouteBetween(craft, home));
             }
             catch (Exception)
             {
                 /* No comms mod elected yet, or a network being torn down: nothing can be said of the craft. */
-                route = default;
+                return default;
             }
-            return _routesHome[vessel.id] = route;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IReadOnlyList<CommsNodeHandle> ReadHomeNodes()
+        {
+            var homes = new List<CommsNodeHandle>();
+            var network = CommNet.CommNetNetwork.Instance?.CommNet;
+            for (var i = 0; network != null && i < network.Count; i++)
+            {
+                if (network[i]?.isHome == true && CommsNodeHandle.Of(network[i]) is { } home) homes.Add(home);
+            }
+            return homes;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

@@ -142,6 +142,9 @@ namespace Gonogo.KerbcastUplink
         private readonly Func<ILensSites, string?>? _homeStation;
         private readonly Func<string, bool?>? _linkedHome;
         private readonly Func<string, double?>? _routeMetres;
+        private readonly Func<uint, bool>? _onShow;
+        /* The craft a camera someone is watching stands on or can cut to. */
+        private readonly HashSet<string> _watchedCraft = new HashSet<string>(StringComparer.Ordinal);
         private readonly Action<IReadOnlyList<CameraSiteFact>, double>? _onCameraSites;
         /* Each craft that could join a network, by its centre id, with its persistentId. */
         private readonly Dictionary<string, uint> _candidates = new Dictionary<string, uint>(StringComparer.Ordinal);
@@ -190,11 +193,13 @@ namespace Gonogo.KerbcastUplink
         /// <param name="homeStation">The roster id of the ground station that is home, normally <see cref="HomeStation.Find"/>; null, or a null answer, leaves every camera that stands on a craft without a picture, since nothing says how old it should be.</param>
         /// <param name="linkedHome">Whether a craft has a link home now, by its <c>Vessel.id</c> string; null leaves it to what the craft's knowledge shows, which is slower to say so.</param>
         /// <param name="routeMetres">How long the route from a craft to home is now, hop by hop, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
+        /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; a craft no such camera stands on or can cut to is not asked for its link or its route. Null asks for every craft.</param>
         /// <param name="onCameraSites">Receives, on every publish attempt, each site a command camera can stand at with its delay home, and the game time; null reports nothing.</param>
-        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool?>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null, Func<string, double?>? routeMetres = null)
+        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool?>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null, Func<string, double?>? routeMetres = null, Func<uint, bool>? onShow = null)
         {
             _linkedHome = linkedHome;
             _routeMetres = routeMetres;
+            _onShow = onShow;
             _onCameraSites = onCameraSites;
             _homeStation = homeStation;
             _supportsNetworks = supportsNetworks;
@@ -336,6 +341,7 @@ namespace Gonogo.KerbcastUplink
             LogHome(home, bindings);
             ReadCandidates(kerbcast, knowledge, home, nowUt, realSeconds);
             SyncLensSites(sites, bindings, home);
+            ReadWatchedCraft(kerbcast, sites);
             foreach (var centre in _bound.Keys)
             {
                 if (IsCraft(centre))
@@ -1144,12 +1150,14 @@ namespace Gonogo.KerbcastUplink
         private void FollowPath(string scope, double? deliveredUt, double nowUt, double realSeconds, double? lightSpeed)
         {
             var craft = scope.Substring(VesselCentrePrefix.Length);
-            var linked = _linkedHome?.Invoke(craft);
+            /* A route is costly to find, so none is looked for where nobody would see the difference. */
+            var asked = _onShow == null || _watchedCraft.Contains(scope);
+            var linked = asked ? _linkedHome?.Invoke(craft) : null;
             var takesTime = lightSpeed.HasValue;
             /* The frontier never moves back, so after a revert it is ahead of the present and says nothing until time passes it. */
             var frontier = takesTime && deliveredUt <= nowUt ? deliveredUt : null;
             var route = !(lightSpeed is double speed) ? 0.0
-                : _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
+                : asked && _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
 
             var known = _sitePaths.TryGetValue(scope, out var path)
                 && nowUt >= path.SeenUt && realSeconds - path.SeenRealSeconds <= UnfollowedSeconds;
@@ -1176,7 +1184,7 @@ namespace Gonogo.KerbcastUplink
             {
                 path.DeliveredUt = null;
                 path.Moved = false;
-                path.Lost = linked == false;
+                path.Lost = linked.HasValue ? linked == false : path.Lost && _linkedHome != null;
                 path.StoodUt = nowUt;
                 path.StoodRealSeconds = realSeconds;
             }
@@ -1301,6 +1309,7 @@ namespace Gonogo.KerbcastUplink
             {
                 return Array.Empty<CameraSiteFact>();
             }
+            ReadWatchedCraft(kerbcast, sites);
             var lenses = new Dictionary<string, string>(StringComparer.Ordinal);
             void Say(string siteKey, SiteKind kind, uint craft, uint feed, bool lens)
             {
@@ -1343,6 +1352,37 @@ namespace Gonogo.KerbcastUplink
             }
             _onFeedSites?.Invoke(lenses);
             return new List<CameraSiteFact>(facts.Values);
+        }
+
+        private void ReadWatchedCraft(IKerbcast kerbcast, ILensSites? sites)
+        {
+            _watchedCraft.Clear();
+            if (_onShow == null || !_supports(ApiFeature.CommandFeeds))
+            {
+                return;
+            }
+            void Add(string siteKey, SiteKind kind, uint craft, uint feed)
+            {
+                if (kind == SiteKind.Vessel && CentreAt(kerbcast, sites, siteKey, kind, craft, feed) is { } centre)
+                {
+                    _watchedCraft.Add(centre);
+                }
+            }
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed == null || !_onShow(feed.FlightId))
+                {
+                    continue;
+                }
+                Add(feed.SiteKey, feed.SiteKind, feed.VantagePersistentId, feed.FlightId);
+                if (IsNetwork(feed))
+                {
+                    foreach (var vantage in KerbcastApiMinor5.Vantages(kerbcast, feed.FlightId))
+                    {
+                        Add(vantage.SiteKey, vantage.SiteKind, vantage.VantagePersistentId, feed.FlightId);
+                    }
+                }
+            }
         }
 
         private CameraSiteFact SiteFact(string siteKey, string scope) => _sitePaths.TryGetValue(scope, out var path)

@@ -21,7 +21,11 @@ namespace Gonogo.KerbcastUplink
         /// <param name="loaded">Whether the game has the craft loaded.</param>
         /// <param name="connectedHome">What the craft's own connection says of a path home; null when it has no connection.</param>
         /// <param name="routeHome">Whether a route home can be found for the craft now, asked only for one that is not loaded; null when it cannot be said.</param>
-        public static bool Stands(bool? networkInSave, bool craftFound, bool loaded, bool? connectedHome, Func<bool?> routeHome) =>
-            craftFound && (networkInSave == false || (loaded || connectedHome == null ? connectedHome : routeHome()) != false);
+        /// <returns>Whether it does, or null when nothing can be said of a craft that is not loaded.</returns>
+        public static bool? Stands(bool? networkInSave, bool craftFound, bool loaded, bool? connectedHome, Func<bool?> routeHome) =>
+            !craftFound ? false
+                : networkInSave == false || connectedHome == null ? true
+                : loaded ? connectedHome
+                : routeHome();
     }
 }
