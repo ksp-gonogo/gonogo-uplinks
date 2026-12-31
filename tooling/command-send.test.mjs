@@ -24,6 +24,10 @@ const NAME = "dangerouslySendWithoutInput";
 
 /** Each remaining bare send, its count, and why no kit input fits it. */
 const SEND_WITHOUT_INPUT = {
+  "uplinks/kerbcast/client/src/CameraNetworks/FeedNetworks.tsx": {
+    reads: 1,
+    why: "Save's second half: once the network is saved, tells the camera on air its new target, which a signal delay may bring minutes later",
+  },
   "uplinks/kerbcast/client/src/rootProvider.tsx": {
     reads: 1,
     why: "forwards the launch countdown the main screen computes, no press",

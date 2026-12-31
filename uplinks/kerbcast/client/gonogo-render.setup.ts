@@ -386,7 +386,7 @@ export default defineRenderSetup({
           "one to CAMERAS, keyed by the fixture's own file name.",
       );
     }
-    const sidecar = new MockSidecar();
+    const sidecar = new MockSidecar().withNetworks([]);
     mockSidecar = sidecar;
     if (OTHER_CRAFT.has(scene.fixture)) {
       sidecar.addCamera({ ...base(), supportsZoom: true, supportsPan: true });

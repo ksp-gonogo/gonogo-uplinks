@@ -48,6 +48,9 @@ public class KerbcastNetworkDelayTests
     private bool _onShow = true;
     /* The game has not yet put the network back together, as for a moment after a load: no craft has a route. */
     private bool _unbuilt;
+    private bool _feedOpen;
+    /* Whether a craft reaches home, where a test finds that by solving routes. */
+    private Func<string, bool?>? _routed;
     private readonly List<string> _askedOf = new List<string>();
 
     public KerbcastNetworkDelayTests()
@@ -55,8 +58,9 @@ public class KerbcastNetworkDelayTests
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
-            onShow: feed => _onShow && feed == Network, linkedHome: craft => Ask(craft) && _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_unbuilt && !_sites.Lost) : !_unbuilt && !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
-            routeMetres: _ => _frontierOnly || _unbuilt || _sites.Lost ? null : _pathSeconds * Light);
+            onShow: feed => _onShow && feed == Network, networksRead: () => _feedOpen, linkedHome: craft => Ask(craft) && _routed != null ? _routed(craft) : _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_unbuilt && !_sites.Lost) : !_unbuilt && !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
+            routeMetres: _ => _frontierOnly || _unbuilt || _sites.Lost ? null : _pathSeconds * Light,
+            onNetworks: (craft, networks, _) => { _known = craft.ToArray(); _networks = networks; });
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
         _kc.Cameras.Learn(CandidatePid, CandidateId);
@@ -79,6 +83,17 @@ public class KerbcastNetworkDelayTests
         new NetworkVantageStatus { SiteKey = "KSC", SiteKind = SiteKind.Station, Active = true, State = "ok" },
     }.Concat(craft.Select(pid => new NetworkVantageStatus { SiteKey = "vessel:" + pid, SiteKind = SiteKind.Vessel, VantagePersistentId = pid, State = "ok" })));
 
+    private NetworkCraftFact[] _known = Array.Empty<NetworkCraftFact>();
+    private IReadOnlyList<NetworkFact> _networks = Array.Empty<NetworkFact>();
+
+    private NetworkMemberFact Said(uint pid) => _networks.Single().Members.Single(m => m.CraftId == pid);
+
+    private void MemberSees(string state, string? occluder = null, bool onAir = false) => _kc.Command.SetNetworkStatus(Network, new[]
+    {
+        new NetworkVantageStatus { SiteKey = "KSC", SiteKind = SiteKind.Station, Active = !onAir, State = "belowHorizon" },
+        new NetworkVantageStatus { SiteKey = "vessel:" + MemberPid, SiteKind = SiteKind.Vessel, VantagePersistentId = MemberPid, Active = onAir, State = state, Occluder = occluder },
+    });
+
     private void MemberIsCrewed() => _board.Hear(MemberScope, ProbeId, 0.0);
 
     /* One tick a second, as the courier and the capture run at 1x. */
@@ -100,7 +115,7 @@ public class KerbcastNetworkDelayTests
             _places.Learn(ProbeId, CraftPlace.State(ut, 1, 1000.0 + ut, 0.0, 700000.0, 1.0, 0.0, 0.0));
             _sites.Advance(ut, 0.0);
             _authority.Tick(ut, null);
-            _said = _model.UngovernedSites(_kc, _sites, ut, ut, null);
+            _said = _model.UngovernedSites(_kc, _sites, ut, ut, null, _board);
         }
     }
 
@@ -150,6 +165,56 @@ public class KerbcastNetworkDelayTests
     private double? DelayOf(uint craft) => SiteOf(craft).DelaySeconds;
 
     private PublishedRecord? Shown(string scope) => _kc.Command.Published.Last().Find(scope, ProbePid);
+
+    [Fact]
+    public void WhatEachMemberSeesIsSaidAsItIsNow()
+    {
+        MemberSees("ok");
+        Fly(1000.0, 1200.0);
+        MemberSees("occluded", "Mun", onAir: true);
+
+        Fly(1201.0, 1201.0);
+
+        Assert.Equal("belowHorizon", Said(0).State);
+        Assert.Equal("occluded", Said(MemberPid).State);
+        Assert.Equal("Mun", Said(MemberPid).Occluder);
+        Assert.True(Said(MemberPid).OnAir);
+        Assert.False(Said(0).OnAir);
+    }
+
+    [Fact]
+    public void AMemberWhoseLinkHomeIsLostIsSaidToHaveNoPath()
+    {
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+
+        Fly(1201.0, 1201.0);
+
+        Assert.Equal("noPath", Said(MemberPid).State);
+        Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Fact]
+    public void AMemberDestroyedIsSaidToHaveNoPathAndNeverToBeGone()
+    {
+        Fly(1000.0, 1200.0);
+        _kc.Command.SetNetworkStatus(Network, new[]
+        {
+            new NetworkVantageStatus { SiteKey = "vessel:" + MemberPid, SiteKind = SiteKind.Vessel, VantagePersistentId = 0, State = "gone" },
+        });
+
+        Fly(1201.0, 1201.0);
+
+        Assert.Equal("noPath", _networks.Single().Members.Single().State);
+    }
+
+    [Fact]
+    public void OnlyCraftHomeKnowsOfAreListed()
+    {
+        Fly(1000.0, 1200.0);
+
+        Assert.Equal(new[] { ProbePid, CandidatePid }, _known.Select(c => c.PersistentId).OrderBy(p => p));
+    }
 
     [Fact]
     public void ACraftAddedAsAMemberShowsAtOnce()
@@ -420,6 +485,62 @@ public class KerbcastNetworkDelayTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhileACameraFeedIsOpenALostMemberOfANetworkNobodyWatchesReadsNoPath(bool delay)
+    {
+        _onShow = false;
+        _feedOpen = true;
+        if (delay) Fly(1000.0, 1200.0);
+        else FlyWithDelayOff(1000.0, 1200.0);
+        Assert.Equal("ok", Said(MemberPid).State);
+        _sites.Lost = true;
+
+        if (delay) Fly(1201.0, 1201.0);
+        else FlyWithDelayOff(1201.0, 1201.0);
+
+        Assert.Equal(NetworkMemberFact.NoPath, Said(MemberPid).State);
+        Assert.Equal(new[] { MemberId.ToString() }, _askedOf.Distinct());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ManyLostMembersStayWithinTheAllowanceWhileACameraFeedIsOpenAndCostNothingOnceNoneIs(bool delay)
+    {
+        const int homes = 40;
+        var craft = Enumerable.Range(0, 12).Select(i => (Pid: (uint)(5000 + i), Id: Guid.NewGuid())).ToArray();
+        foreach (var (pid, id) in craft) _kc.Cameras.Learn(pid, id);
+        Members(craft.Select(c => c.Pid).ToArray());
+        var nodes = Enumerable.Range(0, homes).Select(_ => CommsNodeHandle.Of(new object())!).ToArray();
+        var routes = new HomeRoutes();
+        var solves = 0;
+        var now = 0.0;
+        _sites.Lost = true;
+        _routed = id => routes.Read(Guid.Parse(id), now, () => nodes, _ => { solves++; return null; }).Stands;
+        _onShow = false;
+        _feedOpen = true;
+
+        for (now = 1000.0; now <= 1100.0; now += 1.0)
+        {
+            var before = solves;
+            if (delay) Fly(now, now);
+            else FlyWithDelayOff(now, now);
+            Assert.InRange(solves - before, 1, HomeRoutes.SolvesPerCheck);
+        }
+        Assert.All(craft, c => Assert.Equal(NetworkMemberFact.NoPath, Said(c.Pid).State));
+
+        _feedOpen = false;
+        solves = 0;
+        for (now = 1101.0; now <= 1200.0; now += 1.0)
+        {
+            if (delay) Fly(now, now);
+            else FlyWithDelayOff(now, now);
+        }
+        Assert.Equal(0, solves);
+    }
+
     [Fact]
     public void ACommandCameraMadeOrMovedWithSignalDelayOffHasItsPlaceToldSoItCanBeAimed()
     {
@@ -554,6 +675,24 @@ public class KerbcastNetworkDelayTests
             Assert.True(site.LostUt == null || site.ReturnedUt != null || ut < 1250.0 + 2 * PathSeconds, $"still lost at {ut}");
         }
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    [Fact]
+    public void WithSignalDelayOffTheNetworksAndTheCraftThatCouldJoinAreStillSaid()
+    {
+        Members(MemberPid);
+        FlyWithDelayOff(1000.0, 1010.0);
+
+        Assert.Contains(_known, c => c.PersistentId == CandidatePid);
+        var members = Assert.Single(_networks).Members;
+        Assert.Equal(new[] { "KSC", "vessel:" + MemberPid }, members.Select(m => m.SiteKey));
+        Assert.All(members, m => Assert.Equal("ok", m.State));
+        Assert.Equal(0.0, DelayOf(CandidatePid));
+        _sites.Lost = true;
+
+        FlyWithDelayOff(1011.0, 1012.0);
+
+        Assert.Equal(NetworkMemberFact.NoPath, _networks[0].Members[1].State);
     }
 
     [Theory]

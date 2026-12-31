@@ -95,6 +95,20 @@
       "remainingSeconds": "s",
       "running": "flag"
     },
+    "KerbcastNetwork": {
+      "cameraId": "id"
+    },
+    "KerbcastNetworkCraft": {
+      "craftId": "id",
+      "vesselId": "id"
+    },
+    "KerbcastNetworkMember": {
+      "craftId": "id",
+      "occluder": "text",
+      "onAir": "flag",
+      "siteKey": "id",
+      "state": "text"
+    },
     "KerbcastRecordEnd": {
       "endUt": "ut",
       "flightId": "id"
@@ -164,10 +178,19 @@
     }
   },
   "typeShapes": {
-
+    "KerbcastNetwork": {
+      "members": "KerbcastNetworkMember[]"
+    },
+    "KerbcastNetworks": {
+      "craft": "KerbcastNetworkCraft[]",
+      "networks": "KerbcastNetwork[]"
+    }
   },
   "topicShapes": {
-
+    "kerbcast.networks": {
+      "craft": "KerbcastNetworkCraft[]",
+      "networks": "KerbcastNetwork[]"
+    }
   },
   "typeEnums": {
 

@@ -9,6 +9,7 @@ export default {
     "kerbcast.cameras",
     "kerbcast.craftKnowledge",
     "kerbcast.flownCraft",
+    "kerbcast.networks",
     "kerbcast.recordEnds",
     "time.warp",
     "trackingStation.catalog",
@@ -18,5 +19,9 @@ export default {
     "vessel.resources",
   ],
   optionalChannelFamilies: ["kerbcast.lens.<flightId>"],
-  commands: ["kerbcast.setFieldOfView", "kerbcast.setPan"],
+  commands: [
+    "kerbcast.setCommandAim",
+    "kerbcast.setFieldOfView",
+    "kerbcast.setPan",
+  ],
 } as const;

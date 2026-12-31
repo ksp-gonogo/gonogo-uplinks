@@ -72,6 +72,13 @@ A live view from a camera on the active craft.
 | `kerbcast.flownCraft` | `KerbcastFlownCraft` | lossy-latest | true-now |
 | `kerbcast.recordEnds` | `KerbcastRecordEnd[]` | lossy-latest | true-now |
 | `kerbcast.available` | — | lossy-latest | true-now |
+| `kerbcast.networks` | — | lossy-latest | true-now |
+
+| Payload | Fields |
+| --- | --- |
+| `KerbcastNetwork` | `cameraId` id, `members` KerbcastNetworkMember[] |
+| `KerbcastNetworkCraft` | `craftId` id, `vesselId` id |
+| `KerbcastNetworkMember` | `craftId` id, `occluder` text, `onAir` flag, `siteKey` id, `state` text |
 
 </details>
 
