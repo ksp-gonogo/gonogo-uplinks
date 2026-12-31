@@ -76,6 +76,7 @@ import { groundBracketOverlay } from "./groundBracketOverlay.js";
 import {
   GroundFeedClockContext,
   useGroundCameraClock,
+  useReleasedUt,
 } from "./groundFeedClock.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import { useCameraSites } from "./useCameraSites.js";
@@ -541,6 +542,7 @@ function CameraFeedBody({
           })
       : undefined,
   );
+  const pictureUt = useReleasedUt(groundClock);
   const craftKnowledge = observedValue(
     useTelemetry("kerbcast.craftKnowledge"),
   );
@@ -1286,6 +1288,7 @@ function CameraFeedBody({
                       ref={feedRef}
                       targetBracketOverlay={bracketOverlay}
                       useStream={useDelayedKerbcastStream}
+                      displayUt={pictureUt}
                       showStatic={inGameFault && !reduceMotion}
                       frameless
                       flightId={switchMove.pick ?? requested}

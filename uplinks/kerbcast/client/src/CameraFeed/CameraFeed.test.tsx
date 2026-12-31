@@ -3851,6 +3851,138 @@ describe("CameraFeed: a network whose member on air is a relay the roster does n
   });
 });
 
+describe("CameraFeed: what a network feed says over a picture held by its delay", () => {
+  const ID = 4294901760;
+  const START = 1000;
+  const NEAR = { siteKey: "vessel:1", label: "Near Relay", delay: 2, subject: 11 };
+  const FAR = { siteKey: "vessel:2", label: "Far Relay", delay: 40, subject: 22 };
+  type Member = typeof NEAR;
+
+  const FRAMES_PER_SECOND = 30;
+  const rtpOf = (frame: number) => frame * 3000;
+
+  /* The element's frame callbacks: each frame put on screen is told to whoever asked for the next one. */
+  const asked: Array<(now: number, metadata: object) => void> = [];
+  beforeEach(() => {
+    asked.length = 0;
+    Object.assign(HTMLVideoElement.prototype, {
+      requestVideoFrameCallback: (cb: (typeof asked)[number]) => asked.push(cb),
+      cancelVideoFrameCallback: (handle: number) => {
+        asked[handle - 1] = () => {};
+      },
+    });
+  });
+  afterEach(() => {
+    for (const name of ["requestVideoFrameCallback", "cancelVideoFrameCallback"]) {
+      Reflect.deleteProperty(HTMLVideoElement.prototype, name);
+    }
+    vi.unstubAllGlobals();
+  });
+  const present = (frame: number) => {
+    const due = [...asked];
+    asked.fill(() => {});
+    for (const cb of due) cb(performance.now(), { rtpTimestamp: rtpOf(frame) });
+  };
+
+  async function mountNetwork() {
+    const { ds, sidecar } = await buildConnectedSource([
+      makeCamera({ flightId: ID, kind: "command", cameraName: "rig", vesselName: "rig" }),
+    ]);
+    allowReceiverDelay(ds);
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: ID }, stream);
+    let frame = 0;
+    stream.wall.advanceBy(START - stream.wall.now());
+    const stampFrame = (member: Member) =>
+      sidecar.fireFrameStamp({
+        flightId: ID,
+        rtpTimestamp: rtpOf(frame),
+        captureUt: START + frame / FRAMES_PER_SECOND,
+        captureEpoch: 0,
+        command: {
+          hasFix: true,
+          rangeM: member.subject * 1000,
+          frameHeightPx: 720,
+          framingFits: true,
+          occluded: false,
+          occluder: "",
+          sunlit: true,
+          subjectPersistentId: member.subject,
+          siteKey: member.siteKey,
+          siteLabel: member.label,
+          networkState: "ok",
+        },
+      } as never);
+    /* Kerbcast draws from `member` for `seconds`, while the picture on screen is `shown`'s, as late as its delay. */
+    const draws = async (member: Member, seconds: number, shown: Member = member) => {
+      const last = shown === member ? Number.POSITIVE_INFINITY : frame;
+      await act(async () => {
+        sidecar.updateCamera(ID, {
+          commandCentre: {
+            stationId: `ground:${member.siteKey}`,
+            nodeName: member.siteKey,
+            displayName: member.label,
+            body: "Kerbin",
+            targetPersistentId: 0,
+            targets: [],
+            network: { name: "Relay net", state: "ok", vantages: [{ label: member.label, active: true }] },
+          },
+        } as never);
+      });
+      for (let second = 0; second < seconds; second += 1) {
+        await act(async () => {
+          for (let i = 0; i < FRAMES_PER_SECOND; i += 1) {
+            frame += 1;
+            stampFrame(member);
+          }
+          stream.wall.advanceBy(1);
+          stream.store.beginFrame();
+          present(Math.max(1, Math.min(last, frame - shown.delay * FRAMES_PER_SECOND)));
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+      }
+    };
+    await act(async () => {
+      const at = { validAt: START, deliveredAt: START };
+      stream.emit("comms.link", { connected: true }, at);
+      stream.emit("comms.delay", { oneWaySeconds: 0 }, at);
+      stream.emit("commandCentre.roster", [{ id: "stub", isHome: true }], at);
+      stream.emit("commandCentre.separation", { pairs: [] }, at);
+      stream.emit(
+        "kerbcast.cameraSites",
+        [NEAR, FAR].map(({ siteKey, delay }) => ({ siteKey, centre: siteKey, delaySeconds: delay })),
+        at,
+      );
+    });
+    return { draws };
+  }
+
+  it("names the far member for as long as its picture is still arriving, past the stamps Kerbcast keeps", async () => {
+    const { draws } = await mountNetwork();
+    await draws(FAR, 45);
+    expect(frameText()).toContain("Far Relay");
+
+    await draws(NEAR, 38, FAR);
+    expect(frameText()).toContain("Far Relay");
+    expect(frameText()).not.toContain("Near Relay");
+
+    await draws(NEAR, 4);
+    expect(frameText()).toContain("Near Relay");
+  });
+
+  it("names the near member, whose last frame is held, through the hold for the far one's picture", async () => {
+    const { draws } = await mountNetwork();
+    await draws(NEAR, 5);
+    expect(frameText()).toContain("Near Relay");
+
+    await draws(FAR, 38, NEAR);
+    expect(frameText()).toContain("Near Relay");
+
+    await draws(FAR, 4);
+    expect(frameText()).toContain("Far Relay");
+  });
+});
+
 describe("CameraFeed: signal quality badge", () => {
   it("draws no signal delay badge: the dashboard header carries the delay", async () => {
     await buildConnectedSource();

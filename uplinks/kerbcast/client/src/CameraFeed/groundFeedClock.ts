@@ -3,7 +3,7 @@ import type {
   ViewClockLike,
 } from "@ksp-gonogo/sitrep-sdk";
 import type { SnapshottableDelayClock } from "@ksp-gonogo/sitrep-sdk/media";
-import { createContext, useContext, useMemo, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { FrameRelease } from "./networkRelease.js";
 
 const COLD: ClockFormulaSnapshot = {
@@ -103,4 +103,28 @@ export function useGroundCameraClock(
       onFrame: (cb) => view.onFrame(cb),
     };
   }, [view, isGroundCamera]);
+}
+
+/**
+ * The game time a ground camera's frames are released up to now, which is the
+ * time its picture shows. Useful for telling Kerbcast's own feed which frame is
+ * on screen, so the title, the target brackets, the readout and the target list
+ * stay with a held picture. Used by the camera feed widget.
+ *
+ * While no route reaches the camera it stays at the last time released.
+ * `undefined` with no `clock`, and until the clock has released anything.
+ */
+export function useReleasedUt(clock: SnapshottableDelayClock | undefined): number | undefined {
+  const [ut, setUt] = useState(() => releasedUt(clock));
+  useEffect(() => {
+    const take = () => setUt((last) => releasedUt(clock) ?? last);
+    take();
+    return clock?.onFrame(take);
+  }, [clock]);
+  return clock && ut;
+}
+
+function releasedUt(clock: SnapshottableDelayClock | undefined): number | undefined {
+  const ut = clock?.confirmedEdgeUt();
+  return Number.isFinite(ut) ? ut : undefined;
 }

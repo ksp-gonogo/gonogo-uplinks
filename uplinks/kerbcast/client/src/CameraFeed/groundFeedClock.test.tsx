@@ -2,9 +2,9 @@ import {
   type ClockFormulaSnapshot,
   computeConfirmedEdgeUt,
 } from "@ksp-gonogo/sitrep-sdk";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { useGroundCameraClock } from "./groundFeedClock.js";
+import { useGroundCameraClock, useReleasedUt } from "./groundFeedClock.js";
 
 const craftSnapshot: ClockFormulaSnapshot = {
   epoch: 1,
@@ -177,5 +177,37 @@ describe("useGroundCameraClock", () => {
 
       expect(snapshot && computeConfirmedEdgeUt(snapshot, 5000)).toBe(0 - 4);
     });
+  });
+});
+
+describe("useReleasedUt", () => {
+  it("follows the clock and stays at the last time released while no route reaches the camera", () => {
+    let edge = Number.NEGATIVE_INFINITY;
+    let tick: (viewUt: number) => void = () => {};
+    const clock = {
+      confirmedEdgeUt: () => edge,
+      snapshot: () => craftSnapshot,
+      onFrame: (cb: typeof tick) => {
+        tick = cb;
+        return () => {};
+      },
+    };
+    const { result } = renderHook(() => useReleasedUt(clock));
+    const at = (ut: number) => {
+      edge = ut;
+      act(() => tick(ut));
+      return result.current;
+    };
+
+    expect(result.current).toBeUndefined();
+    expect(at(96)).toBe(96);
+    expect(at(Number.NEGATIVE_INFINITY)).toBe(96);
+    expect(at(97)).toBe(97);
+  });
+
+  it("says nothing for a feed with no clock of its own", () => {
+    const { result } = renderHook(() => useReleasedUt(undefined));
+
+    expect(result.current).toBeUndefined();
   });
 });
