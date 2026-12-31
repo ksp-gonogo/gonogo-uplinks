@@ -559,10 +559,12 @@ namespace Gonogo.KerbcastUplink
                 var subject = active.HasValue
                     && (network
                         ? KnownToNetwork(feed.FlightId, active.Value, relays, listed, ownSight)
-                        : Qualifies(kerbcast, feed, active.Value, feedSites, listed))
+                        : OnRelay(feed, relays, feedSites, out var relay)
+                            ? RelayKnows(relay, active.Value, listed, ownSight)
+                            : Qualifies(kerbcast, feed, active.Value, feedSites, listed))
                     ? active.Value
                     : 0u;
-                if (subject == 0u && active.HasValue && _followed.TryGetValue(feed.FlightId, out var aimed) && aimed == active.Value && (network || IsHeard(feed, active.Value, feedSites, listed)))
+                if (subject == 0u && active.HasValue && _followed.TryGetValue(feed.FlightId, out var aimed) && aimed == active.Value && (network || OnRelay(feed, relays, feedSites, out _) || IsHeard(feed, active.Value, feedSites, listed)))
                 {
                     continue;
                 }
@@ -615,6 +617,14 @@ namespace Gonogo.KerbcastUplink
             }
             return false;
         }
+
+        private static bool OnRelay(CommandFeed feed, HashSet<string> relays, Dictionary<string, string> feedSites, out string scope) =>
+            feedSites.TryGetValue(KerbcastLensSites.KeyFor(feed.FlightId), out scope!) && relays.Contains(scope);
+
+        /* Kerbcast names no target at a relay before the relay's first record is published, so its word is not asked: an aim it refuses goes again after the publish. */
+        private static bool RelayKnows(string relay, uint craft, Dictionary<string, List<ScopeCraft>> listed, Dictionary<string, List<RelaySighting>> ownSight) =>
+            (ownSight.TryGetValue(relay, out var seen) && seen.Exists(s => s.PersistentId == craft))
+            || (listed.TryGetValue(relay, out var told) && told.Exists(c => c.PersistentId == craft));
 
         private bool IsNetwork(CommandFeed feed) => _supportsNetworks?.Invoke() == true && KerbcastApiMinor5.IsNetwork(feed);
 
@@ -1653,23 +1663,22 @@ namespace Gonogo.KerbcastUplink
             _log("[Kerbcast][WORLD] network feed=" + feedFlightId + " vantage '" + siteKey + "' (" + kind + ") has no command centre to bind to; no craft is heard through it");
         }
 
-        /* The craft a relay's scope has to answer for: what the feed is aimed at, or the active craft for a network that follows it and is not aimed yet. */
+        /* The craft a relay's scope has to answer for: what the feed is aimed at, and the active craft unless the feed is a network watching a chosen one. */
         private void AddSubject(string centre, CommandFeed feed)
         {
-            var subject = feed.SubjectPersistentId;
-            if (subject == 0u && _networksFollowing.Contains(feed.FlightId) && _activeCraft?.Invoke() is uint active)
+            var active = !IsNetwork(feed) || _networksFollowing.Contains(feed.FlightId) ? _activeCraft?.Invoke() ?? 0u : 0u;
+            foreach (var craft in new[] { feed.SubjectPersistentId, active })
             {
-                subject = active;
+                if (craft == 0u)
+                {
+                    continue;
+                }
+                if (!_subjects.TryGetValue(centre, out var crafts))
+                {
+                    _subjects[centre] = crafts = new HashSet<uint>();
+                }
+                crafts.Add(craft);
             }
-            if (subject == 0u)
-            {
-                return;
-            }
-            if (!_subjects.TryGetValue(centre, out var crafts))
-            {
-                _subjects[centre] = crafts = new HashSet<uint>();
-            }
-            crafts.Add(subject);
         }
 
         private readonly Dictionary<string, HashSet<uint>> _subjects = new Dictionary<string, HashSet<uint>>(StringComparer.Ordinal);

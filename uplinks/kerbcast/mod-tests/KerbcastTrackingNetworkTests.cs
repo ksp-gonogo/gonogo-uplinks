@@ -319,6 +319,101 @@ public class KerbcastTrackingNetworkTests
         Assert.NotNull(RelayRecord());
     }
 
+    /* One camera standing on the relay, in no network and aimed at nothing yet. */
+    private void RelayCamera()
+    {
+        _kc.Command.AddFeed(new CommandFeed { FlightId = Network, SiteKey = "Comms Relay", SiteKind = SiteKind.Vessel, VantagePersistentId = RelayPid });
+        _sites.Delivered[RelayScope] = 95.0;
+        Places(ProbeId, 80.0, 110.0);
+        Sight();
+        Heard();
+    }
+
+    [Fact]
+    public void ACameraOnARelayFollowsTheActiveCraftItCanSee()
+    {
+        RelayCamera();
+
+        Publish(100.0, 0.0, SlowLight);
+        Publish(101.0, 1.0, SlowLight);
+        Publish(102.0, 2.0, SlowLight);
+
+        Assert.NotNull(RelayRecord());
+        Assert.Contains($"SetAim {Network} Vessel({ProbePid}) gonogo", _kc.Calls);
+        Assert.Equal(1, Aims());
+    }
+
+    [Fact]
+    public void ACameraOnARelayIsNotAimedAtACraftItCannotSee()
+    {
+        RelayCamera();
+        Sight(visible: false);
+
+        Publish(100.0, 0.0, SlowLight);
+        Publish(101.0, 1.0, SlowLight);
+
+        Assert.Null(RelayRecord());
+        Assert.Equal(0, Aims());
+    }
+
+    [Theory]
+    [InlineData(0.99, true)]
+    [InlineData(1.01, false)]
+    public void ACameraOnARelayFollowsACraftOnlyAsFarAsItsLensCanMakeItOut(double ofTheLimit, bool follows)
+    {
+        RelayCamera();
+        Sight(rangeM: ofTheLimit * KerbcastWorldModel.RelaySightRangeM(4.0));
+
+        Publish(100.0, 0.0);
+        Publish(101.0, 1.0);
+
+        Assert.Equal(follows, RelayRecord() != null);
+        Assert.Equal(follows ? 1 : 0, Aims());
+    }
+
+    [Fact]
+    public void ACameraOnARelayKeepsItsAimWhileTheCraftIsOutOfSight()
+    {
+        RelayCamera();
+        Publish(100.0, 0.0, SlowLight);
+        Publish(101.0, 1.0, SlowLight);
+        Sight(visible: false);
+        Publish(102.0, 2.0, SlowLight);
+        Sight();
+        Publish(103.0, 3.0, SlowLight);
+        Publish(104.0, 4.0, SlowLight);
+
+        Assert.NotNull(RelayRecord());
+        Assert.Equal(1, Aims());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARelayMovesOnWithTheActiveCraftAndLeavesAViewersChoiceAlone(bool viewerChose)
+    {
+        RelayCamera();
+        Places(OtherId, 80.0, 110.0);
+        Heard(OtherPid);
+        Publish(100.0, 0.0, SlowLight);
+        Publish(101.0, 1.0, SlowLight);
+        if (viewerChose)
+        {
+            _kc.Command.Feeds().Single(f => f.FlightId == Network).SubjectPersistentId = OtherPid;
+            _model.SayViewerAim(Network);
+        }
+        else
+        {
+            _active = OtherPid;
+        }
+        _kc.ClearCalls();
+        Publish(102.0, 2.0, SlowLight);
+        Publish(103.0, 3.0, SlowLight);
+
+        Assert.Equal(viewerChose ? 0 : 1, Aims());
+        Assert.DoesNotContain($"SetAim {Network} Vessel({ProbePid}) gonogo", _kc.Calls);
+    }
+
     [Fact]
     public void ARelayWithSightShowsTheCraftWhereItsLightLeftIt()
     {
