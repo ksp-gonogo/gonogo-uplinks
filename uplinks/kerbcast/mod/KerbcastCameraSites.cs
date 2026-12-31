@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
+using Sitrep.Contract;
 
 namespace Gonogo.KerbcastUplink
 {
@@ -34,19 +33,23 @@ namespace Gonogo.KerbcastUplink
     }
 
     /// <summary>
-    /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.cameraSites</c>:
-    /// the wire entries for a tick's sites, and whether they differ from the last
-    /// ones sent. Kept apart from the Uplink so it tests headless.
+    /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.cameraSites</c>.
+    /// Kept apart from the Uplink so it tests headless.
     /// </summary>
     public sealed class KerbcastCameraSitesFeed
     {
-        private string? _lastSignature;
+        private readonly IChannelPublisher _publisher;
 
-        /// <summary>The entries to publish for <paramref name="sites"/>, or null when they are the ones already sent.</summary>
-        public List<object>? Next(IReadOnlyList<CameraSiteFact> sites)
+        public KerbcastCameraSitesFeed(IChannelPublisher publisher) => _publisher = publisher;
+
+        /// <summary>
+        /// Offers a tick's <paramref name="sites"/>, read at <paramref name="ut"/>. Called every
+        /// tick, changed or not: Gonogo sends a value on only when it differs, and drops one
+        /// offered while no screen reads the channel, so a screen opened later is told by the next.
+        /// </summary>
+        public void Offer(IReadOnlyList<CameraSiteFact> sites, double ut)
         {
             var entries = new List<object>(sites.Count);
-            var signature = new StringBuilder();
             foreach (var site in sites)
             {
                 entries.Add(new Dictionary<string, object?>
@@ -57,23 +60,8 @@ namespace Gonogo.KerbcastUplink
                     ["lostUt"] = site.LostUt,
                     ["returnedUt"] = site.ReturnedUt,
                 });
-                signature.Append(site.SiteKey).Append('|').Append(site.Centre).Append('|')
-                    .Append(Text(site.DelaySeconds)).Append('|')
-                    .Append(Text(site.LostUt)).Append('|')
-                    .Append(Text(site.ReturnedUt)).Append(';');
             }
-            var text = signature.ToString();
-            if (text == _lastSignature)
-            {
-                return null;
-            }
-            _lastSignature = text;
-            return entries;
+            _publisher.Publish(entries, ut);
         }
-
-        private static string? Text(double? figure) => figure?.ToString("R", CultureInfo.InvariantCulture);
-
-        /// <summary>Forgets what was sent, so the next tick publishes whatever it holds.</summary>
-        public void Reset() => _lastSignature = null;
     }
 }

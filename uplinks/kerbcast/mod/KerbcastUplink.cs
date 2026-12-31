@@ -85,11 +85,10 @@ namespace Gonogo.KerbcastUplink
         private IChannelPublisher? _cameras;
         private IChannelPublisher? _craftKnowledge;
         private IChannelPublisher? _flownCraft;
-        private IChannelPublisher? _cameraSites;
+        private KerbcastCameraSitesFeed? _cameraSites;
         private IChannelPublisher? _recordEnds;
         private readonly KerbcastRecordEndFeed _recordEndFeed = new KerbcastRecordEndFeed();
         private readonly KerbcastCraftKnowledgeFeed _craftKnowledgeFeed = new KerbcastCraftKnowledgeFeed();
-        private readonly KerbcastCameraSitesFeed _cameraSitesFeed = new KerbcastCameraSitesFeed();
         private readonly KerbcastModSettings _modSettings;
 
         // Health state, written by the MAIN-THREAD capture and read by Health()
@@ -187,7 +186,7 @@ namespace Gonogo.KerbcastUplink
             _cameras = host.Publisher(CamerasTopic);
             _craftKnowledge = host.Publisher(CraftKnowledgeTopic);
             _flownCraft = host.Publisher(FlownCraftTopic);
-            _cameraSites = host.Publisher(CameraSitesTopic);
+            _cameraSites = new KerbcastCameraSitesFeed(host.Publisher(CameraSitesTopic));
             _recordEnds = host.Publisher(RecordEndsTopic);
 
             // The UNGATED AddSampledSource overload, deliberately. The gated
@@ -431,14 +430,7 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
-        private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut)
-        {
-            var entries = _cameraSitesFeed.Next(sites);
-            if (entries != null)
-            {
-                _cameraSites?.Publish(entries, ut);
-            }
-        }
+        private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut) => _cameraSites?.Offer(sites, ut);
 
         private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut)
         {
@@ -605,7 +597,6 @@ namespace Gonogo.KerbcastUplink
         public void OnTimelineReset(bool saveChanged)
         {
             _craftKnowledgeFeed.Reset();
-            _cameraSitesFeed.Reset();
             _recordEndFeed.Reset();
         }
 

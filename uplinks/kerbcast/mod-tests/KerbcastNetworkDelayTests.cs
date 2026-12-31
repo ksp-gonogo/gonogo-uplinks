@@ -636,20 +636,42 @@ public class KerbcastNetworkDelayTests
         Assert.Null(station.DelaySeconds);
     }
 
-    [Fact]
-    public void TheSitesAreSentOnlyWhenTheyChange()
+    [Theory]
+    [InlineData(0.0, null)]
+    [InlineData(2.4, 1200.0)]
+    public void AScreenOpenedWhileNothingChangesIsToldOfTheSites(double delaySeconds, double? lostUt)
     {
-        var feed = new KerbcastCameraSitesFeed();
-        var sites = new[] { new CameraSiteFact("vessel:202", MemberScope, 1.8) };
+        var host = new HostChannel();
+        var feed = new KerbcastCameraSitesFeed(host);
+        var sites = new[] { new CameraSiteFact("vessel:202", MemberScope, delaySeconds, lostUt) };
+        feed.Offer(sites, 1300.0);
+        feed.Offer(sites, 1301.0);
+        Assert.Null(host.Shown);
 
-        var entry = Assert.IsType<Dictionary<string, object?>>(Assert.Single(feed.Next(sites)!));
-        Assert.Equal(1.8, entry["delaySeconds"]);
-        Assert.Null(feed.Next(sites));
-        Assert.NotNull(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4) }));
-        var lost = Assert.IsType<Dictionary<string, object?>>(Assert.Single(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4, 1200.0) })!));
-        Assert.Equal(1200.0, lost["lostUt"]);
-        Assert.Null(lost["returnedUt"]);
-        Assert.NotNull(feed.Next(new[] { new CameraSiteFact("vessel:202", MemberScope, 2.4, 1200.0, 1400.0) }));
+        host.Read = true;
+        feed.Offer(sites, 1302.0);
+
+        var entry = Assert.IsType<Dictionary<string, object?>>(Assert.Single(host.Shown!));
+        Assert.Equal("vessel:202", entry["siteKey"]);
+        Assert.Equal(MemberScope, entry["centre"]);
+        Assert.Equal(delaySeconds, entry["delaySeconds"]);
+        Assert.Equal(lostUt, entry["lostUt"]);
+        Assert.Null(entry["returnedUt"]);
+    }
+
+    /* A channel as Gonogo keeps it: a value published while no screen reads it is dropped. */
+    private sealed class HostChannel : IChannelPublisher
+    {
+        public bool Read;
+        public List<object>? Shown;
+
+        public void Publish(object? payload, double ut)
+        {
+            if (Read)
+            {
+                Shown = (List<object>?)payload;
+            }
+        }
     }
 
     [Fact]
