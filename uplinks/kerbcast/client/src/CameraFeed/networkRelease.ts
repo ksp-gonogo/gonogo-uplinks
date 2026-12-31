@@ -95,6 +95,24 @@ export function releaseBySite(
   delayOf: (siteKey: string) => number | null,
 ): FrameRelease | undefined {
   if (runs.length === 0) return undefined;
+  const at = runOnScreen(runs, nowUt, delayOf);
+  const cut = runs[at + 1]?.fromUt;
+  return {
+    delaySeconds: delayOf(runs[at].siteKey),
+    notAfterUt: cut === undefined ? undefined : cut - BEFORE_CUT_SECONDS,
+  };
+}
+
+/**
+ * The index of the run whose frames are on screen at `nowUt`, by the rule of
+ * {@link releaseBySite}: a run gives way once all its frames have been shown
+ * and the first of the next has arrived.
+ */
+export function runOnScreen(
+  runs: readonly SiteRun[],
+  nowUt: number,
+  delayOf: (siteKey: string) => number | null,
+): number {
   let at = 0;
   for (; at + 1 < runs.length; at += 1) {
     const cutUt = runs[at + 1].fromUt;
@@ -103,9 +121,5 @@ export function releaseBySite(
     const allReleased = delay === null || nowUt - delay >= cutUt;
     if (!allReleased || next === null || nowUt - next < cutUt) break;
   }
-  const cut = runs[at + 1]?.fromUt;
-  return {
-    delaySeconds: delayOf(runs[at].siteKey),
-    notAfterUt: cut === undefined ? undefined : cut - BEFORE_CUT_SECONDS,
-  };
+  return at;
 }

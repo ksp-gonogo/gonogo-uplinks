@@ -84,6 +84,7 @@ namespace Gonogo.KerbcastUplink
         private IDynamicChannelSource? _lensSource;
         private IChannelPublisher? _cameras;
         private IChannelPublisher? _craftKnowledge;
+        private IChannelPublisher? _networks;
         private IChannelPublisher? _flownCraft;
         private KerbcastCameraSitesFeed? _cameraSites;
         private IChannelPublisher? _recordEnds;
@@ -177,7 +178,7 @@ namespace Gonogo.KerbcastUplink
             _kerbcast = binding.Api;
             _host = host;
             _governor = NewGovernor(message => Log(UplinkLogLevel.Info, message), _craftLabels, _craftPlaces, () => host.Kernel, _lensSites.ReplaceCommandFeeds, HoldFollowRate, PublishCraftKnowledge,
-                cameraId => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + KerbcastLensSites.KeyFor(cameraId)), PublishRecordEnds, PublishCameraSites);
+                cameraId => host.IsAnyTopicSubscribed(KerbcastLensSites.Prefix + KerbcastLensSites.KeyFor(cameraId)), () => host.IsAnyTopicSubscribed(KerbcastManifest.NetworksTopic), PublishRecordEnds, PublishCameraSites, PublishNetworks);
             GameEvents.onGameStateLoad.Add(OnGameStateLoad);
             GameEvents.onGameStatePostLoad.Add(OnGameStatePostLoad);
             GameEvents.onGameStateSave.Add(OnGameStateSave);
@@ -185,6 +186,7 @@ namespace Gonogo.KerbcastUplink
             host.AddChannelSource(AvailableTopic, _ => true);
             _cameras = host.Publisher(CamerasTopic);
             _craftKnowledge = host.Publisher(CraftKnowledgeTopic);
+            _networks = host.Publisher(KerbcastManifest.NetworksTopic);
             _flownCraft = host.Publisher(FlownCraftTopic);
             _cameraSites = new KerbcastCameraSitesFeed(host.Publisher(CameraSitesTopic));
             _recordEnds = host.Publisher(RecordEndsTopic);
@@ -213,7 +215,7 @@ namespace Gonogo.KerbcastUplink
         private static int ReadApiMinor() => Kerbcast.Api.KerbcastApi.ApiMinor;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds, Action<IReadOnlyList<CameraSiteFact>, double> onCameraSites) =>
+        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Func<bool> networksRead, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds, Action<IReadOnlyList<CameraSiteFact>, double> onCameraSites, Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double> onNetworks) =>
             new KerbcastGovernor(
                 () => Kerbcast.Api.KerbcastApi.Instance,
                 Kerbcast.Api.KerbcastApi.Supports,
@@ -233,12 +235,14 @@ namespace Gonogo.KerbcastUplink
                 warp: ReadWarp,
                 crewAboard: ReadCrewAboard,
                 onShow: onShow,
+                networksRead: networksRead,
                 inContact: ReadInContact,
                 onRecordEnds: onRecordEnds,
                 groundNodes: ReadGroundNodes,
                 linkedHome: craft => ReadLinkedHome(craft, kernel),
                 onCameraSites: onCameraSites,
-                routeMetres: craft => ReadRouteMetres(craft, kernel));
+                routeMetres: craft => ReadRouteMetres(craft, kernel),
+                onNetworks: onNetworks);
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -432,6 +436,9 @@ namespace Gonogo.KerbcastUplink
 
         private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut) => _cameraSites?.Offer(sites, ut);
 
+        private void PublishNetworks(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks, double ut) =>
+            _networks?.Publish(KerbcastNetworksFeed.Value(craft, networks), ut);
+
         private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut)
         {
             var entries = _recordEndFeed.Next(ends);
@@ -593,7 +600,7 @@ namespace Gonogo.KerbcastUplink
             return vessel == null ? (uint?)null : vessel.persistentId;
         }
 
-        /// <summary>Forgets the craft knowledge and record ends already sent, so the next tick publishes them again.</summary>
+        /// <summary>Forgets the craft knowledge, networks and record ends already sent, so the next tick publishes them again.</summary>
         public void OnTimelineReset(bool saveChanged)
         {
             _craftKnowledgeFeed.Reset();
@@ -660,6 +667,7 @@ namespace Gonogo.KerbcastUplink
             host.AddChannelSource(FlownCraftTopic, _ => FlownCraft(null, new List<object?>()));
             host.AddChannelSource(RecordEndsTopic, _ => new List<object>());
             host.AddChannelSource(CameraSitesTopic, _ => new List<object>());
+            host.AddChannelSource(KerbcastManifest.NetworksTopic, _ => KerbcastNetworksFeed.Empty());
         }
 
         /* The wire shape of KerbcastFlownCraft. */
@@ -958,7 +966,7 @@ namespace Gonogo.KerbcastUplink
             return KerbcastAimOutcome.For(kerbcast.SetPan(cameraId, (float)args.Yaw, (float)args.Pitch));
         }
 
-        /// <summary>MAIN-THREAD command: point a command camera at a craft.</summary>
+        /// <summary>MAIN-THREAD command: point a command camera at a craft, or set a network back to following the active one.</summary>
         internal CommandResult HandleSetCommandAim(KerbcastSetCommandAimArgs? args)
         {
             var kerbcast = _kerbcast;
@@ -971,9 +979,16 @@ namespace Gonogo.KerbcastUplink
                 return CommandResult.Fail(CommandErrorCode.ModeUnavailable);
             }
             if (!TryCameraId(args.CameraId, out var cameraId)
-                || !KerbcastLensSites.Agrees(args.LensKey, args.CameraId)
-                || !TryCameraId(args.SubjectPersistentId, out var subject)
-                || subject == 0)
+                || !KerbcastLensSites.Agrees(args.LensKey, args.CameraId))
+            {
+                return CommandResult.Fail(CommandErrorCode.Range);
+            }
+            if (!args.SubjectPersistentId.HasValue)
+            {
+                _governor?.SayViewerFollow(cameraId);
+                return CommandResult.Ok();
+            }
+            if (!TryCameraId(args.SubjectPersistentId.Value, out var subject) || subject == 0)
             {
                 return CommandResult.Fail(CommandErrorCode.Range);
             }

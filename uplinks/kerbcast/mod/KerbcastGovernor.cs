@@ -41,6 +41,9 @@ namespace Gonogo.KerbcastUplink
 
         /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at a craft.</summary>
         void SayViewerAim(uint flightId);
+
+        /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
+        void SayViewerFollow(uint flightId);
     }
 
     /// <summary>
@@ -60,6 +63,7 @@ namespace Gonogo.KerbcastUplink
         private readonly KerbcastWorldModel _model;
         private readonly Action<bool>? _onFollowing;
         private readonly Action<IReadOnlyList<CraftKnowledgeFact>, double>? _onKnowledge;
+        private readonly Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? _onNetworks;
         private readonly Action<IReadOnlyList<RecordEnd>, double>? _onRecordEnds;
         private readonly Action<IReadOnlyList<CameraSiteFact>, double>? _onCameraSites;
         private readonly Func<ApiFeature, bool> _supports;
@@ -80,11 +84,13 @@ namespace Gonogo.KerbcastUplink
         /// <param name="crewCameras">Every kerbal camera, normally <see cref="KerbcastApiMinor6.CrewCameras"/>; read only on a Kerbcast with <see cref="KerbcastApiMinor6.CrewStill"/>.</param>
         /// <param name="crewAboard">The craft the game has each loaded kerbal in now, by the name their camera carries.</param>
         /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; null means it can not be told.</param>
+        /// <param name="networksRead">Whether any screen reads the state of the networks' members; null means none does.</param>
         /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="groundNodes">Every ground station in the scene, which the elected <c>homeCommand</c> claimant picks home from.</param>
         /// <param name="linkedHome">Whether any craft, loaded or not, has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, governed or not; no site at all with no Kerbcast in the scene.</param>
         /// <param name="routeMetres">How long the route from a craft to home is now, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
+        /// <param name="onNetworks">Told on every tick which craft home knows of that could join a network, and each running network as it is now.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -112,7 +118,9 @@ namespace Gonogo.KerbcastUplink
             Func<IReadOnlyList<GroundNode>>? groundNodes = null,
             Func<string, bool?>? linkedHome = null,
             Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null,
-            Func<string, double?>? routeMetres = null)
+            Func<string, double?>? routeMetres = null,
+            Func<bool>? networksRead = null,
+            Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null)
         {
             _log = log;
             _onCameraSites = onCameraSites;
@@ -124,6 +132,7 @@ namespace Gonogo.KerbcastUplink
             _warp = warp ?? (() => 1.0);
             _onFollowing = onFollowing;
             _onKnowledge = onKnowledge;
+            _onNetworks = onNetworks;
             _kerbcast = kerbcast;
             _kernel = kernel;
             _authority = new KerbcastAuthority(kerbcast, supports, () => DrivesShownTime && TellsEveryCamera);
@@ -132,7 +141,9 @@ namespace Gonogo.KerbcastUplink
                 linkedHome,
                 onCameraSites,
                 routeMetres,
-                onShow);
+                onShow,
+                networksRead,
+                onNetworks);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
@@ -160,7 +171,12 @@ namespace Gonogo.KerbcastUplink
                 if (kerbcast != null)
                 {
                     Attempt("listing where the command cameras stand", () =>
-                        cameraSites = _model.UngovernedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id), nowUt, realSeconds, speed));
+                        cameraSites = _model.UngovernedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id), nowUt, realSeconds, speed,
+                            Query<ICraftKnowledge>(CraftKnowledgeCapability.Id) as IBulkCraftKnowledge));
+                }
+                else
+                {
+                    _onNetworks?.Invoke(Array.Empty<NetworkCraftFact>(), Array.Empty<NetworkFact>(), nowUt);
                 }
                 _onCameraSites?.Invoke(cameraSites, nowUt);
                 return;
@@ -245,6 +261,8 @@ namespace Gonogo.KerbcastUplink
         public void CancelLaunchCountdown() => _model.CancelLaunchCountdown();
 
         public void SayViewerAim(uint flightId) => _model.SayViewerAim(flightId);
+
+        public void SayViewerFollow(uint flightId) => _model.SayViewerFollow(flightId);
 
         public void Dispose()
         {
