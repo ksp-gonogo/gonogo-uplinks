@@ -17,7 +17,9 @@
  * release is seen the day it ships and the same version reaching stable later
  * finds it already open.
  *
- * Environment: GH_TOKEN for `gh`, KSP_MANAGED_TOKEN to push the reference set,
+ * Environment: GH_TOKEN for `gh`'s pull request calls, ISSUES_TOKEN for its
+ * issue and label calls (GH_TOKEN when unset), KSP_MANAGED_TOKEN to push the
+ * reference set,
  * and the Actions variables GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID.
  */
 import { spawnSync } from "node:child_process";
@@ -311,7 +313,18 @@ function sh(command, args, { cwd = ROOT, env, allowFail = false } = {}) {
   return { status: ran.status ?? 1, out: ran.stdout ?? "", err: ran.stderr ?? "" };
 }
 
-const ghJson = (args) => JSON.parse(sh("gh", args).out || "[]");
+/**
+ * The environment a `gh` call adds. The token that opens pull requests may not
+ * write issues, and GitHub then opens an issue without its labels and reports
+ * no error, so issue and label calls take ISSUES_TOKEN.
+ */
+export function ghEnv(args, env = process.env) {
+  return ["issue", "label"].includes(args[0]) && env.ISSUES_TOKEN ? { GH_TOKEN: env.ISSUES_TOKEN } : {};
+}
+
+const gh = (args, options) => sh("gh", args, { ...options, env: ghEnv(args) });
+
+const ghJson = (args) => JSON.parse(gh(args).out || "[]");
 
 function openItems() {
   const fields = "number,title,body";
@@ -502,7 +515,7 @@ export async function main(argv) {
 
   const colours = { [WATCH_LABEL]: "0e8a16", [IN_GAME_LABEL]: "d93f0b", [TESTING_LABEL]: "fbca04" };
   for (const [label, colour] of Object.entries(colours)) {
-    sh("gh", ["label", "create", label, "--force", "--color", colour], { allowFail: true });
+    gh(["label", "create", label, "--force", "--color", colour], { allowFail: true });
   }
   const runUrl = process.env.GITHUB_RUN_ID
     ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -617,7 +630,7 @@ export async function main(argv) {
           bodyFile,
           issueBody({ result, dependency: dep.name, version: dep.newest, key, branch, runUrl }),
         );
-        created = sh("gh", [
+        created = gh([
           "issue", "create",
           "--title", issueTitle(uplinkName, dep.name, dep.newest, testing),
           "--body-file", bodyFile,
@@ -633,7 +646,7 @@ export async function main(argv) {
           ...(result.verdict === "unverified" ? [IN_GAME_LABEL] : []),
           ...(testing ? [TESTING_LABEL] : []),
         ];
-        created = sh("gh", [
+        created = gh([
           "pr", "create",
           "--base", "staging",
           "--head", branch,
@@ -653,7 +666,7 @@ export async function main(argv) {
       const old = testing ? [] : supersededBy([...prs, ...issues], report.uplink, dep.name, dep.newest);
       for (const item of old) {
         const kind = prs.some((p) => p.number === item.number) ? "pr" : "issue";
-        sh("gh", [kind, "close", String(item.number), "--comment", `Superseded by #${number}`], {
+        gh([kind, "close", String(item.number), "--comment", `Superseded by #${number}`], {
           allowFail: true,
         });
       }

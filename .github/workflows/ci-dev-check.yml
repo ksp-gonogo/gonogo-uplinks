@@ -36,8 +36,10 @@ permissions:
   contents: read
   actions: read
 
+# The scheduled run and the one it dispatches must not share a group, or the
+# second cancels the first.
 concurrency:
-  group: ci-dev-check
+  group: ci-dev-check-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:

@@ -26,8 +26,10 @@ on:
 permissions:
   contents: read
 
+# The scheduled run and the one it dispatches must not share a group, or the
+# second cancels the first.
 concurrency:
-  group: published-bundle-check
+  group: published-bundle-check-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:

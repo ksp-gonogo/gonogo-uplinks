@@ -12,7 +12,7 @@ name: uplink-deps
 # A dependency version that already has an open pull request or issue gets no
 # second one; `tooling/uplink-deps.mjs` carries that and the rest of the policy.
 # A run that fails opens one issue, or comments on it, and the next run of every
-# Uplink that passes closes it (`tooling/uplink-deps-alert.mjs`).
+# Uplink that passes closes every one open (`tooling/uplink-deps-alert.mjs`).
 #
 # A scheduled run uses the copy of this file on `main` and only dispatches this
 # workflow on staging, so the steps that run are always staging's, beside the
@@ -22,7 +22,8 @@ name: uplink-deps
 #
 # UPLINK_DEPS_TOKEN is a token that may push branches and open pull requests
 # here. A push or pull request made with the job's own token starts no CI run,
-# so the pull requests this opens would sit with no checks without it.
+# so the pull requests this opens would sit with no checks without it. It may not
+# write issues, so every issue and label call takes the job's own token.
 on:
   schedule:
     - cron: "0 5 * * *"
@@ -106,8 +107,9 @@ jobs:
         with: { node-version: "24" }
 
       # Read-only, and needs no reference set or install: it answers whether
-      # anything is behind. Exit 0 stops the leg, 2 (a channel could not be
-      # read) fails it, so an outage is never a quiet green. The testing leg
+      # anything is behind. Exit 0 stops the leg. Exit 2 (a channel could not
+      # be read) is read twice more, and then fails it, so a passing outage is
+      # not a red night and a lasting one is never a quiet green. The testing leg
       # needs an uplink-tools that reads CKAN's testing releases, and says so
       # on the run when the vendored one does not.
       - name: Is anything behind
@@ -124,10 +126,15 @@ jobs:
             fi
             channel=(--ckan-testing)
           fi
-          set +e
-          node tooling/uplink-tools.mjs "${{ matrix.name }}" deps --json "${channel[@]}" > "$RUNNER_TEMP/deps.json"
-          code=$?
-          set -e
+          for attempt in 1 2 3; do
+            set +e
+            node tooling/uplink-tools.mjs "${{ matrix.name }}" deps --json "${channel[@]}" > "$RUNNER_TEMP/deps.json"
+            code=$?
+            set -e
+            if [ "$code" -ne 2 ] || [ "$attempt" -eq 3 ]; then break; fi
+            echo "::warning title=${{ matrix.name }}::a channel could not be read, reading again"
+            sleep $((attempt * 60))
+          done
           cat "$RUNNER_TEMP/deps.json" || true
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -eq 2 ]; then
@@ -184,6 +191,7 @@ jobs:
         if: steps.behind.outputs.code == '10'
         env:
           CHANNEL: ${{ matrix.channel }}
+          ISSUES_TOKEN: ${{ github.token }}
         run: |
           channel=()
           if [ "$CHANNEL" = testing ]; then channel=(--ckan-testing); fi
@@ -220,7 +228,7 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     env:
-      GH_TOKEN: ${{ secrets.UPLINK_DEPS_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: staging }
