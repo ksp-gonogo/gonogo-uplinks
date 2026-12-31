@@ -29,7 +29,7 @@ import { CodeEditor, editorExtensions } from "./CodeEditor.js";
 import { colourFor, setStopLine } from "./decorations.js";
 import { importsOf } from "./kerboscript.js";
 import { mapLineToNow } from "./mapLine.js";
-import { listOfNames, messageFor, NOT_EDITABLE } from "./messages.js";
+import { listOfNames, messageFor, NOT_EDITABLE, runRefusedMessage } from "./messages.js";
 import { ReadOnlyEditor } from "./ReadOnlyEditor.js";
 import { ArchiveTree, isEditable, treeRows } from "./ArchiveTree.js";
 import { CpuColumn, RunBox, RunMenu, type RunRecord, archivePathOfFrame, useVessel } from "./vessel.js";
@@ -201,7 +201,8 @@ function ScriptEditorComponent(_: ComponentProps<Record<string, never>>) {
   const vessel = useVessel(
     archive,
     name,
-    (e, path) => setNotice({ tone: "warn", text: messageFor(e), path }),
+    (e, path, refusedRunOn) =>
+      setNotice({ tone: "warn", text: refusedRunOn ? runRefusedMessage(path, refusedRunOn) : messageFor(e), path }),
     (path) => setNotice((shown) => (shown?.path === path ? null : shown)),
   );
   const [runAnchor, setRunAnchor] = useState<HTMLElement | null>(null);

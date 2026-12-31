@@ -47,6 +47,11 @@ export function messageFor(error: unknown): string {
   return NO_ANSWER;
 }
 
+/** What the editor says of a Run refused because the CPU's copy of the file is not the one last read. A second Run saves over it. */
+export function runRefusedMessage(file: string, cpu: string): string {
+  return `The copy of ${file} on ${cpu} has changed, so nothing ran. Press Run again to replace it.`;
+}
+
 /** "Guidance", "Guidance and Flight Director", "Guidance, Flight Director and Booster". */
 export function listOfNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";

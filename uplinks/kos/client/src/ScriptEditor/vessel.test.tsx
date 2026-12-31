@@ -184,9 +184,30 @@ describe("Script Editor with a craft", () => {
     await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
     await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
 
-    expect(await screen.findByText("This file changed since it was opened. Open it again to see the newer text.")).toBeTruthy();
+    expect(await screen.findByText("The copy of launch.ks on flight has changed, so nothing ran. Press Run again to replace it.")).toBeTruthy();
     expect(cpus.driveOf(7).get("launch.ks")).toBe("PRINT \"logged by the craft\".\n");
     expect(screen.queryByText(/(Run sent to|Stopped on|Ended on) flight/)).toBeNull();
+    await act(async () => {});
+  });
+
+  it("says the same of a copy it had not seen when Run is pressed, and a second press replaces it", async () => {
+    const { cpus } = renderWithCraft();
+    cpus.registerScript("1:/launch.ks", () => ({ ended: true }));
+    await userEvent.click(await screen.findByRole("treeitem", { name: "launch.ks" }));
+    await waitFor(() => document.querySelector(".cm-content"));
+    await act(async () => {});
+    cpus.driveOf(7).set("launch.ks", "PRINT \"made on the craft\".\n");
+
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+    expect(await screen.findByText("The copy of launch.ks on flight has changed, so nothing ran. Press Run again to replace it.")).toBeTruthy();
+    expect(cpus.driveOf(7).get("launch.ks")).toBe("PRINT \"made on the craft\".\n");
+
+    await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
+
+    await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 1").length).toBeGreaterThan(0));
+    expect(cpus.driveOf(7).get("launch.ks")).toContain("RUNONCEPATH");
     await act(async () => {});
   });
 
@@ -218,14 +239,14 @@ describe("Script Editor with a craft", () => {
     cpus.driveOf(7).set("launch.ks", "PRINT \"logged by the craft\".\n");
     await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
     await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
-    await screen.findAllByText(/This file changed since it was opened/);
+    await screen.findAllByText(/The copy of launch\.ks on flight has changed/);
     cpus.driveOf(7).set("launch.ks", saved);
 
     await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
     await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
 
     await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 1").length).toBeGreaterThan(0));
-    expect(screen.queryAllByText(/This file changed since it was opened/)).toHaveLength(0);
+    expect(screen.queryAllByText(/The copy of launch\.ks on flight has changed/)).toHaveLength(0);
     await act(async () => {});
   });
 
@@ -239,13 +260,13 @@ describe("Script Editor with a craft", () => {
     cpus.driveOf(7).set("launch.ks", "PRINT \"logged by the craft\".\n");
     await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
     await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
-    await screen.findAllByText(/This file changed since it was opened/);
+    await screen.findAllByText(/The copy of launch\.ks on flight has changed/);
 
     await userEvent.click(screen.getByRole("button", { name: "Run on a CPU" }));
     await userEvent.click(await screen.findByRole("button", { name: "Run on flight" }));
 
     await waitFor(() => expect(screen.getAllByText("Ended on flight: launch.ks rev 1").length).toBeGreaterThan(0));
-    expect(screen.queryAllByText(/This file changed since it was opened/)).toHaveLength(0);
+    expect(screen.queryAllByText(/The copy of launch\.ks on flight has changed/)).toHaveLength(0);
     await act(async () => {});
   });
 

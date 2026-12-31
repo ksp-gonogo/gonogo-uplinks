@@ -151,7 +151,8 @@ function useTicking(active: boolean): number {
 export function useVessel(
   archive: KosArchiveClient | undefined,
   name: string,
-  onError: (e: unknown, path: string) => void,
+  /** `refusedRunOn` names the CPU whose copy a Run was refused over. */
+  onError: (e: unknown, path: string, refusedRunOn?: string) => void,
   /** A send, run or take of the file went through, so what an earlier one was refused for no longer holds. */
   onDone: (path: string) => void,
 ) {
@@ -323,7 +324,7 @@ export function useVessel(
       // A refused save ran nothing, so it is answered as a refused send is.
       if (isCpuGone(e) || isCopyRefusal(e)) {
         setRuns((list) => list.filter((r) => r.id !== id));
-        onError(e, path);
+        onError(e, path, isCopyRefusal(e) ? tag : undefined);
         return;
       }
       settle({
