@@ -43,7 +43,8 @@ const isCraftSite = (siteKey: string | undefined) => siteKey?.startsWith("vessel
  * How long a network's frame seen from `siteKey` takes to be at home: a craft's
  * own delay from `kerbcast.cameraSites`, which the roster does not list by that
  * key, and the routed path to its command centre for a ground station or launch
- * site. Null while no path reaches the site, and for a site nothing says the
+ * site, unless `kerbcast.cameraSites` gives it one, as it does while signal
+ * delay is off. Null while no path reaches the site, and for a site nothing says the
  * delay of, which must never be shown as if it had none.
  */
 export function delayToHome(
@@ -53,7 +54,8 @@ export function delayToHome(
   sites: readonly KerbcastCameraSite[] | undefined,
 ): number | null {
   const site = sites?.find((entry) => entry.siteKey === siteKey);
-  if (isCraftSite(siteKey)) return site?.delaySeconds?.magnitude ?? null;
+  const said = site?.delaySeconds?.magnitude;
+  if (said !== undefined || isCraftSite(siteKey)) return said ?? null;
   const home = roster?.find((entry) => entry.isHome)?.id;
   const centre = site?.centre ?? `${STATION_PREFIX}${siteKey}`;
   if (!home) return null;

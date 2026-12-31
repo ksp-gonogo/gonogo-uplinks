@@ -268,6 +268,18 @@ describe("a member the roster never lists", () => {
     expect(connected([lost("vessel:1162650813"), other], "gone")).toBe(false);
   });
 
+  it("is shown as it comes, by a craft or a ground member, once the delay is switched off", () => {
+    const off = [
+      { siteKey: "vessel:1162650813", centre: "vessel:9f98b812-24eb-47a3-a4f1-c0cf04d03d8a", delaySeconds: value("s", 0) },
+      { siteKey: "LaunchPad", centre: "ground:LaunchPad", delaySeconds: value("s", 0) },
+    ] as never;
+
+    for (const camera of [RELAY, network("ground:LaunchPad")]) {
+      expect(link(off, camera).connected).toBe(true);
+      expect(link(off, camera).oneWay?.magnitude).toBe(0);
+    }
+  });
+
   it("claims nothing before the delays have arrived", () => {
     expect(link(undefined).connected).toBeUndefined();
     expect(link(undefined).oneWay).toBeUndefined();

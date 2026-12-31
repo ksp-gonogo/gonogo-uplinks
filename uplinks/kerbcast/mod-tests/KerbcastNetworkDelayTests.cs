@@ -203,6 +203,23 @@ public class KerbcastNetworkDelayTests
     }
 
     [Fact]
+    public void SwitchingTheDelayOffAndOnAgainIsNotALostPath()
+    {
+        Fly(1000.0, 1200.0);
+        for (var ut = 1201.0; ut <= 1300.0; ut += 1.0)
+        {
+            _authority.Tick(ut, null);
+        }
+
+        /* The courier has not said anything new of the craft yet. */
+        _authority.Tick(1301.0, Light);
+        _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, 1301.0, 1301.0, Light);
+
+        Assert.Null(SiteOf(MemberPid).LostUt);
+        Assert.NotNull(Shown(MemberScope));
+    }
+
+    [Fact]
     public void ALinkThatReturnsIsDrawnFromThatMomentSoHomeSeesItOneDelayLater()
     {
         Fly(1000.0, 1200.0);

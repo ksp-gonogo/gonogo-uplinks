@@ -313,6 +313,8 @@ namespace Gonogo.KerbcastUplink
                 _refusedSincePublish.Clear();
                 _networksSeen.Clear();
                 _networksFollowing.Clear();
+                /* A path not followed between two tenures would read as one that has stood still, so as lost. */
+                _sitePaths.Clear();
                 _followTenure = tenure;
             }
             while (_viewerAims.TryDequeue(out var aimed))
@@ -1226,6 +1228,42 @@ namespace Gonogo.KerbcastUplink
             }
             facts.Sort((a, b) => string.CompareOrdinal(a.SiteKey, b.SiteKey));
             return facts;
+        }
+
+        /// <summary>Every site a command camera stands at or can cut to, each with no delay, for while signal delay is off and every picture is shown as it comes.</summary>
+        public IReadOnlyList<CameraSiteFact> UndelayedSites(IKerbcast kerbcast, ILensSites? sites)
+        {
+            var facts = new SortedDictionary<string, CameraSiteFact>(StringComparer.Ordinal);
+            if (!_supports(ApiFeature.CommandFeeds))
+            {
+                return Array.Empty<CameraSiteFact>();
+            }
+            void Say(string siteKey, SiteKind kind, uint craft, uint feed)
+            {
+                if (!string.IsNullOrEmpty(siteKey) && !facts.ContainsKey(siteKey))
+                {
+                    /* Said even where the centre is not known: a site left out would be taken for one out of reach. */
+                    var centre = CentreAt(kerbcast, sites, siteKey, kind, craft, feed)
+                        ?? (kind == SiteKind.Vessel ? siteKey : "ground:" + siteKey);
+                    facts[siteKey] = new CameraSiteFact(siteKey, centre, 0.0);
+                }
+            }
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed == null)
+                {
+                    continue;
+                }
+                Say(feed.SiteKey, feed.SiteKind, feed.VantagePersistentId, feed.FlightId);
+                if (IsNetwork(feed))
+                {
+                    foreach (var vantage in KerbcastApiMinor5.Vantages(kerbcast, feed.FlightId))
+                    {
+                        Say(vantage.SiteKey, vantage.SiteKind, vantage.VantagePersistentId, feed.FlightId);
+                    }
+                }
+            }
+            return new List<CameraSiteFact>(facts.Values);
         }
 
         private CameraSiteFact SiteFact(string siteKey, string scope) => _sitePaths.TryGetValue(scope, out var path)

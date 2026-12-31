@@ -83,7 +83,7 @@ namespace Gonogo.KerbcastUplink
         /// <param name="inContact">Whether a craft has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="groundNodes">Every ground station in the scene, which the elected <c>homeCommand</c> claimant picks home from.</param>
         /// <param name="linkedHome">Whether any craft, loaded or not, has a link home now, by its <c>Vessel.id</c> string.</param>
-        /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, empty while nothing is governed.</param>
+        /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home: none of it while signal delay is off, and no site at all while delay is on and nothing is governed.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -152,7 +152,13 @@ namespace Gonogo.KerbcastUplink
                 // A centre that is not being governed is not known to know anything: say so, so no entry outlives its tick.
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
                 _onRecordEnds?.Invoke(_shown.RecordEnds, nowUt);
-                _onCameraSites?.Invoke(Array.Empty<CameraSiteFact>(), nowUt);
+                IReadOnlyList<CameraSiteFact> cameraSites = Array.Empty<CameraSiteFact>();
+                if (state == AuthorityState.DelayOff && kerbcast != null)
+                {
+                    Attempt("listing where the command cameras stand", () =>
+                        cameraSites = _model.UndelayedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id)));
+                }
+                _onCameraSites?.Invoke(cameraSites, nowUt);
                 return;
             }
             /* Apart, because a camera told no time is black: what the command feeds

@@ -290,8 +290,9 @@ export interface KerbcastCameraSite
 	/**
 	* The one-way signal delay from a craft to home, in seconds. It is never
 	* shorter than the path takes, and stays at its last figure while the path is
-	* lost. `null` for a ground station, whose delay is in
-	* `commandCentre.separation`, and for a craft whose delay is not known.
+	* lost. Zero for every place while signal delay is switched off. Otherwise
+	* `null` for a ground station, whose delay is in `commandCentre.separation`,
+	* and for a craft whose delay is not known.
 	*/
 	delaySeconds?: Value<"s"> | null;
 	/**

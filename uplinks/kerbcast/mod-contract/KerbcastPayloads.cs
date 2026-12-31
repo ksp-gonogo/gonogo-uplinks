@@ -454,7 +454,8 @@ public class KerbcastCameraSite
     /// <summary>
     /// The one-way signal delay from a craft to home, in seconds. It is never
     /// shorter than the path takes, and stays at its last figure while the path
-    /// is lost. <c>null</c> for a ground station, whose delay is in
+    /// is lost. Zero for every place while signal delay is switched off. Otherwise
+    /// <c>null</c> for a ground station, whose delay is in
     /// <c>commandCentre.separation</c>, and for a craft whose delay is not known.
     /// </summary>
     [SitrepUnit(Units.Seconds)]

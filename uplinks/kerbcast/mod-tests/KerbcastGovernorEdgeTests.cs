@@ -21,8 +21,9 @@ public class KerbcastGovernorEdgeTests
 
     private sealed class Speed : ISignalSpeed
     {
+        public double? MetresPerSecond = SignalSpeedCapability.LightSpeedMetresPerSecond;
         public string ProviderId => "test-speed";
-        public SignalSpeedReading Current => new SignalSpeedReading(SignalSpeedCapability.LightSpeedMetresPerSecond);
+        public SignalSpeedReading Current => new SignalSpeedReading(MetresPerSecond);
         public event Action<SignalSpeedReading>? Changed { add { } remove { } }
     }
 
@@ -79,13 +80,13 @@ public class KerbcastGovernorEdgeTests
         kernel.RegisterProvider(new ProviderRegistration { Capability = capability, Id = id, Factory = _ => provider });
     }
 
-    private static Kernel KernelWith(Edges? edges, Board? board = null, Sites? sites = null)
+    private static Kernel KernelWith(Edges? edges, Board? board = null, Sites? sites = null, Speed? speed = null)
     {
         var kernel = new Kernel();
         if (board != null) Provide(kernel, CraftKnowledgeCapability.Id, board.ProviderId, board);
         if (sites != null) Provide(kernel, LensSitesCapability.Id, sites.ProviderId, sites);
         kernel.RegisterCapability(new CapabilityDescriptor { Id = SignalSpeedCapability.Id });
-        kernel.RegisterProvider(new ProviderRegistration { Capability = SignalSpeedCapability.Id, Id = "test-speed", Factory = _ => new Speed() });
+        kernel.RegisterProvider(new ProviderRegistration { Capability = SignalSpeedCapability.Id, Id = "test-speed", Factory = _ => speed ?? new Speed() });
         if (edges != null)
         {
             kernel.RegisterCapability(new CapabilityDescriptor { Id = CraftEdgesCapability.Id });
@@ -117,6 +118,33 @@ public class KerbcastGovernorEdgeTests
 
     private static KerbcastGovernor Governor(RecordingKerbcast kc, Kernel kernel, Func<IReadOnlyList<Guid>>? loaded = null, Action<string>? log = null) =>
         new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, log: log, loadedCraft: loaded ?? (() => new[] { Craft }));
+
+    [Fact]
+    public void With_signal_delay_off_every_site_on_a_command_camera_is_said_to_have_none()
+    {
+        var kc = WithCameraAndFeed();
+        kc.Command.AddFeed(new CommandFeed { FlightId = 2, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99 });
+        kc.Command.AddFeed(new CommandFeed { FlightId = 3, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true });
+        kc.Command.SetNetworkStatus(3, new[]
+        {
+            new NetworkVantageStatus { SiteKey = "KSC", SiteKind = SiteKind.Station },
+            new NetworkVantageStatus { SiteKey = "vessel:55", SiteKind = SiteKind.Vessel, VantagePersistentId = 55 },
+        });
+        var speed = new Speed();
+        var sites = new Sites { DeliveredUt = 9960.0 };
+        IReadOnlyList<CameraSiteFact> said = Array.Empty<CameraSiteFact>();
+        var kernel = KernelWith(null, sites: sites, speed: speed);
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, onCameraSites: (facts, _) => said = facts);
+        governor.Tick(10000, 0);
+
+        speed.MetresPerSecond = null;
+        governor.Tick(10001, 1);
+
+        Assert.Equal(new[] { "KSC", "vessel:55", "vessel:99" }, said.Select(s => s.SiteKey));
+        Assert.All(said, s => Assert.Equal(0.0, s.DelaySeconds));
+        Assert.All(said, s => Assert.Null(s.LostUt));
+        Assert.Equal("vessel:" + Craft, said.Single(s => s.SiteKey == "vessel:99").Centre);
+    }
 
     [Fact]
     public void Each_load_or_revert_is_counted_and_a_save_file_being_read_is_not()
