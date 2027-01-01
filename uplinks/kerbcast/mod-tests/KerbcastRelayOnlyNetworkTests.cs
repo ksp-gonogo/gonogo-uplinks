@@ -85,9 +85,11 @@ public class KerbcastRelayOnlyNetworkTests
         }
     }
 
+    private bool _follows;
+
     private void AddNetwork(uint flightId, bool saved = false)
     {
-        _kc.Command.AddFeed(new CommandFeed { FlightId = flightId, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East, Network = true, Saved = saved });
+        _kc.Command.AddFeed(new CommandFeed { FlightId = flightId, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East, Network = true, Saved = saved, FollowsActiveVessel = _follows });
         _kc.Command.SetNetworkStatus(flightId, new[]
         {
             new NetworkVantageStatus { SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East, Active = true, State = "noSubject" },
@@ -547,6 +549,56 @@ public class KerbcastRelayOnlyNetworkTests
         Ticks(10);
 
         Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void ACraftJustOrderedIsLookedForWhileThePictureStillShowsTheOneBeforeIt()
+    {
+        _kc.Command.KeepsAimsByTime = true;
+        _model.ChosenCraft = _kc.Command.ChosenCraft;
+        _sight.Add((East, ProbePid));
+        _sight.Add((East, OtherPid));
+        AddNetwork(Network);
+        void DrawnSixtySecondsBack()
+        {
+            _kc.Command.NowUt = _ut + 1.0;
+            _kc.Command.SetShownTime(Network, new ShownTime { AtUt = _ut, ShownUt = _ut - 60.0 }, KerbcastAuthority.Owner);
+            Tick();
+        }
+        Aim(Network, ProbePid);
+        for (var i = 0; i < 70; i++) DrawnSixtySecondsBack();
+        Assert.Equal(ProbePid, Named(Network));
+
+        Assert.Equal("Ok", Aim(Network, OtherPid));
+        Assert.Equal(ProbePid, Named(Network));
+        for (var i = 0; i < 20; i++)
+        {
+            DrawnSixtySecondsBack();
+            if (i > 1) Assert.True(Published(EastScope, OtherPid), $"not looked for {i} s after the order");
+        }
+        Assert.Equal(ProbePid, Named(Network));
+    }
+
+    [Theory]
+    [InlineData("kept")]
+    [InlineData("follow")]
+    [InlineData("following")]
+    public void ADeletedNetworkIsSentNoAim(string what)
+    {
+        _follows = what == "following";
+        AddNetwork(Network);
+        Ticks(2);
+        if (what == "kept") Aim(Network, ProbePid);
+        Ticks(2);
+        _model.Deleted = id => id == Network;
+        _kc.ClearCalls();
+
+        _active = ProbePid;
+        if (what == "follow") _model.SayViewerFollow(Network);
+        _sight.Add((West, ProbePid));
+        Ticks(5);
+
+        Assert.DoesNotContain(_kc.Calls, c => c.StartsWith("SetAim ", StringComparison.Ordinal));
     }
 
     private sealed class Sites : ILensSites

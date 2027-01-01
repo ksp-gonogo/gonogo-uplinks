@@ -400,15 +400,27 @@ namespace Gonogo.KerbcastUplink
         public static bool KeepHistory(ICommand command, double seconds) =>
             command.KeepHistory(seconds, KerbcastAuthority.Owner);
 
+        /// <param name="setSite">Sets the member an order names, normally <see cref="KerbcastApiUnpackaged.SetSite"/>; without it that part of the order is left out.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static ShownTimeResult Send(ICommand command, ShownTimeOrder order) =>
-            command.SetShownTime(order.FlightId, order.Present ? null : new ShownTime
+        public static ShownTimeResult Send(ICommand command, ShownTimeOrder order, Action<object, string, double>? setSite = null)
+        {
+            if (order.Present)
+            {
+                return command.SetShownTime(order.FlightId, null, KerbcastAuthority.Owner);
+            }
+            var shown = new ShownTime
             {
                 AtUt = order.AtUt,
                 ShownUt = order.ShownUt,
                 Rate = order.Rate,
                 NotAfterUt = order.NotAfterUt,
                 Restart = order.Restart,
-            }, KerbcastAuthority.Owner);
+            };
+            if (order.SiteKey != null)
+            {
+                setSite?.Invoke(shown, order.SiteKey, order.SiteUntilUt);
+            }
+            return command.SetShownTime(order.FlightId, shown, KerbcastAuthority.Owner);
+        }
     }
 }

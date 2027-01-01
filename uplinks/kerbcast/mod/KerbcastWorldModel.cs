@@ -296,6 +296,12 @@ namespace Gonogo.KerbcastUplink
         /// <summary>How long ago, in game seconds, what Kerbcast says of a network was so. Unset, all of it is so now.</summary>
         public Func<uint, double>? BehindSeconds { get; set; }
 
+        /// <summary>The craft a feed's last aim names, for a Kerbcast whose <c>SubjectPersistentId</c> is of the instant it shows; 0 for none. Unset, the subject is taken for it.</summary>
+        public Func<CommandFeed, uint>? ChosenCraft { get; set; }
+
+        /// <summary>Whether a network has been deleted and its picture still plays, by its <c>FlightId</c>: it is given no aim. Unset, none has.</summary>
+        public Func<uint, bool>? Deleted { get; set; }
+
         /* A player's choice for a feed: a craft, or 0 for the active one. Kept is one Kerbcast has yet to take. */
         private readonly struct ViewerAim
         {
@@ -427,6 +433,10 @@ namespace Gonogo.KerbcastUplink
             _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
             while (_viewerAims.TryDequeue(out var said))
             {
+                if (Deleted?.Invoke(said.Feed) == true)
+                {
+                    continue;
+                }
                 if (said.Craft == 0u)
                 {
                     _watches.Remove(said.Feed);
@@ -664,7 +674,7 @@ namespace Gonogo.KerbcastUplink
                     continue;
                 }
                 var network = IsNetwork(feed);
-                if (network && !_networksFollowing.Contains(feed.FlightId))
+                if (network && (!_networksFollowing.Contains(feed.FlightId) || Deleted?.Invoke(feed.FlightId) == true))
                 {
                     continue;
                 }
@@ -827,7 +837,7 @@ namespace Gonogo.KerbcastUplink
             foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
             {
                 var craft = entry.Value.Craft;
-                if (!entry.Value.Kept || _refusedSincePublish.Contains((entry.Key, craft)) || !AnyMemberKnows(entry.Key, craft, listed, ownSight))
+                if (!entry.Value.Kept || Deleted?.Invoke(entry.Key) == true || _refusedSincePublish.Contains((entry.Key, craft)) || !AnyMemberKnows(entry.Key, craft, listed, ownSight))
                 {
                     continue;
                 }
@@ -2152,6 +2162,13 @@ namespace Gonogo.KerbcastUplink
             }
             if (watch?.Kept == true)
             {
+                return;
+            }
+            /* A feed drawn in the past goes on naming the craft before for a whole delay after an aim, and the relays have to look for the new one at once. */
+            var chosen = ChosenCraft?.Invoke(feed) ?? 0u;
+            if (chosen != 0u)
+            {
+                _watches[id] = new NetworkWatch(chosen, false);
                 return;
             }
             if (feed.SubjectPersistentId != 0u)

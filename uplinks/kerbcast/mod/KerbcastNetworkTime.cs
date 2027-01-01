@@ -12,20 +12,29 @@ namespace Gonogo.KerbcastUplink
     /// <see cref="KerbcastApiMinor8.DrawsNetworksInThePast"/>.
     /// <internal>
     /// The instant is now less the delay of the member on air at that instant.
-    /// Kerbcast chooses the member afresh for an instant a restart names, so the
-    /// member is known only once the instant is drawn, and the delay follows it:
+    /// Kerbcast chooses the member for each instant, so the member is known only once
+    /// the instant is drawn, and the delay follows it:
     ///
-    /// - to a farther member the clock stands on the last instant of the nearer one
-    ///   until that instant's light is in from the farther, then runs on, so nothing
-    ///   is shown twice. Only in the first moments after a picture starts, when there
-    ///   is nothing yet to show twice, does it step back at once
+    /// - to a farther member the picture starts again at that member's own delay, and
+    ///   the clock names the member until it reaches the instant of the cut. Kerbcast
+    ///   chooses the nearer member up to there by itself, which would be shown twice
+    /// - where the clock can name no member, or the farther one could not see the craft
+    ///   then, the clock stands on the last instant of the nearer one until that
+    ///   instant's light is in from the farther, then runs on. Only in the first moments
+    ///   after a picture starts, when there is nothing yet to show twice, does it step
+    ///   back at once
     /// - to a nearer member it steps forward once, past what is never shown
     /// - a craft that loses its path keeps the delay last known, and the clock runs on
     /// - to a ground station whose delay is not known it goes back to the present
     /// - a delay that drifts is followed by running the clock slightly fast or slow
     ///
     /// A camera nobody has on show draws the present, so the next screen to open it
-    /// starts at the delay of the member on air then.
+    /// starts at the delay of the member on air then, and the clock names that member
+    /// until it reaches the instant the network was opened.
+    ///
+    /// A deleted network plays until its clock reaches the deletion, and Kerbcast ends it
+    /// at once if the clock is taken away. So its clock runs on whatever else happens:
+    /// it never goes to the present and never steps forward.
     ///
     /// Under <see cref="StartSeconds"/>, with no delay known, and for an instant
     /// Kerbcast has no record of, the present is drawn and the browser holds it.
@@ -80,6 +89,18 @@ namespace Gonogo.KerbcastUplink
             public double? UndrawnSince;
             public double Said;
 
+            /* The member on air when last read, and the instant it came on air. */
+            public string? OnAir;
+            public double CutUt = double.NegativeInfinity;
+
+            /* The member the clock names and until which instant, and whether the nearer member had been shown up to there. */
+            public string? Site;
+            public double SiteUntilUt;
+            public bool SiteAfterCut;
+
+            /* The member Kerbcast would not show when it was named. */
+            public string? SiteRefused;
+
             public double ShownAt(double nowUt) => Math.Min(nowUt, ShownUt + Rate * (nowUt - AtUt));
         }
 
@@ -87,16 +108,22 @@ namespace Gonogo.KerbcastUplink
         private readonly List<uint> _gone = new List<uint>();
         private readonly Func<uint, bool> _onShow;
         private readonly Action<string>? _log;
+        private readonly Action<object, string, double>? _setSite;
+        private readonly Func<uint, bool> _deleted;
         private int _tenure = -1;
         private double _nowUt = double.NaN;
         private double _realSeconds;
 
         /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; null means every one is.</param>
         /// <param name="log">Told each time a camera's picture starts again or goes back to the present; null logs nothing.</param>
-        public KerbcastNetworkTime(Func<uint, bool>? onShow = null, Action<string>? log = null)
+        /// <param name="setSite">Sets the member a clock starts from and the instant it is held until, normally <see cref="KerbcastApiUnpackaged.SetSite"/>; null on a Kerbcast that takes none.</param>
+        /// <param name="deleted">Whether a network has been deleted and its picture still plays, by its <c>FlightId</c>; null means none has.</param>
+        public KerbcastNetworkTime(Func<uint, bool>? onShow = null, Action<string>? log = null, Action<object, string, double>? setSite = null, Func<uint, bool>? deleted = null)
         {
             _onShow = onShow ?? (_ => true);
             _log = log;
+            _setSite = setSite;
+            _deleted = deleted ?? (_ => false);
         }
 
         /// <summary>A game was loaded, or nothing is telling cameras a time: every camera starts again.</summary>
@@ -145,7 +172,7 @@ namespace Gonogo.KerbcastUplink
                     continue;
                 }
                 _gone.Remove(feed.FlightId);
-                if (!_onShow(feed.FlightId))
+                if (!_onShow(feed.FlightId) && !_deleted(feed.FlightId))
                 {
                     if (_cameras.TryGetValue(feed.FlightId, out var camera))
                     {
@@ -153,9 +180,11 @@ namespace Gonogo.KerbcastUplink
                     }
                     continue;
                 }
-                if (feed.SiteKind == SiteKind.Vessel || KerbcastApiMinor5.IsNetwork(feed))
+                var network = KerbcastApiMinor5.IsNetwork(feed);
+                if (feed.SiteKind == SiteKind.Vessel || network)
                 {
-                    Plan(kerbcast.Command, feed.FlightId, delayHome(feed.SiteKey ?? ""), feed.SiteKind == SiteKind.Vessel, nowUt, warp, realSeconds);
+                    var member = network && _setSite != null && !string.IsNullOrEmpty(feed.SiteKey) ? feed.SiteKey : null;
+                    Plan(kerbcast.Command, feed.FlightId, member, delayHome(feed.SiteKey ?? ""), feed.SiteKind == SiteKind.Vessel, nowUt, warp, realSeconds);
                 }
             }
             foreach (var flightId in _gone)
@@ -164,15 +193,24 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
-        private void Plan(ICommand command, uint flightId, double? delay, bool onCraft, double nowUt, double warp, double realSeconds)
+        /* `member` is the member on air where a clock can name one, and null where it can not. */
+        private void Plan(ICommand command, uint flightId, string? member, double? delay, bool onCraft, double nowUt, double warp, double realSeconds)
         {
             if (!_cameras.TryGetValue(flightId, out var camera))
             {
                 _cameras[flightId] = camera = new Camera();
             }
+            var deleted = _deleted(flightId);
             if (!camera.InPast)
             {
-                if (!(delay >= StartSeconds) || !Start(command, flightId, camera, delay!.Value, nowUt, warp, nowUt, realSeconds))
+                if (deleted)
+                {
+                    return;
+                }
+                camera.OnAir = member;
+                camera.CutUt = double.NegativeInfinity;
+                camera.SiteRefused = null;
+                if (!(delay >= StartSeconds) || !Start(command, flightId, camera, delay!.Value, nowUt, warp, nowUt, realSeconds, member, nowUt))
                 {
                     Present(command, flightId, camera, nowUt);
                 }
@@ -180,7 +218,20 @@ namespace Gonogo.KerbcastUplink
             }
 
             var shown = camera.ShownAt(nowUt);
-            if (Drawable(command, flightId, shown))
+            if (camera.Site != null && shown >= camera.SiteUntilUt)
+            {
+                camera.Site = null;
+            }
+            if (camera.Site != null && member != null && member != camera.Site && SkipToTheCut(command, flightId, camera, warp, nowUt, realSeconds))
+            {
+                return;
+            }
+            if (member != camera.OnAir)
+            {
+                camera.OnAir = member;
+                camera.CutUt = shown;
+            }
+            if (deleted || Drawable(command, flightId, shown))
             {
                 camera.UndrawnSince = null;
             }
@@ -198,18 +249,22 @@ namespace Gonogo.KerbcastUplink
             var wanted = delay.HasValue ? delay.Value + SlackSeconds : behind;
             if (wanted - behind > JumpSeconds || (camera.Rate == 0.0 && wanted > behind))
             {
-                WaitForFartherMember(command, flightId, camera, delay!.Value, shown, warp, nowUt, realSeconds);
+                GoToFartherMember(command, flightId, camera, member, delay!.Value, shown, warp, nowUt, realSeconds);
                 return;
             }
             var settled = shown >= camera.GuardUt;
-            if (settled && (delay < StartSeconds || (delay == null && !onCraft)) && realSeconds - camera.StartedRealSeconds >= ForwardGapSeconds)
+            if (settled)
+            {
+                camera.SiteRefused = null;
+            }
+            if (!deleted && settled && (delay < StartSeconds || (delay == null && !onCraft)) && realSeconds - camera.StartedRealSeconds >= ForwardGapSeconds)
             {
                 Present(command, flightId, camera, nowUt);
                 return;
             }
             if (behind - wanted > JumpSeconds)
             {
-                if (settled && realSeconds - camera.StartedRealSeconds >= ForwardGapSeconds
+                if (!deleted && settled && realSeconds - camera.StartedRealSeconds >= ForwardGapSeconds
                     && Start(command, flightId, camera, delay!.Value, double.NegativeInfinity, warp, nowUt, realSeconds))
                 {
                     return;
@@ -229,11 +284,17 @@ namespace Gonogo.KerbcastUplink
 
         /*
          * The one place that decides what a screen sees from the cut to a farther member until that member's light is in.
-         * Starting again a delay back would play the nearer member's last moments twice, as Kerbcast chooses the member for
-         * an instant itself and may choose the nearer one there.
+         * Starting again a delay back without naming the member would play the nearer one's last moments twice, as Kerbcast
+         * chooses the member for an instant itself and may choose the nearer one there.
          */
-        private void WaitForFartherMember(ICommand command, uint flightId, Camera camera, double delay, double shown, double warp, double nowUt, double realSeconds)
+        private void GoToFartherMember(ICommand command, uint flightId, Camera camera, string? member, double delay, double shown, double warp, double nowUt, double realSeconds)
         {
+            if (member != null && member != camera.SiteRefused && shown - camera.CutUt <= JumpSeconds
+                && Start(command, flightId, camera, delay, shown, warp, nowUt, realSeconds, member, camera.CutUt))
+            {
+                camera.SiteAfterCut = true;
+                return;
+            }
             if (realSeconds - camera.OpenedRealSeconds < OpeningSeconds && Start(command, flightId, camera, delay, shown, warp, nowUt, realSeconds))
             {
                 return;
@@ -245,11 +306,25 @@ namespace Gonogo.KerbcastUplink
             Say(camera, nowUt - shown);
         }
 
-        /* Starts the picture again one delay back. False, changing nothing, where Kerbcast has no record of that instant. */
-        private bool Start(ICommand command, uint flightId, Camera camera, double delay, double namedUt, double warp, double nowUt, double realSeconds)
+        /*
+         * Kerbcast shows another member than the one named when the one named is not listed or can not see the craft. After a
+         * cut that is the nearer member again, in moments already shown, so the picture goes on from the cut instead. False
+         * where it has nothing to skip.
+         */
+        private bool SkipToTheCut(ICommand command, uint flightId, Camera camera, double warp, double nowUt, double realSeconds)
         {
-            var behind = delay + SlackSeconds;
-            var shown = nowUt - behind;
+            camera.SiteRefused = camera.Site;
+            camera.Site = null;
+            return camera.SiteAfterCut && StartAt(command, flightId, camera, camera.SiteUntilUt, camera.SiteUntilUt, warp, nowUt, realSeconds);
+        }
+
+        /* Starts the picture again one delay back, from a member if one is named. False, changing nothing, where Kerbcast has no record of that instant. */
+        private bool Start(ICommand command, uint flightId, Camera camera, double delay, double namedUt, double warp, double nowUt, double realSeconds, string? site = null, double siteUntilUt = double.NaN) =>
+            StartAt(command, flightId, camera, nowUt - (delay + SlackSeconds), namedUt, warp, nowUt, realSeconds, site, siteUntilUt);
+
+        private bool StartAt(ICommand command, uint flightId, Camera camera, double shown, double namedUt, double warp, double nowUt, double realSeconds, string? site = null, double siteUntilUt = double.NaN)
+        {
+            var behind = nowUt - shown;
             if (!Drawable(command, flightId, shown))
             {
                 return false;
@@ -260,6 +335,9 @@ namespace Gonogo.KerbcastUplink
                 camera.OpenedRealSeconds = realSeconds;
             }
             camera.InPast = true;
+            camera.Site = site;
+            camera.SiteUntilUt = siteUntilUt;
+            camera.SiteAfterCut = false;
             camera.AtUt = nowUt;
             camera.ShownUt = shown;
             camera.Rate = 1.0;
@@ -272,7 +350,8 @@ namespace Gonogo.KerbcastUplink
             {
                 return false;
             }
-            _log?.Invoke(FormattableString.Invariant($"[Kerbcast] network camera {flightId} clock: record, at ut {nowUt:F2} shown {shown:F2} restart"));
+            var from = site == null ? "" : FormattableString.Invariant($" from '{site}' until {siteUntilUt:F2}");
+            _log?.Invoke(FormattableString.Invariant($"[Kerbcast] network camera {flightId} clock: record, at ut {nowUt:F2} shown {shown:F2} restart{from}"));
             return true;
         }
 
@@ -284,6 +363,7 @@ namespace Gonogo.KerbcastUplink
             }
             var was = camera.InPast;
             camera.InPast = false;
+            camera.Site = null;
             camera.GuardUt = double.NegativeInfinity;
             camera.Told = KerbcastApiMinor6.Send(command, ShownTimeOrder.Live(flightId)) == ShownTimeResult.Ok;
             if (was)
@@ -295,7 +375,11 @@ namespace Gonogo.KerbcastUplink
         private bool Send(ICommand command, uint flightId, Camera camera, bool restart)
         {
             var order = ShownTimeOrder.Past(flightId, camera.AtUt, camera.ShownUt, camera.Rate, double.PositiveInfinity, restart);
-            if (KerbcastApiMinor6.Send(command, order) == ShownTimeResult.Ok)
+            if (camera.Site != null)
+            {
+                order = order.From(camera.Site, camera.SiteUntilUt);
+            }
+            if (KerbcastApiMinor6.Send(command, order, _setSite) == ShownTimeResult.Ok)
             {
                 camera.Told = true;
                 return true;
@@ -328,17 +412,16 @@ namespace Gonogo.KerbcastUplink
         /// <summary>
         /// The feature of a Kerbcast that draws an earlier instant with the aim and the
         /// members that stood then, and draws a deleted network until its picture reaches
-        /// the deletion. Null while no Kerbcast has it, which leaves every network at the
-        /// present.
+        /// the deletion.
         /// </summary>
-        public static readonly ApiFeature? DatedOrders = null;
+        public const ApiFeature CommandOrders = (ApiFeature)17;
 
         /// <summary>
-        /// Whether camera networks are drawn one signal delay late. Without dated orders a
+        /// Whether camera networks are drawn one signal delay late. Without orders kept by time a
         /// camera would be seen to turn a whole delay before it can be, so both features
         /// are needed.
         /// </summary>
-        public static bool DrawsNetworksInThePast(Func<ApiFeature, bool> supports, ApiFeature? datedOrders) =>
-            datedOrders is { } dated && supports(ApiFeature.ShownTime) && supports(CommandShownTime) && supports(dated);
+        public static bool DrawsNetworksInThePast(Func<ApiFeature, bool> supports) =>
+            supports(ApiFeature.ShownTime) && supports(CommandShownTime) && supports(CommandOrders);
     }
 }

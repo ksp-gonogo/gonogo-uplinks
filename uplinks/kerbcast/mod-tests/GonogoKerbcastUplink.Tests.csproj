@@ -45,6 +45,8 @@
     <Compile Include="..\mod\KerbcastRecordEnds.cs" />
     <Compile Include="..\mod\KerbcastNetworks.cs" />
     <Compile Include="..\mod\KerbcastNetworkTime.cs" />
+    <Compile Include="..\mod\KerbcastApiUnpackaged.cs" />
+    <Compile Include="..\mod\DeletedNetworks.cs" />
     <Compile Include="..\mod\IKerbcastApi.cs" />
     <Compile Include="..\mod\DockingCameraFacts.cs" />
     <Compile Include="..\mod\KerbcastApiAdapter.cs" />

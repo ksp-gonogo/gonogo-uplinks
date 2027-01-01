@@ -44,7 +44,7 @@ namespace Gonogo.KerbcastUplink
     public readonly struct ShownTimeOrder
     {
         private ShownTimeOrder(uint flightId, bool present, double atUt, double shownUt, double rate,
-            double notAfterUt, bool restart, double edgeUt)
+            double notAfterUt, bool restart, double edgeUt, string? siteKey = null, double siteUntilUt = double.NaN)
         {
             FlightId = flightId;
             Present = present;
@@ -54,6 +54,8 @@ namespace Gonogo.KerbcastUplink
             NotAfterUt = notAfterUt;
             Restart = restart;
             EdgeUt = edgeUt;
+            SiteKey = siteKey;
+            SiteUntilUt = siteUntilUt;
         }
 
         public static ShownTimeOrder Live(uint flightId) =>
@@ -62,6 +64,10 @@ namespace Gonogo.KerbcastUplink
         public static ShownTimeOrder Past(uint flightId, double atUt, double shownUt, double rate,
             double notAfterUt, bool restart, double? edgeUt = null) =>
             new ShownTimeOrder(flightId, false, atUt, shownUt, rate, notAfterUt, restart, edgeUt ?? notAfterUt);
+
+        /// <summary>This order, showing a network from member <paramref name="siteKey"/> until the instant shown reaches <paramref name="untilUt"/>.</summary>
+        public ShownTimeOrder From(string siteKey, double untilUt) =>
+            new ShownTimeOrder(FlightId, Present, AtUt, ShownUt, Rate, NotAfterUt, Restart, EdgeUt, siteKey, untilUt);
 
         public uint FlightId { get; }
         public bool Present { get; }
@@ -73,6 +79,12 @@ namespace Gonogo.KerbcastUplink
 
         /* The newest instant of the record this order was planned from, which NotAfterUt may run a lead past. */
         public double EdgeUt { get; }
+
+        /// <summary>The member a network is shown from, or null for the one Kerbcast chooses.</summary>
+        public string? SiteKey { get; }
+
+        /// <summary>The instant at which Kerbcast chooses the member again; not a number with no <see cref="SiteKey"/>.</summary>
+        public double SiteUntilUt { get; }
     }
 
     /// <summary>How a camera is being shown.</summary>

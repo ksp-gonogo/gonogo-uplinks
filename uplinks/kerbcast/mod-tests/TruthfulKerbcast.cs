@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Kerbcast.Api;
 using Kerbcast.Api.Testing;
 
@@ -101,6 +102,36 @@ public sealed class TruthfulCommand : ICommand
         }
     }
 
+    private readonly Dictionary<uint, double> _deletedAt = new();
+    private readonly ConditionalWeakTable<ShownTime, Tuple<string, double>> _sites = new();
+
+    /// <summary>
+    /// Deletes a saved network at <see cref="NowUt"/>. One whose clock is on an earlier instant stays a feed,
+    /// no longer saved and taking no aim, until its clock reaches the deletion; any other goes at once.
+    /// </summary>
+    public void DeleteNetwork(uint flightId) => _deletedAt[flightId] = NowUt;
+
+    private bool PlayedOut(uint flightId) => _deletedAt.TryGetValue(flightId, out var deletedUt) && ShownUt(flightId) >= deletedUt;
+
+    /// <summary>The instant a command feed draws at <see cref="NowUt"/>.</summary>
+    public double ShownUt(uint flightId) =>
+        _commandClocks.TryGetValue(flightId, out var clock) && clock != null
+            ? Math.Min(Math.Min(NowUt, clock.NotAfterUt), clock.ShownUt + clock.Rate * (NowUt - clock.AtUt))
+            : NowUt;
+
+    /// <summary>Gives a clock the member it starts from, as API 1.8's two properties do.</summary>
+    public void SetSite(ShownTime shown, string siteKey, double untilUt) => _sites.Add(shown, Tuple.Create(siteKey, untilUt));
+
+    /// <summary>The member a clock starts from and the instant it is held until, or null for none.</summary>
+    public (string Key, double UntilUt)? SiteOf(ShownTime? shown) =>
+        shown != null && _sites.TryGetValue(shown, out var site) ? (site.Item1, site.Item2) : null;
+
+    /// <summary>The craft the last aim of a feed names, as API 1.7's <c>ChosenPersistentId</c> does.</summary>
+    public uint ChosenCraft(CommandFeed feed) => AimedAt(feed.FlightId);
+
+    /// <summary>Whether a feed on an earlier instant names the craft it was aimed at then, as Kerbcast does once it keeps its aims by time.</summary>
+    public bool KeepsAimsByTime { get; set; }
+
     /// <summary>Deletes a feed.</summary>
     public void RemoveFeed(uint flightId) => _removed.Add(flightId);
 
@@ -137,10 +168,18 @@ public sealed class TruthfulCommand : ICommand
 
     public IReadOnlyList<CommandFeed> Feeds()
     {
+        foreach (var ended in _deletedAt.Keys.Where(PlayedOut).ToList())
+        {
+            _removed.Add(ended);
+        }
         var feeds = _inner.Feeds().Where(f => !_removed.Contains(f.FlightId)).ToList();
         foreach (var feed in feeds)
         {
-            var craft = AimedAt(feed.FlightId);
+            var craft = KeepsAimsByTime ? AimedAt(feed.FlightId, ShownUt(feed.FlightId)) : AimedAt(feed.FlightId);
+            if (_deletedAt.ContainsKey(feed.FlightId))
+            {
+                feed.Saved = false;
+            }
             if (_watchesApplied.Contains(feed.FlightId))
             {
                 feed.FollowsActiveVessel = false;
@@ -176,10 +215,14 @@ public sealed class TruthfulCommand : ICommand
         _inner.SetNetworkStatus(feed.FlightId, members);
     }
 
+    /// <summary>How many aims were sent to a feed that is gone or deleted.</summary>
+    public int RefusedAims { get; private set; }
+
     public AimResult SetAim(uint flightId, Aim aim, string owner)
     {
-        if (_removed.Contains(flightId))
+        if (_removed.Contains(flightId) || _deletedAt.ContainsKey(flightId))
         {
+            RefusedAims++;
             return AimResult.NotCommandFeed;
         }
         var judge = _inner.AimJudge;

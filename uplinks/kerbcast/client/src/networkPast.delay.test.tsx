@@ -90,7 +90,7 @@ describe("a network drawn one delay late", () => {
     for (const { age } of drawn) expect(age).toBeGreaterThanOrEqual(NEAR_DELAY);
   });
 
-  /* The mod stands the clock on the last moment of the nearer member, so the farther one's frames all show that moment until its light is in. */
+  /* On a Kerbcast whose clock can name no member the mod stands it on the last moment of the nearer one, so the farther one's frames all show that moment until its light is in. */
   const standing = (seconds: number, run: number, from = NEAR_DELAY + SLACK): Second[] =>
     Array.from({ length: seconds }, (_, i) => far(run, from + i));
 
@@ -104,6 +104,19 @@ describe("a network drawn one delay late", () => {
     for (const { age } of fromFar) expect(age).toBeGreaterThanOrEqual(FAR_DELAY);
     const shownUts = drawn.map((d) => d.instant);
     expect(shownUts).toEqual([...shownUts].sort((a, b) => a - b));
+  });
+
+  it("shows a farther member's view at once, one of its own delays old, where the mod starts again from it", async () => {
+    const drawn = await play([...stretch(8, near(1)), ...stretch(12, far(2))], HOME);
+
+    const fromFar = drawn.filter((d) => d.sent >= 8);
+    expect(fromFar[0].drawnAt).toBeLessThanOrEqual(9);
+    expect(fromFar.length).toBeGreaterThan(2);
+    expect(drawn.filter((d) => d.drawnAt > fromFar[0].drawnAt).every((d) => d.sent >= 8)).toBe(true);
+    for (const { age } of fromFar) {
+      expect(age).toBeGreaterThanOrEqual(FAR_DELAY);
+      expect(age).toBeLessThanOrEqual(FAR_DELAY + SLACK + 2 * STEP);
+    }
   });
 
   it("steps forward to a nearer member with no wait", async () => {

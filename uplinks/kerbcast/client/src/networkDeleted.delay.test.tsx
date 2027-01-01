@@ -216,6 +216,41 @@ describe("a tile pinned to a deleted network that was drawn one delay late", () 
   });
 });
 
+describe.each([
+  ["the main screen", false],
+  ["a station", true],
+])("a tile pinned to a deleted network whose picture Kerbcast plays out, on %s", (_name, station) => {
+  it("says what it said while the picture plays, and reads NO CAMERA when the feed ends", async () => {
+    const r = await rig({ station });
+    const stamp = () =>
+      act(async () => {
+        r.sidecar.fireFrameStamp({
+          flightId: NETWORK,
+          rtpTimestamp: 9000 + r.ut() * 90,
+          captureUt: r.ut() - DELAY - 0.2,
+          captureEpoch: 1,
+          fromRecord: true,
+          restartCounter: 1,
+          command: { siteKey: "vessel:1" },
+        } as unknown as Parameters<MockSidecar["fireFrameStamp"]>[0]);
+      });
+    await stamp();
+    const before = await r.play(3);
+
+    await act(async () => r.sidecar.fireNetworkDefinitions([]));
+    for (let t = 0; t < DELAY - 2; t++) {
+      await stamp();
+      expect(await r.play(1)).toBe(before);
+      expect(r.said()).not.toMatch(/NO CAMERA|NO SIGNAL|NO LINK/);
+    }
+
+    await r.lose(null);
+    expect(await r.play(3)).toMatch(/NO CAMERA/);
+    expect(r.said()).not.toMatch(/NO LINK/);
+    expect(r.saves).toEqual([]);
+  });
+});
+
 describe("a tile whose network's camera is gone for some other reason", () => {
   const untouched = async (r: Awaited<ReturnType<typeof rig>>) => {
     const text = await r.play(DELAY + 10);

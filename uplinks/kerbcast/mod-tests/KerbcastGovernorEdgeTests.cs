@@ -127,7 +127,6 @@ public class KerbcastGovernorEdgeTests
         new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, log: log, loadedCraft: loaded ?? (() => new[] { Craft }));
 
     private const uint NetworkId = 3;
-    private const ApiFeature Dated = (ApiFeature)99;
 
     private static TruthfulKerbcast WithNetworkOnACraft()
     {
@@ -151,12 +150,12 @@ public class KerbcastGovernorEdgeTests
         var can = shownTime && dated;
         const double delay = 900.0;
         var kc = WithNetworkOnACraft();
-        kc.SetSupported(feature => feature == KerbcastApiMinor8.CommandShownTime ? shownTime : feature != Dated || dated);
+        kc.SetSupported(feature => feature == KerbcastApiMinor8.CommandShownTime ? shownTime : feature != KerbcastApiMinor8.CommandOrders || dated);
         var speed = new Speed();
         var kernel = KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true, speed: speed);
         IReadOnlyList<NetworkFact> said = Array.Empty<NetworkFact>();
         using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft },
-            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, onNetworks: (_, networks, _) => said = networks, datedOrders: Dated);
+            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, onNetworks: (_, networks, _) => said = networks);
 
         governor.Tick(10000, 0);
         governor.Tick(10001, 2);
@@ -184,11 +183,57 @@ public class KerbcastGovernorEdgeTests
         Assert.Equal(3, kc.Command.Restarts.Count);
     }
 
-    [Fact]
-    public void A_network_stays_at_the_present_while_the_feature_for_dated_orders_has_no_number()
+    private KerbcastGovernor GovernorOfAFarNetwork(TruthfulKerbcast kc, List<string>? log = null, Func<uint, bool>? onShow = null) =>
+        new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true), loadedCraft: () => new[] { Craft },
+            log: log == null ? null : log.Add, onShow: onShow, groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => 60.0 * SignalSpeedCapability.LightSpeedMetresPerSecond);
+
+    [Theory]
+    [InlineData(17, true)]
+    [InlineData(16, false)]
+    [InlineData(15, false)]
+    [InlineData(10, false)]
+    public void A_network_is_drawn_in_the_past_from_the_kerbcast_whose_features_go_up_to_command_orders(int newest, bool drawn)
     {
-        Assert.Null(KerbcastApiMinor8.DatedOrders);
-        Assert.False(KerbcastApiMinor8.DrawsNetworksInThePast(_ => true, KerbcastApiMinor8.DatedOrders));
+        var kc = WithNetworkOnACraft();
+        kc.SetSupported(feature => (int)feature <= newest);
+        using var governor = GovernorOfAFarNetwork(kc);
+
+        for (var i = 0; i < 10; i++) governor.Tick(10000 + i, i);
+
+        Assert.Equal(drawn, kc.Command.CommandClocks.ContainsKey(NetworkId));
+    }
+
+    [Fact]
+    public void A_deleted_network_is_given_no_aim_and_no_present_and_its_end_is_no_fault()
+    {
+        var kc = WithNetworkOnACraft();
+        kc.Command.AddFeed(new CommandFeed { FlightId = NetworkId, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99, Network = true, Saved = true });
+        var log = new List<string>();
+        var watched = true;
+        using var governor = GovernorOfAFarNetwork(kc, log, _ => watched);
+        void Fly(double from, double to)
+        {
+            for (var ut = from; ut <= to; ut += 1.0)
+            {
+                kc.Command.NowUt = ut;
+                governor.Tick(ut, ut);
+            }
+        }
+        Fly(10000, 10100);
+        kc.Command.DeleteNetwork(NetworkId);
+        watched = false;
+        log.Clear();
+
+        governor.SayViewerFollow(NetworkId);
+        Fly(10101, 10155);
+
+        Assert.Equal(NetworkId, kc.Command.Feeds().Single().FlightId);
+        Assert.NotNull(kc.Command.CommandClocks[NetworkId]);
+        Fly(10156, 10170);
+        Assert.Empty(kc.Command.Feeds());
+        Assert.Equal(0, kc.Command.RefusedAims);
+        Assert.Empty(log);
+        Assert.Equal(KerbcastAuthority.Owner, kc.Command.LockOwner);
     }
 
     [Fact]
@@ -198,7 +243,7 @@ public class KerbcastGovernorEdgeTests
         var kc = WithNetworkOnACraft();
         var kernel = KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true);
         using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft },
-            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, datedOrders: Dated);
+            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond);
 
         governor.Tick(10000, 0);
 

@@ -22,7 +22,7 @@ public class KerbcastNetworkTimeTests
     private const double FarDelay = 40.0;
 
     private readonly TruthfulKerbcast _kc = new TruthfulKerbcast();
-    private readonly KerbcastNetworkTime _time;
+    private KerbcastNetworkTime _time;
     private readonly Dictionary<string, double?> _delays = new() { [Near] = NearDelay, [Far] = FarDelay, [Station] = null };
     private readonly CommandFeed _feed = new CommandFeed { FlightId = Network, SiteKey = Near, SiteKind = SiteKind.Vessel, Network = true };
 
@@ -54,14 +54,38 @@ public class KerbcastNetworkTimeTests
     {
         for (var now = from; now <= to; now += _tick * _warp, _real += _tick)
         {
-            _feed.SiteKey = _onAir(ShownNow(now));
+            _kc.Command.NowUt = now;
+            _feed.SiteKey = OnAirFor(ShownNow(now));
             if (_feed.Network) _feed.SiteKind = _feed.SiteKey == Station ? SiteKind.Station : SiteKind.Vessel;
-            _kc.Command.AddFeed(_feed);
+            if (!_deleted.Contains(Network) || _kc.Command.Feeds().Any()) _kc.Command.AddFeed(_feed);
             _time.Tick(_kc, tenure, site => _delays.TryGetValue(site, out var d) ? d : null, now, _warp, _real);
             var shown = ShownNow(now);
-            _drawn.Add((now, shown, _onAir(shown), _delays[_onAir(shown)]));
+            var onAir = OnAirFor(shown);
+            _drawn.Add((now, shown, onAir, _delays[onAir]));
         }
     }
+
+    /* As Kerbcast chooses: the member a clock names, until the instant shown reaches the time named or that member can not see the craft, and the usual one otherwise. */
+    private string OnAirFor(double shown)
+    {
+        var clock = _kc.Command.CommandClocks.TryGetValue(Network, out var told) ? told : null;
+        if (clock?.Restart == true && !ReferenceEquals(clock, _siteFrom))
+        {
+            _siteFrom = clock;
+            _siteOver = false;
+        }
+        if (_kc.Command.SiteOf(clock) is not { } site || _siteOver || shown >= site.UntilUt || !_sees(site.Key, shown))
+        {
+            _siteOver = true;
+            return _onAir(shown);
+        }
+        return site.Key;
+    }
+
+    private ShownTime? _siteFrom;
+    private bool _siteOver;
+    private Func<string, double, bool> _sees = (_, _) => true;
+    private readonly HashSet<uint> _deleted = new();
 
     private double Lag => _drawn[^1].Now - _drawn[^1].Shown;
 
@@ -356,6 +380,151 @@ public class KerbcastNetworkTimeTests
             Assert.True(Math.Abs(before - Lag) < 1.0 || _time.BehindSeconds(Network) <= before + 1e-6);
         }
         Assert.InRange(_time.BehindSeconds(Network), FarDelay, FarDelay + 0.5);
+    }
+
+    /* A Kerbcast whose clocks can name the member to start from. */
+    private void TakesASite() => _time = new KerbcastNetworkTime(_ => _watched, null, (shown, site, untilUt) => _kc.Command.SetSite((ShownTime)shown, site, untilUt), _deleted.Contains);
+
+    [Fact]
+    public void A_cut_to_a_farther_member_shows_its_view_one_delay_old_at_once_where_a_clock_can_name_it()
+    {
+        TakesASite();
+        const double cut = 1100;
+        _onAir = ut => ut < cut ? Near : Far;
+
+        Run(1000, 1300);
+
+        Assert.Equal(2, _kc.Command.Restarts.Count);
+        var after = _drawn.SkipWhile(d => d.OnAir == Near).Skip(1).ToList();
+        Assert.All(after, d => Assert.Equal(Far, d.OnAir));
+        Assert.All(after, d => About(FarDelay, d.Now - d.Shown));
+        Assert.InRange(after[0].Now, cut + NearDelay, cut + NearDelay + 1);
+    }
+
+    [Fact]
+    public void The_farther_member_is_named_with_every_clock_and_only_until_the_picture_is_past_the_cut()
+    {
+        TakesASite();
+        const double cut = 1100;
+        _onAir = ut => ut < cut ? Near : Far;
+        Run(1000, 1105);
+
+        var asked = _kc.Command.SiteOf(_kc.Command.CommandClocks[Network]);
+        Assert.Equal(Far, asked?.Key);
+        Assert.InRange(asked!.Value.UntilUt, cut, cut + 1);
+        Run(1105.25, 1130);
+        Assert.Equal(asked, _kc.Command.SiteOf(_kc.Command.CommandClocks[Network]));
+        Assert.False(_kc.Command.CommandClocks[Network]!.Restart);
+
+        Run(1130.25, 1150);
+        Assert.Null(_kc.Command.SiteOf(_kc.Command.CommandClocks[Network]));
+    }
+
+    [Fact]
+    public void A_farther_member_that_could_not_see_the_craft_before_the_cut_repeats_no_more_than_a_moment_of_the_nearer()
+    {
+        TakesASite();
+        const double cut = 1100;
+        _onAir = ut => ut < cut ? Near : Far;
+        _sees = (site, ut) => site == Near || ut >= cut;
+
+        Run(1000, 1300);
+
+        var again = _drawn.Where(d => d.Now > cut + NearDelay + 1 && d.OnAir == Near).ToList();
+        Assert.InRange(again.Count, 0, 6);
+        Assert.InRange(_kc.Command.Restarts.Count, 1, 3);
+        Assert.All(_drawn.Where(d => d.Now > cut + FarDelay + 2), d => About(FarDelay, d.Now - d.Shown));
+    }
+
+    [Fact]
+    public void A_path_that_grows_by_more_than_a_step_repeats_nothing_where_a_clock_can_name_a_member()
+    {
+        TakesASite();
+        Run(1000, 1050);
+        _delays[Near] = 20.0;
+
+        Run(1050.25, 1100);
+
+        Assert.Single(_kc.Command.Restarts);
+        Assert.All(_drawn.Zip(_drawn.Skip(1)), p => Assert.True(p.Second.Shown >= p.First.Shown));
+    }
+
+    [Fact]
+    public void A_network_opened_soon_after_a_cut_starts_from_the_member_on_air_now()
+    {
+        TakesASite();
+        _watched = false;
+        _onAir = ut => ut < 1090 ? Near : Far;
+        Run(1000, 1100);
+        _watched = true;
+
+        Run(1100.25, 1160);
+
+        Assert.Single(_kc.Command.Restarts);
+        Assert.All(_drawn.Where(d => d.Now > 1100), d => Assert.Equal(Far, d.OnAir));
+        Assert.All(_drawn.Where(d => d.Now > 1100), d => About(FarDelay, d.Now - d.Shown));
+    }
+
+    [Fact]
+    public void A_camera_on_a_craft_that_is_no_network_is_named_no_member()
+    {
+        TakesASite();
+        _feed.Network = false;
+
+        Run(1000, 1010);
+
+        Assert.Null(_kc.Command.SiteOf(_kc.Command.CommandClocks[Network]));
+    }
+
+    [Theory]
+    [InlineData("watched")]
+    [InlineData("nobody watches")]
+    [InlineData("no record")]
+    [InlineData("delay not known")]
+    [InlineData("cut to home")]
+    [InlineData("cut to a nearer member")]
+    public void A_deleted_network_plays_on_to_its_deletion_and_its_clock_is_never_taken_away(string then)
+    {
+        TakesASite();
+        _feed.Saved = true;
+        _onAir = _ => Far;
+        Run(1000, 1100);
+        _kc.Command.DeleteNetwork(Network);
+        _deleted.Add(Network);
+        switch (then)
+        {
+            case "nobody watches": _watched = false; break;
+            case "no record": _kc.Command.CommandDrawable = _ => false; break;
+            case "delay not known": _delays[Far] = null; break;
+            case "cut to home": _onAir = ut => ut < 1070 ? Far : Station; _delays[Station] = 0.0; break;
+            case "cut to a nearer member": _onAir = ut => ut < 1070 ? Far : Near; break;
+        }
+
+        for (var now = 1100.25; now < 1100 + FarDelay; now += 0.25)
+        {
+            Run(now, now);
+            Assert.Single(_kc.Command.Feeds());
+            Assert.NotNull(_kc.Command.CommandClocks[Network]);
+            Assert.True(Lag >= FarDelay - 1e-6, $"at {now} showed {Lag} s ago");
+        }
+        Assert.Single(_kc.Command.Restarts);
+
+        _kc.Command.NowUt = 1100 + FarDelay + 2;
+        Assert.Empty(_kc.Command.Feeds());
+    }
+
+    [Fact]
+    public void A_deleted_network_at_the_present_is_told_nothing()
+    {
+        _delays[Near] = null;
+        TakesASite();
+        Run(1000, 1010);
+        _deleted.Add(Network);
+        _delays[Near] = NearDelay;
+
+        Run(1010.25, 1020);
+
+        Assert.Empty(_kc.Command.Restarts);
     }
 
     private double Lagged(double now) => now - ShownNow(now);

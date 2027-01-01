@@ -75,7 +75,7 @@ namespace Gonogo.KerbcastUplink
         private readonly Func<double> _warp;
         private readonly KerbcastShownTime _shown;
         private readonly KerbcastNetworkTime _networkTime;
-        private readonly ApiFeature? _datedOrders;
+        private readonly DeletedNetworks _deleted = new DeletedNetworks();
         private readonly Action<string>? _log;
         private readonly Dictionary<string, string> _failures = new Dictionary<string, string>();
 
@@ -99,7 +99,6 @@ namespace Gonogo.KerbcastUplink
         /// <param name="sceneSettled">Whether the scene's craft are in place; null means they always are.</param>
         /// <param name="craftExists">Whether the game still has a craft, by its persistentId; null means it has every one.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
-        /// <param name="datedOrders">The feature that keeps a command camera's orders by time; null takes <see cref="KerbcastApiMinor8.DatedOrders"/>.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
             Func<ApiFeature, bool> supports,
@@ -130,10 +129,8 @@ namespace Gonogo.KerbcastUplink
             Func<bool>? networksRead = null,
             Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null,
             Func<bool>? sceneSettled = null,
-            Func<uint, bool>? craftExists = null,
-            ApiFeature? datedOrders = null)
+            Func<uint, bool>? craftExists = null)
         {
-            _datedOrders = datedOrders ?? KerbcastApiMinor8.DatedOrders;
             _log = log;
             _onCameraSites = onCameraSites;
             _onRecordEnds = onRecordEnds;
@@ -158,8 +155,13 @@ namespace Gonogo.KerbcastUplink
                 onNetworks,
                 sceneSettled,
                 craftExists);
-            _networkTime = new KerbcastNetworkTime(onShow, log);
+            _networkTime = new KerbcastNetworkTime(onShow, log, KerbcastApiUnpackaged.Loaded.SetSite, _deleted.Has);
             _model.BehindSeconds = _networkTime.BehindSeconds;
+            _model.Deleted = _deleted.Has;
+            if (KerbcastApiUnpackaged.Loaded.ChosenCraft is { } chosenCraft)
+            {
+                _model.ChosenCraft = feed => DrawsNetworksInThePast ? chosenCraft(feed) : 0u;
+            }
             _model.GroundNodes = groundNodes;
             KerbcastApi.Identity += _model.OnIdentity;
         }
@@ -181,6 +183,7 @@ namespace Gonogo.KerbcastUplink
             {
                 _shown.Idle();
                 _networkTime.Forget();
+                _deleted.Forget();
                 _onFollowing?.Invoke(false);
                 // A centre that is not being governed is not known to know anything: say so, so no entry outlives its tick.
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
@@ -199,6 +202,13 @@ namespace Gonogo.KerbcastUplink
                 _onCameraSites?.Invoke(cameraSites, nowUt);
                 return;
             }
+            Attempt("reading which camera networks were deleted", () =>
+            {
+                if (DrawsNetworksInThePast)
+                {
+                    _deleted.Read(kerbcast, _authority.Tenure);
+                }
+            });
             /* Apart, because a camera told no time is black: what the command feeds
                know must not cost the part cameras their pictures, and neither may
                cost the caller its camera list. */
@@ -217,7 +227,7 @@ namespace Gonogo.KerbcastUplink
             });
             Attempt("telling the camera networks which instant to show", () =>
             {
-                if (!KerbcastApiMinor8.DrawsNetworksInThePast(_supports, _datedOrders))
+                if (!DrawsNetworksInThePast)
                 {
                     return;
                 }
@@ -256,6 +266,8 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
+        private bool DrawsNetworksInThePast => KerbcastApiMinor8.DrawsNetworksInThePast(_supports);
+
         /* Only with an edge to plan from: under WithholdUnordered a camera told no time is black. */
         private bool DrivesShownTime => _supports(ApiFeature.ShownTime) && _edges() != null;
 
@@ -277,6 +289,7 @@ namespace Gonogo.KerbcastUplink
         {
             _loadCount++;
             _networkTime.Forget();
+            _deleted.Forget();
             _shown.OnGameLoaded(_savedLongestDelay, Array.Empty<double>(), _savedCameraDelays);
         }
 
