@@ -86,3 +86,16 @@ export function useCameraPartDestroyed(flightId: number | null): boolean {
 
   return reported || shown;
 }
+
+/**
+ * Whether the camera network that ran as camera `flightId` has been deleted.
+ * Kerbcast says so with no delay, so use it only to explain a picture that has
+ * already ended. Used by {@link CameraFeed}.
+ */
+export function useNetworkDeleted(flightId: number | null): boolean {
+  const ds = getUplinkHandle<KerbcastDataSource>("kerbcast");
+  return useSyncExternalStore(
+    ds ? ds.deletedNetworks.subscribe : NEVER,
+    () => (ds && flightId !== null ? ds.deletedNetworks.has(flightId) : false),
+  );
+}

@@ -56,6 +56,8 @@ export interface FeedFacts {
   cameraLost: boolean;
   /** Kerbcast reported the camera's part destroyed, and the signal delay has shown it; the part is gone rather than out of reach. */
   cameraDestroyed: boolean;
+  /** The camera is a network that has been deleted. */
+  networkDeleted: boolean;
   /** Kerbcast has reported the camera's end and the signal delay has not shown it yet. */
   endHeld: boolean;
   /** Whether video packets are arriving for the camera; `null` when the browser does not say. */
@@ -139,6 +141,8 @@ export function drawsStatic(fault: FeedFault | null): boolean {
 
 const NO_SIGNAL: FeedFault = { side: "signal", label: "NO SIGNAL", tone: "nogo" };
 
+const NO_CAMERA: FeedFault = { side: "camera", label: "NO CAMERA", tone: "info" };
+
 const LOST: FeedFault = { side: "camera", label: "LOST", tone: "nogo" };
 
 /** Whether the fault's label is shown; a camera rebuilt moments ago shows its static with no words. */
@@ -168,6 +172,8 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
      list, the game left flight) only says the camera is out of reach, so it
      reads NO SIGNAL. */
   const ended = facts.cameraLost || facts.undrawn === "part-ended";
+  /* A deleted network is not out of reach: there is no camera there. */
+  if (ended && facts.networkDeleted) return NO_CAMERA;
   if (ended && facts.cameraDestroyed) return LOST;
   if (ended) return NO_SIGNAL;
   if (facts.linkLost) {
@@ -248,7 +254,7 @@ export function feedFault(facts: FeedFacts): FeedFault | null {
   }
   if (facts.picture === "none") {
     if (!facts.cameraListed) {
-      return { side: "camera", label: "NO CAMERA", tone: "info" };
+      return NO_CAMERA;
     }
     /* A camera just selected has no video attached yet. Its picture is on the
        way, so it names nothing, as a camera the feed has moved to does. */

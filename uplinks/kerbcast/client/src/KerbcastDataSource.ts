@@ -31,6 +31,7 @@ import {
   subscribeSetting,
 } from "@ksp-gonogo/sitrep-sdk";
 import { CameraEndGate, type ControlMessage } from "./cameraEndGate.js";
+import { DeletedNetworks } from "./deletedNetworks.js";
 import {
   dropPendingHistory,
   forgetHistoryFrames,
@@ -559,6 +560,9 @@ export class KerbcastDataSource {
    * delay has brought the screen to it. It holds nothing until turned on.
    */
   readonly cameraEnds = new CameraEndGate();
+
+  /** The camera networks deleted while this screen was watching. */
+  readonly deletedNetworks = new DeletedNetworks();
 
   constructor(config?: KerbcastConfig, transport?: KerbcastTransport) {
     this.cfg = config ?? loadConfig();
@@ -1251,6 +1255,9 @@ export class KerbcastDataSource {
           this.scheduleReconnect();
         }
       }),
+      client.on("networks", (definitions) => {
+        this.deletedNetworks.note(definitions, client.networksEditable, client.networksOmitted);
+      }),
       client.on("cameras-change", () => {
         KERBCAST_CAMERAS_BUDGET.record();
         this.releaseDepartedCameras();
@@ -1575,6 +1582,7 @@ export class KerbcastDataSource {
       /* A new connection may be to a new game, whose stamps say all of this again, on RTP timestamps of its own. */
       this.drawnRuns.clear();
       this.siteRuns.clear();
+      this.deletedNetworks.forgetListed();
       this.carriedByMid.clear();
       this.forgetStampedRun();
       return;

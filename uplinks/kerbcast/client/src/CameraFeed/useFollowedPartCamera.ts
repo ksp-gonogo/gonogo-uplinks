@@ -18,24 +18,27 @@ export const FOLLOW_SETTLE_MS = 1500;
  * same replacement, for {@link FOLLOW_SETTLE_MS}: a camera list that empties or
  * shows the camera as destroyed for a moment while a scene changes must not
  * change the tile. `mayFollow` says whether a camera can be a replacement at
- * all. Used by {@link CameraFeed}.
+ * all. With `heldDeleted`, the held camera is a network that has been deleted,
+ * and the tile moves to a network made again under its name. Used by
+ * {@link CameraFeed}.
  */
 export function useFollowedPartCamera(
   cameras: readonly CameraState[],
   requested: number | null,
   onFollow: (flightId: number) => void,
   mayFollow?: (flightId: number) => boolean,
+  heldDeleted = false,
 ): void {
   const held = useRef<CameraState | undefined>(undefined);
-  const latest = useRef({ cameras, requested, onFollow, mayFollow });
-  latest.current = { cameras, requested, onFollow, mayFollow };
+  const latest = useRef({ cameras, requested, onFollow, mayFollow, heldDeleted });
+  latest.current = { cameras, requested, onFollow, mayFollow, heldDeleted };
 
   const next = (() => {
     if (requested === null) return null;
     const current = cameras.find((c) => c.flightId === requested);
     if (current) held.current = current;
     else if (held.current?.flightId !== requested) held.current = undefined;
-    return followedPartCameraId(cameras, held.current, mayFollow);
+    return followedPartCameraId(cameras, held.current, mayFollow, heldDeleted);
   })();
   if (requested === null) held.current = undefined;
 
@@ -46,7 +49,7 @@ export function useFollowedPartCamera(
       const again =
         now.requested === null
           ? null
-          : followedPartCameraId(now.cameras, held.current, now.mayFollow);
+          : followedPartCameraId(now.cameras, held.current, now.mayFollow, now.heldDeleted);
       if (again !== next) return;
       logger.tag("kerbcast:subscriptions").info("tile follows its camera", {
         from: now.requested,

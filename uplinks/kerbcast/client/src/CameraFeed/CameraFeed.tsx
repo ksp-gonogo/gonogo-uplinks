@@ -61,7 +61,7 @@ import {
   CameraSetpointSurface,
   type CameraSetpointSurfaceHandle,
 } from "../CameraSetpoint/CameraSetpointSurface.js";
-import { useCameraEndHeld, useCameraPartDestroyed, useCameraRemoval } from "../hooks/useCameraEndHeld.js";
+import { useCameraEndHeld, useCameraPartDestroyed, useCameraRemoval, useNetworkDeleted } from "../hooks/useCameraEndHeld.js";
 import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useReacquiring } from "../hooks/useReacquiring.js";
 import { useSidecarNote } from "../hooks/useSidecarNote.js";
@@ -808,6 +808,7 @@ function CameraFeedBody({
       ? isCameraDestroyed(activeCamera)
       : listedOnce.current === effectiveFlightId);
   const cameraDestroyed = useCameraPartDestroyed(effectiveFlightId);
+  const networkDeleted = useNetworkDeleted(effectiveFlightId);
   const history = useHistoryFrame(effectiveFlightId);
   const framesStopped = useFramesStopped(overlayWrapEl);
   /*
@@ -899,6 +900,7 @@ function CameraFeedBody({
   }, [covered, ended, effectiveFlightId, showsStream]);
 
   const showDebugForFollow = config?.showDebugInfo ?? false;
+  const pinnedDeleted = useNetworkDeleted(requested);
   useFollowedPartCamera(
     cameras,
     requested,
@@ -908,6 +910,7 @@ function CameraFeedBody({
       [onConfigChange, showDebugForFollow],
     ),
     mayFollow,
+    pinnedDeleted,
   );
 
   useTrackUnheard(gone ? null : effectiveFlightId, site);
@@ -1149,6 +1152,7 @@ function CameraFeedBody({
     awaitingFirstPicture: awaitingPicture,
     cameraLost: cameraLost || (cameraAway.away && !cameraAway.recent),
     cameraDestroyed,
+    networkDeleted,
     endHeld,
     gamePaused,
     delaySeconds: aimOneWay?.magnitude ?? 0,

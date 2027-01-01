@@ -21,6 +21,7 @@ const playing: FeedFacts = {
   awaitingFirstPicture: false,
   cameraLost: false,
   cameraDestroyed: false,
+  networkDeleted: false,
   endHeld: false,
   videoArriving: true,
   videoAbsentSeconds: null,
@@ -338,5 +339,16 @@ describe("a picture drawn from the record", () => {
 
   it("puts the in-game link before the record", () => {
     expect(label({ linkLost: true, undrawn: "no-record" })).toBe("SIGNAL: NO LINK");
+  });
+});
+
+describe("a deleted camera network", () => {
+  it("reads NO CAMERA once its end has been shown", () => {
+    const fault = feedFault({ ...playing, cameraLost: true, networkDeleted: true, linkLost: true });
+    expect(fault).toEqual({ side: "camera", label: "NO CAMERA", tone: "info" });
+  });
+
+  it("changes nothing while its picture is still on the way", () => {
+    expect(feedFault({ ...playing, networkDeleted: true })).toEqual(feedFault(playing));
   });
 });

@@ -3,7 +3,7 @@ import {
   type CameraState,
   type KerbcastClient,
 } from "@ksp-gonogo/kerbcast";
-import { isCameraDestroyed } from "@ksp-gonogo/kerbcast-react";
+import { isCameraDestroyed, isNetworkCamera } from "@ksp-gonogo/kerbcast-react";
 
 const NO_FLOWN_CAMERAS: ReadonlySet<number> = new Set();
 
@@ -136,7 +136,9 @@ export function followedPartCameraId(
   cameras: readonly CameraState[],
   held: CameraState | undefined,
   mayFollow: (flightId: number) => boolean = () => true,
+  heldDeleted = false,
 ): number | null {
+  if (heldDeleted && held && isNetworkCamera(held)) return remadeNetworkId(cameras, held);
   if (!held || held.kind === CameraKind.Command || held.kind === CameraKind.Kerbal) {
     return null;
   }
@@ -154,4 +156,20 @@ export function followedPartCameraId(
     )
     .sort((a, b) => a.flightId - b.flightId);
   return sameCraft[0]?.flightId ?? null;
+}
+
+/* A network made again under a deleted one's name runs as a new camera; the lowest id wins. */
+function remadeNetworkId(cameras: readonly CameraState[], held: CameraState): number | null {
+  const current = cameras.find((c) => c.flightId === held.flightId);
+  if (current && !isCameraDestroyed(current)) return null;
+  const remade = cameras
+    .filter(
+      (c) =>
+        c.flightId !== held.flightId &&
+        !isCameraDestroyed(c) &&
+        isNetworkCamera(c) &&
+        c.vesselName === held.vesselName,
+    )
+    .sort((a, b) => a.flightId - b.flightId);
+  return remade[0]?.flightId ?? null;
 }
