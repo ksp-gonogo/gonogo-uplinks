@@ -746,7 +746,12 @@ function CameraFeedBody({
 
     if (degradeTimerRef.current !== null) clearTimeout(degradeTimerRef.current);
     degradeTimerRef.current = setTimeout(() => {
-      void client.camera(effectiveFlightId as number).setDegrade(level);
+      client
+        .camera(effectiveFlightId as number)
+        .setDegrade(level)
+        .catch(() => {
+          // Kerbcast went away before it could be told, as when the game restarts.
+        });
     }, 500);
 
     return () => {

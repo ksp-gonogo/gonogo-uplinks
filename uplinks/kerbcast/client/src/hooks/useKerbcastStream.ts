@@ -31,6 +31,7 @@ import {
 } from "../frameDelayStats.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { isNetworkRename } from "../networkRename.js";
+import { createPipelineErrorReporter } from "../pipelineErrors.js";
 import { createHeldFor } from "./heldFor.js";
 
 /**
@@ -700,11 +701,6 @@ function buildDelayedPipeline(
 ):
   | BuiltDelayedStream<DelayedPlayoutResult>
   | Promise<BuiltDelayedStream<DelayedPlayoutResult>> {
-  const onPipelineError = (err: unknown) => {
-    logger.tag("kerbcast:frame-delay").warn("frame pipeline error", {
-      error: err instanceof Error ? err.message : String(err),
-    });
-  };
   // Stamp against the last UT the capture clock actually produced, never a
   // fabricated one. `NEUTRAL_CAPTURE_SAMPLE` already carries that absence for
   // the worker and encoded backends; this is the same absence for the
@@ -740,7 +736,7 @@ function buildDelayedPipeline(
       },
       frameStamps,
       maxBufferedBytes: ENCODED_HOLD_MAX_BYTES,
-      onError: onPipelineError,
+      onError: createPipelineErrorReporter(),
       onStats: frameDelayStatsLogger(heldSeconds, clockFacts),
     });
     if (!handle) return null;
@@ -808,6 +804,7 @@ function buildDelayedPipeline(
   // couldn't attach.
   if (isFrameDelaySupported()) {
     let onErrorReason: string | null = null;
+    const reportError = createPipelineErrorReporter();
     const pipeline = createFrameDelayStream(raw, {
       view,
       captureUt,
@@ -816,7 +813,7 @@ function buildDelayedPipeline(
       onStats: frameDelayStatsLogger(heldSeconds, clockFacts),
       onError: (err) => {
         onErrorReason = String(err);
-        onPipelineError(err);
+        reportError(err);
       },
     });
     if (pipeline) {
@@ -855,6 +852,7 @@ function buildDelayedPipeline(
   // settles async ONLY for this path (every path above settled synchronously).
   return (async (): Promise<BuiltDelayedStream<DelayedPlayoutResult>> => {
     let workerErrorReason: string | null = null;
+    const reportError = createPipelineErrorReporter();
     const workerPipeline = await createWorkerFrameDelayStream(raw, {
       // Narrowed by the runtime `typeof snapshot === "function"` check just
       // above: `DelayClockLike` is deliberately narrower than
@@ -867,7 +865,7 @@ function buildDelayedPipeline(
       onStats: frameDelayStatsLogger(heldSeconds, clockFacts),
       onError: (err) => {
         workerErrorReason = String(err);
-        onPipelineError(err);
+        reportError(err);
       },
     });
     if (workerPipeline) {

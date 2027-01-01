@@ -62,7 +62,7 @@ import {
   WidgetHost,
 } from "@ksp-gonogo/ui-kit/testing";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { KERBCAST_RELEASE_GRACE_MS } from "@ksp-gonogo/kerbcast-react";
 import { KerbcastDataSource } from "../KerbcastDataSource.js";
 import {
@@ -3662,6 +3662,42 @@ describe("CameraFeed: CommNet degrade", () => {
     expect(degradeMsg?.content.flightId).toBe(42);
     // 1 - 1.0 = 0
     expect(degradeMsg?.content.level).toBe(0);
+  });
+
+  it("leaves nothing unhandled when the game restarts before the degrade is sent", async () => {
+    const { ds } = await buildConnectedSource();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    onTestFinished(() => {
+      process.off("unhandledRejection", unhandled);
+    });
+    const handle = ds.getClient().camera(42);
+    /* A plain function: a mock handles the rejection of what it returns, which would hide this one. */
+    let sent = 0;
+    handle.setDegrade = () => {
+      sent += 1;
+      return Promise.reject(
+        new Error("[kerbcast] client disconnected before the control channel opened"),
+      );
+    };
+
+    const stream = setupStreamFixture();
+    renderFeedWithComms({ flightId: 42 }, stream);
+    await act(async () => {
+      emitComms(stream, { signalStrength: 1.0, connected: true });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(501);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+    });
+
+    expect(sent).toBeGreaterThan(0);
+    expect(unhandled).not.toHaveBeenCalled();
   });
 
   it("weak signal maps to a proportional degrade level (1 - signalStrength)", async () => {

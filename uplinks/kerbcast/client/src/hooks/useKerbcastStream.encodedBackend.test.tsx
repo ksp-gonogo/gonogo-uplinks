@@ -31,7 +31,7 @@ import {
   DEFAULT_PACING_MAX_LEAD_SECONDS,
   type EncodedFrameDelayHandle,
 } from "@ksp-gonogo/sitrep-sdk/media";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type DelayedPlayoutResult,
   ENCODED_HOLD_MAX_BYTES,
@@ -112,6 +112,15 @@ class FakeWorker {
     for (const worker of FakeWorker.instances) {
       worker.onmessage?.({
         data: { type: "pipelineLeadLimit", pipelineId, seconds },
+      } as MessageEvent);
+    }
+  }
+
+  /** Reports an error of a running pipeline, as the worker does: as text. */
+  static reportError(pipelineId: string, reason: string) {
+    for (const worker of FakeWorker.instances) {
+      worker.onmessage?.({
+        data: { type: "pipelineNonFatalError", pipelineId, reason },
       } as MessageEvent);
     }
   }
@@ -248,6 +257,62 @@ describe("useDelayedPlayout with an encoded target behind the shown stream", () 
       options: { statsIntervalMs?: number };
     }>;
     expect(only?.options.statsIntervalMs).toBeGreaterThan(0);
+  });
+
+  describe("when the receiver's frames end while the delay still holds some", () => {
+    const ENDED =
+      "Error: the frame source ended after 205 frames while the delay was still running";
+    const WRITE_TO_CLOSED =
+      "InvalidStateError: Failed to execute 'write' on 'WritableStreamDefaultWriter': Invalid state.";
+
+    async function runningPipeline() {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      onTestFinished(() => warn.mockRestore());
+      const Transform = stubTransforms();
+      let latest: DelayedPlayoutResult | "unset" = "unset";
+      render(
+        <TargetedStreamProbe
+          shown={fakeStream()}
+          target={targetOn(fakeReceiver())}
+          clock={manualClock()}
+          onResult={(r) => {
+            latest = r;
+          }}
+        />,
+      );
+      await waitFor(() => {
+        expect(latest).toMatchObject({ kind: "delayed" });
+      });
+      const { pipelineId } = Transform.instances[0]?.options as { pipelineId: string };
+      return {
+        report: (reason: string) => FakeWorker.reportError(pipelineId, reason),
+        warnings: () =>
+          warn.mock.calls
+            .map((call) => JSON.stringify(call))
+            .filter((text) => text.includes("frame pipeline error")),
+      };
+    }
+
+    it("warns of the end once, and not of each held frame that no longer has anywhere to go", async () => {
+      const { report, warnings } = await runningPipeline();
+      report(ENDED);
+      for (let i = 0; i < 10; i += 1) report(WRITE_TO_CLOSED);
+      expect(warnings()).toHaveLength(1);
+      expect(warnings()[0]).toContain("the frame source ended");
+    });
+
+    it("still warns of a frame it could not write while the frames keep coming", async () => {
+      const { report, warnings } = await runningPipeline();
+      report(WRITE_TO_CLOSED);
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it("still warns of any other error after the end", async () => {
+      const { report, warnings } = await runningPipeline();
+      report(ENDED);
+      report("TypeError: frame has no timestamp");
+      expect(warnings()).toHaveLength(2);
+    });
   });
 
   it("falls through to the next backend, never throwing, when the transform cannot be built", async () => {
