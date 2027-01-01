@@ -1367,6 +1367,7 @@ function CameraFeedBody({
                         waitingForTarget ? { ...bracketOverlay, readout: () => "" } : bracketOverlay
                       }
                       useStream={useDelayedKerbcastStream}
+                      waitingForTargetLabel={WAITING_BADGE_WORDS}
                       displayUt={pictureUt}
                       showStatic={inGameFault && !reduceMotion}
                       frameless
@@ -1625,6 +1626,9 @@ const FEED_FRAME_STYLE: CSSProperties = {
   minHeight: 0,
 };
 
+/* The feed's badge words, marked so that `FeedWrap` can find the badge. The prop is typed as a string and rendered as a child. */
+const WAITING_BADGE_WORDS = (<span data-waiting-for-target="">Waiting for target</span>) as unknown as string;
+
 // Positioned wrapper that lets the augment slots layer over the SDK feed. The
 // feed's own root (`Stage`) fills this box, so absolutely-positioned children
 // cover the video exactly.
@@ -1638,6 +1642,21 @@ const FeedWrap = styled.div`
   /* Kerbcast's own badge for a stopped picture, held back until there has been a picture, until the stop has lasted as long as the header's badge waits for, and while the game is paused. */
   &[data-no-stale-badge] [aria-label="Feed stale"] {
     display: none;
+  }
+
+  /* Kerbcast's own "Waiting for target" badge cuts its words, to nothing on a small tile; here it wraps between the zoom column at bottom left and the pan pad at bottom right. */
+  [role="status"]:has(> [data-waiting-for-target]) {
+    left: 44px;
+    right: 64px;
+    width: fit-content;
+    max-width: calc(100% - 108px);
+    /* Never narrower than its longest word, even where the gap is. */
+    min-width: min-content;
+    margin: 0 auto;
+    transform: none;
+    text-align: center;
+    text-wrap: balance;
+    white-space: normal;
   }
 `;
 

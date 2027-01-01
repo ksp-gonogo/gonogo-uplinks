@@ -51,6 +51,7 @@ function camera(flightId: number, name = "Relay eye"): MockCameraInit {
     cameraName: name,
     vesselName: name,
     commandCentre: { stationId: "ground:vessel:1", targets: [], network: { state: "ok", vantages: [] } },
+    commandTrack: { ut: 0, hasFix: false, occluded: false, sunlit: false, frameHeightPx: 720, framingFits: true, events: [] },
   } as unknown as MockCameraInit;
 }
 
@@ -113,6 +114,8 @@ async function rig({ station = false, delay = DELAY }: Options = {}) {
   let ut = START;
   let rtp = 0;
   let subject = OLD;
+  /* The plugin's own flag on a frame: this camera has had no position for its craft since it started. */
+  let unplaced = false;
   /* What the mod says of the network: the craft awaited, or `undefined` for a mod that sends no such field. */
   let awaited: number | null | undefined = null;
   const reading = () => ({
@@ -152,7 +155,16 @@ async function rig({ station = false, delay = DELAY }: Options = {}) {
           rtpTimestamp: rtp,
           captureUt: ut,
           captureEpoch: 1,
-          command: { subjectPersistentId: subject, siteKey: "vessel:1" },
+          command: {
+            subjectPersistentId: subject,
+            siteKey: "vessel:1",
+            hasFix: false,
+            frameHeightPx: 720,
+            framingFits: true,
+            occluded: false,
+            sunlit: false,
+            waitingForTarget: unplaced,
+          },
         } as never);
         stream.store.beginFrame();
         await vi.advanceTimersByTimeAsync(1000);
@@ -186,6 +198,10 @@ async function rig({ station = false, delay = DELAY }: Options = {}) {
   await play(3);
   return {
     play,
+    container: view.container as HTMLElement,
+    unplace: () => {
+      unplaced = true;
+    },
     /** The order reaches the network, which cannot act on it yet. */
     order(craft: number | null | undefined) {
       awaited = craft;
@@ -215,7 +231,36 @@ describe.each([
   });
 });
 
+describe("the feed's own waiting badge", () => {
+  /* Nothing is laid out here, so what is checked is the styles that decide whether the words are cut. */
+  it("is shown whole however narrow the picture", async () => {
+    const r = await rig({ delay: 0 });
+    r.unplace();
+    await r.play(3);
+
+    const words = r.container.querySelector("[data-waiting-for-target]");
+    expect(words?.textContent).toBe("Waiting for target");
+    const badge = words?.closest('[role="status"]');
+    const style = badge && getComputedStyle(badge);
+    expect(style?.whiteSpace).toBe("normal");
+    expect(style?.maxWidth).toBe("calc(100% - 108px)");
+  });
+});
+
 describe("a network's waiting line", () => {
+  /* Nothing is laid out here, so what is checked is the styles that keep it whole and clear of the controls. */
+  it("wraps between the controls rather than being cut short", async () => {
+    const r = await rig({ delay: 0 });
+    r.order(NEW);
+    await r.play(3);
+
+    const line = [...r.container.querySelectorAll<HTMLElement>('[role="status"]')].find((el) =>
+      /waiting for target/i.test(el.textContent ?? ""),
+    );
+    expect(line?.style.whiteSpace).not.toBe("nowrap");
+    expect(line?.style.maxWidth).toBe("calc(100% - 108px)");
+  });
+
   it("shows at once with no signal delay", async () => {
     const r = await rig({ delay: 0 });
     r.order(NEW);
