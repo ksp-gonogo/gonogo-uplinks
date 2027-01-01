@@ -104,6 +104,26 @@ export function releaseBySite(
 }
 
 /**
+ * {@link releaseBySite} for a picture that comes by way of home: each frame is
+ * held for the way from its site to home and the `fromHome` seconds on to the
+ * command centre the screen views from. Used by the camera feed widget to
+ * release the picture, and by the camera end keeper to know when it has played.
+ */
+export function releaseViaHome(
+  runs: readonly SiteRun[],
+  nowUt: number,
+  fromHome: number,
+  roster: TopicPayload<"commandCentre.roster"> | undefined,
+  separation: TopicPayload<"commandCentre.separation"> | undefined,
+  sites: readonly KerbcastCameraSite[] | undefined,
+): FrameRelease | undefined {
+  return releaseBySite(runs, nowUt, (siteKey) => {
+    const toHome = delayToHome(siteKey, roster, separation, sites);
+    return toHome === null ? null : toHome + fromHome;
+  });
+}
+
+/**
  * The index of the run whose frames are on screen at `nowUt`, by the rule of
  * {@link releaseBySite}: a run gives way once all its frames have been shown
  * and the first of the next has arrived.

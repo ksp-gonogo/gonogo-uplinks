@@ -1,6 +1,7 @@
 import type { DelayClockLike } from "@ksp-gonogo/sitrep-sdk";
 import { DEFAULT_PACING_MAX_LEAD_SECONDS } from "@ksp-gonogo/sitrep-sdk/media";
 import type { CameraSite } from "./CameraFeed/cameraSite.js";
+import type { FrameRelease } from "./CameraFeed/networkRelease.js";
 import { UNHEARD_AFTER_MS } from "./CameraFeed/unheardCameras.js";
 
 /**
@@ -27,8 +28,10 @@ export interface DatedEnd {
  * Whether the delayed view of the place a camera stands has reached the game
  * time `ut`, so that something which happened there at `ut` may be shown.
  *
- * A camera on the craft being flown and a command camera are judged by the
- * shared view clock's delayed edge. A camera on another craft, and a kerbal's
+ * A camera on the craft being flown is judged by the shared view clock's delayed
+ * edge. A command camera is judged by the delay its own frames are released at,
+ * which `groundRelease` gives for the game's present, and by the shared edge
+ * while that is not known. A camera on another craft, and a kerbal's
  * face camera aboard one no longer flown, are judged by the game's present less
  * that craft's own signal delay. `undefined` when nothing says: the craft the
  * camera is on is not known yet, or nothing has ever been heard from it.
@@ -37,9 +40,18 @@ export function delayedViewReached(
   ut: number,
   site: CameraSite,
   shared: RevealClock,
+  groundRelease?: (nowUt: number) => FrameRelease | undefined,
 ): boolean | undefined {
   if (site.kind === "none" || site.kind === "pending") return undefined;
-  if (site.kind === "ground") return shared.confirmedEdgeUt() >= ut;
+  if (site.kind === "ground") {
+    const now = shared.utNowEstimate?.();
+    const release =
+      now !== undefined && Number.isFinite(now) ? groundRelease?.(now) : undefined;
+    if (now === undefined || release?.delaySeconds == null) {
+      return shared.confirmedEdgeUt() >= ut;
+    }
+    return Math.min(now - release.delaySeconds, release.notAfterUt ?? Infinity) >= ut;
+  }
   const delaySeconds =
     site.kind === "elsewhere" ? site.delaySeconds : site.leftDelaySeconds;
   if (site.kind === "active" && delaySeconds === undefined) {
@@ -65,11 +77,13 @@ export function cameraEndDue(
   end: DatedEnd,
   site: CameraSite,
   shared: RevealClock,
+  groundRelease?: (nowUt: number) => FrameRelease | undefined,
 ): boolean {
   const reached = delayedViewReached(
     end.ut + END_REVEAL_MARGIN_SECONDS,
     site,
     shared,
+    groundRelease,
   );
   if (reached !== undefined) return reached;
   return (

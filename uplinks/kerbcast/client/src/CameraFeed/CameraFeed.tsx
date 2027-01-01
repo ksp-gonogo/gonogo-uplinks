@@ -82,7 +82,7 @@ import {
 import { FeedNetworks } from "../CameraNetworks/FeedNetworks.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import { useCameraSites, useNowForLosses } from "./useCameraSites.js";
-import { comesFromHome, delayToHome, releaseBySite } from "./networkRelease.js";
+import { comesFromHome, releaseViaHome } from "./networkRelease.js";
 import {
   NO_DECODER_LABEL,
   NO_RECORD_LABEL_AFTER_SECONDS,
@@ -558,10 +558,14 @@ function CameraFeedBody({
     isGroundCamera,
     ds && activeCamera && signalDelay && viaHome && fromHome != null
       ? (nowUt) =>
-          releaseBySite(ds.frameSites(activeCamera.flightId), nowUt, (siteKey) => {
-            const toHome = delayToHome(siteKey, roster, separation, cameraSites);
-            return toHome === null ? null : toHome + fromHome;
-          })
+          releaseViaHome(
+            ds.frameSites(activeCamera.flightId),
+            nowUt,
+            fromHome,
+            roster,
+            separation,
+            cameraSites,
+          )
       : undefined,
   );
   const pictureUt = useReleasedUt(groundClock, activeCamera?.flightId);

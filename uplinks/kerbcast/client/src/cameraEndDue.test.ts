@@ -52,6 +52,21 @@ describe("cameraEndDue", () => {
     ).toBe(true);
   });
 
+  it("holds the end of a ground camera by the delay its own picture is released at, not the flown craft's", () => {
+    const ground: CameraSite = { kind: "ground" };
+    const due = (present: number, release: { delaySeconds: number | null; notAfterUt?: number } | undefined) =>
+      cameraEndDue(end, ground, clock(present, 3), () => release);
+    const late = 1000 + 40 + END_REVEAL_MARGIN_SECONDS;
+
+    expect(due(late - 1, { delaySeconds: 40 })).toBe(false);
+    expect(due(late, { delaySeconds: 40 })).toBe(true);
+    /* The frames of the site before the last cut are still playing. */
+    expect(due(late, { delaySeconds: 40, notAfterUt: 990 })).toBe(false);
+    /* With no delay known, or none needed, the shared view says. */
+    expect(due(late, { delaySeconds: null })).toBe(true);
+    expect(due(1000 + 3 + END_REVEAL_MARGIN_SECONDS, undefined)).toBe(true);
+  });
+
   it("holds an end while the camera's craft is not known or was never heard from", () => {
     const late = clock(1e9, 0);
     expect(cameraEndDue(end, { kind: "pending" }, late)).toBe(false);

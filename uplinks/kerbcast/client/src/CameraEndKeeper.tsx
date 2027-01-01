@@ -7,6 +7,7 @@ import {
   type RevealClock,
 } from "./cameraEndDue.js";
 import { useCameraSite } from "./CameraFeed/cameraSite.js";
+import { useGroundRelease } from "./CameraFeed/useGroundRelease.js";
 import type { CameraEndGate, HeldEnd } from "./cameraEndGate.js";
 
 /** How often a held end is checked against the delayed view, in milliseconds. */
@@ -94,8 +95,9 @@ function HeldCameraEnd({
 }: Readonly<{ gate: CameraEndGate; end: HeldEnd; view: RevealClock }>) {
   const { flightId } = end;
   const site = useCameraSite(flightId);
-  const latest = useRef({ end, site });
-  latest.current = { end, site };
+  const groundRelease = useGroundRelease(flightId);
+  const latest = useRef({ end, site, groundRelease });
+  latest.current = { end, site, groundRelease };
 
   useEffect(() => {
     /* Kerbcast's clock sample can be a second old and telemetry can run behind
@@ -118,6 +120,7 @@ function HeldCameraEnd({
         },
         now.site,
         view,
+        now.groundRelease,
       );
       if (due) gate.reveal(flightId);
     };

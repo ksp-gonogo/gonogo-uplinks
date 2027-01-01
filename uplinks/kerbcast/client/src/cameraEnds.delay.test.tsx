@@ -18,6 +18,7 @@ import {
   getUplinkHandle, registerUplinkHandle,
   SettingsProvider,
   SettingsService,
+  value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
@@ -200,6 +201,44 @@ describe("a camera's end under signal delay", () => {
     await r.advance(1 + END_REVEAL_MARGIN_SECONDS);
     expect(camera42(r)?.lifecycle).toBe(CameraLifecycle.Destroyed);
     expect(r.ds.cameraEnds.held()).toEqual([]);
+  });
+
+  it("keeps a deleted network playing for its own delay, which is longer than the flown craft's", async () => {
+    const CRAFT_DELAY = 3;
+    const NETWORK_DELAY = 39;
+    const r = await mounted(CRAFT_DELAY);
+    const at = () => ({ validAt: START, deliveredAt: START });
+    for (const topic of ["commandCentre.roster", "commandCentre.separation", "kerbcast.cameraSites"]) {
+      r.stream.subscribe(topic);
+    }
+    await act(async () => {
+      r.sidecar.setCameras([CAMERA, OTHER, {
+        flightId: 0xffff0001,
+        kind: CameraKind.Command,
+        cameraName: "Relay",
+        vesselName: "Relay eye",
+        commandCentre: { stationId: "ground:vessel:1", targets: [], network: { state: "ok", vantages: [] } },
+      } as unknown as MockCameraInit]);
+      r.stream.emit("commandCentre.roster", [{ id: "stub", isHome: true }], at());
+      r.stream.emit("commandCentre.separation", { pairs: [] }, at());
+      r.stream.emit(
+        "kerbcast.cameraSites",
+        [{ siteKey: "vessel:1", centre: "vessel:a", delaySeconds: value("s", NETWORK_DELAY) }],
+        at(),
+      );
+    });
+    await r.advance(1);
+    const listed = () => r.cameras().some((c) => c.flightId === 0xffff0001);
+    expect(listed()).toBe(true);
+
+    await act(async () => r.sidecar.removeCamera(0xffff0001));
+    await r.advance(0);
+    await r.advance(CRAFT_DELAY + END_REVEAL_MARGIN_SECONDS + 1);
+    expect(listed()).toBe(true);
+    await r.advance(NETWORK_DELAY - CRAFT_DELAY - 2);
+    expect(listed()).toBe(true);
+    await r.advance(2);
+    expect(listed()).toBe(false);
   });
 
   it("keeps a camera that left Kerbcast's list listed until the delay has passed", async () => {
