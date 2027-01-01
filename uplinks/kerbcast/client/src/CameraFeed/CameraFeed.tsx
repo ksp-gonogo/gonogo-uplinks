@@ -31,7 +31,6 @@ import {
   value,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
-  Badge,
   FramedDisplay,
   Panel,
   type PanelBadge,
@@ -137,6 +136,7 @@ import {
   useLastedWords,
   useWaitedLong,
 } from "./historyFrame.js";
+import { FaultLabel } from "./FaultLabel.js";
 import { LostSignalStatic } from "./LostSignalStatic.js";
 import { useFeedBindProbe } from "./useFeedBindProbe.js";
 import { useFeedRateMeter } from "./useFeedRateMeter.js";
@@ -1437,21 +1437,10 @@ function CameraFeedBody({
                       <HistoryMark />
                     )}
                     {hasLabel(fault) && (
-                      <div
-                        role="status"
-                        aria-live="polite"
-                        style={
-                          unavailableReason
-                            ? FEED_UNAVAILABLE_STYLE
-                            : onStatic
-                              ? FEED_SIGNAL_ON_STATIC_STYLE
-                              : FEED_SIGNAL_STYLE
-                        }
-                      >
-                        <Badge tone={fault.tone} style={FEED_LABEL_STYLE}>
-                          {fault.label}
-                        </Badge>
-                      </div>
+                      <FaultLabel
+                        fault={fault}
+                        placement={unavailableReason ? "centre" : onStatic ? "static" : "picture"}
+                      />
                     )}
                   </FeedWrap>
                 </FramedDisplay>
@@ -1671,52 +1660,5 @@ const STALE_BADGE: PanelBadge = {
   label: "STALE",
   tone: "warn",
   title: "The picture has stopped updating",
-};
-
-const FEED_SIGNAL_STYLE: CSSProperties = {
-  position: "absolute",
-  top: "var(--gutter-overlay)",
-  left: "var(--gutter-overlay)",
-  /* Bounded on the right so a long label wraps inside the picture rather
-     than running off it. */
-  right: "var(--gutter-overlay)",
-  display: "flex",
-  // Above the SDK's noise and top gradient (2) and its action bar (3), below
-  // the delayed controls: it is a label, not a scrim.
-  zIndex: 3,
-  pointerEvents: "none",
-};
-
-const FEED_LABEL_STYLE: CSSProperties = { whiteSpace: "normal", minWidth: 0 };
-
-/* Over the static the label needs a solid ground of its own to be read. */
-const FEED_SIGNAL_ON_STATIC_STYLE: CSSProperties = {
-  ...FEED_SIGNAL_STYLE,
-  right: "auto",
-  maxWidth: "calc(100% - 2 * var(--gutter-overlay))",
-  borderRadius: "999px",
-  background: "#000",
-};
-
-/*
- * Cover over the whole picture where the video cannot be delayed; no stream is
- * bound behind it, so no undelayed picture is ever seen. It sits over the video
- * and under Kerbcast's title and action bar (2 and 3), and is click-through so
- * hovering it still reveals them: the operator can always move to another
- * camera. The aim controls are withdrawn while it is up.
- */
-const FEED_UNAVAILABLE_STYLE: CSSProperties = {
-  position: "absolute",
-  inset: 0,
-  zIndex: 1,
-  display: "flex",
-  flexDirection: "column",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: "var(--gap-related-comfortable)",
-  padding: "var(--gutter-overlay)",
-  textAlign: "center",
-  background: "rgba(0, 0, 0, 0.92)",
-  pointerEvents: "none",
 };
 

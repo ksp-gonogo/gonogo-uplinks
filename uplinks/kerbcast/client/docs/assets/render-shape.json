@@ -23,12 +23,12 @@
       "text": "497abb31"
     },
     "camera-feed-other-craft-no-link--default.png": {
-      "hash": "21bb57006f5bcffb",
+      "hash": "2098d0227c52800c",
       "elements": 90,
       "text": "235d8d6b"
     },
     "camera-feed-other-craft-unplaced--default.png": {
-      "hash": "f477e005ece3d92b",
+      "hash": "092b93a3f1c9b198",
       "elements": 90,
       "text": "235d8d6b"
     },
@@ -68,7 +68,7 @@
       "text": "6a6dd40f"
     },
     "feed-state-connecting--default.png": {
-      "hash": "afe393562e7b4e42",
+      "hash": "9d9c3036624dfef6",
       "elements": 64,
       "text": "2c3873f3"
     },
@@ -83,7 +83,7 @@
       "text": "77007f60"
     },
     "feed-state-no-link--default.png": {
-      "hash": "3695537e8a3792d6",
+      "hash": "29b729f70eebfbb2",
       "elements": 64,
       "text": "09b90043"
     },
@@ -93,42 +93,42 @@
       "text": "77007f60"
     },
     "feed-state-no-signal--default.png": {
-      "hash": "40ff72d0facf007d",
+      "hash": "1b39d5a51d71bd0c",
       "elements": 69,
       "text": "4bd3dfa1"
     },
     "feed-state-no-telemetry--default.png": {
-      "hash": "fac4954f51fe73d0",
+      "hash": "705b48d1b87d2aed",
       "elements": 63,
       "text": "3ef92e5d"
     },
     "feed-state-no-video-yet--default.png": {
-      "hash": "ff03e374ac1e1f45",
+      "hash": "0cd2f7459539681d",
       "elements": 63,
       "text": "04a210f3"
     },
     "feed-state-not-sending--default.png": {
-      "hash": "7113941b8fbaeed6",
+      "hash": "5222ebc8129f056e",
       "elements": 71,
       "text": "b10b7a87"
     },
     "feed-state-telemetry-late--default.png": {
-      "hash": "09177327604f7017",
+      "hash": "558bfab37b8fb6a6",
       "elements": 71,
       "text": "24bdae81"
     },
     "feed-state-telemetry-late-playing--default.png": {
-      "hash": "65cc279b043970b8",
+      "hash": "d9dbd9ec687d7306",
       "elements": 63,
       "text": "28fa140c"
     },
     "history-held--default.png": {
-      "hash": "747189b09e3074bd",
+      "hash": "857a21a67e51e780",
       "elements": 66,
       "text": "54754726"
     },
     "history-lost--default.png": {
-      "hash": "a8eca2efd3be1986",
+      "hash": "f3b9c733799c8a33",
       "elements": 61,
       "text": "2de2d1e1"
     },
@@ -138,17 +138,17 @@
       "text": "77007f60"
     },
     "history-part-absent--default.png": {
-      "hash": "a19419d914f3a06c",
+      "hash": "fabe77a778a337ca",
       "elements": 63,
       "text": "7d773a68"
     },
     "history-record--default.png": {
-      "hash": "8421424e16fde1be",
+      "hash": "78d2fad2344ac842",
       "elements": 63,
       "text": "5f1847ab"
     },
     "history-withheld-long--default.png": {
-      "hash": "5b92c71843eeb166",
+      "hash": "7b9a5e348552052d",
       "elements": 64,
       "text": "e82b81fa"
     }
