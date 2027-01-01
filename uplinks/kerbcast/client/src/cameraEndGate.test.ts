@@ -68,6 +68,24 @@ describe("CameraEndGate", () => {
     expect(t.delivered.at(-1)?.type).toBe("scene-state-changed");
   });
 
+  it("shows a network's new name at once, and still holds its deletion", () => {
+    const network = (vesselName: string) =>
+      camera(1, {
+        vesselName,
+        commandCentre: { stationId: "ground:KSC", network: { state: "ok", vantages: [] } },
+      } as unknown as Partial<CameraState>);
+    t.gate.setHolding(true);
+    t.snapshot([network("Relay watch")]);
+    t.state(network("Relay eye"));
+
+    expect(t.gate.held()).toEqual([]);
+    expect(t.clientCameras()[0].vesselName).toBe("Relay eye");
+
+    t.snapshot([]);
+    expect(t.gate.holds(1)).toBe(true);
+    expect(t.clientCameras()).toHaveLength(1);
+  });
+
   it("names a destroyed camera's end the part's destruction when nothing is held", () => {
     t.snapshot([camera(1)]);
     t.state(destroyedCamera(1));

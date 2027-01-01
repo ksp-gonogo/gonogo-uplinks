@@ -405,7 +405,7 @@ describe("useEncodedDelayTarget, an older attach disposed late", () => {
     };
     registerUplinkHandle("kerbcast", {
       id: "kerbcast",
-      getClient: () => ({ encodedTransformPath: "script", camera: () => cam }),
+      getClient: () => ({ encodedTransformPath: "script", camera: () => cam, on: () => () => {} }),
       subscribeCamera: () => {},
       unsubscribeCamera: () => {},
     });
@@ -436,13 +436,22 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
   function registerKerbcast(opts: {
     canvas: MediaStream;
     path: "script" | "streams" | null;
+    state?: unknown;
+    slotBinding?: () => object | null;
   }) {
     const installs: Array<Factory | null> = [];
     const options: Array<{ holdMs?: () => number } | undefined> = [];
     const holdsAtInstall: Array<number | undefined> = [];
+    const stateListeners: Array<(state: unknown) => void> = [];
+    const errorListeners: Array<(error: unknown) => void> = [];
     const cam = {
+      flightId: 7,
       mediaStream: opts.canvas,
-      on: () => () => {},
+      state: opts.state,
+      on: (event: string, cb: (state: unknown) => void) => {
+        if (event === "change") stateListeners.push(cb);
+        return () => {};
+      },
       setEncodedTransform: (
         factory: Factory | null,
         opt?: { holdMs?: () => number },
@@ -452,14 +461,34 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
         holdsAtInstall.push(opt?.holdMs?.());
       },
     };
-    const client = { encodedTransformPath: opts.path, camera: () => cam };
+    const client = {
+      encodedTransformPath: opts.path,
+      camera: () => cam,
+      on: (_event: string, cb: (error: unknown) => void) => {
+        errorListeners.push(cb);
+        return () => {};
+      },
+    };
     registerUplinkHandle("kerbcast", {
       id: "kerbcast",
       getClient: () => client,
+      slotBinding: opts.slotBinding,
       subscribeCamera: () => {},
       unsubscribeCamera: () => {},
     });
-    return { installs, options, holdsAtInstall };
+    return {
+      installs,
+      options,
+      holdsAtInstall,
+      cam,
+      change(state: unknown) {
+        cam.state = state;
+        for (const cb of stateListeners) cb(state);
+      },
+      fail(error: unknown) {
+        for (const cb of errorListeners) cb(error);
+      },
+    };
   }
 
   /** The hold told is `ms` with the keyframe wait, and the little time the test itself has taken since the feed began. */
@@ -723,6 +752,113 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
     expect(FakeWorker.posted).toContainEqual({
       type: "dispose",
       pipelineId: firstOptions?.pipelineId,
+    });
+  });
+
+  describe("when Kerbcast asks for the transform of a network again", () => {
+    async function networkFeed() {
+      const Transform = stubTransforms();
+      FakeWorker.posted = [];
+      let slot: object = {};
+      const state = {
+        flightId: 7,
+        attach: 1,
+        vesselName: "Relay watch",
+        commandCentre: { stationId: "ground:vessel:1", network: { state: "ok", vantages: [] } },
+      };
+      const kerbcast = registerKerbcast({
+        canvas: fakeStream(),
+        path: "script",
+        state,
+        slotBinding: () => slot,
+      });
+      render(<CameraProbe flightId={7} clock={manualClock()} onResult={() => {}} />);
+      await waitFor(() => {
+        expect(kerbcast.installs).toHaveLength(1);
+      });
+      const ask = () => kerbcast.installs.at(-1)?.({ flightId: 7, path: "script" });
+      const first = ask();
+      const heldBy = (Transform.instances.at(-1) as unknown as { options: { pipelineId: string } })
+        .options.pipelineId;
+      return {
+        first,
+        ask,
+        disposed: () =>
+          FakeWorker.posted.some((m) => m.type === "dispose" && m.pipelineId === heldBy),
+        /* Kerbcast tells the camera's state before it asks for the transform. */
+        now: (change: object) => kerbcast.change({ ...kerbcast.cam.state as object, ...change }),
+        rebind: () => {
+          slot = {};
+        },
+        fail: () => kerbcast.fail({ message: "no", source: "client", flightId: 7 }),
+        installs: kerbcast.installs,
+      };
+    }
+
+    it("hands back the running delay, with the frames it holds, after each rename", async () => {
+      const feed = await networkFeed();
+      feed.now({ attach: 2, vesselName: "Relay eye" });
+      expect(feed.ask()).toBe(feed.first);
+      feed.now({ attach: 3, vesselName: "Relay three" });
+      expect(feed.ask()).toBe(feed.first);
+      expect(feed.disposed()).toBe(false);
+    });
+
+    it("hands it back when the renamed network comes back on another member", async () => {
+      const feed = await networkFeed();
+      feed.now({
+        attach: 2,
+        vesselName: "Relay eye",
+        commandCentre: { stationId: "ground:vessel:2", network: { state: "ok", vantages: [] } },
+      });
+      expect(feed.ask()).toBe(feed.first);
+    });
+
+    it("makes a new one in a browser that refuses the running one", async () => {
+      const feed = await networkFeed();
+      feed.now({ attach: 2, vesselName: "Relay eye" });
+      expect(feed.ask()).toBe(feed.first);
+      const before = feed.installs.length;
+      feed.fail();
+      expect(feed.installs).toHaveLength(before + 1);
+      expect(feed.ask()).not.toBe(feed.first);
+      expect(feed.disposed()).toBe(true);
+    });
+
+    it("leaves the delay alone on an error that is not about handing it back", async () => {
+      const feed = await networkFeed();
+      feed.now({ attach: 2, vesselName: "Relay eye" });
+      feed.ask();
+      await Promise.resolve();
+      const before = feed.installs.length;
+      feed.fail();
+      expect(feed.installs).toHaveLength(before);
+    });
+
+    it.each([
+      ["nothing decoded through the last", {}],
+      ["the network was rebuilt under the same name", { attach: 2 }],
+      [
+        "it was rebuilt under the same name on another member",
+        {
+          attach: 2,
+          commandCentre: { stationId: "ground:vessel:2", network: { state: "ok", vantages: [] } },
+        },
+      ],
+      ["the camera is no network", { attach: 2, vesselName: "Kerbal X", commandCentre: undefined }],
+    ])("makes a new one when %s", async (_, change) => {
+      const feed = await networkFeed();
+      feed.now(change);
+      expect(feed.ask()).not.toBe(feed.first);
+      expect(feed.disposed()).toBe(true);
+    });
+
+    it("makes a new one when the renamed network has moved to another slot or connection", async () => {
+      const feed = await networkFeed();
+      feed.rebind();
+      feed.now({ attach: 2, vesselName: "Relay eye" });
+      expect(feed.ask()).not.toBe(feed.first);
+      expect(feed.disposed()).toBe(true);
     });
   });
 

@@ -507,8 +507,8 @@ export class KerbcastDataSource {
   private readonly stampFeeds = new Map<number, FrameStampFeed>();
   private readonly drawnRuns = new DrawnRuns();
   private readonly siteRuns = new SiteRuns();
-  /* The camera each track was last said to carry, so a camera put on a track is told from one still on it. */
-  private readonly carriedByMid = new Map<string, number>();
+  /* The camera each track was last said to carry, one object per binding, so a camera put on a track is told from one still on it. */
+  private readonly carriedByMid = new Map<string, { flightId: number }>();
   private readonly heldPresent = new HeldPresent();
   private readonly restarts = new RestartCounters();
   private readonly restartListeners = new Map<
@@ -650,6 +650,19 @@ export class KerbcastDataSource {
    */
   frameSites(flightId: number): readonly SiteRun[] {
     return this.siteRuns.of(flightId);
+  }
+
+  /**
+   * The video slot camera `flightId` is bound to, as an object that stays the
+   * same for as long as the camera keeps that slot on this connection, or
+   * `null` when it has none. Useful for telling a camera that restarted in
+   * place from one that moved to another receiver.
+   */
+  slotBinding(flightId: number): object | null {
+    for (const binding of this.carriedByMid.values()) {
+      if (binding.flightId === flightId) return binding;
+    }
+    return null;
   }
 
   /** Whether this connection has offered to stamp its frames. */
@@ -1570,8 +1583,8 @@ export class KerbcastDataSource {
       const { mid, flightId } = (msg.content ?? {}) as { mid?: string; flightId?: number | null };
       if (mid !== undefined) {
         if (flightId == null) this.carriedByMid.delete(mid);
-        else if (this.carriedByMid.get(mid) !== flightId) {
-          this.carriedByMid.set(mid, flightId);
+        else if (this.carriedByMid.get(mid)?.flightId !== flightId) {
+          this.carriedByMid.set(mid, { flightId });
           this.drawnRuns.rebound(flightId);
         }
       }

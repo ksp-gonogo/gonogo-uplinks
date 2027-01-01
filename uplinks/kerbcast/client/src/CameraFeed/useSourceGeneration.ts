@@ -2,6 +2,7 @@ import type { CameraState } from "@ksp-gonogo/kerbcast";
 import { isCameraDestroyed } from "@ksp-gonogo/kerbcast-react";
 import { logger } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useState } from "react";
+import { isNetworkRename } from "../networkRename.js";
 
 const log = logger.tag("kerbcast:source-generation");
 
@@ -13,7 +14,9 @@ const BACKWARD_JUMP_SECONDS = 1;
  * timeline: the capture clock's epoch changes, its time steps backwards, the
  * camera comes back into the list after being absent or destroyed, or the
  * sidecar reports a new `attach` for it (which it does when the camera is
- * reattached in place, as after an undo that keeps the camera's id). A camera
+ * reattached in place, as after an undo that keeps the camera's id). A new
+ * `attach` that comes with a network's new name is its rename, whose picture
+ * carries on, and is not a new timeline. A camera
  * that keeps its id and slot across a relaunch sends such frames down the same
  * receiver, so the delay holding the previous flight's frames needs this signal
  * to flush. The epoch the clock reports before its first capture time is the
@@ -49,7 +52,9 @@ export function useSourceGeneration(
 
   const lastUt = useRef<number | null>(null);
   const wasLive = useRef<boolean | null>(null);
-  const attach = cameras.find((c) => c.flightId === flightId)?.attach;
+  const camera = cameras.find((c) => c.flightId === flightId);
+  const attach = camera?.attach;
+  const attachedAs = useRef(camera);
   const lastAttach = useRef<number | undefined>(attach);
   const lastFlight = useRef(flightId);
   useEffect(() => {
@@ -58,12 +63,15 @@ export function useSourceGeneration(
     lastUt.current = null;
     wasLive.current = null;
     lastAttach.current = attach;
+    attachedAs.current = camera;
   }, [flightId, attach]);
 
   useEffect(() => {
     const before = lastAttach.current;
     lastAttach.current = attach;
-    if (before !== undefined && attach !== undefined && attach !== before) {
+    const renamed = isNetworkRename(attachedAs.current, camera);
+    attachedAs.current = camera;
+    if (before !== undefined && attach !== undefined && attach !== before && !renamed) {
       bump("attach");
     }
   }, [attach]);

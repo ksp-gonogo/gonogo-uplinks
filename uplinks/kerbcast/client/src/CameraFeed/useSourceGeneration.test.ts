@@ -63,6 +63,32 @@ describe("useSourceGeneration", () => {
     expect(result.current).toBe(1);
   });
 
+  it("stays put when a network is attached again, as a rename makes it, and moves on when its time starts over", () => {
+    const network = (attach: number, vesselName = `Network ${attach}`) => [
+      { ...cam(5), attach, vesselName, commandCentre: { stationId: "ground:KSC", network: { state: "ok", vantages: [] } } } as unknown as CameraState,
+    ];
+    const { result, rerender } = setup({ ...base, cameras: network(1) });
+    act(() => rerender({ ...base, ut: 1001, cameras: network(2) }));
+    expect(result.current).toBe(0);
+    act(() => rerender({ ...base, ut: 200, cameras: network(3) }));
+    expect(result.current).toBe(1);
+    act(() => rerender({ ...base, ut: 201, epoch: 2, cameras: network(4) }));
+    expect(result.current).toBe(2);
+  });
+
+  it("moves on when a network is attached again under the same name, whichever member it is rebuilt on", () => {
+    const network = (attach: number, stationId: string) => [
+      { ...cam(5), attach, vesselName: "Relays", commandCentre: { stationId, network: { state: "ok", vantages: [] } } } as unknown as CameraState,
+    ];
+    const { result, rerender } = setup({ ...base, cameras: network(1, "ground:vessel:1") });
+    act(() => rerender({ ...base, cameras: network(1, "ground:vessel:2") }));
+    expect(result.current).toBe(0);
+    act(() => rerender({ ...base, cameras: network(2, "ground:vessel:2") }));
+    expect(result.current).toBe(1);
+    act(() => rerender({ ...base, cameras: network(3, "ground:vessel:1") }));
+    expect(result.current).toBe(2);
+  });
+
   it("does not move on when a camera is first seen with an attach", () => {
     const { result, rerender } = setup({ ...base, flightId: 5, cameras: [cam(5)] });
     act(() =>

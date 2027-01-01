@@ -1,4 +1,5 @@
 import { CameraLifecycle, type CameraState } from "@ksp-gonogo/kerbcast";
+import { isNetworkCamera } from "@ksp-gonogo/kerbcast-react";
 
 /** One message of Kerbcast's control channel, as far as the gate reads it. */
 export interface ControlMessage {
@@ -42,11 +43,14 @@ function destroyed(state: CameraState): boolean {
 /**
  * Whether `next` tells of a camera's end that `shown` does not: the camera is
  * destroyed, or it is now on a craft of another name, as after its craft
- * breaks up.
+ * breaks up. A camera network gives its own name where a craft's camera gives
+ * the craft's, so a new name there is a rename and no end.
  */
 function endsCamera(shown: CameraState, next: CameraState): boolean {
   if (destroyed(shown)) return false;
-  return destroyed(next) || next.vesselName !== shown.vesselName;
+  if (destroyed(next)) return true;
+  if (isNetworkCamera(shown) && isNetworkCamera(next)) return false;
+  return next.vesselName !== shown.vesselName;
 }
 
 /**

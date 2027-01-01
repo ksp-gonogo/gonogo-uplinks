@@ -1,4 +1,9 @@
-import type { KerbcastCameraHandle } from "@ksp-gonogo/kerbcast";
+import {
+  type CameraState,
+  ErrorSource,
+  type KerbcastCameraHandle,
+  type KerbcastClient,
+} from "@ksp-gonogo/kerbcast";
 import {
   type DelayClockLike,
   getUplinkHandle,
@@ -25,6 +30,7 @@ import {
   frameDelayStatsLogger,
 } from "../frameDelayStats.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
+import { isNetworkRename } from "../networkRename.js";
 import { createHeldFor } from "./heldFor.js";
 
 /**
@@ -179,18 +185,25 @@ export interface EncodedDelayTarget {
 export function useEncodedDelayTarget(
   flightId: number | null,
 ): EncodedDelayTarget | null {
-  const client =
+  const ds =
     flightId === null
       ? undefined
-      : getUplinkHandle<KerbcastDataSource>("kerbcast")?.getClient();
+      : getUplinkHandle<KerbcastDataSource>("kerbcast");
+  const client = ds?.getClient();
   const scriptPath = client?.encodedTransformPath === "script";
   return useMemo(() => {
     if (flightId === null || !client || !scriptPath) return null;
     const cam = client.camera(flightId);
     return { key: cam, attach: (install, holdMs) =>
-        attachThroughKerbcast(cam, install, holdMs),
+        attachThroughKerbcast(
+          cam,
+          client,
+          () => ds?.slotBinding?.(flightId) ?? null,
+          install,
+          holdMs,
+        ),
     };
-  }, [client, flightId, scriptPath]);
+  }, [ds, client, flightId, scriptPath]);
 }
 
 /*
@@ -205,12 +218,16 @@ const installedFactory = new WeakMap<KerbcastCameraHandle, unknown>();
 /**
  * Hands Kerbcast a factory that makes one delay transform per receiver the
  * camera lands on, each with its own pipeline built at the moment Kerbcast asks
- * for it, the previous one disposed. A throwaway is built first and disposed
+ * for it, the previous one disposed. For a network renamed on the receiver it
+ * already has, the running transform is handed back with the frames it holds,
+ * and a browser that refuses it gets a new one. A throwaway is built first and disposed
  * unassigned, so a delay that cannot be installed here is known before Kerbcast
  * is told to use it.
  */
 function attachThroughKerbcast(
   cam: KerbcastCameraHandle,
+  client: KerbcastClient,
+  slotBinding: () => object | null,
   install: InstallEncodedDelay,
   holdMs: () => number,
 ): EncodedFrameDelayHandle | null {
@@ -232,7 +249,29 @@ function attachThroughKerbcast(
   if (!probe) return null;
   probe.handle.dispose();
   let current: ReturnType<typeof make> = null;
+  /* The camera as it last was under the attach the running transform serves, and the slot it is on. */
+  let served: { state: CameraState | null; slot: object | null } = { state: null, slot: null };
+  const offState = cam.on("change", (state) => {
+    if (state.attach === served.state?.attach) served.state = state;
+  });
+  /* Kerbcast asks again for a transform that showed nothing, and for a camera on another receiver, where a running one cannot be used. */
+  const renamedInPlace = (before: typeof served, now: typeof served) =>
+    now.slot !== null &&
+    now.slot === before.slot &&
+    now.state?.attach !== before.state?.attach &&
+    isNetworkRename(before.state, now.state);
+  let handedBack = false;
   const factory = () => {
+    const before = served;
+    served = { state: cam.state ?? null, slot: slotBinding() };
+    if (current && renamedInPlace(before, served)) {
+      handedBack = true;
+      /* Kerbcast sets the transform as soon as it is returned, so a refusal is heard before this runs. */
+      queueMicrotask(() => {
+        handedBack = false;
+      });
+      return current.transform as RTCRtpScriptTransform;
+    }
     current?.handle.dispose();
     current = make();
     if (!current) {
@@ -242,10 +281,21 @@ function attachThroughKerbcast(
     }
     return current.transform as RTCRtpScriptTransform;
   };
+  /* A browser that will not take the running transform again throws as it is set, which Kerbcast reports as an error of this camera's. Setting the factory again has it ask for a new one. */
+  const offError = client.on("error", (error) => {
+    if (!handedBack || error.source !== ErrorSource.Client || error.flightId !== cam.flightId) return;
+    handedBack = false;
+    cam.setEncodedTransform(factory, { holdMs });
+  });
+  const stopListening = () => {
+    offState();
+    offError();
+  };
   try {
     cam.setEncodedTransform(factory, { holdMs });
     installedFactory.set(cam, factory);
   } catch (err) {
+    stopListening();
     logger
       .tag("kerbcast:frame-delay")
       .warn("Kerbcast refused the video delay transform", { err });
@@ -253,6 +303,7 @@ function attachThroughKerbcast(
   }
   return {
     dispose() {
+      stopListening();
       if (installedFactory.get(cam) === factory) {
         installedFactory.delete(cam);
         cam.setEncodedTransform(null);

@@ -5,28 +5,34 @@
  * WebCodecs track I/O are faked.
  */
 
-import { CameraKind, CrewLocation } from "@ksp-gonogo/kerbcast";
-import { MockSidecar } from "@ksp-gonogo/kerbcast/testing";
+import { CameraKind, type CameraState, CrewLocation } from "@ksp-gonogo/kerbcast";
+import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { KerbcastProvider } from "@ksp-gonogo/kerbcast-react";
 import {
   registerUplinkHandle,
   SettingsProvider,
   SettingsService,
+  useViewClockOptional,
+  type ViewClockLike,
 } from "@ksp-gonogo/sitrep-sdk";
 import {
   act,
   render,
   setupStreamFixture,
 } from "@ksp-gonogo/sitrep-sdk/testing";
+import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { useDelayedKerbcastStream } from "../CameraFeed/useDelayedKerbcastStream.js";
+import { GroundFeedClockContext, useGroundCameraClock } from "../CameraFeed/groundFeedClock.js";
+import { releaseBySite } from "../CameraFeed/networkRelease.js";
 
 interface StampFields {
   utShift?: number;
   undrawnReason?: string;
   fromRecord?: boolean;
   captureEpoch?: number;
+  siteKey?: string;
 }
 
 function memoryStorage(): Storage {
@@ -112,8 +118,22 @@ function installFakeWebCodecs() {
   return { FakeGenerator };
 }
 
+const KERBAL: Omit<MockCameraInit, "flightId"> = {
+  kind: CameraKind.Kerbal,
+  cameraName: "Jebediah Kerman",
+  crewLocation: CrewLocation.Seat,
+};
+
+interface RigOptions {
+  delaySeconds?: number;
+  /** The camera watched, always under id 42. */
+  camera?: Omit<MockCameraInit, "flightId">;
+  /** For a camera network: how long a frame seen from each site is held. */
+  siteDelays?: Record<string, number>;
+}
+
 /** Mounts nothing until `mount` is called, so a test can stamp frames before the feed is watched. */
-export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
+export async function delayedFeedRig({ delaySeconds = 4, camera: init = KERBAL, siteDelays }: RigOptions = {}) {
   const { FakeGenerator } = installFakeWebCodecs();
   const track = fakeTrack();
   const rawStream = {
@@ -129,14 +149,7 @@ export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
   await ds.connect();
   sidecar.open();
   sidecar.setConnectionState("connected");
-  sidecar.setCameras([
-    {
-      flightId: 42,
-      kind: CameraKind.Kerbal,
-      cameraName: "Jebediah Kerman",
-      crewLocation: CrewLocation.Seat,
-    },
-  ]);
+  sidecar.setCameras([{ flightId: 42, ...init }]);
 
   const client = ds.getClient();
   if (!client) throw new Error("no kerbcast client");
@@ -160,7 +173,8 @@ export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
       ...(fields.undrawnReason
         ? { undrawnReason: fields.undrawnReason }
         : {}),
-    });
+      ...(fields.siteKey ? { command: { siteKey: fields.siteKey } } : {}),
+    } as Parameters<MockSidecar["fireFrameStamp"]>[0]);
   const frame = (n: number): FakeFrame => ({
     label: `frame ${n}`,
     metadata: () => ({ rtpTimestamp: 9000 + n * 3600 }),
@@ -175,6 +189,16 @@ export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
     shown.stream = useDelayedKerbcastStream(42);
     return null;
   }
+  /* The clock the camera feed widget gives a network's picture: each site's frames at that site's delay. */
+  function AtItsSite({ children }: { children: ReactNode }) {
+    const clock = useGroundCameraClock(
+      useViewClockOptional() as ViewClockLike | undefined,
+      0,
+      siteDelays !== undefined,
+      (nowUt) => releaseBySite(ds.frameSites(42), nowUt, (key) => siteDelays?.[key] ?? null),
+    );
+    return <GroundFeedClockContext.Provider value={clock}>{children}</GroundFeedClockContext.Provider>;
+  }
   const service = new SettingsService(memoryStorage());
   const mount = () => {
     render(
@@ -185,7 +209,9 @@ export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
               release: ds.unsubscribeCamera.bind(ds),
             }}
           >
-            <Feed />
+            <AtItsSite>
+              <Feed />
+            </AtItsSite>
           </KerbcastProvider>
         </SettingsProvider>
       </stream.Provider>,
@@ -269,5 +295,7 @@ export async function delayedFeedRig({ delaySeconds = 4 } = {}) {
     });
   };
 
-  return { stamp, frame, mount, arrive, deliver, pass, quickload, link, shown, drawn, shownAfterTheDelay };
+  const change = (state: Partial<CameraState>) => act(async () => sidecar.updateCamera(42, state));
+
+  return { change, ut: () => now, stamp, frame, mount, arrive, deliver, pass, quickload, link, shown, drawn, shownAfterTheDelay };
 }
