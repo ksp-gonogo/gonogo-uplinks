@@ -29,5 +29,16 @@ public class KerbcastNetworksFeedTests
         Assert.Equal("KSC", member["siteKey"]);
         Assert.Null(member["craftId"]);
         Assert.Equal(true, member["onAir"]);
+        Assert.Null(network["awaitedCraftId"]);
+    }
+
+    [Fact]
+    public void ItNamesTheCraftANetworkIsStillWaitingToSee()
+    {
+        var value = KerbcastNetworksFeed.Value(
+            Array.Empty<NetworkCraftFact>(),
+            new[] { new NetworkFact { FlightId = 7, AwaitedCraftId = 303 } });
+
+        Assert.Equal(303L, First(value["networks"])["awaitedCraftId"]);
     }
 }

@@ -79,6 +79,7 @@ import {
   useReleasedUt,
 } from "./groundFeedClock.js";
 import { FeedNetworks } from "../CameraNetworks/FeedNetworks.js";
+import { useNetworkNews } from "../CameraNetworks/networkNews.js";
 import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import { useCameraSites, useNowForLosses } from "./useCameraSites.js";
 import { comesFromHome, releaseViaHome } from "./networkRelease.js";
@@ -137,6 +138,7 @@ import {
   useWaitedLong,
 } from "./historyFrame.js";
 import { FaultLabel } from "./FaultLabel.js";
+import { WaitingForTarget } from "./WaitingForTarget.js";
 import { LostSignalStatic } from "./LostSignalStatic.js";
 import { useFeedBindProbe } from "./useFeedBindProbe.js";
 import { useFeedRateMeter } from "./useFeedRateMeter.js";
@@ -569,6 +571,11 @@ function CameraFeedBody({
       : undefined,
   );
   const pictureUt = useReleasedUt(groundClock, activeCamera?.flightId);
+  /* The order a network has been given and what its picture shows are each as old as the other, so they are compared as they stand on this screen. */
+  const { newsOf } = useNetworkNews();
+  const awaitedCraft = newsOf(activeCamera?.flightId)?.awaitedCraftId;
+  const pictureSubject =
+    awaitedCraft === undefined || !activeCamera ? undefined : ds?.frameSubject(activeCamera.flightId, pictureUt);
   const craftKnowledge = observedValue(
     useTelemetry("kerbcast.craftKnowledge"),
   );
@@ -1221,6 +1228,14 @@ function CameraFeedBody({
     cameraAway.away ||
     firstPicture.again ||
     awaitsPicture;
+  const waitingForTarget =
+    awaitedCraft !== undefined &&
+    pictureSubject !== undefined &&
+    pictureSubject !== 0 &&
+    pictureSubject !== awaitedCraft &&
+    !onStatic &&
+    !fault?.black &&
+    !unavailableReason;
   const emptyLabel =
     sidecarNote === null
       ? null
@@ -1346,7 +1361,10 @@ function CameraFeedBody({
                     <GroundFeedClockContext.Provider value={groundClock}>
                     <SharedCameraFeed
                       ref={feedRef}
-                      targetBracketOverlay={bracketOverlay}
+                      targetBracketOverlay={
+                        /* The readout is of the craft before, which the line below says is not the one asked for. */
+                        waitingForTarget ? { ...bracketOverlay, readout: () => "" } : bracketOverlay
+                      }
                       useStream={useDelayedKerbcastStream}
                       displayUt={pictureUt}
                       showStatic={inGameFault && !reduceMotion}
@@ -1440,6 +1458,7 @@ function CameraFeedBody({
                     {history.fromRecord && !fault?.black && !onStatic && !unavailableReason && (
                       <HistoryMark />
                     )}
+                    {waitingForTarget && <WaitingForTarget />}
                     {hasLabel(fault) && (
                       <FaultLabel
                         fault={fault}

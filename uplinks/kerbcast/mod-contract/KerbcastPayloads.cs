@@ -536,6 +536,15 @@ public class KerbcastNetwork
 
     /// <summary>Every member, in the network's own order.</summary>
     public List<KerbcastNetworkMember> Members { get; set; } = new List<KerbcastNetworkMember>();
+
+    /// <summary>
+    /// The <c>Vessel.persistentId</c> of the craft the network has been told to
+    /// watch and none of its members can see yet, so its picture is still of the
+    /// craft before. <c>null</c> when there is none. Like each member's state it is
+    /// the one now, to be held as the picture is.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public long? AwaitedCraftId { get; set; }
 }
 
 /// <summary>One member of a camera network.</summary>

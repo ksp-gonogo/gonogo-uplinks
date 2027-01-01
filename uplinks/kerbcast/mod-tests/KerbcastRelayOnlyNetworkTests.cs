@@ -44,6 +44,7 @@ public class KerbcastRelayOnlyNetworkTests
     private readonly HashSet<uint> _gone = new();
     private uint? _active;
     private bool _sceneSettled = true;
+    private IReadOnlyList<NetworkFact> _said = Array.Empty<NetworkFact>();
 
     /* The clocks of the last tick, in game and in real seconds. */
     private double _ut = 100.0;
@@ -53,7 +54,8 @@ public class KerbcastRelayOnlyNetworkTests
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(new CraftLabels(), _kc.Supports, _places, activeCraft: () => _active, supportsNetworks: () => true,
-            homeStation: _ => Ksc, sceneSettled: () => _sceneSettled, craftExists: pid => !_gone.Contains(pid));
+            homeStation: _ => Ksc, sceneSettled: () => _sceneSettled, craftExists: pid => !_gone.Contains(pid),
+            onNetworks: (_, networks, _) => _said = networks);
         _kc.Command.RefusesUnknownCraft = true;
         _kc.Command.SightJudge = (vantage, position) =>
             new LineOfSightResult(true, _sight.Contains((vantage.PersistentId, _craftAt[position.X])), null, false, 2000.0, false);
@@ -116,6 +118,8 @@ public class KerbcastRelayOnlyNetworkTests
             Tick();
         }
     }
+
+    private uint Awaited(uint network) => _said.Single(n => n.FlightId == network).AwaitedCraftId;
 
     private uint Named(uint network) => _kc.Command.Feeds().Single(f => f.FlightId == network).SubjectPersistentId;
 
@@ -364,6 +368,7 @@ public class KerbcastRelayOnlyNetworkTests
         _active = OtherPid;
         _sight.Add((East, OtherPid));
         Ticks(3);
+        Assert.Equal(ProbePid, Awaited(Network));
         Assert.False(_kc.Command.Aims.TryGetValue(Network, out var early) && early.SubjectPersistentId == OtherPid);
 
         _sight.Add((West, ProbePid));
@@ -409,6 +414,57 @@ public class KerbcastRelayOnlyNetworkTests
         Ticks(4);
 
         Assert.DoesNotContain(_kc.Calls, c => c.StartsWith($"SetAim {Network} Vessel({ProbePid})", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AKeptTargetIsSaidToBeAwaitedUntilAMemberSeesIt()
+    {
+        AddNetwork(Network);
+        Ticks(2);
+        Assert.Equal(0u, Awaited(Network));
+
+        Aim(Network, ProbePid);
+        Ticks(2);
+        Assert.Equal(ProbePid, Awaited(Network));
+
+        _sight.Add((East, ProbePid));
+        Ticks(4);
+        Assert.Equal(0u, Awaited(Network));
+    }
+
+    [Theory]
+    [InlineData("newer target")]
+    [InlineData("follow")]
+    [InlineData("deleted")]
+    [InlineData("craft gone")]
+    public void ADroppedTargetIsNoLongerSaidToBeAwaited(string what)
+    {
+        AddNetwork(Network);
+        Ticks(2);
+        Aim(Network, ProbePid);
+        Ticks(2);
+
+        _sight.Add((East, OtherPid));
+        switch (what)
+        {
+            case "newer target":
+                Assert.Equal("Ok", Aim(Network, OtherPid));
+                break;
+            case "follow":
+                _model.SayViewerFollow(Network);
+                break;
+            case "deleted":
+                _kc.Command.RemoveFeed(Network);
+                Ticks(3);
+                AddNetwork(Network);
+                break;
+            case "craft gone":
+                _gone.Add(ProbePid);
+                break;
+        }
+        Ticks(3);
+
+        Assert.NotEqual(ProbePid, Awaited(Network));
     }
 
     [Fact]

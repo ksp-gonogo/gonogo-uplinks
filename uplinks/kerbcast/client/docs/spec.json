@@ -231,6 +231,10 @@
       "name": "KerbcastNetwork",
       "fields": [
         {
+          "name": "awaitedCraftId",
+          "unit": "id"
+        },
+        {
           "name": "cameraId",
           "unit": "id"
         },

@@ -42,3 +42,28 @@ export class SiteRuns {
     this.cameras.clear();
   }
 }
+
+/**
+ * The craft each command camera's frames are aimed at, by the game time they
+ * show, as their stamps say. Useful for reading the subject of a picture that
+ * is held back by signal delay. Used by the Kerbcast data source.
+ */
+export class SubjectRuns {
+  private readonly runs = new SiteRuns();
+
+  /** Notes the subject of the frame showing `ut`, on the same rule as {@link SiteRuns.note}. */
+  note(flightId: number, ut: number, run: number, subject: number | undefined): void {
+    this.runs.note(flightId, ut, run, subject === undefined ? undefined : String(subject));
+  }
+
+  /** The `Vessel.persistentId` the frames showing `ut` are aimed at, 0 for none; the newest with no `ut`. `undefined` when no stamp says. */
+  at(flightId: number, ut: number | undefined): number | undefined {
+    const runs = this.runs.of(flightId);
+    const run = ut === undefined ? runs.at(-1) : runs.filter((r) => r.fromUt <= ut).at(-1);
+    return run === undefined ? undefined : Number(run.siteKey);
+  }
+
+  clear(): void {
+    this.runs.clear();
+  }
+}

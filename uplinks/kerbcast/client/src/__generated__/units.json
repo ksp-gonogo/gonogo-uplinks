@@ -96,6 +96,7 @@
       "running": "flag"
     },
     "KerbcastNetwork": {
+      "awaitedCraftId": "id",
       "cameraId": "id"
     },
     "KerbcastNetworkCraft": {

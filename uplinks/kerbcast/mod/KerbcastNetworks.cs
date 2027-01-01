@@ -44,6 +44,9 @@ namespace Gonogo.KerbcastUplink
     {
         public uint FlightId { get; set; }
 
+        /// <summary>The craft the network has been told to watch and no member can see yet, by <c>Vessel.persistentId</c>; 0 for none.</summary>
+        public uint AwaitedCraftId { get; set; }
+
         public IReadOnlyList<NetworkMemberFact> Members { get; set; } = Array.Empty<NetworkMemberFact>();
     }
 
@@ -83,6 +86,7 @@ namespace Gonogo.KerbcastUplink
                 {
                     ["cameraId"] = (long)network.FlightId,
                     ["members"] = members,
+                    ["awaitedCraftId"] = network.AwaitedCraftId == 0 ? (long?)null : network.AwaitedCraftId,
                 });
             }
             return Wire(craftEntries, networkEntries);

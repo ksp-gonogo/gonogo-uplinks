@@ -931,6 +931,9 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
+        private uint AwaitedCraft(uint network) =>
+            _watches.TryGetValue(network, out var watch) && watch.Kept ? watch.Craft : 0u;
+
         /* Each member as it is now: the screen holds the news for the member's delay, as it holds the picture. */
         private void SayNetworks(double nowUt)
         {
@@ -945,7 +948,7 @@ namespace Gonogo.KerbcastUplink
                 if (networks.Count == 0 || networks[networks.Count - 1].FlightId != network)
                 {
                     members = new List<NetworkMemberFact>();
-                    networks.Add(new NetworkFact { FlightId = network, Members = members });
+                    networks.Add(new NetworkFact { FlightId = network, Members = members, AwaitedCraftId = AwaitedCraft(network) });
                 }
                 var member = new NetworkMemberFact { SiteKey = vantage.SiteKey, CraftId = vantage.VantagePersistentId, OnAir = vantage.Active };
                 if (vantage.State == NetworkMemberFact.Gone || centre != null && IsCraft(centre) && _sitePaths.TryGetValue(centre, out var path) && path.Lost)

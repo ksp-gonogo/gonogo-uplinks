@@ -22,6 +22,8 @@ export interface NetworkNews {
   /** One way from the viewing centre to the member whose picture is on screen or on its way first, in seconds; null when it is not known. */
   delaySeconds: number | null;
   members: readonly KerbcastNetworkMember[];
+  /** The craft the network has been told to watch and no member can see yet, by `Vessel.persistentId`, once that news has come with the picture. */
+  awaitedCraftId?: number;
 }
 
 /**
@@ -58,6 +60,8 @@ export function networkNews(
   const onAir = shown && arrived(shown.fromUt, shown.siteKey) ? shown.siteKey : undefined;
   return {
     delaySeconds: shown ? holdOf(shown.siteKey) : null,
+    awaitedCraftId:
+      (shown && newestOf(held, ({ ut }) => arrived(ut, shown.siteKey))?.network.awaitedCraftId) ?? undefined,
     members: newest.network.members.map((member) => {
       const told = newestOf(held, ({ ut }) => arrived(ut, member.siteKey))?.network.members.find(
         (m) => m.siteKey === member.siteKey,

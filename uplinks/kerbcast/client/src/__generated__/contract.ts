@@ -344,6 +344,13 @@ export interface KerbcastNetwork
 	cameraId: number;
 	/** Every member, in the network's own order. */
 	members: KerbcastNetworkMember[];
+	/**
+	* The `Vessel.persistentId` of the craft the network has been told to watch
+	* and none of its members can see yet, so its picture is still of the craft
+	* before. `null` when there is none. Like each member's state it is the one
+	* now, to be held as the picture is.
+	*/
+	awaitedCraftId?: number | null;
 }
 /** One member of a camera network. */
 export interface KerbcastNetworkMember
