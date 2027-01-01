@@ -115,6 +115,8 @@ async function rig({ station = false, listed = true }: Options = {}) {
   cleanups.push(view.unmount);
 
   let ut = START;
+  /* The game time the network's one member lost its path home, while it has. */
+  let lostUt: number | undefined;
   const play = async (seconds: number): Promise<string> => {
     for (let t = 0; t < seconds; t++) {
       ut += 1;
@@ -125,9 +127,19 @@ async function rig({ station = false, listed = true }: Options = {}) {
         stream.emit("commandCentre.separation", { pairs: [] }, at);
         stream.emit(
           "kerbcast.cameraSites",
-          [{ siteKey: "vessel:1", centre: "vessel:a", delaySeconds: value("s", DELAY) }],
+          [
+            {
+              siteKey: "vessel:1",
+              centre: "vessel:a",
+              ...(lostUt === undefined
+                ? { delaySeconds: value("s", DELAY) }
+                : { delaySeconds: null, lostUt: value("s", lostUt) }),
+            },
+          ],
           at,
         );
+        /* A craft is flown that carries none of the cameras, as when a network is watched from home. */
+        stream.emit("kerbcast.flownCraft", { vesselId: "vessel:flown", cameraIds: [] }, at);
         stream.emit("comms.link", { connected: true }, { validAt: ut, deliveredAt: ut });
         stream.emit("comms.delay", { oneWaySeconds: DELAY }, at);
         stream.store.beginFrame();
@@ -145,7 +157,12 @@ async function rig({ station = false, listed = true }: Options = {}) {
   };
 
   await play(DELAY + 5);
-  return { ds, sidecar, play, lose, saves };
+  const cutLink = () => {
+    lostUt = ut;
+  };
+  /* Everything the tile says, what is only announced included. */
+  const said = () => view.container.textContent ?? "";
+  return { ds, sidecar, play, lose, saves, cutLink, said };
 }
 
 describe.each([
@@ -161,6 +178,20 @@ describe.each([
     const text = await r.play(15);
     expect(text).toMatch(/NO CAMERA/);
     expect(text).not.toMatch(/NO SIGNAL/);
+    expect(r.said()).not.toMatch(/NO LINK/);
+  });
+
+  it("still reads NO LINK for a link lost before the deletion is known", async () => {
+    const r = await rig({ station });
+
+    r.cutLink();
+    await r.lose([]);
+    const during = await r.play(DELAY - 5);
+    expect(during).toMatch(/NO LINK/);
+    expect(during).not.toMatch(/NO CAMERA/);
+
+    expect(await r.play(15)).toMatch(/NO CAMERA/);
+    expect(r.said()).not.toMatch(/NO LINK/);
   });
 });
 

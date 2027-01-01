@@ -84,6 +84,7 @@ import { feedKnowledgeEntry, networkKnowledge } from "./networkKnowledge.js";
 import { useCameraSites, useNowForLosses } from "./useCameraSites.js";
 import { comesFromHome, releaseViaHome } from "./networkRelease.js";
 import {
+  NO_CAMERA,
   NO_DECODER_LABEL,
   NO_RECORD_LABEL_AFTER_SECONDS,
   RECORD_CANNOT_DISPLAY,
@@ -1246,7 +1247,7 @@ function CameraFeedBody({
               "",
           );
   const qualityBadge =
-    effectiveFlightId === null || gone || unheardPin
+    effectiveFlightId === null || gone || unheardPin || fault === NO_CAMERA
       ? null
       : recordEnded
         ? describeSignalQuality(false, undefined)

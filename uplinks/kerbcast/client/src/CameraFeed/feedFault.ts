@@ -141,7 +141,8 @@ export function drawsStatic(fault: FeedFault | null): boolean {
 
 const NO_SIGNAL: FeedFault = { side: "signal", label: "NO SIGNAL", tone: "nogo" };
 
-const NO_CAMERA: FeedFault = { side: "camera", label: "NO CAMERA", tone: "info" };
+/** There is no camera there, so nothing is to be said of a link to it. */
+export const NO_CAMERA: FeedFault = { side: "camera", label: "NO CAMERA", tone: "info" };
 
 const LOST: FeedFault = { side: "camera", label: "LOST", tone: "nogo" };
 
