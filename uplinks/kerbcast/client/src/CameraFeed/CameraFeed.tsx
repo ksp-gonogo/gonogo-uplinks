@@ -1237,6 +1237,12 @@ function CameraFeedBody({
     !onStatic &&
     !fault?.black &&
     !unavailableReason;
+  /* Empty draws no badge: the network's own line is up and says the same. */
+  const feedBadgeWords = waitingForTarget
+    ? ""
+    : activeCamera && ds?.hadWatchedCraft(activeCamera.flightId, pictureUt)
+      ? NOT_IN_VIEW_BADGE_WORDS
+      : WAITING_BADGE_WORDS;
   const emptyLabel =
     sidecarNote === null
       ? null
@@ -1367,7 +1373,7 @@ function CameraFeedBody({
                         waitingForTarget ? { ...bracketOverlay, readout: () => "" } : bracketOverlay
                       }
                       useStream={useDelayedKerbcastStream}
-                      waitingForTargetLabel={WAITING_BADGE_WORDS}
+                      waitingForTargetLabel={feedBadgeWords}
                       displayUt={pictureUt}
                       showStatic={inGameFault && !reduceMotion}
                       frameless
@@ -1627,7 +1633,9 @@ const FEED_FRAME_STYLE: CSSProperties = {
 };
 
 /* The feed's badge words, marked so that `FeedWrap` can find the badge. The prop is typed as a string and rendered as a child. */
-const WAITING_BADGE_WORDS = (<span data-waiting-for-target="">Waiting for target</span>) as unknown as string;
+const badgeWords = (words: string) => (<span data-waiting-for-target="">{words}</span>) as unknown as string;
+const WAITING_BADGE_WORDS = badgeWords("Waiting for target");
+const NOT_IN_VIEW_BADGE_WORDS = badgeWords("Target not in view");
 
 // Positioned wrapper that lets the augment slots layer over the SDK feed. The
 // feed's own root (`Stage`) fills this box, so absolutely-positioned children

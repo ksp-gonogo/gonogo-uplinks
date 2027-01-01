@@ -4,7 +4,7 @@
  * widget run against the mock sidecar, which stamps each frame with the craft
  * it is aimed at, and the networks reading arrives as the mod publishes it.
  */
-import { CameraKind, CommandVantageKind, type NetworkDefinition } from "@ksp-gonogo/kerbcast";
+import { type CommandAimKind, CameraKind, CommandVantageKind, type NetworkDefinition } from "@ksp-gonogo/kerbcast";
 import { type MockCameraInit, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { registerUplinkHandle, value } from "@ksp-gonogo/sitrep-sdk";
 import {
@@ -55,12 +55,14 @@ function camera(flightId: number, name = "Relay eye"): MockCameraInit {
   } as unknown as MockCameraInit;
 }
 
-function saved(flightId = NETWORK, networkId = "relay-eye", name = "Relay eye"): NetworkDefinition {
+function saved(watched?: number, revision = 1): NetworkDefinition {
+  const [flightId, networkId, name] = [NETWORK, "relay-eye", "Relay eye"];
   return {
     networkId,
     name,
     flightId,
-    revision: 1,
+    revision,
+    ...(watched === undefined ? {} : { watch: { kind: "vessel" as CommandAimKind, persistentId: watched } }),
     vantages: [{ vantage: { kind: CommandVantageKind.Vessel, persistentId: 1 } }],
   };
 }
@@ -68,11 +70,13 @@ function saved(flightId = NETWORK, networkId = "relay-eye", name = "Relay eye"):
 interface Options {
   station?: boolean;
   delay?: number;
+  /** The craft the network is told to watch; none for a network that follows the active vessel. */
+  watched?: number;
 }
 
-async function rig({ station = false, delay = DELAY }: Options = {}) {
+async function rig({ station = false, delay = DELAY, watched }: Options = {}) {
   const sidecar = new MockSidecar();
-  sidecar.withNetworks([saved()], { editable: true });
+  sidecar.withNetworks([saved(watched)], { editable: true });
   sidecar.addCamera(camera(NETWORK));
   const ds = new KerbcastDataSource({ port: 1 }, sidecar.createTransport());
   if (station) ds.attachBroker({ negotiate: (offer) => sidecar.negotiate(offer) });
@@ -103,7 +107,7 @@ async function rig({ station = false, delay = DELAY }: Options = {}) {
       </WidgetHost>
     );
   }
-  const view = render(
+  let view = render(
     <stream.Provider>
       <CameraEndKeeper gate={ds.cameraEnds} />
       <Tile />
@@ -198,7 +202,42 @@ async function rig({ station = false, delay = DELAY }: Options = {}) {
   await play(3);
   return {
     play,
-    container: view.container as HTMLElement,
+    /** The words of every waiting badge and line on the tile. */
+    waiting: () =>
+      [...view.container.querySelectorAll('[role="status"]')]
+        .map((el) => el.textContent ?? "")
+        .filter((text) => /waiting for target|target not in view/i.test(text)),
+    /** No member sees the craft: the frames name no subject, and the camera is back at its placeholder. */
+    lose() {
+      subject = 0;
+      unplaced = true;
+    },
+    /** The network is told to watch another craft. */
+    async watch(craft: number) {
+      await act(async () => {
+        const next = [saved(craft, 2)];
+        (sidecar as unknown as { _networks: NetworkDefinition[] })._networks = next;
+        sidecar.setNetworksEditable(false);
+        sidecar.setNetworksEditable(true);
+      });
+    },
+    /** Takes the tile down and opens another on the same camera. */
+    async reopen() {
+      view.unmount();
+      await act(async () => {
+        const next = render(
+          <stream.Provider>
+            <CameraEndKeeper gate={ds.cameraEnds} />
+            <Tile />
+          </stream.Provider>,
+        );
+        cleanups.splice(cleanups.indexOf(view.unmount), 1, next.unmount);
+        view = next;
+      });
+    },
+    get container() {
+      return view.container as HTMLElement;
+    },
     unplace: () => {
       unplaced = true;
     },
@@ -244,6 +283,61 @@ describe("the feed's own waiting badge", () => {
     const style = badge && getComputedStyle(badge);
     expect(style?.whiteSpace).toBe("normal");
     expect(style?.maxWidth).toBe("calc(100% - 108px)");
+  });
+});
+
+describe("the feed's badge when its craft cannot be seen", () => {
+  it("reads TARGET NOT IN VIEW once the watched craft has been in the picture", async () => {
+    const r = await rig({ delay: 0, watched: OLD });
+    r.lose();
+    await r.play(3);
+    expect(r.waiting()).toEqual(["Target not in view"]);
+  });
+
+  it("reads the same once a delayed picture reaches the loss", async () => {
+    const r = await rig({ watched: OLD });
+    r.lose();
+    await r.play(DELAY + 5);
+    expect(r.waiting()).toEqual(["Target not in view"]);
+  });
+
+  it("says the same on a tile opened afterwards", async () => {
+    const r = await rig({ delay: 0, watched: OLD });
+    r.lose();
+    await r.play(3);
+    await r.reopen();
+    await r.play(3);
+    expect(r.waiting()).toEqual(["Target not in view"]);
+  });
+
+  it("reads WAITING FOR TARGET for a craft never in the picture", async () => {
+    const r = await rig({ delay: 0, watched: NEW });
+    r.lose();
+    await r.play(3);
+    expect(r.waiting()).toEqual(["Waiting for target"]);
+  });
+
+  it("reads WAITING FOR TARGET again after the network is given another craft", async () => {
+    const r = await rig({ delay: 0, watched: OLD });
+    await r.watch(NEW);
+    r.lose();
+    await r.play(3);
+    expect(r.waiting()).toEqual(["Waiting for target"]);
+  });
+
+  it("keeps WAITING FOR TARGET where the network follows whatever craft is flown", async () => {
+    const r = await rig({ delay: 0 });
+    r.lose();
+    await r.play(3);
+    expect(r.waiting()).toEqual(["Waiting for target"]);
+  });
+
+  it("shows one badge, not both, when the network's line is up", async () => {
+    const r = await rig({ delay: 0, watched: OLD });
+    r.order(NEW);
+    r.unplace();
+    await r.play(3);
+    expect(r.waiting()).toHaveLength(1);
   });
 });
 

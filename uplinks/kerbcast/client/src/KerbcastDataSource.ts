@@ -32,6 +32,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { CameraEndGate, type ControlMessage } from "./cameraEndGate.js";
 import { DeletedNetworks } from "./deletedNetworks.js";
+import { WatchedSightings } from "./watchedSightings.js";
 import {
   dropPendingHistory,
   forgetHistoryFrames,
@@ -509,6 +510,7 @@ export class KerbcastDataSource {
   private readonly drawnRuns = new DrawnRuns();
   private readonly siteRuns = new SiteRuns();
   private readonly subjectRuns = new SubjectRuns();
+  private readonly sightings = new WatchedSightings();
   /* The camera each track was last said to carry, one object per binding, so a camera put on a track is told from one still on it. */
   private readonly carriedByMid = new Map<string, { flightId: number }>();
   private readonly heldPresent = new HeldPresent();
@@ -664,6 +666,15 @@ export class KerbcastDataSource {
    */
   frameSubject(flightId: number, ut: number | undefined): number | undefined {
     return this.subjectRuns.at(flightId, ut);
+  }
+
+  /**
+   * Whether camera network camera `flightId`'s frames had shown the craft it is
+   * told to watch by game time `ut`, or at all with no `ut`. False for a network
+   * that follows the active vessel, and where no frame here has shown it.
+   */
+  hadWatchedCraft(flightId: number, ut: number | undefined): boolean {
+    return this.sightings.had(flightId, ut);
   }
 
   /**
@@ -1267,6 +1278,10 @@ export class KerbcastDataSource {
       }),
       client.on("networks", (definitions) => {
         this.deletedNetworks.note(definitions, client.networksEditable, client.networksOmitted);
+        for (const { flightId, watch } of definitions) {
+          if (flightId === undefined) continue;
+          this.sightings.watch(flightId, watch?.kind === "vessel" ? watch.persistentId : undefined);
+        }
       }),
       client.on("cameras-change", () => {
         KERBCAST_CAMERAS_BUDGET.record();
@@ -1563,7 +1578,7 @@ export class KerbcastDataSource {
         rtpTimestamp: number;
         captureUt: number;
         captureEpoch: number;
-        command?: { siteKey?: string | null; subjectPersistentId?: number } | null;
+        command?: { siteKey?: string | null; subjectPersistentId?: number; waitingForTarget?: boolean } | null;
       } & FrameStampHistoryFields;
       /* The frames already held show this instant, so they play on until the record has a picture. */
       this.drawnRuns.heard(stamp.flightId);
@@ -1575,6 +1590,13 @@ export class KerbcastDataSource {
       this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, stamp.captureEpoch);
       this.siteRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.siteKey);
       this.subjectRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.subjectPersistentId);
+      this.sightings.note(
+        stamp.flightId,
+        stamp.captureUt,
+        stampRun(stamp),
+        stamp.command?.subjectPersistentId,
+        stamp.command?.waitingForTarget === true,
+      );
       for (const listener of this.stampListeners.get(stamp.flightId) ?? []) {
         listener({
           rtpTimestamp: stamp.rtpTimestamp,
@@ -1594,6 +1616,7 @@ export class KerbcastDataSource {
       this.drawnRuns.clear();
       this.siteRuns.clear();
       this.subjectRuns.clear();
+      this.sightings.forgetSeen();
       this.deletedNetworks.forgetListed();
       this.carriedByMid.clear();
       this.forgetStampedRun();
