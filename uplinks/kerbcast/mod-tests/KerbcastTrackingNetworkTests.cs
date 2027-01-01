@@ -30,7 +30,7 @@ public class KerbcastTrackingNetworkTests
     private const uint OtherPid = 303;
     private static readonly string RelayScope = "vessel:" + RelayId;
 
-    private readonly RecordingKerbcast _kc = new RecordingKerbcast();
+    private readonly TruthfulKerbcast _kc = new TruthfulKerbcast();
     private readonly FakeSites _sites = new FakeSites();
     private readonly FakeBoard _board = new FakeBoard();
     private readonly CraftLabels _labels = new CraftLabels();
@@ -62,6 +62,7 @@ public class KerbcastTrackingNetworkTests
         {
             _authority.Tick(0.0, Light);
             _kc.Command.SetAim(flightId, Aim.Vessel(subject), KerbcastAuthority.Owner);
+            _model.SayViewerAim(flightId, subject);
         }
     }
 
@@ -188,7 +189,7 @@ public class KerbcastTrackingNetworkTests
         AddNetwork();
         Heard();
         Publish(100.0, 0.0);
-        _model.SayViewerAim(Network);
+        _model.SayViewerAim(Network, OtherPid);
         _kc.ClearCalls();
 
         _active = OtherPid;
@@ -235,7 +236,7 @@ public class KerbcastTrackingNetworkTests
         Assert.Contains($"SetAim {ground} Vessel({ProbePid}) gonogo", _kc.Calls);
 
         _kc.Command.SetAim(ground, Aim.Vessel(OtherPid), KerbcastAuthority.Owner);
-        _model.SayViewerAim(ground);
+        _model.SayViewerAim(ground, OtherPid);
         _kc.ClearCalls();
         Publish(100.1, 0.1);
 
@@ -331,15 +332,18 @@ public class KerbcastTrackingNetworkTests
     [Fact]
     public void ASavedNetworkWatchingAChosenCraftIsNeverAimedAndItsRelaySeesThatCraft()
     {
-        AddNetwork(ProbePid, SavedNetwork);
+        AddNetwork(0, SavedNetwork);
+        _kc.Command.SaveWatch(SavedNetwork, ProbePid);
         _sites.Delivered[RelayScope] = 95.0;
-        Places(ProbeId, 80.0, 100.0);
+        Places(ProbeId, 80.0, 101.0);
         Sight();
+        Heard(ProbePid);
         Heard(OtherPid);
         _active = OtherPid;
         _kc.ClearCalls();
 
         Publish(100.0, 0.0, SlowLight);
+        Publish(101.0, 1.0, SlowLight);
 
         Assert.DoesNotContain(_kc.Calls, c => c.StartsWith("SetAim " + SavedNetwork, StringComparison.Ordinal));
         Assert.NotNull(RelayRecord());
@@ -426,7 +430,7 @@ public class KerbcastTrackingNetworkTests
         if (viewerChose)
         {
             _kc.Command.Feeds().Single(f => f.FlightId == Network).SubjectPersistentId = OtherPid;
-            _model.SayViewerAim(Network);
+            _model.SayViewerAim(Network, OtherPid);
         }
         else
         {
@@ -604,6 +608,7 @@ public class KerbcastTrackingNetworkTests
         _kc.Command.SetNetworkStatus(Network, statuses);
         _authority.Tick(0.0, Light);
         _kc.Command.SetAim(Network, Aim.Vessel(ProbePid), KerbcastAuthority.Owner);
+        _model.SayViewerAim(Network, ProbePid);
         _board.Add(Ksc, ProbeId, CraftKnowledgeState.Heard, 99.0);
         Places(ProbeId, 80.0, 100.0);
         Sight();

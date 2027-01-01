@@ -242,7 +242,9 @@ namespace Gonogo.KerbcastUplink
                 linkedHome: craft => ReadLinkedHome(craft, kernel),
                 onCameraSites: onCameraSites,
                 routeMetres: craft => ReadRouteMetres(craft, kernel),
-                onNetworks: onNetworks);
+                onNetworks: onNetworks,
+                sceneSettled: ReadSceneSettled,
+                craftExists: ReadCraftExists);
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -599,6 +601,14 @@ namespace Gonogo.KerbcastUplink
             var vessel = FlightGlobals.ActiveVessel;
             return vessel == null ? (uint?)null : vessel.persistentId;
         }
+
+        /* Outside flight the game has every craft as soon as the scene is there. */
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool ReadSceneSettled() => !HighLogic.LoadedSceneIsFlight || FlightGlobals.ready;
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool ReadCraftExists(uint persistentId) =>
+            FlightGlobals.FindVessel(persistentId, out var vessel) && vessel != null && vessel.state != Vessel.State.DEAD;
 
         /// <summary>Forgets the craft knowledge, networks and record ends already sent, so the next tick publishes them again.</summary>
         public void OnTimelineReset(bool saveChanged)
@@ -995,7 +1005,11 @@ namespace Gonogo.KerbcastUplink
             var answer = kerbcast.SetCommandAim(cameraId, subject);
             if (answer == "Ok")
             {
-                _governor?.SayViewerAim(cameraId);
+                _governor?.SayViewerAim(cameraId, subject);
+            }
+            else if (answer == "UnknownCraft" && _governor?.KeepAim(cameraId, subject) == true)
+            {
+                return CommandResult.Ok();
             }
             return KerbcastAimOutcome.ForCommandAim(answer);
         }

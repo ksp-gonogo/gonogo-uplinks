@@ -56,6 +56,7 @@
     <Compile Include="..\mod\CraftRouteHome.cs" />
     <Compile Include="..\mod\HomeRoutes.cs" />
     <Compile Include="..\mod\KerbcastCameraSites.cs" />
+    <Compile Include="..\mod\RelaySearch.cs" />
     <Compile Include="..\mod\KerbcastWorldModel.cs" />
     <Compile Include="..\mod\KerbcastGovernor.cs" />
     <Compile Include="..\mod\SidecarDeathDebouncer.cs" />

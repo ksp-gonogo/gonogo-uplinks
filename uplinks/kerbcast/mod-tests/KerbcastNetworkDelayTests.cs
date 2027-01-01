@@ -30,7 +30,7 @@ public class KerbcastNetworkDelayTests
     private static readonly string MemberScope = "vessel:" + MemberId;
     private static readonly string CandidateScope = "vessel:" + CandidateId;
 
-    private readonly RecordingKerbcast _kc = new RecordingKerbcast();
+    private readonly TruthfulKerbcast _kc = new TruthfulKerbcast();
     private readonly PathSites _sites = new PathSites();
     private readonly Board _board = new Board();
     private readonly CraftLabels _labels = new CraftLabels();

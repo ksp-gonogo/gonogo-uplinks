@@ -1,0 +1,542 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Gonogo.KerbcastUplink;
+using Kerbcast.Api;
+using Kerbcast.Api.Testing;
+using Sitrep.Contract;
+using CraftPlace = Gonogo.KerbcastUplink.CraftPlace;
+using Xunit;
+
+namespace GonogoKerbcastUplink.Tests;
+
+/// <summary>
+/// A tracking network whose members are all uncrewed relays. Kerbcast names the
+/// craft such a network watches only while the relay on air already knows it, so
+/// the model has to remember or find that craft for the relays itself.
+/// </summary>
+public class KerbcastRelayOnlyNetworkTests
+{
+    private const string Ksc = "ground:KSC";
+    private const double Light = 299792458.0;
+    private const uint Network = 7;
+    private const uint SavedNetwork = 0xFFFF0003;
+    private const uint ProbePid = 101;
+    private const uint OtherPid = 303;
+    private const uint East = 501;
+    private const uint West = 502;
+    private static readonly Guid ProbeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid OtherId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid EastId = Guid.Parse("55555555-5555-5555-5555-555555555501");
+    private static readonly Guid WestId = Guid.Parse("55555555-5555-5555-5555-555555555502");
+    private static readonly string EastScope = "vessel:" + EastId;
+    private static readonly string WestScope = "vessel:" + WestId;
+
+    private readonly TruthfulKerbcast _kc = new TruthfulKerbcast();
+    private readonly Sites _sites = new Sites();
+    private readonly Board _board = new Board();
+    private readonly CraftPlaces _places = new CraftPlaces();
+    private readonly KerbcastAuthority _authority;
+    private readonly KerbcastWorldModel _model;
+    private readonly HashSet<(uint Relay, uint Craft)> _sight = new();
+    private readonly Dictionary<double, uint> _craftAt = new();
+    private readonly Dictionary<Guid, uint> _standing = new();
+    private readonly HashSet<uint> _gone = new();
+    private uint? _active;
+    private bool _sceneSettled = true;
+
+    /* The clocks of the last tick, in game and in real seconds. */
+    private double _ut = 100.0;
+    private double _real;
+
+    public KerbcastRelayOnlyNetworkTests()
+    {
+        _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
+        _model = new KerbcastWorldModel(new CraftLabels(), _kc.Supports, _places, activeCraft: () => _active, supportsNetworks: () => true,
+            homeStation: _ => Ksc, sceneSettled: () => _sceneSettled, craftExists: pid => !_gone.Contains(pid));
+        _kc.Command.RefusesUnknownCraft = true;
+        _kc.Command.SightJudge = (vantage, position) =>
+            new LineOfSightResult(true, _sight.Contains((vantage.PersistentId, _craftAt[position.X])), null, false, 2000.0, false);
+        _kc.Cameras.Learn(East, EastId);
+        _kc.Cameras.Learn(West, WestId);
+        _sites.Delivered[EastScope] = 99.9;
+        _sites.Delivered[WestScope] = 99.9;
+        Craft(ProbePid, ProbeId);
+        Craft(OtherPid, OtherId);
+    }
+
+    /* A craft home has heard from, standing at a place no other craft stands at. */
+    private void Craft(uint pid, Guid id)
+    {
+        _kc.Cameras.Learn(pid, id);
+        _board.Heard.Add(id);
+        _craftAt[pid] = pid;
+        _standing[id] = pid;
+        LearnPlaces(_ut);
+    }
+
+    private void LearnPlaces(double ut)
+    {
+        foreach (var craft in _standing)
+        {
+            _places.Learn(craft.Key, CraftPlace.State(ut, 1, craft.Value, 0.0, 700000.0, 1.0, 0.0, 0.0));
+        }
+    }
+
+    private void AddNetwork(uint flightId, bool saved = false)
+    {
+        _kc.Command.AddFeed(new CommandFeed { FlightId = flightId, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East, Network = true, Saved = saved });
+        _kc.Command.SetNetworkStatus(flightId, new[]
+        {
+            new NetworkVantageStatus { SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East, Active = true, State = "noSubject" },
+            new NetworkVantageStatus { SiteKey = "West", SiteKind = SiteKind.Vessel, VantagePersistentId = West, State = "noSubject" },
+        });
+    }
+
+    private void SavedNetworkWatching(uint craft)
+    {
+        AddNetwork(SavedNetwork, saved: true);
+        _kc.Command.SaveWatch(SavedNetwork, craft);
+    }
+
+    private void Tick(double realStep = 1.0)
+    {
+        _ut += realStep;
+        _real += realStep;
+        _sites.Delivered[EastScope] = _sites.Delivered[WestScope] = _ut - 0.1;
+        LearnPlaces(_ut);
+        _authority.Tick(_real, Light);
+        _model.Publish(_kc, _authority.Publisher!, _authority.Tenure, _sites, _board, _ut, _real, Light);
+    }
+
+    private void Ticks(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            Tick();
+        }
+    }
+
+    private uint Named(uint network) => _kc.Command.Feeds().Single(f => f.FlightId == network).SubjectPersistentId;
+
+    private bool Published(string scope, uint craft) => _kc.Command.Published.Last().Find(scope, craft) != null;
+
+    private int SightChecks() => _kc.Calls.Count(c => c.StartsWith("LineOfSight ", StringComparison.Ordinal));
+
+    /* What the Uplink does with a target a player sends. */
+    private string Aim(uint network, uint craft)
+    {
+        var answer = _kc.Command.SetAim(network, Kerbcast.Api.Aim.Vessel(craft, 0.0, false), KerbcastAuthority.Owner);
+        if (answer == AimResult.Ok)
+        {
+            _model.SayViewerAim(network, craft);
+            return "Ok";
+        }
+        return answer == AimResult.UnknownCraft && _model.KeepAim(_kc, network, craft) ? "Ok" : answer.ToString();
+    }
+
+    private void LoadGame()
+    {
+        _model.OnGameLoaded();
+        _kc.Command.ChangeScene();
+    }
+
+    [Fact]
+    public void ASavedNetworkFindsTheCraftItWasToldToWatch()
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+
+        Ticks(3);
+
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+        Assert.True(Published(WestScope, ProbePid));
+        Assert.False(Published(EastScope, ProbePid));
+    }
+
+    [Fact]
+    public void ANetworkGivenANewTargetFindsIt()
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+        _sight.Add((East, OtherPid));
+        Ticks(3);
+
+        Assert.Equal("Ok", Aim(SavedNetwork, OtherPid));
+        Ticks(3);
+
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData(ProbePid)]
+    [InlineData(OtherPid)]
+    public void ANetworkFindsItsCraftAgainAfterAQuickloadEvenWhenTheSaveHeldAnotherOne(uint savedCraft)
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+        _sight.Add((West, OtherPid));
+        Ticks(3);
+
+        LoadGame();
+        _kc.Command.SaveWatch(SavedNetwork, savedCraft);
+        Ticks(4);
+
+        Assert.Equal(savedCraft, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void ACraftThatComesIntoSightLaterIsFoundThen()
+    {
+        SavedNetworkWatching(ProbePid);
+        Ticks(40);
+        Assert.Equal(0u, Named(SavedNetwork));
+
+        _sight.Add((East, ProbePid));
+        Ticks(15);
+
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void TheOtherRelaysKeepLookingWhenTheOneOnAirLosesTheCraft()
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+        Ticks(3);
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+
+        _kc.Command.BetweenPasses = true;
+        _sight.Clear();
+        Ticks(2);
+        Assert.Equal(0u, Named(SavedNetwork));
+        _sight.Add((East, ProbePid));
+        Tick();
+        Assert.True(Published(EastScope, ProbePid));
+
+        _kc.Command.BetweenPasses = false;
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void ACraftNoRelaySeesIsNeverPublished()
+    {
+        SavedNetworkWatching(ProbePid);
+
+        Ticks(30);
+
+        Assert.All(_kc.Command.Published, m => Assert.True(m.Find(EastScope, ProbePid) == null && m.Find(WestScope, ProbePid) == null));
+    }
+
+    private void Crowd(int craft, bool inSight)
+    {
+        for (var i = 0u; i < craft; i++)
+        {
+            Craft(1000 + i, Guid.NewGuid());
+            if (inSight)
+            {
+                _sight.Add((East, 1000 + i));
+                _sight.Add((West, 1000 + i));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1.0, false)]
+    [InlineData(1.0, true)]
+    [InlineData(0.1, true)]
+    public void FiftyCraftAndTwoNetworksNeverCostMoreSightChecksInATickThanTheLimit(double step, bool inSight)
+    {
+        Crowd(50, inSight);
+        SavedNetworkWatching(ProbePid);
+        AddNetwork(SavedNetwork + 1, saved: true);
+        _kc.Command.SaveWatch(SavedNetwork + 1, OtherPid);
+        var most = 0;
+
+        for (var i = 0; i < 120; i++)
+        {
+            _kc.ClearCalls();
+            Tick(step);
+            most = Math.Max(most, SightChecks());
+        }
+
+        Assert.InRange(most, 1, KerbcastWorldModel.SearchSightChecksPerTick);
+    }
+
+    [Fact]
+    public void ASearchThatFindsNothingSlowsDown()
+    {
+        Crowd(50, inSight: false);
+        SavedNetworkWatching(ProbePid);
+        var busy = 0;
+
+        for (var i = 0; i < 600; i++)
+        {
+            _kc.ClearCalls();
+            Tick();
+            busy += SightChecks() > 0 ? 1 : 0;
+        }
+
+        // Every pair of a relay and a craft is looked at again and again, but in no more than about a quarter of the ticks.
+        Assert.InRange(busy, 2 * 2 * 52 / (KerbcastWorldModel.SearchSightChecksPerTick / 2), 150);
+    }
+
+    [Fact]
+    public void TheSearchStopsOnceKerbcastNamesTheCraft()
+    {
+        Crowd(50, inSight: false);
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+        Ticks(40);
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+        _kc.ClearCalls();
+
+        Tick();
+
+        // The two relays each look at the one craft.
+        Assert.InRange(SightChecks(), 1, 4);
+    }
+
+    [Fact]
+    public void ACraftFoundThatIsNotTheOneWatchedIsLetGoAgain()
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, OtherPid));
+
+        Ticks(2);
+        Assert.True(Published(WestScope, OtherPid));
+        Ticks(3);
+
+        Assert.False(Published(WestScope, OtherPid));
+    }
+
+    [Fact]
+    public void ANetworkThatFollowsTheActiveCraftNeverSearches()
+    {
+        Crowd(10, inSight: true);
+        AddNetwork(Network);
+        _active = null;
+
+        Ticks(20);
+
+        Assert.Equal(0, SightChecks());
+    }
+
+    [Fact]
+    public void ATargetNoRelaySeesYetIsKeptAndSentOnceOneDoes()
+    {
+        AddNetwork(Network);
+        Ticks(2);
+
+        Assert.Equal("Ok", Aim(Network, ProbePid));
+        Ticks(20);
+        Assert.Equal(0u, Named(Network));
+
+        _sight.Add((West, ProbePid));
+        Ticks(3);
+
+        Assert.Equal(ProbePid, _kc.Command.Aims[Network].SubjectPersistentId);
+        Assert.Equal(ProbePid, Named(Network));
+    }
+
+    [Fact]
+    public void AKeptTargetLooksForThatCraftAndNoOther()
+    {
+        Crowd(10, inSight: true);
+        AddNetwork(Network);
+        Ticks(2);
+        Aim(Network, ProbePid);
+
+        Ticks(10);
+
+        Assert.Equal(Enumerable.Empty<uint>(), _craftAt.Values.Where(c => Published(EastScope, c) || Published(WestScope, c)));
+    }
+
+    [Fact]
+    public void AKeptTargetSurvivesAChangeOfSceneAndANetworkWithOneDoesNotFollow()
+    {
+        AddNetwork(Network);
+        Ticks(2);
+        Aim(Network, ProbePid);
+        Ticks(2);
+
+        LoadGame();
+        _active = OtherPid;
+        _sight.Add((East, OtherPid));
+        Ticks(3);
+        Assert.False(_kc.Command.Aims.TryGetValue(Network, out var early) && early.SubjectPersistentId == OtherPid);
+
+        _sight.Add((West, ProbePid));
+        Ticks(3);
+        Assert.Equal(ProbePid, _kc.Command.Aims[Network].SubjectPersistentId);
+    }
+
+    [Theory]
+    [InlineData("newer target")]
+    [InlineData("follow")]
+    [InlineData("deleted")]
+    [InlineData("craft gone")]
+    public void AKeptTargetIsDroppedBy(string what)
+    {
+        AddNetwork(Network);
+        Ticks(2);
+        Aim(Network, ProbePid);
+        Ticks(2);
+
+        _sight.Add((East, OtherPid));
+        switch (what)
+        {
+            case "newer target":
+                Assert.Equal("Ok", Aim(Network, OtherPid));
+                break;
+            case "follow":
+                _model.SayViewerFollow(Network);
+                break;
+            case "deleted":
+                _kc.Command.RemoveFeed(Network);
+                break;
+            case "craft gone":
+                _gone.Add(ProbePid);
+                break;
+        }
+        Ticks(3);
+        if (what == "deleted")
+        {
+            AddNetwork(Network);
+        }
+        _kc.ClearCalls();
+        _sight.Add((West, ProbePid));
+        Ticks(4);
+
+        Assert.DoesNotContain(_kc.Calls, c => c.StartsWith($"SetAim {Network} Vessel({ProbePid})", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ATargetIsNotKeptForAMissingNetworkASingleCameraOrACraftThatIsGone()
+    {
+        AddNetwork(Network);
+        _kc.Command.AddFeed(new CommandFeed { FlightId = 9, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East });
+        Ticks(2);
+        _gone.Add(OtherPid);
+
+        Assert.False(_model.KeepAim(_kc, 999, ProbePid));
+        Assert.False(_model.KeepAim(_kc, 9, ProbePid));
+        Assert.False(_model.KeepAim(_kc, Network, OtherPid));
+        Assert.False(_model.KeepAim(_kc, Network, 4242));
+        Assert.True(_model.KeepAim(_kc, Network, ProbePid));
+    }
+
+    [Fact]
+    public void AKeptTargetFollowsTheCraftWhenItIsRenumberedOrDocks()
+    {
+        AddNetwork(Network);
+        Ticks(2);
+        Aim(Network, ProbePid);
+        Ticks(1);
+
+        _model.OnIdentity(new IdentityEvent(IdentityChange.Merge, _ut, ProbePid, ProbeId, OtherPid, OtherId));
+        _gone.Add(ProbePid);
+        _sight.Add((West, OtherPid));
+        Ticks(4);
+
+        Assert.Equal(OtherPid, _kc.Command.Aims[Network].SubjectPersistentId);
+    }
+
+    [Fact]
+    public void ASavedNetworkIsNotTakenForAFollowingOneWhileTheSceneStillLoads()
+    {
+        SavedNetworkWatching(ProbePid);
+        _active = OtherPid;
+        _sight.Add((East, OtherPid));
+        _sight.Add((West, ProbePid));
+        _kc.Command.SceneCraftLoaded = _sceneSettled = false;
+        _authority.Tick(_real, Light);
+
+        Ticks(5);
+        _kc.Command.SceneCraftLoaded = _sceneSettled = true;
+        Tick(0.1);
+        _kc.Command.ApplySavedWatches();
+        Ticks(4);
+
+        Assert.DoesNotContain(_kc.Calls, c => c.StartsWith($"SetAim {SavedNetwork} ", StringComparison.Ordinal));
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void ASavedNetworkWithNoCraftOfItsOwnFollowsOnceTheSceneHasLoaded()
+    {
+        AddNetwork(SavedNetwork, saved: true);
+        _active = OtherPid;
+        _sight.Add((East, OtherPid));
+        _sceneSettled = false;
+        Ticks(3);
+        Assert.False(_kc.Command.Aims.ContainsKey(SavedNetwork));
+
+        _sceneSettled = true;
+        Ticks(4);
+
+        Assert.Equal(OtherPid, _kc.Command.Aims[SavedNetwork].SubjectPersistentId);
+    }
+
+    [Fact]
+    public void ATargetChangedInKerbcastItselfIsFoundThoughTheOldOneIsInSight()
+    {
+        SavedNetworkWatching(ProbePid);
+        _sight.Add((West, ProbePid));
+        Ticks(3);
+        _sight.Add((West, OtherPid));
+        _kc.Command.RefusesUnknownCraft = false;
+        _kc.Command.SetAim(SavedNetwork, Kerbcast.Api.Aim.Vessel(OtherPid), KerbcastAuthority.Owner);
+
+        Ticks(10);
+
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    private sealed class Sites : ILensSites
+    {
+        public readonly Dictionary<string, double> Delivered = new();
+
+        public string ProviderId => "sites";
+
+        public string? GroundStationNamed(string nodeName) => null;
+
+        public string? GroundStationNear(int bodyIndex, double latitude, double longitude) => null;
+
+        public void Bind(string scope, string site, string commandingCentre)
+        {
+        }
+
+        public void Unbind(string scope, string site)
+        {
+        }
+
+        public double? KnowledgeUt(string scope) => Delivered.TryGetValue(scope, out var ut) ? ut : null;
+    }
+
+    /* Home has heard from every craft; a relay's own board holds nothing. */
+    private sealed class Board : IBulkCraftKnowledge
+    {
+        public readonly List<Guid> Heard = new();
+
+        public string ProviderId => "board";
+
+        public long Version => 1;
+
+        public int ReadCentre(string centreId, double ut, CraftKnowledgeSample[] buffer, out long version)
+        {
+            version = 1;
+            if (centreId != Ksc)
+            {
+                return 0;
+            }
+            for (var i = 0; i < Heard.Count && i < buffer.Length; i++)
+            {
+                buffer[i] = new CraftKnowledgeSample(Heard[i].ToString(), CraftKnowledgeState.Heard, null, ut, null, false, null);
+            }
+            return Heard.Count;
+        }
+
+        public CraftKnowledgeReading KnowledgeAt(string centreId, string vesselId, double ut) => CraftKnowledgeReading.Unknown;
+    }
+}

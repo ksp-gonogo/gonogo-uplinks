@@ -326,6 +326,10 @@ namespace Gonogo.KerbcastUplink
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static bool FollowsActive(CommandFeed feed) => feed.FollowsActiveVessel;
 
+        /// <summary>Whether a command feed is a network the player saved with the game, which Kerbcast aims itself. Call it only when <see cref="Supported"/>.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool IsSaved(CommandFeed feed) => feed.Saved;
+
         /// <summary>A tracking network's vantages, empty when it has none or they cannot be read. Call it only when <see cref="Supported"/>.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static IReadOnlyList<NetworkVantageStatus> Vantages(IKerbcast kerbcast, uint flightId)

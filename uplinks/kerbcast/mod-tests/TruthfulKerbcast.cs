@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kerbcast.Api;
+using Kerbcast.Api.Testing;
+
+namespace GonogoKerbcastUplink.Tests;
+
+/// <summary>
+/// A <see cref="RecordingKerbcast"/> that names a feed's craft as Kerbcast does: a
+/// feed's <c>SubjectPersistentId</c> is its aim's craft only while the place on air
+/// knows that craft from the last accepted world model, and 0 otherwise. A network
+/// whose place on air does not know the craft cuts to the first member that does.
+/// </summary>
+public sealed class TruthfulKerbcast : IKerbcast
+{
+    public TruthfulKerbcast()
+    {
+        Inner = new RecordingKerbcast();
+        Command = new TruthfulCommand(Inner);
+    }
+
+    public RecordingKerbcast Inner { get; }
+
+    public RecordingCameras Cameras => Inner.Cameras;
+
+    public TruthfulCommand Command { get; }
+
+    ICameras IKerbcast.Cameras => Inner.Cameras;
+
+    ICommand IKerbcast.Command => Command;
+
+    public bool SidecarAlive => Inner.SidecarAlive;
+
+    public string BindAddress => Inner.BindAddress;
+
+    public int Port => Inner.Port;
+
+    public bool BindIsLoopback => Inner.BindIsLoopback;
+
+    public IReadOnlyList<string> Calls => Inner.Calls;
+
+    public void ClearCalls() => Inner.ClearCalls();
+
+    public bool Supports(ApiFeature feature) => Inner.Supports(feature);
+
+    public void SetSupported(Func<ApiFeature, bool> features) => Inner.SetSupported(features);
+}
+
+/// <summary>The command half of <see cref="TruthfulKerbcast"/>; every member not described here is the recorder's own.</summary>
+public sealed class TruthfulCommand : ICommand
+{
+    private readonly RecordingKerbcast _kc;
+    private readonly RecordingCommand _inner;
+    private readonly Dictionary<uint, uint> _savedWatches = new();
+    private readonly HashSet<uint> _watchesApplied = new();
+    private readonly Dictionary<uint, string> _onAir = new();
+    private readonly HashSet<uint> _removed = new();
+    private int _publishedBefore;
+    private readonly Dictionary<uint, List<NetworkVantageStatus>> _members = new();
+
+    internal TruthfulCommand(RecordingKerbcast kc)
+    {
+        _kc = kc;
+        _inner = kc.Command;
+    }
+
+    /// <summary>Whether the game's craft are in place. While false a saved network's watch waits after a lock is taken, and the network reads as following the active craft.</summary>
+    public bool SceneCraftLoaded { get; set; } = true;
+
+    /// <summary>While true no network looks for a better member, as between two of Kerbcast's scoring passes.</summary>
+    public bool BetweenPasses { get; set; }
+
+    /// <summary>Whether an aim at a craft no place of the feed knows is refused with <see cref="AimResult.UnknownCraft"/>, unless <see cref="AimJudge"/> is set.</summary>
+    public bool RefusesUnknownCraft { get; set; }
+
+    /// <summary>What a line of sight from a vantage to a position answers; null leaves it to <see cref="SetLineOfSight"/>.</summary>
+    public Func<NetworkVantage, Vec3d, LineOfSightResult>? SightJudge { get; set; }
+
+    /// <summary>Gives a saved network the craft a player chose for it, which Kerbcast aims it at each time the lock is taken.</summary>
+    public void SaveWatch(uint flightId, uint craft)
+    {
+        _savedWatches[flightId] = craft;
+        _watchesApplied.Remove(flightId);
+        ApplySavedWatches();
+    }
+
+    /// <summary>Kerbcast's next frame: a saved watch that was waiting for the scene's craft is aimed, unless the network was given an aim meanwhile.</summary>
+    public void ApplySavedWatches()
+    {
+        if (!SceneCraftLoaded)
+        {
+            return;
+        }
+        foreach (var id in _savedWatches.Keys)
+        {
+            if (!_inner.Aims.ContainsKey(id))
+            {
+                _watchesApplied.Add(id);
+            }
+        }
+    }
+
+    /// <summary>Deletes a feed.</summary>
+    public void RemoveFeed(uint flightId) => _removed.Add(flightId);
+
+    public void AddFeed(CommandFeed feed)
+    {
+        _removed.Remove(feed.FlightId);
+        _inner.AddFeed(feed);
+    }
+
+    public void SetNetworkStatus(uint flightId, IEnumerable<NetworkVantageStatus> status)
+    {
+        _members[flightId] = status.ToList();
+        _onAir.Remove(flightId);
+        _inner.SetNetworkStatus(flightId, _members[flightId]);
+    }
+
+    private uint AimedAt(uint flightId) =>
+        _inner.Aims.TryGetValue(flightId, out var aim) ? aim.SubjectPersistentId
+        : _watchesApplied.Contains(flightId) ? _savedWatches[flightId]
+        : 0u;
+
+    private bool Knows(string? siteKey, uint craft)
+    {
+        if (_inner.LockOwner == null)
+        {
+            return true;
+        }
+        var model = _inner.Published.LastOrDefault();
+        /* A tenure that has accepted nothing yet has no bindings, whatever the last one published. */
+        return model != null && _inner.Published.Count > _publishedBefore && siteKey != null
+            && model.SiteBindings.TryGetValue(siteKey, out var scope)
+            && model.Find(scope, craft) is { } record && record.State != CraftFixState.Unknown;
+    }
+
+    public IReadOnlyList<CommandFeed> Feeds()
+    {
+        var feeds = _inner.Feeds().Where(f => !_removed.Contains(f.FlightId)).ToList();
+        foreach (var feed in feeds)
+        {
+            var craft = AimedAt(feed.FlightId);
+            if (_watchesApplied.Contains(feed.FlightId))
+            {
+                feed.FollowsActiveVessel = false;
+            }
+            if (feed.Network && _members.TryGetValue(feed.FlightId, out var members))
+            {
+                PutOnAir(feed, members, craft);
+            }
+            feed.SubjectPersistentId = craft != 0 && Knows(feed.SiteKey, craft) ? craft : 0u;
+        }
+        return feeds;
+    }
+
+    private void PutOnAir(CommandFeed feed, List<NetworkVantageStatus> members, uint craft)
+    {
+        if (!BetweenPasses && craft != 0 && !Knows(_onAir.TryGetValue(feed.FlightId, out var now) ? now : feed.SiteKey, craft)
+            && members.Find(m => Knows(m.SiteKey, craft)) is { } better)
+        {
+            _onAir[feed.FlightId] = better.SiteKey;
+        }
+        if (!_onAir.TryGetValue(feed.FlightId, out var key))
+        {
+            return;
+        }
+        var site = members.First(m => m.SiteKey == key);
+        feed.SiteKey = site.SiteKey;
+        feed.SiteKind = site.SiteKind;
+        feed.VantagePersistentId = site.VantagePersistentId;
+        foreach (var member in members)
+        {
+            member.Active = member.SiteKey == key;
+        }
+        _inner.SetNetworkStatus(feed.FlightId, members);
+    }
+
+    public AimResult SetAim(uint flightId, Aim aim, string owner)
+    {
+        if (_removed.Contains(flightId))
+        {
+            return AimResult.NotCommandFeed;
+        }
+        var judge = _inner.AimJudge;
+        if (judge == null && RefusesUnknownCraft)
+        {
+            _inner.AimJudge = (id, wanted) => Places(id).Any(site => Knows(site, wanted.SubjectPersistentId)) ? AimResult.Ok : AimResult.UnknownCraft;
+        }
+        try
+        {
+            var result = _inner.SetAim(flightId, aim, owner);
+            if (result == AimResult.Ok)
+            {
+                _watchesApplied.Remove(flightId);
+            }
+            return result;
+        }
+        finally
+        {
+            _inner.AimJudge = judge;
+        }
+    }
+
+    private IEnumerable<string> Places(uint flightId) =>
+        _members.TryGetValue(flightId, out var members)
+            ? members.Select(m => m.SiteKey)
+            : _inner.Feeds().Where(f => f.FlightId == flightId).Select(f => f.SiteKey);
+
+    public LockResult TakeLock(string owner, LockOptions options, string silentText = null!)
+    {
+        var result = _inner.TakeLock(owner, options, silentText);
+        if (result == LockResult.Taken)
+        {
+            _publishedBefore = _inner.Published.Count;
+            _watchesApplied.Clear();
+            ApplySavedWatches();
+        }
+        return result;
+    }
+
+    public void ChangeScene()
+    {
+        _inner.ChangeScene();
+        _publishedBefore = _inner.Published.Count;
+        _watchesApplied.Clear();
+        _onAir.Clear();
+    }
+
+    public LineOfSightResult LineOfSight(NetworkVantage vantage, double ut, int bodyIndex, Vec3d position, double radiusM = double.NaN)
+    {
+        if (SightJudge != null)
+        {
+            _inner.SetLineOfSight(SightJudge(vantage, position));
+        }
+        return _inner.LineOfSight(vantage, ut, bodyIndex, position, radiusM);
+    }
+
+    public Func<uint, Aim, AimResult>? AimJudge
+    {
+        get => _inner.AimJudge;
+        set => _inner.AimJudge = value;
+    }
+
+    public Func<uint, double, UndrawnReason>? DrawableJudge
+    {
+        get => _inner.DrawableJudge;
+        set => _inner.DrawableJudge = value;
+    }
+
+    public IReadOnlyDictionary<uint, Aim> Aims => _inner.Aims;
+    public IReadOnlyList<PublishedSnapshot> Published => _inner.Published;
+    public IReadOnlyDictionary<uint, ShownTime> ShownTimes => _inner.ShownTimes;
+    public double KeptHistoryS => _inner.KeptHistoryS;
+    public double? LightSpeed => _inner.LightSpeed;
+    public LockOptions LockOptions => _inner.LockOptions;
+    public string LockOwner => _inner.LockOwner;
+    public string ReservedOwner => _inner.ReservedOwner;
+    public string ReservedAssembly => _inner.ReservedAssembly;
+    public bool ReservedWithholds => _inner.ReservedWithholds;
+
+    public void SetLineOfSight(LineOfSightResult answer) => _inner.SetLineOfSight(answer);
+    public void SetTargets(uint flightId, IEnumerable<CommandTarget> list) => _inner.SetTargets(flightId, list);
+    public void ReleaseByPlayer() => _inner.ReleaseByPlayer();
+
+    public void ReleaseLock(string owner) => _inner.ReleaseLock(owner);
+    public void Reserve(string owner, string ownerAssembly) => _inner.Reserve(owner, ownerAssembly);
+    public void ClearReservation(string owner) => _inner.ClearReservation(owner);
+    public bool SetLightSpeed(string owner, double? metresPerSecond) => _inner.SetLightSpeed(owner, metresPerSecond);
+    public OpticsResult SetOptics(uint flightId, OpticsSettings optics, string owner) => _inner.SetOptics(flightId, optics, owner);
+    public NetworkResult CreateNetworkCamera(IReadOnlyList<NetworkVantage> vantages, string name, Aim aim, NetworkOptions options, string owner, out uint flightId) =>
+        _inner.CreateNetworkCamera(vantages, name, aim, options, owner, out flightId);
+    public NetworkResult SetNetworkVantages(uint flightId, IReadOnlyList<NetworkVantage> vantages, NetworkOptions options, string owner) =>
+        _inner.SetNetworkVantages(flightId, vantages, options, owner);
+    public NetworkResult DestroyNetworkCamera(uint flightId, string owner) => _inner.DestroyNetworkCamera(flightId, owner);
+    public IReadOnlyList<NetworkVantageStatus> NetworkStatus(uint flightId) => _inner.NetworkStatus(flightId);
+    public IReadOnlyList<GroundStationInfo> GroundStations() => _inner.GroundStations();
+    public VantageResolution VantageResolution(NetworkVantage vantage) => _inner.VantageResolution(vantage);
+    public ShownTimeResult SetShownTime(uint flightId, ShownTime shown, string owner) => _inner.SetShownTime(flightId, shown, owner);
+    public UndrawnReason DrawableAt(uint flightId, double ut) => _inner.DrawableAt(flightId, ut);
+    public bool KeepHistory(double seconds, string owner) => _inner.KeepHistory(seconds, owner);
+    public IReadOnlyList<CommandTarget> Targets(uint flightId) => _inner.Targets(flightId);
+    public IWorldModelPublisher AttachWorldModel(string owner) => _inner.AttachWorldModel(owner);
+}

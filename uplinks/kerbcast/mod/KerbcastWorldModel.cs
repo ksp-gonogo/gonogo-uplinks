@@ -113,6 +113,22 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Real seconds between looks at which craft home knows, for binding them before they join a network.</summary>
         private const double CandidateRefreshSeconds = 2.0;
 
+        /// <summary>
+        /// The most lines of sight tested in one tick for networks whose craft is not known,
+        /// shared by all of them. A tick is at most about one a second at normal speed, so 50
+        /// craft and two relays take about 25 seconds to go through.
+        /// </summary>
+        public const int SearchSightChecksPerTick = 8;
+
+        /* What one relay looking at one craft can cost: where the craft is, then where its light left it. */
+        private const int SightChecksPerLook = 2;
+
+        /* Real seconds a member may see a network's remembered craft with Kerbcast naming none before the network may be watching another. */
+        private const double UnnamedSeconds = 5.0;
+
+        /* Real seconds the scene's craft must have been in place before a saved network with no aim is believed to have none: Kerbcast aims it a frame after they are. */
+        private const double SceneSettleSeconds = 1.0;
+
         /* What the game lists as a craft that nobody would watch another craft from. */
         private static readonly HashSet<string> NeverMembers = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -142,7 +158,14 @@ namespace Gonogo.KerbcastUplink
         private int _followTenure = -1;
         private readonly HashSet<uint> _networksSeen = new HashSet<uint>();
         private readonly HashSet<uint> _networksFollowing = new HashSet<uint>();
-        private readonly ConcurrentQueue<(uint Feed, bool Follow)> _viewerAims = new ConcurrentQueue<(uint, bool)>();
+        private readonly ConcurrentQueue<ViewerAim> _viewerAims = new ConcurrentQueue<ViewerAim>();
+        private readonly Dictionary<uint, NetworkWatch> _watches = new Dictionary<uint, NetworkWatch>();
+        private readonly RelaySearch _search = new RelaySearch();
+        /* Each find held this tick, which is read from its last look and not looked at again. */
+        private readonly HashSet<string> _heldFinds = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Func<bool>? _sceneSettled;
+        private readonly Func<uint, bool>? _craftExists;
+        private double? _sceneSettledSince;
         private readonly Dictionary<uint, HashSet<string>> _networkScopes = new Dictionary<uint, HashSet<string>>();
         /* When the craft of a game or scene just loaded were first asked for their links; null once "no route" can be believed. */
         private (double Ut, double RealSeconds)? _networkSettles;
@@ -207,8 +230,12 @@ namespace Gonogo.KerbcastUplink
         /// <param name="onShow">Whether any screen has a camera's feed on show, by its <c>FlightId</c>; a craft no such camera stands on or can cut to is not asked for its link or its route. Null asks for every craft.</param>
         /// <param name="networksRead">Whether any screen reads the state of the networks' members, which counts every member of every network as watched; null means none does.</param>
         /// <param name="onCameraSites">Receives, on every publish attempt, each site a command camera can stand at with its delay home, and the game time; null reports nothing.</param>
-        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool?>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null, Func<string, double?>? routeMetres = null, Func<uint, bool>? onShow = null, Func<bool>? networksRead = null, Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null)
+        /// <param name="sceneSettled">Whether the scene's craft are in place, which a saved network's own aim waits for; null means they always are.</param>
+        /// <param name="craftExists">Whether the game still has a craft, by its persistentId, asked only once the scene's craft are in place; null means it has every one.</param>
+        public KerbcastWorldModel(CraftLabels labels, Func<ApiFeature, bool> supports, CraftPlaces? places = null, Action<string>? log = null, Action<IReadOnlyDictionary<string, string>>? onFeedSites = null, Func<string, LaunchSiteReading>? launchSite = null, Func<uint?>? activeCraft = null, Func<int, double?>? bodyMu = null, Func<bool>? supportsAcceleration = null, Func<bool>? supportsOcclusion = null, Action<IReadOnlyList<CraftKnowledgeFact>, double>? onKnowledge = null, Func<bool>? supportsNetworks = null, Func<ILensSites, string?>? homeStation = null, Func<string, bool?>? linkedHome = null, Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null, Func<string, double?>? routeMetres = null, Func<uint, bool>? onShow = null, Func<bool>? networksRead = null, Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null, Func<bool>? sceneSettled = null, Func<uint, bool>? craftExists = null)
         {
+            _sceneSettled = sceneSettled;
+            _craftExists = craftExists;
             _linkedHome = linkedHome;
             _routeMetres = routeMetres;
             _onShow = onShow;
@@ -236,11 +263,52 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Any thread: the countdown to liftoff was called off, so the camera eases back in.</summary>
         public void CancelLaunchCountdown() => _framing.Cancel();
 
-        /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at a craft, so a tracking network no longer follows the active craft for the rest of this lock tenure.</summary>
-        public void SayViewerAim(uint flightId) => _viewerAims.Enqueue((flightId, false));
+        /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at <paramref name="craft"/>, so a tracking network no longer follows the active craft for the rest of this lock tenure.</summary>
+        public void SayViewerAim(uint flightId, uint craft) => _viewerAims.Enqueue(new ViewerAim(flightId, craft, false));
 
         /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
-        public void SayViewerFollow(uint flightId) => _viewerAims.Enqueue((flightId, true));
+        public void SayViewerFollow(uint flightId) => _viewerAims.Enqueue(new ViewerAim(flightId, 0u, false));
+
+        /// <summary>
+        /// Main thread: keeps an aim Kerbcast refused because no member of the network knows
+        /// the craft yet, and sends it again once one does. A newer aim, the network's
+        /// deletion or the craft's end drops it. Returns false, keeping nothing, for a feed
+        /// that is no tracking network and for a craft the game does not have.
+        /// </summary>
+        public bool KeepAim(IKerbcast kerbcast, uint flightId, uint craft)
+        {
+            if (!_supports(ApiFeature.CommandFeeds) || !_supports(ApiFeature.CraftIdentity)
+                || !kerbcast.Cameras.TryVessel(craft, out _) || _craftExists?.Invoke(craft) == false)
+            {
+                return false;
+            }
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed != null && feed.FlightId == flightId && IsNetwork(feed))
+                {
+                    _viewerAims.Enqueue(new ViewerAim(flightId, craft, true));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /* A player's choice for a feed: a craft, or 0 for the active one. Kept is one Kerbcast has yet to take. */
+        private readonly struct ViewerAim
+        {
+            public ViewerAim(uint feed, uint craft, bool kept)
+            {
+                Feed = feed;
+                Craft = craft;
+                Kept = kept;
+            }
+
+            public uint Feed { get; }
+
+            public uint Craft { get; }
+
+            public bool Kept { get; }
+        }
 
         /// <summary>Whether at least one command feed is aimed at a craft Gonogo follows for it.</summary>
         public bool Following => _followed.Count > 0;
@@ -266,6 +334,7 @@ namespace Gonogo.KerbcastUplink
             _sitePaths.Clear();
             _linksAsked = null;
             _relayReadings.Clear();
+            DoubtWatches();
             _candidates.Clear();
             _candidatesRead = null;
             _home = null;
@@ -290,8 +359,12 @@ namespace Gonogo.KerbcastUplink
                 case IdentityChange.Renumber:
                     _labels.Renumber(change.PersistentId, change.OtherPersistentId);
                     TryAlias(change.PersistentId, change.OtherPersistentId, change.Ut);
+                    WatchInstead(change.PersistentId, change.OtherPersistentId);
                     break;
                 case IdentityChange.Merge:
+                    _pending.Add(change);
+                    WatchInstead(change.PersistentId, change.OtherPersistentId);
+                    break;
                 case IdentityChange.Split:
                     _pending.Add(change);
                     break;
@@ -327,6 +400,7 @@ namespace Gonogo.KerbcastUplink
                 _places.DropAfter(nowUt);
                 _sitePaths.Clear();
                 _relayReadings.Clear();
+                DoubtWatches();
                 _pending.RemoveAll(m => m.Ut > nowUt);
                 if (_aliases.RemoveAll(a => a.Ut > nowUt) > 0)
                 {
@@ -342,20 +416,26 @@ namespace Gonogo.KerbcastUplink
                 _refusedSincePublish.Clear();
                 _networksSeen.Clear();
                 _networksFollowing.Clear();
+                DoubtWatches();
                 _followTenure = tenure;
             }
+            _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
             while (_viewerAims.TryDequeue(out var said))
             {
-                if (said.Follow)
+                if (said.Craft == 0u)
                 {
+                    _watches.Remove(said.Feed);
                     StartFollowing(kerbcast, said.Feed);
+                    continue;
                 }
-                else if (_networksFollowing.Remove(said.Feed))
+                if (_networksFollowing.Remove(said.Feed))
                 {
                     _followed.Remove(said.Feed);
                 }
+                _watches[said.Feed] = new NetworkWatch(said.Craft, said.Kept);
             }
             var active = _activeCraft?.Invoke();
+            DropEndedWatches(kerbcast);
             var bindings = Bindings(kerbcast, sites, out var feedSites);
             _onFeedSites?.Invoke(feedSites);
             var relays = RelayScopes(knowledge, bindings, nowUt);
@@ -391,6 +471,7 @@ namespace Gonogo.KerbcastUplink
             long? version = null;
             var ownSight = new Dictionary<string, List<RelaySighting>>(StringComparer.Ordinal);
             var dark = new List<string>();
+            var looks = LookForCraft(relays, active, lightSpeed.HasValue && knowledge != null && home != null, realSeconds);
             foreach (var scope in scopes)
             {
                 var ut = sites?.KnowledgeUt(scope);
@@ -466,6 +547,15 @@ namespace Gonogo.KerbcastUplink
             }
             SayNetworks(nowUt);
             ApplyHeardChanges(listed, heard);
+            foreach (var (network, scope, craft) in looks)
+            {
+                if (RelayKnows(scope, craft, listed, ownSight))
+                {
+                    _search.Found(network, scope, craft, realSeconds);
+                }
+            }
+            SendKeptAims(kerbcast, listed, ownSight);
+            DoubtUnnamedWatches(listed, ownSight, realSeconds);
             Follow(kerbcast, active, relays, feedSites, listed, ownSight);
             _occluded = LaunchpadOccluded(kerbcast, out _occludedRangeM);
 
@@ -633,6 +723,189 @@ namespace Gonogo.KerbcastUplink
             }
             return false;
         }
+
+        private bool AnyMemberKnows(uint flightId, uint craft, Dictionary<string, List<ScopeCraft>> listed, Dictionary<string, List<RelaySighting>> ownSight)
+        {
+            if (!_networkScopes.TryGetValue(flightId, out var scopes))
+            {
+                return false;
+            }
+            foreach (var scope in scopes)
+            {
+                if ((ownSight.TryGetValue(scope, out var seen) && seen.Exists(s => s.PersistentId == craft))
+                    || (listed.TryGetValue(scope, out var crafts) && crafts.Exists(c => c.PersistentId == craft && c.Sample.State != CraftKnowledgeState.Unknown)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /*
+         * Kerbcast names a network's craft only while the member on air knows it, and a
+         * relay knows only the craft it is told to look for. So the craft is remembered
+         * here for every member to look for. A load or a new lock tenure may have changed
+         * what the network watches, so what is remembered is then doubted, not dropped.
+         */
+        private void DoubtWatches()
+        {
+            foreach (var watch in _watches.Values)
+            {
+                watch.Certain = false;
+                watch.UnnamedSince = null;
+            }
+            _search.Clear();
+            _sceneSettledSince = null;
+        }
+
+        /* A player can change a network's craft in Kerbcast itself, which says nothing of it until the member on air knows the new one. */
+        private void DoubtUnnamedWatches(Dictionary<string, List<ScopeCraft>> listed, Dictionary<string, List<RelaySighting>> ownSight, double realSeconds)
+        {
+            foreach (var entry in _watches)
+            {
+                var watch = entry.Value;
+                if (watch.Kept || !_unnamed.Contains(entry.Key) || !AnyMemberKnows(entry.Key, watch.Craft, listed, ownSight))
+                {
+                    watch.UnnamedSince = null;
+                    continue;
+                }
+                watch.UnnamedSince ??= realSeconds;
+                if (realSeconds - watch.UnnamedSince.Value >= UnnamedSeconds)
+                {
+                    watch.Certain = false;
+                }
+            }
+        }
+
+        private void WatchInstead(uint craft, uint becomes)
+        {
+            foreach (var watch in _watches.Values)
+            {
+                if (watch.Craft == craft && becomes != 0u)
+                {
+                    watch.Craft = becomes;
+                }
+            }
+        }
+
+        private bool SceneHasSettled => _sceneSettledSince.HasValue && _realSeconds - _sceneSettledSince.Value >= SceneSettleSeconds;
+
+        private void DropEndedWatches(IKerbcast kerbcast)
+        {
+            if (_watches.Count == 0 || !_supports(ApiFeature.CommandFeeds))
+            {
+                return;
+            }
+            var feeds = new HashSet<uint>();
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed != null)
+                {
+                    feeds.Add(feed.FlightId);
+                }
+            }
+            foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
+            {
+                /* A scene still loading may have neither its networks nor its craft yet. */
+                var deleted = !feeds.Contains(entry.Key) && (_networksSeen.Contains(entry.Key) || SceneHasSettled);
+                if (deleted || (SceneHasSettled && _craftExists?.Invoke(entry.Value.Craft) == false))
+                {
+                    _watches.Remove(entry.Key);
+                }
+            }
+        }
+
+        /* Refused again until a model naming the craft is published, as the aim that follows the active craft is. */
+        private void SendKeptAims(IKerbcast kerbcast, Dictionary<string, List<ScopeCraft>> listed, Dictionary<string, List<RelaySighting>> ownSight)
+        {
+            foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
+            {
+                var craft = entry.Value.Craft;
+                if (!entry.Value.Kept || _refusedSincePublish.Contains((entry.Key, craft)) || !AnyMemberKnows(entry.Key, craft, listed, ownSight))
+                {
+                    continue;
+                }
+                var result = kerbcast.Command.SetAim(entry.Key, Aim.Vessel(craft, 0.0, false), KerbcastAuthority.Owner);
+                LogFollow(entry.Key, "kept " + craft + " result=" + result);
+                if (result == AimResult.Ok)
+                {
+                    entry.Value.Kept = false;
+                    entry.Value.Certain = true;
+                }
+                else if (result == AimResult.NotCommandFeed)
+                {
+                    _watches.Remove(entry.Key);
+                }
+                else
+                {
+                    _refusedSincePublish.Add((entry.Key, craft));
+                }
+            }
+        }
+
+        /*
+         * Adds to what the relays look at this tick the craft found a moment ago and the
+         * next few to look for. Each goes through the same sight, size and delay rules as a
+         * craft a network is known to watch, and Kerbcast tells which one is the network's by
+         * cutting to the relay that knows it.
+         */
+        private List<(uint Network, string Scope, uint Craft)> LookForCraft(HashSet<string> relays, uint? active, bool canSee, double realSeconds)
+        {
+            _heldFinds.Clear();
+            _search.Keep(_searching, realSeconds);
+            /* Just after a load a craft has no recorded path yet, so a pass made then would find none of them and rest. */
+            if (!canSee || _searching.Count == 0 || !SceneHasSettled)
+            {
+                return new List<(uint, string, uint)>();
+            }
+            var searching = new Dictionary<uint, List<string>>();
+            foreach (var network in _searching)
+            {
+                var from = new List<string>();
+                foreach (var scope in _networkScopes[network])
+                {
+                    if (relays.Contains(scope) && PathStands(scope))
+                    {
+                        from.Add(scope);
+                    }
+                }
+                from.Sort(StringComparer.Ordinal);
+                searching[network] = from;
+            }
+            var allowed = SearchSightChecksPerTick;
+            foreach (var find in _search.Finds)
+            {
+                if (!IsSubject(find.Scope, find.Craft))
+                {
+                    AddSubject(find.Scope, find.Craft);
+                    _heldFinds.Add(ReadingKey(find.Scope, find.Craft));
+                    /* A craft placed by what home told the relay is looked at once more on every tick. */
+                    allowed -= _relayReadings.TryGetValue(ReadingKey(find.Scope, find.Craft), out var reading) && !reading.NoPlace ? 0 : 1;
+                }
+            }
+            var craft = new List<uint>();
+            foreach (var pid in _candidates.Values)
+            {
+                if (pid == active)
+                {
+                    craft.Insert(0, pid);
+                }
+                else
+                {
+                    craft.Add(pid);
+                }
+            }
+            var looks = _search.Next(searching, craft,
+                (scope, pid) => IsSubject(scope, pid) || (_candidates.TryGetValue(scope, out var self) && self == pid),
+                allowed / SightChecksPerLook, realSeconds);
+            foreach (var (_, scope, pid) in looks)
+            {
+                AddSubject(scope, pid);
+            }
+            return looks;
+        }
+
+        private static string ReadingKey(string scope, uint craft) => scope + "|" + craft;
 
         private static bool OnRelay(CommandFeed feed, HashSet<string> relays, Dictionary<string, string> feedSites, out string scope) =>
             feedSites.TryGetValue(KerbcastLensSites.KeyFor(feed.FlightId), out scope!) && relays.Contains(scope);
@@ -1132,8 +1405,8 @@ namespace Gonogo.KerbcastUplink
                 {
                     continue;
                 }
-                var cacheKey = scope + "|" + pid;
-                if (!_relayReadings.TryGetValue(cacheKey, out var reading) || realSeconds - reading.AtRealSeconds >= SightRefreshSeconds)
+                var cacheKey = ReadingKey(scope, pid);
+                if (!_relayReadings.TryGetValue(cacheKey, out var reading) || (realSeconds - reading.AtRealSeconds >= SightRefreshSeconds && !_heldFinds.Contains(cacheKey)))
                 {
                     extents ??= Extents(knowledge, commander, nowUt);
                     extents.TryGetValue(craftId.ToString(), out var extent);
@@ -1666,6 +1939,8 @@ namespace Gonogo.KerbcastUplink
             _networkScopes.Clear();
             _members.Clear();
             _subjects.Clear();
+            _searching.Clear();
+            _unnamed.Clear();
             if (!_supports(ApiFeature.CommandFeeds))
             {
                 return bindings;
@@ -1704,10 +1979,7 @@ namespace Gonogo.KerbcastUplink
          */
         private void BindVantages(IKerbcast kerbcast, ILensSites? sites, CommandFeed feed, Dictionary<string, string> bindings)
         {
-            if (_networksSeen.Add(feed.FlightId) && KerbcastApiMinor5.FollowsActive(feed))
-            {
-                _networksFollowing.Add(feed.FlightId);
-            }
+            ReadWatch(feed);
             var scopes = new HashSet<string>(StringComparer.Ordinal);
             _networkScopes[feed.FlightId] = scopes;
             foreach (var vantage in KerbcastApiMinor5.Vantages(kerbcast, feed.FlightId))
@@ -1733,6 +2005,49 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
+        /*
+         * Which networks follow is read once in a lock tenure. A saved network's own aim
+         * waits for the scene's craft after the lock is taken, and until then the network
+         * reads as following, so one that reads so is believed only once they are in place.
+         */
+        private void ReadWatch(CommandFeed feed)
+        {
+            var id = feed.FlightId;
+            _watches.TryGetValue(id, out var watch);
+            if (!_networksSeen.Contains(id))
+            {
+                var follows = KerbcastApiMinor5.FollowsActive(feed) && watch?.Kept != true;
+                if (follows && KerbcastApiMinor5.IsSaved(feed) && !SceneHasSettled)
+                {
+                    return;
+                }
+                _networksSeen.Add(id);
+                if (follows)
+                {
+                    _networksFollowing.Add(id);
+                }
+            }
+            if (_networksFollowing.Contains(id))
+            {
+                _watches.Remove(id);
+                return;
+            }
+            if (watch?.Kept == true)
+            {
+                return;
+            }
+            if (feed.SubjectPersistentId != 0u)
+            {
+                _watches[id] = new NetworkWatch(feed.SubjectPersistentId, false);
+                return;
+            }
+            _unnamed.Add(id);
+            if (watch?.Certain != true && !KerbcastApiMinor5.FollowsActive(feed))
+            {
+                _searching.Add(id);
+            }
+        }
+
         /* A vantage no command centre stands at is left out of the network's scopes, so the network never hears a craft through it; the line says which one, once. */
         private void LogUnbound(uint feedFlightId, string siteKey, SiteKind kind)
         {
@@ -1749,23 +2064,38 @@ namespace Gonogo.KerbcastUplink
             _log("[Kerbcast][WORLD] network feed=" + feedFlightId + " vantage '" + siteKey + "' (" + kind + ") has no command centre to bind to; no craft is heard through it");
         }
 
-        /* The craft a relay's scope has to answer for: what the feed is aimed at, and the active craft unless the feed is a network watching a chosen one. */
+        /* The craft a relay's scope has to answer for: what the feed is aimed at or remembered to watch, and the active craft unless the feed is a network watching a chosen one. */
         private void AddSubject(string centre, CommandFeed feed)
         {
-            var active = !IsNetwork(feed) || _networksFollowing.Contains(feed.FlightId) ? _activeCraft?.Invoke() ?? 0u : 0u;
-            foreach (var craft in new[] { feed.SubjectPersistentId, active })
+            AddSubject(centre, feed.SubjectPersistentId);
+            if (!IsNetwork(feed) || _networksFollowing.Contains(feed.FlightId))
             {
-                if (craft == 0u)
-                {
-                    continue;
-                }
-                if (!_subjects.TryGetValue(centre, out var crafts))
-                {
-                    _subjects[centre] = crafts = new HashSet<uint>();
-                }
-                crafts.Add(craft);
+                AddSubject(centre, _activeCraft?.Invoke() ?? 0u);
+            }
+            else if (_watches.TryGetValue(feed.FlightId, out var watch))
+            {
+                AddSubject(centre, watch.Craft);
             }
         }
+
+        private void AddSubject(string centre, uint craft)
+        {
+            if (craft == 0u)
+            {
+                return;
+            }
+            if (!_subjects.TryGetValue(centre, out var crafts))
+            {
+                _subjects[centre] = crafts = new HashSet<uint>();
+            }
+            crafts.Add(craft);
+        }
+
+        private bool IsSubject(string centre, uint craft) => _subjects.TryGetValue(centre, out var crafts) && crafts.Contains(craft);
+
+        /* The networks with a craft of their own that Kerbcast names none for, and those of them whose craft is not known here either. */
+        private readonly HashSet<uint> _unnamed = new HashSet<uint>();
+        private readonly HashSet<uint> _searching = new HashSet<uint>();
 
         private readonly Dictionary<string, HashSet<uint>> _subjects = new Dictionary<string, HashSet<uint>>(StringComparer.Ordinal);
 

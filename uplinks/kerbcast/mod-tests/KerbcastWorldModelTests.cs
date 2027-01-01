@@ -26,7 +26,7 @@ public class KerbcastWorldModelTests
     private const uint StationPid = 202;
     private const uint HiddenPid = 303;
 
-    private readonly RecordingKerbcast _kc = new RecordingKerbcast();
+    private readonly TruthfulKerbcast _kc = new TruthfulKerbcast();
     private readonly FakeLensSites _sites = new FakeLensSites();
     private readonly FakeKnowledge _knowledge = new FakeKnowledge();
     private readonly CraftLabels _labels = new CraftLabels();
@@ -1259,7 +1259,7 @@ public class KerbcastWorldModelTests
         _sites.Delivered[Ksc] = 100.0;
         Publish(100.0, 0.0);
 
-        var empty = new RecordingKerbcast();
+        var empty = new TruthfulKerbcast();
         var authority = new KerbcastAuthority(() => empty, empty.Supports);
         authority.Tick(0.1, Light);
         _model.Publish(empty, authority.Publisher!, authority.Tenure, _sites, _knowledge, 100.1, 0.1);

@@ -96,9 +96,9 @@ public class KerbcastGovernorEdgeTests
         return kernel;
     }
 
-    private static RecordingKerbcast WithCamera()
+    private static TruthfulKerbcast WithCamera()
     {
-        var kc = new RecordingKerbcast();
+        var kc = new TruthfulKerbcast();
         kc.Cameras.Add(new CameraView
         {
             FlightId = 7, Kind = CameraKind.Part, VesselId = Craft, VesselPersistentId = 99,
@@ -108,7 +108,7 @@ public class KerbcastGovernorEdgeTests
     }
 
     /// <summary>As <see cref="WithCamera"/>, with a station's command feed so craft knowledge is read.</summary>
-    private static RecordingKerbcast WithCameraAndFeed()
+    private static TruthfulKerbcast WithCameraAndFeed()
     {
         var kc = WithCamera();
         kc.Cameras.Learn(99, Craft);
@@ -116,8 +116,23 @@ public class KerbcastGovernorEdgeTests
         return kc;
     }
 
-    private static KerbcastGovernor Governor(RecordingKerbcast kc, Kernel kernel, Func<IReadOnlyList<Guid>>? loaded = null, Action<string>? log = null) =>
+    private static KerbcastGovernor Governor(TruthfulKerbcast kc, Kernel kernel, Func<IReadOnlyList<Guid>>? loaded = null, Action<string>? log = null) =>
         new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, log: log, loadedCraft: loaded ?? (() => new[] { Craft }));
+
+    [Fact]
+    public void A_target_no_member_sees_is_kept_only_while_gonogo_controls_the_command_cameras()
+    {
+        var kc = WithCameraAndFeed();
+        kc.Cameras.Learn(55, Craft);
+        kc.Command.AddFeed(new CommandFeed { FlightId = 3, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true });
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => KernelWith(null), networksRead: () => true);
+
+        Assert.False(governor.KeepAim(3, 55));
+        governor.Tick(10000, 0);
+        Assert.Equal(AuthorityState.Governing, governor.State);
+        Assert.False(governor.KeepAim(4, 55));
+        Assert.True(governor.KeepAim(3, 55));
+    }
 
     [Fact]
     public void With_signal_delay_off_every_site_on_a_command_camera_is_said_to_have_none()
@@ -244,7 +259,7 @@ public class KerbcastGovernorEdgeTests
         Assert.Equal(LockOptions.WorldModelRequired | LockOptions.WithholdUnordered, kc.Command.LockOptions);
     }
 
-    private static KerbcastGovernor WithCrewStills(RecordingKerbcast kc, Kernel kernel, Func<IKerbcast, IReadOnlyList<CameraView>?>? crewCameras) =>
+    private static KerbcastGovernor WithCrewStills(TruthfulKerbcast kc, Kernel kernel, Func<IKerbcast, IReadOnlyList<CameraView>?>? crewCameras) =>
         new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft }, crewCameras: crewCameras);
 
     [Theory]

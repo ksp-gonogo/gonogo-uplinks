@@ -39,8 +39,11 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Any thread: the countdown to liftoff was called off.</summary>
         void CancelLaunchCountdown();
 
-        /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at a craft.</summary>
-        void SayViewerAim(uint flightId);
+        /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at <paramref name="craft"/>.</summary>
+        void SayViewerAim(uint flightId, uint craft);
+
+        /// <summary>Main thread: whether an aim Kerbcast refused, because no member of network <paramref name="flightId"/> knows <paramref name="craft"/> yet, is kept to be sent again once one does.</summary>
+        bool KeepAim(uint flightId, uint craft);
 
         /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
         void SayViewerFollow(uint flightId);
@@ -91,6 +94,8 @@ namespace Gonogo.KerbcastUplink
         /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, governed or not; no site at all with no Kerbcast in the scene.</param>
         /// <param name="routeMetres">How long the route from a craft to home is now, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
         /// <param name="onNetworks">Told on every tick which craft home knows of that could join a network, and each running network as it is now.</param>
+        /// <param name="sceneSettled">Whether the scene's craft are in place; null means they always are.</param>
+        /// <param name="craftExists">Whether the game still has a craft, by its persistentId; null means it has every one.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -120,7 +125,9 @@ namespace Gonogo.KerbcastUplink
             Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null,
             Func<string, double?>? routeMetres = null,
             Func<bool>? networksRead = null,
-            Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null)
+            Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null,
+            Func<bool>? sceneSettled = null,
+            Func<uint, bool>? craftExists = null)
         {
             _log = log;
             _onCameraSites = onCameraSites;
@@ -143,7 +150,9 @@ namespace Gonogo.KerbcastUplink
                 routeMetres,
                 onShow,
                 networksRead,
-                onNetworks);
+                onNetworks,
+                sceneSettled,
+                craftExists);
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
@@ -260,7 +269,10 @@ namespace Gonogo.KerbcastUplink
 
         public void CancelLaunchCountdown() => _model.CancelLaunchCountdown();
 
-        public void SayViewerAim(uint flightId) => _model.SayViewerAim(flightId);
+        public void SayViewerAim(uint flightId, uint craft) => _model.SayViewerAim(flightId, craft);
+
+        public bool KeepAim(uint flightId, uint craft) =>
+            _authority.State == AuthorityState.Governing && _kerbcast() is { } kerbcast && _model.KeepAim(kerbcast, flightId, craft);
 
         public void SayViewerFollow(uint flightId) => _model.SayViewerFollow(flightId);
 
