@@ -74,6 +74,8 @@ namespace Gonogo.KerbcastUplink
         private readonly Func<IReadOnlyList<Guid>> _loadedCraft;
         private readonly Func<double> _warp;
         private readonly KerbcastShownTime _shown;
+        private readonly KerbcastNetworkTime _networkTime;
+        private readonly ApiFeature? _datedOrders;
         private readonly Action<string>? _log;
         private readonly Dictionary<string, string> _failures = new Dictionary<string, string>();
 
@@ -97,6 +99,7 @@ namespace Gonogo.KerbcastUplink
         /// <param name="sceneSettled">Whether the scene's craft are in place; null means they always are.</param>
         /// <param name="craftExists">Whether the game still has a craft, by its persistentId; null means it has every one.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
+        /// <param name="datedOrders">The feature that keeps a command camera's orders by time; null takes <see cref="KerbcastApiMinor8.DatedOrders"/>.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
             Func<ApiFeature, bool> supports,
@@ -127,8 +130,10 @@ namespace Gonogo.KerbcastUplink
             Func<bool>? networksRead = null,
             Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null,
             Func<bool>? sceneSettled = null,
-            Func<uint, bool>? craftExists = null)
+            Func<uint, bool>? craftExists = null,
+            ApiFeature? datedOrders = null)
         {
+            _datedOrders = datedOrders ?? KerbcastApiMinor8.DatedOrders;
             _log = log;
             _onCameraSites = onCameraSites;
             _onRecordEnds = onRecordEnds;
@@ -153,6 +158,9 @@ namespace Gonogo.KerbcastUplink
                 onNetworks,
                 sceneSettled,
                 craftExists);
+            _networkTime = new KerbcastNetworkTime(onShow, log);
+            _model.BehindSeconds = _networkTime.BehindSeconds;
+            _model.GroundNodes = groundNodes;
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
@@ -172,6 +180,7 @@ namespace Gonogo.KerbcastUplink
             if (state != AuthorityState.Governing || kerbcast == null || publisher == null)
             {
                 _shown.Idle();
+                _networkTime.Forget();
                 _onFollowing?.Invoke(false);
                 // A centre that is not being governed is not known to know anything: say so, so no entry outlives its tick.
                 _onKnowledge?.Invoke(Array.Empty<CraftKnowledgeFact>(), nowUt);
@@ -205,6 +214,15 @@ namespace Gonogo.KerbcastUplink
                     realSeconds,
                     speed);
                 _onFollowing?.Invoke(_model.Following);
+            });
+            Attempt("telling the camera networks which instant to show", () =>
+            {
+                if (!KerbcastApiMinor8.DrawsNetworksInThePast(_supports, _datedOrders))
+                {
+                    return;
+                }
+                _shown.Cover(_model.LongestDelayHome);
+                _networkTime.Tick(kerbcast, _authority.Tenure, _model.DelayHome, nowUt, _warp(), realSeconds);
             });
             Attempt("telling the cameras which instant to show", () =>
             {
@@ -258,6 +276,7 @@ namespace Gonogo.KerbcastUplink
         public void OnGameStatePostLoad()
         {
             _loadCount++;
+            _networkTime.Forget();
             _shown.OnGameLoaded(_savedLongestDelay, Array.Empty<double>(), _savedCameraDelays);
         }
 

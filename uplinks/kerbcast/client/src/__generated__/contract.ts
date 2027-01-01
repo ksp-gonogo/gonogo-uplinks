@@ -342,13 +342,20 @@ export interface KerbcastNetwork
 {
 	/** The network's camera, as the id every Kerbcast command takes. */
 	cameraId: number;
+	/**
+	* How long ago, in game seconds, the rest of this entry was so: each member's
+	* state, which one was on air and the craft awaited. 0 for a network whose
+	* picture leaves the game at the present, and about one delay from the member
+	* on air for one whose picture is drawn that much earlier.
+	*/
+	behindSeconds: Value<"s">;
 	/** Every member, in the network's own order. */
 	members: KerbcastNetworkMember[];
 	/**
 	* The `Vessel.persistentId` of the craft the network has been told to watch
 	* and none of its members can see yet, so its picture is still of the craft
-	* before. `null` when there is none. Like each member's state it is the one
-	* now, to be held as the picture is.
+	* before. `null` when there is none. Like each member's state it was so
+	* `BehindSeconds` ago, to be held for what is left of the picture's delay.
 	*/
 	awaitedCraftId?: number | null;
 }

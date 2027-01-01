@@ -40,5 +40,6 @@ public class KerbcastNetworksFeedTests
             new[] { new NetworkFact { FlightId = 7, AwaitedCraftId = 303 } });
 
         Assert.Equal(303L, First(value["networks"])["awaitedCraftId"]);
+        Assert.Equal(0.0, First(value["networks"])["behindSeconds"]);
     }
 }

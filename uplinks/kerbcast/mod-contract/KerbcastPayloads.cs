@@ -534,14 +534,23 @@ public class KerbcastNetwork
     [SitrepUnit(Units.Id)]
     public long CameraId { get; set; }
 
+    /// <summary>
+    /// How long ago, in game seconds, the rest of this entry was so: each member's
+    /// state, which one was on air and the craft awaited. 0 for a network whose
+    /// picture leaves the game at the present, and about one delay from the member
+    /// on air for one whose picture is drawn that much earlier.
+    /// </summary>
+    [SitrepUnit(Units.Seconds)]
+    public double BehindSeconds { get; set; }
+
     /// <summary>Every member, in the network's own order.</summary>
     public List<KerbcastNetworkMember> Members { get; set; } = new List<KerbcastNetworkMember>();
 
     /// <summary>
     /// The <c>Vessel.persistentId</c> of the craft the network has been told to
     /// watch and none of its members can see yet, so its picture is still of the
-    /// craft before. <c>null</c> when there is none. Like each member's state it is
-    /// the one now, to be held as the picture is.
+    /// craft before. <c>null</c> when there is none. Like each member's state it
+    /// was so <c>BehindSeconds</c> ago, to be held for what is left of the picture's delay.
     /// </summary>
     [SitrepUnit(Units.Id)]
     public long? AwaitedCraftId { get; set; }

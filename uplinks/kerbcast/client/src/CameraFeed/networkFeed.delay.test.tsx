@@ -220,7 +220,7 @@ describe("where a camera's frames were seen from", () => {
     sites.note(7, 12, 1, null);
     sites.note(7, 13, 1, "vessel:202");
     expect(sites.of(7)).toEqual([
-      { fromUt: 10, siteKey: "KSC" },
+      { fromUt: 10, toUt: 11, siteKey: "KSC" },
       { fromUt: 13, siteKey: "vessel:202" },
     ]);
 

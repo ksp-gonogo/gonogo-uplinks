@@ -34,6 +34,7 @@ import {
   registerUplinkTopic,
   registerEnumMembers,
   registerTopicUnits,
+  registerTypeUnits,
 } from "@ksp-gonogo/sitrep-sdk";
 import type {
   KerbcastCameraEntry,
@@ -49,6 +50,8 @@ import {
   GENERATED_TOPIC_SHAPES,
   GENERATED_TOPIC_STATICS,
   GENERATED_TOPIC_UNITS,
+  GENERATED_TYPE_SHAPES,
+  GENERATED_TYPE_UNITS,
 } from "./__generated__/units.js";
 
 /**
@@ -164,6 +167,13 @@ registerTopicUnits(
   GENERATED_TOPIC_SHAPES[KERBCAST_NETWORKS_TOPIC] ?? {},
   GENERATED_TOPIC_STATICS[KERBCAST_NETWORKS_TOPIC] ?? [],
   GENERATED_TOPIC_ENUMS[KERBCAST_NETWORKS_TOPIC] ?? {},
+);
+
+/* A network is a type of its own inside that payload, and its `behindSeconds` carries a unit only when the type is registered too. */
+registerTypeUnits(
+  "KerbcastNetwork",
+  GENERATED_TYPE_UNITS.KerbcastNetwork ?? {},
+  GENERATED_TYPE_SHAPES.KerbcastNetwork ?? {},
 );
 
 registerTopicUnits(

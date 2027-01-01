@@ -235,6 +235,10 @@
           "unit": "id"
         },
         {
+          "name": "behindSeconds",
+          "unit": "s"
+        },
+        {
           "name": "cameraId",
           "unit": "id"
         },

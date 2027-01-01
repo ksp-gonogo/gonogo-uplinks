@@ -43,6 +43,7 @@ public class KerbcastNetworkDelayTests
     /* The game cannot be asked of a link or a route, so only the knowledge that arrives can tell. */
     private bool _frontierOnly;
     private double _pathSeconds = PathSeconds;
+    private uint _activePid = ProbePid;
     /* What a craft that is not loaded last read of its own link, which the game leaves as it was. */
     private bool? _lastRead;
     private bool _onShow = true;
@@ -56,8 +57,8 @@ public class KerbcastNetworkDelayTests
     public KerbcastNetworkDelayTests()
     {
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
-        _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => ProbePid, supportsNetworks: () => true,
-            homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.Single(), 1, -0.1, -74.6) }),
+        _model = new KerbcastWorldModel(_labels, _kc.Supports, _places, activeCraft: () => _activePid, supportsNetworks: () => true,
+            homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.First(), 1, -0.1, -74.6) }),
             onShow: feed => _onShow && feed == Network, networksRead: () => _feedOpen, linkedHome: craft => Ask(craft) && _routed != null ? _routed(craft) : _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_unbuilt && !_sites.Lost) : !_unbuilt && !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
             routeMetres: _ => _frontierOnly || _unbuilt || _sites.Lost ? null : _pathSeconds * Light,
             onNetworks: (craft, networks, _) => { _known = craft.ToArray(); _networks = networks; });
@@ -192,6 +193,115 @@ public class KerbcastNetworkDelayTests
 
         Assert.Equal("noPath", Said(MemberPid).State);
         Assert.Equal(PathSeconds, DelayOf(MemberPid));
+    }
+
+    /* The network's picture is drawn one path back, as the clock it is told has it. */
+    private void DrawnOnePathBack(double nowUt)
+    {
+        _kc.Command.NowUt = nowUt;
+        _model.BehindSeconds = feed => feed == Network ? PathSeconds : 0.0;
+    }
+
+    private void FlyDrawnInThePast(double from, double to)
+    {
+        for (var ut = from; ut <= to; ut += 1.0)
+        {
+            DrawnOnePathBack(ut);
+            Fly(ut, ut);
+        }
+    }
+
+    [Fact]
+    public void ALossIsSaidOfAPictureDrawnInThePastOnlyOnceThePictureReachesIt()
+    {
+        FlyDrawnInThePast(1000.0, 1200.0);
+        Assert.Equal(PathSeconds, _networks.Single().BehindSeconds);
+        _sites.Lost = true;
+
+        FlyDrawnInThePast(1201.0, 1200.0 + PathSeconds);
+        Assert.Equal("ok", Said(MemberPid).State);
+
+        FlyDrawnInThePast(1201.0 + PathSeconds, 1202.0 + PathSeconds);
+        Assert.Equal("noPath", Said(MemberPid).State);
+        _sites.Lost = false;
+        FlyDrawnInThePast(1203.0 + PathSeconds, 1202.0 + 2 * PathSeconds);
+        Assert.Equal("noPath", Said(MemberPid).State);
+
+        FlyDrawnInThePast(1203.0 + 2 * PathSeconds, 1204.0 + 2 * PathSeconds);
+        Assert.Equal("ok", Said(MemberPid).State);
+    }
+
+    [Fact]
+    public void AnAimIsGivenTheMomentItReachesTheMemberAndTurnsThePictureOneDelayLater()
+    {
+        FlyDrawnInThePast(1000.0, 1200.0);
+        Assert.Equal(ProbePid, _kc.Command.Aims[Network].SubjectPersistentId);
+
+        _activePid = CandidatePid;
+        FlyDrawnInThePast(1201.0, 1201.0);
+        Assert.Equal(CandidatePid, _kc.Command.Aims[Network].SubjectPersistentId);
+
+        uint Shown(double now) => _kc.Command.AimedAt(Network, now - PathSeconds);
+        Assert.Equal(ProbePid, Shown(1200.0 + PathSeconds));
+        Assert.Equal(CandidatePid, Shown(1201.0 + PathSeconds));
+    }
+
+    [Fact]
+    public void AnOrderNoMemberCanSeeYetIsAwaitedFromTheMomentThePictureReachesItUntilThePictureHasIt()
+    {
+        _kc.Command.RefusesUnknownCraft = true;
+        FlyDrawnInThePast(1000.0, 1200.0);
+        Assert.True(_model.KeepAim(_kc, Network, MemberPid));
+
+        FlyDrawnInThePast(1201.0, 1200.0 + PathSeconds);
+        Assert.Equal(0u, _networks.Single().AwaitedCraftId);
+        FlyDrawnInThePast(1201.0 + PathSeconds, 1210.0 + PathSeconds);
+        Assert.Equal(MemberPid, _networks.Single().AwaitedCraftId);
+
+        _model.SayViewerFollow(Network);
+        FlyDrawnInThePast(1211.0 + PathSeconds, 1210.0 + 2 * PathSeconds);
+        Assert.Equal(MemberPid, _networks.Single().AwaitedCraftId);
+        FlyDrawnInThePast(1211.0 + 2 * PathSeconds, 1212.0 + 2 * PathSeconds);
+        Assert.Equal(0u, _networks.Single().AwaitedCraftId);
+    }
+
+    [Fact]
+    public void AnOrderStillAwaitedAfterALoadIsSaidAtOnce()
+    {
+        _kc.Command.RefusesUnknownCraft = true;
+        FlyDrawnInThePast(1000.0, 1200.0);
+        Assert.True(_model.KeepAim(_kc, Network, MemberPid));
+        FlyDrawnInThePast(1201.0, 1300.0);
+
+        _model.OnGameLoaded();
+        FlyDrawnInThePast(1301.0, 1301.0);
+
+        Assert.Equal(MemberPid, _networks.Single().AwaitedCraftId);
+    }
+
+    [Fact]
+    public void TheWayHomeIsNothingOnHomesOwnBodyNotKnownOnAnotherAndACraftsOwnLostOrNot()
+    {
+        _sites.Stations["Baikerbanur"] = "ground:Baikerbanur";
+        _sites.Stations["Duna Base"] = "ground:Duna Base";
+        _model.GroundNodes = () => new[] { new GroundNode("KSC", 1, -0.1, -74.6), new GroundNode("Baikerbanur", 1, 20.0, -146.0), new GroundNode("Duna Base", 6, 0.0, 0.0) };
+        NetworkVantageStatus Station(string name, bool active = false) => new NetworkVantageStatus { SiteKey = name, SiteKind = SiteKind.Station, Active = active, State = "ok" };
+        _kc.Command.SetNetworkStatus(Network, new[]
+        {
+            Station("KSC", true), Station("Baikerbanur"), Station("Duna Base"),
+            new NetworkVantageStatus { SiteKey = "vessel:" + MemberPid, SiteKind = SiteKind.Vessel, VantagePersistentId = MemberPid, State = "ok" },
+        });
+
+        Fly(1000.0, 1200.0);
+        Assert.Equal(0.0, _model.DelayHome("KSC"));
+        Assert.Equal(0.0, _model.DelayHome("Baikerbanur"));
+        Assert.Null(_model.DelayHome("Duna Base"));
+        Assert.Equal(PathSeconds, _model.DelayHome("vessel:" + MemberPid));
+        Assert.Equal(PathSeconds, _model.LongestDelayHome);
+
+        _sites.Lost = true;
+        Fly(1201.0, 1300.0);
+        Assert.Equal(PathSeconds, _model.DelayHome("vessel:" + MemberPid));
     }
 
     [Fact]

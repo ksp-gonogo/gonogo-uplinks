@@ -205,6 +205,34 @@ describe("useReleasedUt", () => {
     expect(at(97)).toBe(97);
   });
 
+  it("never passes what was drawn in the past, and starts over when that picture does", () => {
+    let edge = 95;
+    let drawn: { upToUt?: number; run?: number } = { upToUt: 94, run: 1 };
+    let tick: (viewUt: number) => void = () => {};
+    const clock = {
+      utNowEstimate: () => 100,
+      confirmedEdgeUt: () => edge,
+      snapshot: () => craftSnapshot,
+      onFrame: (cb: typeof tick) => {
+        tick = cb;
+        return () => {};
+      },
+    };
+    const { result } = renderHook(() => useReleasedUt(clock, 1, () => drawn));
+    const at = (next: number, now: typeof drawn) => {
+      edge = next;
+      drawn = now;
+      act(() => tick(next));
+      return result.current;
+    };
+
+    expect(at(95, { upToUt: 94, run: 1 })).toBe(94);
+    expect(at(95, { upToUt: 60, run: 2 })).toBe(60);
+    expect(at(96, { upToUt: 61, run: 2 })).toBe(61);
+    expect(at(50, { upToUt: 62, run: 2 })).toBe(61);
+    expect(at(96, { run: 2 })).toBe(96);
+  });
+
   it("stays with the picture held on screen when the delay grows, and starts over after a revert or with another camera", () => {
     let present = 100;
     let delay = 0;

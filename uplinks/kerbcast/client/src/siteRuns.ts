@@ -4,6 +4,8 @@ export interface SiteRun {
   fromUt: number;
   /** The site's own key, as Kerbcast stamps it on the frame. */
   siteKey: string;
+  /** The game time of the run's last frame; without it, the run is taken to last until the next one's first. */
+  toUt?: number;
 }
 
 const MAX_RUNS = 64;
@@ -28,9 +30,18 @@ export class SiteRuns {
       this.cameras.set(flightId, { run, sites: [{ fromUt: ut, siteKey }] });
       return;
     }
-    if (camera.sites.at(-1)?.siteKey === siteKey) return;
+    const last = camera.sites.at(-1);
+    if (last?.siteKey === siteKey) {
+      last.toUt = ut;
+      return;
+    }
     camera.sites.push({ fromUt: ut, siteKey });
     if (camera.sites.length > MAX_RUNS) camera.sites.shift();
+  }
+
+  /** The capture run the newest stamp of camera `flightId` belongs to; `undefined` when no stamp has named a site. */
+  runOf(flightId: number): number | undefined {
+    return this.cameras.get(flightId)?.run;
   }
 
   /** The runs of camera `flightId`, oldest first; empty when no stamp has named a site. */

@@ -17,7 +17,7 @@ namespace Gonogo.KerbcastUplink
         public Guid VesselId { get; }
     }
 
-    /// <summary>One member of a camera network, as it is now.</summary>
+    /// <summary>One member of a camera network, as its network's fact dates it.</summary>
     public sealed class NetworkMemberFact
     {
         /// <summary>The state said of a craft no signal reaches home from, one that no longer exists included.</summary>
@@ -39,10 +39,13 @@ namespace Gonogo.KerbcastUplink
         public bool OnAir { get; set; }
     }
 
-    /// <summary>One running camera network, as it is now.</summary>
+    /// <summary>One running camera network, as it was <see cref="BehindSeconds"/> ago.</summary>
     public sealed class NetworkFact
     {
         public uint FlightId { get; set; }
+
+        /// <summary>How long ago, in game seconds, what is said here was so; 0 for a network that draws the present.</summary>
+        public double BehindSeconds { get; set; }
 
         /// <summary>The craft the network has been told to watch and no member can see yet, by <c>Vessel.persistentId</c>; 0 for none.</summary>
         public uint AwaitedCraftId { get; set; }
@@ -85,6 +88,7 @@ namespace Gonogo.KerbcastUplink
                 networkEntries.Add(new Dictionary<string, object?>
                 {
                     ["cameraId"] = (long)network.FlightId,
+                    ["behindSeconds"] = network.BehindSeconds,
                     ["members"] = members,
                     ["awaitedCraftId"] = network.AwaitedCraftId == 0 ? (long?)null : network.AwaitedCraftId,
                 });

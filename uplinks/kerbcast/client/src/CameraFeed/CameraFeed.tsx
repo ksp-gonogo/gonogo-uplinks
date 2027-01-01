@@ -571,7 +571,10 @@ function CameraFeedBody({
           )
       : undefined,
   );
-  const pictureUt = useReleasedUt(groundClock, activeCamera?.flightId);
+  const pictureUt = useReleasedUt(groundClock, activeCamera?.flightId, () => ({
+    upToUt: activeCamera ? ds?.recordedUpTo(activeCamera.flightId) : undefined,
+    run: activeCamera ? ds?.frameRun(activeCamera.flightId) : undefined,
+  }));
   /* The order a network has been given and what its picture shows are each as old as the other, so they are compared as they stand on this screen. */
   const { newsOf } = useNetworkNews();
   const awaitedCraft = newsOf(activeCamera?.flightId)?.awaitedCraftId;
@@ -581,6 +584,11 @@ function CameraFeedBody({
     useTelemetry("kerbcast.craftKnowledge"),
   );
   const viewUt = useViewUt();
+  /* The camera's own state names the craft it was told to watch last, which a picture drawn in the past has yet to reach. */
+  const bracketedCraft =
+    activeCamera && ds?.recordedUpTo(activeCamera.flightId) !== undefined
+      ? ds.frameSubject(activeCamera.flightId, pictureUt)
+      : activeCamera?.commandCentre?.subjectPersistentId;
   const bracketOverlay = useMemo(
     () =>
       isGroundCamera
@@ -589,7 +597,7 @@ function CameraFeedBody({
               feedKnowledgeEntry(
                 craftKnowledge,
                 activeCamera?.commandCentre?.stationId,
-                activeCamera?.commandCentre?.subjectPersistentId,
+                bracketedCraft,
               ),
               commConnected,
               viewUt?.magnitude,
@@ -598,7 +606,7 @@ function CameraFeedBody({
             ),
           )
         : undefined,
-    [isGroundCamera, craftKnowledge, commConnected, viewUt, activeCamera],
+    [isGroundCamera, craftKnowledge, commConnected, viewUt, activeCamera, bracketedCraft],
   );
   const degradeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -1463,7 +1471,8 @@ function CameraFeedBody({
                       <HeldFrame frame={heldFrame.frame} />
                     )}
                     {onStatic && (unshown || !unavailableReason) && <LostSignalStatic />}
-                    {history.fromRecord && !fault?.black && !onStatic && !unavailableReason && (
+                    {/* A command camera's picture is modelled whichever instant it shows, so the mark would tell nothing. */}
+                    {history.fromRecord && !isGroundCamera && !fault?.black && !onStatic && !unavailableReason && (
                       <HistoryMark />
                     )}
                     {waitingForTarget && <WaitingForTarget />}

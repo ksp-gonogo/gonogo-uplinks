@@ -567,6 +567,9 @@ export class KerbcastDataSource {
   /** The camera networks deleted while this screen was watching. */
   readonly deletedNetworks = new DeletedNetworks();
 
+  /* The newest instant drawn from the record for each camera, for the ones whose newest dated stamp is from it. */
+  private readonly recorded = new Map<number, number>();
+
   constructor(config?: KerbcastConfig, transport?: KerbcastTransport) {
     this.cfg = config ?? loadConfig();
     this.baseTransport = transport;
@@ -657,6 +660,23 @@ export class KerbcastDataSource {
    */
   frameSites(flightId: number): readonly SiteRun[] {
     return this.siteRuns.of(flightId);
+  }
+
+  /**
+   * Which run of frames the newest stamp of command camera `flightId` belongs
+   * to, a number that changes each time its picture starts again from another
+   * instant. `undefined` when no stamp has named a site.
+   */
+  frameRun(flightId: number): number | undefined {
+    return this.siteRuns.runOf(flightId);
+  }
+
+  /**
+   * The newest game instant Kerbcast has drawn for camera `flightId` while it
+   * draws that camera in the past, or `undefined` while it draws the present.
+   */
+  recordedUpTo(flightId: number): number | undefined {
+    return this.recorded.get(flightId);
   }
 
   /**
@@ -1588,6 +1608,8 @@ export class KerbcastDataSource {
       /* A withheld frame carries the present, not the instant shown; the frames either side date it. */
       if (!stampDatesFrame(stamp)) return;
       this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, stamp.captureEpoch);
+      if (stamp.fromRecord) this.recorded.set(stamp.flightId, stamp.captureUt);
+      else this.recorded.delete(stamp.flightId);
       this.siteRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.siteKey);
       this.subjectRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.subjectPersistentId);
       this.sightings.note(
@@ -1697,6 +1719,7 @@ export class KerbcastDataSource {
   private forgetStampedRun(): void {
     this.restarts.forget();
     this.heldPresent.forget();
+    this.recorded.clear();
     this.drawnSinceRestart.clear();
     forgetHistoryFrames();
   }

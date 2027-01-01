@@ -1,3 +1,4 @@
+import { value } from "@ksp-gonogo/sitrep-sdk";
 import { describe, expect, it } from "vitest";
 import type { KerbcastNetworkMember } from "../__generated__/contract.js";
 import { type NetworksReading, networkNews } from "./networkNews.js";
@@ -15,7 +16,12 @@ const base = (state: string, onAir = false): KerbcastNetworkMember => ({
 });
 const reading = (ut: number, ...members: KerbcastNetworkMember[]): NetworksReading => ({
   ut,
-  networks: [{ cameraId: 7, members }],
+  networks: [{ cameraId: 7, behindSeconds: value("s", 0), members }],
+});
+/* What a network drawn `behind` seconds in the past says of itself at `ut`. */
+const past = (behind: number, ut: number, ...members: KerbcastNetworkMember[]): NetworksReading => ({
+  ut,
+  networks: [{ cameraId: 7, behindSeconds: value("s", behind), members }],
 });
 
 /* A viewer 240 s from home, with the relay 5 s and the ground station 60 s from home. */
@@ -77,5 +83,71 @@ describe("networkNews", () => {
 
   it("knows nothing of a network that is not running", () => {
     expect(networkNews(cut, 8, 5000, holdOf)).toBeUndefined();
+  });
+
+  describe("of a network drawn in the past", () => {
+    /* A viewer at home. */
+    const homeHold = (siteKey: string) => (siteKey === "Duna Base" ? 60 : 5);
+    const at = (readings: NetworksReading[], nowUt: number) => networkNews(readings, 7, nowUt, homeHold);
+    const airing = (readings: NetworksReading[], nowUt: number) =>
+      at(readings, nowUt)?.members.find((m) => m.onAir)?.siteKey;
+
+    it("is there as it is read, with no second wait", () => {
+      const news = at([past(60, 1000, relay("ok"), base("ok", true))], 1000);
+
+      expect(news?.members.map((m) => m.state)).toEqual(["ok", "ok"]);
+      expect(news?.members[1].onAir).toBe(true);
+      expect(news?.delaySeconds).toBe(60);
+    });
+
+    it("waits only the rest of the way at a centre farther than home", () => {
+      const readings = [past(60, 1000, relay("ok"), base("ok", true))];
+      const hold = (siteKey: string) => homeHold(siteKey) + 240;
+
+      expect(networkNews(readings, 7, 1239, hold)?.members[1].state).toBeUndefined();
+      expect(networkNews(readings, 7, 1240, hold)?.members[1].state).toBe("ok");
+    });
+
+    it("waits for what is left of a member farther than the one on air", () => {
+      const readings = [past(5, 1000, relay("ok", true), base("ok"))];
+
+      expect(at(readings, 1054)?.members.map((m) => m.state)).toEqual(["ok", undefined]);
+      expect(at(readings, 1055)?.members.map((m) => m.state)).toEqual(["ok", "ok"]);
+    });
+
+    it("keeps the nearer member's name through the wait for a farther one", () => {
+      /* The clock stands at 995 from the cut at 1000 until 1055. */
+      const readings = [
+        past(5, 900, relay("ok", true), base("ok")),
+        past(5, 1000, relay("occluded"), base("ok", true)),
+        past(30, 1025, relay("occluded"), base("ok", true)),
+        past(60, 1055, relay("occluded"), base("ok", true)),
+      ];
+
+      expect(airing(readings.slice(0, 2), 1001)).toBe("vessel:202");
+      expect(airing(readings.slice(0, 3), 1030)).toBe("vessel:202");
+      expect(airing(readings, 1055)).toBe("Duna Base");
+    });
+
+    it("follows a picture started again at an earlier instant, and forgets nothing it has said", () => {
+      const readings = [
+        past(5, 900, relay("ok", true), base("tooFar")),
+        past(5, 1000, relay("occluded"), base("ok", true)),
+        past(60, 1001, relay("ok", true), base("tooFar")),
+      ];
+
+      expect(airing(readings, 1001)).toBe("vessel:202");
+      expect(at(readings, 1001)?.members[0].state).toBe("occluded");
+    });
+
+    it("names the nearer member as soon as the picture steps forward to it", () => {
+      const readings = [
+        past(60, 900, relay("tooFar"), base("ok", true)),
+        past(5, 1000, relay("ok", true), base("ok")),
+      ];
+
+      expect(airing(readings, 999)).toBe("Duna Base");
+      expect(airing(readings, 1000)).toBe("vessel:202");
+    });
   });
 });

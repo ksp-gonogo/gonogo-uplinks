@@ -116,28 +116,43 @@ export function useGroundCameraClock(
  * It starts over when `cameraId` changes, and when the game goes back to before
  * the picture on screen. `undefined` with no `clock`, and until the clock has
  * released anything.
+ *
+ * `drawn` is for a camera Kerbcast may draw in the past: the newest instant it
+ * has drawn there, which the time shown never passes, and the run of frames it
+ * is drawing, a new one of which starts the time shown over.
  */
 export function useReleasedUt(
   clock: SnapshottableDelayClock | undefined,
   cameraId?: number | null,
+  drawn?: () => { upToUt?: number; run?: number },
 ): number | undefined {
-  const [ut, setUt] = useState(() => releasedUt(clock));
+  const drawnRef = useRef(drawn);
+  drawnRef.current = drawn;
+  const runRef = useRef<number | undefined>(undefined);
+  const [ut, setUt] = useState(() => releasedUt(clock, drawn?.().upToUt));
   // biome-ignore lint/correctness/useExhaustiveDependencies: the camera id is the trigger, not a value read
   useEffect(() => {
-    setUt(releasedUt(clock));
-    return clock?.onFrame(() =>
+    setUt(releasedUt(clock, drawnRef.current?.().upToUt));
+    return clock?.onFrame(() => {
+      const { upToUt, run } = drawnRef.current?.() ?? {};
+      const startedOver = upToUt !== undefined && run !== runRef.current;
+      runRef.current = run;
       setUt((last) => {
-        const next = releasedUt(clock);
+        const next = releasedUt(clock, upToUt);
+        if (startedOver) return next ?? last;
         if (next === undefined || last === undefined) return next ?? last;
         const present = (clock as Partial<ViewClockLike>).utNowEstimate?.() ?? next;
         return next < last && last <= present ? last : next;
-      }),
-    );
+      });
+    });
   }, [clock, cameraId]);
   return clock && ut;
 }
 
-function releasedUt(clock: SnapshottableDelayClock | undefined): number | undefined {
+function releasedUt(
+  clock: SnapshottableDelayClock | undefined,
+  upToUt = Number.POSITIVE_INFINITY,
+): number | undefined {
   const ut = clock?.confirmedEdgeUt();
-  return Number.isFinite(ut) ? ut : undefined;
+  return ut !== undefined && Number.isFinite(ut) ? Math.min(ut, upToUt) : undefined;
 }

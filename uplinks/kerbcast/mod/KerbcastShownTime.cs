@@ -111,6 +111,9 @@ namespace Gonogo.KerbcastUplink
         /// <summary>The longest delay the history covers, in game seconds, for saving with the game.</summary>
         public double LongestDelay => _planner.LongestDelay;
 
+        /// <summary>Has the history cover a delay of <paramref name="seconds"/> as well, such as a camera network's.</summary>
+        public void Cover(double seconds) => _planner.Cover(seconds);
+
         /// <summary>The delay each camera was last shown at, for saving with the game.</summary>
         public IReadOnlyDictionary<uint, CameraDelay> CameraDelays => _planner.CameraDelays;
 

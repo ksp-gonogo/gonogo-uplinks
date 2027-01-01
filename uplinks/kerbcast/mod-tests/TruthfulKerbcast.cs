@@ -193,6 +193,7 @@ public sealed class TruthfulCommand : ICommand
             if (result == AimResult.Ok)
             {
                 _watchesApplied.Remove(flightId);
+                _aimsByTime.Add((flightId, NowUt, aim?.SubjectPersistentId ?? 0u));
             }
             return result;
         }
@@ -276,8 +277,51 @@ public sealed class TruthfulCommand : ICommand
     public IReadOnlyList<NetworkVantageStatus> NetworkStatus(uint flightId) => _inner.NetworkStatus(flightId);
     public IReadOnlyList<GroundStationInfo> GroundStations() => _inner.GroundStations();
     public VantageResolution VantageResolution(NetworkVantage vantage) => _inner.VantageResolution(vantage);
-    public ShownTimeResult SetShownTime(uint flightId, ShownTime shown, string owner) => _inner.SetShownTime(flightId, shown, owner);
-    public UndrawnReason DrawableAt(uint flightId, double ut) => _inner.DrawableAt(flightId, ut);
+
+    /// <summary>The game time an aim is noted at, for a Kerbcast that keeps its aims by time.</summary>
+    public double NowUt { get; set; }
+
+    private readonly List<(uint Feed, double Ut, uint Craft)> _aimsByTime = new();
+
+    /// <summary>The craft a command feed's picture of instant <paramref name="ut"/> is turned to, 0 for none.</summary>
+    public uint AimedAt(uint flightId, double ut) => _aimsByTime.LastOrDefault(a => a.Feed == flightId && a.Ut <= ut).Craft;
+
+    /// <summary>The clock each command feed was last told, null for the present; a feed told nothing is not in it.</summary>
+    public IReadOnlyDictionary<uint, ShownTime?> CommandClocks => _commandClocks;
+
+    /// <summary>Every time a command feed's picture was started again, with the instant it was started at.</summary>
+    public List<(double AtUt, double ShownUt)> Restarts { get; } = new();
+
+    /// <summary>Whether Kerbcast can draw a command feed at an instant; null means it always can.</summary>
+    public Func<double, bool>? CommandDrawable { get; set; }
+
+    private readonly Dictionary<uint, ShownTime?> _commandClocks = new();
+
+    private bool IsCommandFeed(uint flightId) => _inner.Feeds().Any(f => f.FlightId == flightId) && !_removed.Contains(flightId);
+
+    public ShownTimeResult SetShownTime(uint flightId, ShownTime shown, string owner)
+    {
+        if (!IsCommandFeed(flightId))
+        {
+            return _inner.SetShownTime(flightId, shown, owner);
+        }
+        if (_inner.LockOwner != owner)
+        {
+            return ShownTimeResult.NotLockHolder;
+        }
+        _commandClocks[flightId] = shown;
+        if (shown?.Restart == true)
+        {
+            Restarts.Add((shown.AtUt, shown.ShownUt));
+        }
+        return ShownTimeResult.Ok;
+    }
+
+    public UndrawnReason DrawableAt(uint flightId, double ut) =>
+        !IsCommandFeed(flightId) ? _inner.DrawableAt(flightId, ut)
+        : CommandDrawable?.Invoke(ut) == false ? UndrawnReason.NoRecord
+        : UndrawnReason.None;
+
     public bool KeepHistory(double seconds, string owner) => _inner.KeepHistory(seconds, owner);
     public IReadOnlyList<CommandTarget> Targets(uint flightId) => _inner.Targets(flightId);
     public IWorldModelPublisher AttachWorldModel(string owner) => _inner.AttachWorldModel(owner);

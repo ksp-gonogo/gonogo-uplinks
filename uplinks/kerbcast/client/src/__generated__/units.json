@@ -97,6 +97,7 @@
     },
     "KerbcastNetwork": {
       "awaitedCraftId": "id",
+      "behindSeconds": "s",
       "cameraId": "id"
     },
     "KerbcastNetworkCraft": {

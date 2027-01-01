@@ -293,6 +293,9 @@ namespace Gonogo.KerbcastUplink
             return false;
         }
 
+        /// <summary>How long ago, in game seconds, what Kerbcast says of a network was so. Unset, all of it is so now.</summary>
+        public Func<uint, double>? BehindSeconds { get; set; }
+
         /* A player's choice for a feed: a craft, or 0 for the active one. Kept is one Kerbcast has yet to take. */
         private readonly struct ViewerAim
         {
@@ -332,6 +335,8 @@ namespace Gonogo.KerbcastUplink
             _logged.Clear();
             _recordRadius.Clear();
             _sitePaths.Clear();
+            _delaysHome.Clear();
+            _awaited.Clear();
             _linksAsked = null;
             _relayReadings.Clear();
             DoubtWatches();
@@ -451,6 +456,7 @@ namespace Gonogo.KerbcastUplink
                     FollowPath(centre, sites?.KnowledgeUt(centre), nowUt, realSeconds, lightSpeed);
                 }
             }
+            ReadDelaysHome(sites, bindings, home);
             _onCameraSites?.Invoke(CameraSites(bindings), nowUt);
 
             var scopes = new List<string>();
@@ -934,7 +940,31 @@ namespace Gonogo.KerbcastUplink
         private uint AwaitedCraft(uint network) =>
             _watches.TryGetValue(network, out var watch) && watch.Kept ? watch.Craft : 0u;
 
-        /* Each member as it is now: the screen holds the news for the member's delay, as it holds the picture. */
+        /* Which craft each network has awaited since when, oldest first, for one whose picture shows an instant before now. */
+        private readonly Dictionary<uint, List<(double FromUt, uint Craft)>> _awaited = new Dictionary<uint, List<(double FromUt, uint Craft)>>();
+        private const int MostAwaited = 64;
+
+        private uint AwaitedCraftAt(uint network, double ut, double nowUt)
+        {
+            if (!_awaited.TryGetValue(network, out var since))
+            {
+                /* Nothing is known of what came before, as after a load, so the first one stands for it too. */
+                _awaited[network] = since = new List<(double FromUt, uint Craft)> { (double.NegativeInfinity, AwaitedCraft(network)) };
+            }
+            var craft = AwaitedCraft(network);
+            if (craft != since[since.Count - 1].Craft)
+            {
+                since.Add((nowUt, craft));
+                if (since.Count > MostAwaited)
+                {
+                    since.RemoveAt(0);
+                }
+            }
+            var at = since.FindLastIndex(entry => entry.FromUt <= ut);
+            return since[Math.Max(0, at)].Craft;
+        }
+
+        /* Each member as it is at the instant Kerbcast speaks of: the screen holds the news for what is left of the member's delay, as it holds the picture. */
         private void SayNetworks(double nowUt)
         {
             if (_onNetworks == null)
@@ -943,19 +973,23 @@ namespace Gonogo.KerbcastUplink
             }
             var networks = new List<NetworkFact>();
             var members = new List<NetworkMemberFact>();
+            var behind = 0.0;
             foreach (var (network, vantage, centre) in _members)
             {
                 if (networks.Count == 0 || networks[networks.Count - 1].FlightId != network)
                 {
                     members = new List<NetworkMemberFact>();
-                    networks.Add(new NetworkFact { FlightId = network, Members = members, AwaitedCraftId = AwaitedCraft(network) });
+                    behind = BehindSeconds?.Invoke(network) ?? 0.0;
+                    networks.Add(new NetworkFact { FlightId = network, BehindSeconds = behind, Members = members, AwaitedCraftId = AwaitedCraftAt(network, nowUt - behind, nowUt) });
                 }
                 var member = new NetworkMemberFact { SiteKey = vantage.SiteKey, CraftId = vantage.VantagePersistentId, OnAir = vantage.Active };
-                if (vantage.State == NetworkMemberFact.Gone || centre != null && IsCraft(centre) && _sitePaths.TryGetValue(centre, out var path) && path.Lost)
+                var path = centre != null && IsCraft(centre) && _sitePaths.TryGetValue(centre, out var found) ? found : null;
+                var lost = path != null && (behind > 0.0 ? path.LostAt(nowUt - behind) : path.Lost);
+                if (vantage.State == NetworkMemberFact.Gone || lost)
                 {
                     member.State = NetworkMemberFact.NoPath;
                 }
-                else if (vantage.SiteKind != SiteKind.Vessel || centre != null && PathStands(centre))
+                else if (vantage.SiteKind != SiteKind.Vessel || path != null)
                 {
                     member.State = vantage.State;
                     member.Occluder = vantage.Occluder;
@@ -1659,6 +1693,84 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
+        private readonly Dictionary<string, double> _delaysHome = new Dictionary<string, double>(StringComparer.Ordinal);
+        private readonly HashSet<string> _besideHome = new HashSet<string>(StringComparer.Ordinal);
+        private (string Home, IReadOnlyList<GroundNode> Nodes)? _besideHomeRead;
+
+        /// <summary>Every ground station in the scene. Unset, none is known but home.</summary>
+        public Func<IReadOnlyList<GroundNode>>? GroundNodes { get; set; }
+
+        /// <summary>
+        /// One way from a site to home in game seconds as the last governed tick had it, by the
+        /// site's own key. A craft out of contact keeps the delay it had, a ground station on
+        /// home's own body counts as none, and it is null for one on another body and for a craft
+        /// whose delay has never been known.
+        /// </summary>
+        public double? DelayHome(string siteKey) => _delaysHome.TryGetValue(siteKey, out var delay) ? delay : (double?)null;
+
+        /// <summary>The longest of every site's delay to home at the last governed tick, in game seconds.</summary>
+        public double LongestDelayHome
+        {
+            get
+            {
+                var longest = 0.0;
+                foreach (var delay in _delaysHome.Values)
+                {
+                    longest = Math.Max(longest, delay);
+                }
+                return longest;
+            }
+        }
+
+        /* No capability gives the way from one ground station to another. On one body it is a fraction of a second, too
+           short to draw a picture in the past for, and the browser still holds the picture for it. */
+        private void ReadDelaysHome(ILensSites? sites, Dictionary<string, string> bindings, string? home)
+        {
+            _delaysHome.Clear();
+            ReadBesideHome(sites, home);
+            foreach (var binding in bindings)
+            {
+                var delay = !IsCraft(binding.Value) ? (_besideHome.Contains(binding.Value) ? 0.0 : (double?)null)
+                    : _sitePaths.TryGetValue(binding.Value, out var path) ? path.DelaySeconds : null;
+                if (delay.HasValue)
+                {
+                    _delaysHome[binding.Key] = delay.Value;
+                }
+            }
+        }
+
+        private void ReadBesideHome(ILensSites? sites, string? home)
+        {
+            var nodes = GroundNodes?.Invoke() ?? Array.Empty<GroundNode>();
+            if (home != null && _besideHomeRead is { } read && read.Home == home && ReferenceEquals(read.Nodes, nodes))
+            {
+                return;
+            }
+            _besideHome.Clear();
+            _besideHomeRead = null;
+            if (sites == null || home == null)
+            {
+                return;
+            }
+            _besideHome.Add(home);
+            var placed = new List<(string Centre, int BodyIndex)>();
+            foreach (var node in nodes)
+            {
+                if ((sites.GroundStationNamed(node.NodeName) ?? sites.GroundStationNear(node.BodyIndex, node.Latitude, node.Longitude)) is { } centre)
+                {
+                    placed.Add((centre, node.BodyIndex));
+                }
+            }
+            foreach (var (centre, bodyIndex) in placed)
+            {
+                if (placed.Exists(other => other.Centre == home && other.BodyIndex == bodyIndex))
+                {
+                    _besideHome.Add(centre);
+                }
+            }
+            _besideHomeRead = (home, nodes);
+        }
+
         private bool PathStands(string scope) => _sitePaths.TryGetValue(scope, out var path) && !path.Lost;
 
         /* Rounded up, so the figure said is never shorter than the path. */
@@ -1848,6 +1960,9 @@ namespace Gonogo.KerbcastUplink
             public bool Moved;
 
             public bool Lost;
+
+            /// <summary>Whether the path was lost at game time <paramref name="ut"/>, as far back as the last loss is known.</summary>
+            public bool LostAt(double ut) => LostUt is double lost && ut >= lost && !(ReturnedUt is double returned && ut >= returned);
 
             /// <summary>Whether the craft had no route when last asked, too soon after a load to be called lost.</summary>
             public bool Unsettled;

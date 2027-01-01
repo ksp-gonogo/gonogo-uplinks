@@ -248,6 +248,12 @@ namespace Gonogo.KerbcastUplink
         /// <summary>The longest delay the history covers, in game seconds, for saving with the game.</summary>
         public double LongestDelay => _longestDelay;
 
+        /// <summary>Has the history cover <paramref name="seconds"/> of delay as well, for a camera planned elsewhere.</summary>
+        public void Cover(double seconds)
+        {
+            if (IsDelay(seconds) && seconds > _longestDelay) _longestDelay = seconds;
+        }
+
         /// <summary>
         /// A game was loaded. The history covers at once the longest delay
         /// already known for it, so a save made before any craft is flown

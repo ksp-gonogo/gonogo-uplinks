@@ -80,9 +80,16 @@ public class KerbcastGovernorEdgeTests
         kernel.RegisterProvider(new ProviderRegistration { Capability = capability, Id = id, Factory = _ => provider });
     }
 
-    private static Kernel KernelWith(Edges? edges, Board? board = null, Sites? sites = null, Speed? speed = null)
+    private sealed class Home : IHomeCommandProvider
+    {
+        public string ProviderId => "test-home";
+        public HomeCommand Identify(IReadOnlyList<ICommandCentre> centres) => HomeCommand.Identified(Ksc);
+    }
+
+    private static Kernel KernelWith(Edges? edges, Board? board = null, Sites? sites = null, Speed? speed = null, bool home = false)
     {
         var kernel = new Kernel();
+        if (home) Provide(kernel, HomeCommandCapability.Id, "test-home", new Home());
         if (board != null) Provide(kernel, CraftKnowledgeCapability.Id, board.ProviderId, board);
         if (sites != null) Provide(kernel, LensSitesCapability.Id, sites.ProviderId, sites);
         kernel.RegisterCapability(new CapabilityDescriptor { Id = SignalSpeedCapability.Id });
@@ -118,6 +125,85 @@ public class KerbcastGovernorEdgeTests
 
     private static KerbcastGovernor Governor(TruthfulKerbcast kc, Kernel kernel, Func<IReadOnlyList<Guid>>? loaded = null, Action<string>? log = null) =>
         new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, log: log, loadedCraft: loaded ?? (() => new[] { Craft }));
+
+    private const uint NetworkId = 3;
+    private const ApiFeature Dated = (ApiFeature)99;
+
+    private static TruthfulKerbcast WithNetworkOnACraft()
+    {
+        var kc = WithCamera();
+        kc.Cameras.Learn(99, Craft);
+        kc.Cameras.Learn(55, Guid.NewGuid());
+        kc.Command.AddFeed(new CommandFeed { FlightId = NetworkId, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99, Network = true });
+        kc.Command.SetNetworkStatus(NetworkId, new[]
+        {
+            new NetworkVantageStatus { SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99, Active = true, State = "ok" },
+        });
+        return kc;
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_network_is_drawn_one_delay_old_only_by_a_kerbcast_that_keeps_its_orders_by_time_and_only_with_signal_delay_on(bool shownTime, bool dated)
+    {
+        var can = shownTime && dated;
+        const double delay = 900.0;
+        var kc = WithNetworkOnACraft();
+        kc.SetSupported(feature => feature == KerbcastApiMinor8.CommandShownTime ? shownTime : feature != Dated || dated);
+        var speed = new Speed();
+        var kernel = KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true, speed: speed);
+        IReadOnlyList<NetworkFact> said = Array.Empty<NetworkFact>();
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft },
+            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, onNetworks: (_, networks, _) => said = networks, datedOrders: Dated);
+
+        governor.Tick(10000, 0);
+        governor.Tick(10001, 2);
+        governor.Tick(10001.5, 3);
+
+        Assert.Equal(can, kc.Command.CommandClocks.ContainsKey(NetworkId));
+        Assert.Equal(can ? delay : 0.0, said.Single().BehindSeconds, 0);
+        Assert.Equal(can, governor.LongestDelay >= delay);
+        if (!can)
+        {
+            return;
+        }
+        Assert.Equal(delay, 10000 - kc.Command.Restarts.Single().ShownUt, 0);
+
+        speed.MetresPerSecond = null;
+        governor.Tick(10002, 4);
+        Assert.Equal(0.0, said.Single().BehindSeconds);
+
+        speed.MetresPerSecond = SignalSpeedCapability.LightSpeedMetresPerSecond;
+        governor.Tick(10003, 6);
+        Assert.Equal(2, kc.Command.Restarts.Count);
+        governor.OnGameStateLoad(null);
+        governor.OnGameStatePostLoad();
+        governor.Tick(10004, 8);
+        Assert.Equal(3, kc.Command.Restarts.Count);
+    }
+
+    [Fact]
+    public void A_network_stays_at_the_present_while_the_feature_for_dated_orders_has_no_number()
+    {
+        Assert.Null(KerbcastApiMinor8.DatedOrders);
+        Assert.False(KerbcastApiMinor8.DrawsNetworksInThePast(_ => true, KerbcastApiMinor8.DatedOrders));
+    }
+
+    [Fact]
+    public void The_history_kept_grows_with_the_longest_delay_of_a_network_member()
+    {
+        const double delay = 2400.0;
+        var kc = WithNetworkOnACraft();
+        var kernel = KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true);
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft },
+            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, datedOrders: Dated);
+
+        governor.Tick(10000, 0);
+
+        Assert.Equal(delay * 1.25 + ShownTimePlanner.AfterEndSeconds, kc.Command.KeptHistoryS, 0);
+    }
 
     [Fact]
     public void A_target_no_member_sees_is_kept_only_while_gonogo_controls_the_command_cameras()

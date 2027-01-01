@@ -138,7 +138,7 @@ export function runOnScreen(
     const cutUt = runs[at + 1].fromUt;
     const delay = delayOf(runs[at].siteKey);
     const next = delayOf(runs[at + 1].siteKey);
-    const allReleased = delay === null || nowUt - delay >= cutUt;
+    const allReleased = delay === null || nowUt - delay >= (runs[at].toUt ?? cutUt);
     if (!allReleased || next === null || nowUt - next < cutUt) break;
   }
   return at;

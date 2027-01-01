@@ -1,4 +1,4 @@
-import { useTelemetry, useViewClockOptional } from "@ksp-gonogo/sitrep-sdk";
+import { getUplinkHandle, useTelemetry, useViewClockOptional } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   cameraEndDue,
@@ -9,6 +9,7 @@ import {
 import { useCameraSite } from "./CameraFeed/cameraSite.js";
 import { useGroundRelease } from "./CameraFeed/useGroundRelease.js";
 import type { CameraEndGate, HeldEnd } from "./cameraEndGate.js";
+import type { KerbcastDataSource } from "./KerbcastDataSource.js";
 
 /** How often a held end is checked against the delayed view, in milliseconds. */
 export const END_CHECK_MS = 250;
@@ -112,9 +113,14 @@ function HeldCameraEnd({
         if (again !== undefined) gate.date(flightId, again);
         return;
       }
+      /* A command camera drawn in the past sent nothing later than the last instant it drew, and that is what is left to play. */
+      const lastDrawn =
+        now.site.kind === "ground"
+          ? getUplinkHandle<KerbcastDataSource>("kerbcast")?.recordedUpTo(flightId)
+          : undefined;
       const due = cameraEndDue(
         {
-          ut: now.end.ut,
+          ut: Math.min(now.end.ut, lastDrawn ?? Number.POSITIVE_INFINITY),
           neverLive: now.end.neverLive,
           heldMs: Date.now() - now.end.heldAtMs,
         },

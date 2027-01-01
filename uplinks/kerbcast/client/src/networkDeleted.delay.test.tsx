@@ -162,7 +162,7 @@ async function rig({ station = false, listed = true }: Options = {}) {
   };
   /* Everything the tile says, what is only announced included. */
   const said = () => view.container.textContent ?? "";
-  return { ds, sidecar, play, lose, saves, cutLink, said };
+  return { ds, sidecar, play, lose, saves, cutLink, said, ut: () => ut };
 }
 
 describe.each([
@@ -192,6 +192,27 @@ describe.each([
 
     expect(await r.play(15)).toMatch(/NO CAMERA/);
     expect(r.said()).not.toMatch(/NO LINK/);
+  });
+});
+
+describe("a tile pinned to a deleted network that was drawn one delay late", () => {
+  it("has nothing left to play once the camera goes, and reads NO CAMERA without a second wait", async () => {
+    const r = await rig();
+    await act(async () => {
+      r.sidecar.fireFrameStamp({
+        flightId: NETWORK,
+        rtpTimestamp: 9000,
+        captureUt: r.ut() - DELAY - 0.2,
+        captureEpoch: 1,
+        fromRecord: true,
+        restartCounter: 1,
+        command: { siteKey: "vessel:1" },
+      } as unknown as Parameters<MockSidecar["fireFrameStamp"]>[0]);
+    });
+
+    await r.lose([]);
+
+    expect(await r.play(3)).toMatch(/NO CAMERA/);
   });
 });
 

@@ -137,6 +137,7 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
   },
   "KerbcastNetwork": {
     awaitedCraftId: "id",
+    behindSeconds: "s",
     cameraId: "id",
   },
   "KerbcastNetworkCraft": {
