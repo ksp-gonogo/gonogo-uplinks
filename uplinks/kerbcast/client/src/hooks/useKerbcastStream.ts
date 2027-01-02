@@ -200,6 +200,7 @@ export function useEncodedDelayTarget(
           cam,
           client,
           () => ds?.slotBinding?.(flightId) ?? null,
+          () => ds?.stampsOffered?.() ?? false,
           install,
           holdMs,
         ),
@@ -219,9 +220,11 @@ const installedFactory = new WeakMap<KerbcastCameraHandle, unknown>();
 /**
  * Hands Kerbcast a factory that makes one delay transform per receiver the
  * camera lands on, each with its own pipeline built at the moment Kerbcast asks
- * for it, the previous one disposed. For a network renamed on the receiver it
- * already has, the running transform is handed back with the frames it holds,
- * and a browser that refuses it gets a new one. A throwaway is built first and disposed
+ * for it, the previous one disposed. For a camera attached again on the receiver
+ * it already has, as after a change of scene, the running transform is handed
+ * back with the frames it holds where frame stamps say when to drop them, and a
+ * browser that refuses it gets a new one. A network's rename needs no stamps,
+ * since its picture always carries on. A throwaway is built first and disposed
  * unassigned, so a delay that cannot be installed here is known before Kerbcast
  * is told to use it.
  */
@@ -229,6 +232,7 @@ function attachThroughKerbcast(
   cam: KerbcastCameraHandle,
   client: KerbcastClient,
   slotBinding: () => object | null,
+  stampsOffered: () => boolean,
   install: InstallEncodedDelay,
   holdMs: () => number,
 ): EncodedFrameDelayHandle | null {
@@ -256,16 +260,16 @@ function attachThroughKerbcast(
     if (state.attach === served.state?.attach) served.state = state;
   });
   /* Kerbcast asks again for a transform that showed nothing, and for a camera on another receiver, where a running one cannot be used. */
-  const renamedInPlace = (before: typeof served, now: typeof served) =>
+  const attachedAgainInPlace = (before: typeof served, now: typeof served) =>
     now.slot !== null &&
     now.slot === before.slot &&
     now.state?.attach !== before.state?.attach &&
-    isNetworkRename(before.state, now.state);
+    (stampsOffered() || isNetworkRename(before.state, now.state));
   let handedBack = false;
   const factory = () => {
     const before = served;
     served = { state: cam.state ?? null, slot: slotBinding() };
-    if (current && renamedInPlace(before, served)) {
+    if (current && attachedAgainInPlace(before, served)) {
       handedBack = true;
       /* Kerbcast sets the transform as soon as it is returned, so a refusal is heard before this runs. */
       queueMicrotask(() => {

@@ -39,6 +39,7 @@ import {
   noteStampedHistory,
 } from "./CameraFeed/historyFrame.js";
 import {
+  CaptureTimelines,
   type FrameStampHistoryFields,
   HeldPresent,
   RestartCounters,
@@ -513,6 +514,7 @@ export class KerbcastDataSource {
   private readonly sightings = new WatchedSightings();
   /* The camera each track was last said to carry, one object per binding, so a camera put on a track is told from one still on it. */
   private readonly carriedByMid = new Map<string, { flightId: number }>();
+  private readonly timelines = new CaptureTimelines();
   private readonly heldPresent = new HeldPresent();
   private readonly restarts = new RestartCounters();
   private readonly restartListeners = new Map<
@@ -1602,20 +1604,22 @@ export class KerbcastDataSource {
       } & FrameStampHistoryFields;
       /* The frames already held show this instant, so they play on until the record has a picture. */
       this.drawnRuns.heard(stamp.flightId);
-      if (this.heldPresent.covers(stamp.flightId, stamp)) return;
+      const timeline = this.timelines.note(stamp.flightId, stamp);
+      if (this.heldPresent.covers(stamp.flightId, stamp, timeline)) return;
       this.noteStampHistory(stamp.flightId, stamp);
       this.drawnRuns.note(stamp.flightId, stamp.rtpTimestamp, undrawnOf(stamp) === null);
       /* A withheld frame carries the present, not the instant shown; the frames either side date it. */
       if (!stampDatesFrame(stamp)) return;
-      this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, stamp.captureEpoch);
+      this.drawnRuns.date(stamp.flightId, stamp.rtpTimestamp, stamp.captureUt, timeline);
+      const run = stampRun(stamp, timeline);
       if (stamp.fromRecord) this.recorded.set(stamp.flightId, stamp.captureUt);
       else this.recorded.delete(stamp.flightId);
-      this.siteRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.siteKey);
-      this.subjectRuns.note(stamp.flightId, stamp.captureUt, stampRun(stamp), stamp.command?.subjectPersistentId);
+      this.siteRuns.note(stamp.flightId, stamp.captureUt, run, stamp.command?.siteKey);
+      this.subjectRuns.note(stamp.flightId, stamp.captureUt, run, stamp.command?.subjectPersistentId);
       this.sightings.note(
         stamp.flightId,
         stamp.captureUt,
-        stampRun(stamp),
+        run,
         stamp.command?.subjectPersistentId,
         stamp.command?.waitingForTarget === true,
       );
@@ -1623,7 +1627,7 @@ export class KerbcastDataSource {
         listener({
           rtpTimestamp: stamp.rtpTimestamp,
           ut: stamp.captureUt,
-          epoch: stampRun(stamp),
+          epoch: run,
         });
       }
       return;
@@ -1718,6 +1722,7 @@ export class KerbcastDataSource {
   /* What the frame stamps of one connection said: restart counters, what was drawn, and the facts shown from them. */
   private forgetStampedRun(): void {
     this.restarts.forget();
+    this.timelines.forget();
     this.heldPresent.forget();
     this.recorded.clear();
     this.drawnSinceRestart.clear();

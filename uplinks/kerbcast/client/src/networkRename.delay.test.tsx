@@ -76,9 +76,9 @@ describe("a network renamed while its picture is delayed", () => {
     for (const s of ofB) expect(lag.get(s), `frame ${s} of B`).toBeGreaterThanOrEqual(b);
   });
 
-  it("still drops what it held when the network is rebuilt under the name it had", async () => {
+  it("shows what it held when the network is attached again under the name it had, as after a change of scene", async () => {
     const { order } = await renamed({ [A]: 9 }, A, network("Relay watch", 2, A));
-    expect(order.filter((s) => s <= RENAMED)).toEqual([]);
-    expect(order.length).toBeGreaterThan(0);
+    expect(order.filter((s) => s <= RENAMED).length).toBeGreaterThan(0);
+    expect(order.some((s) => s > RENAMED)).toBe(true);
   });
 });

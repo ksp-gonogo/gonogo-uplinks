@@ -43,16 +43,51 @@ export function stampDatesFrame(stamp: FrameStampHistoryFields): boolean {
 }
 
 /**
+ * Follows the capture timeline of each camera. Kerbcast starts a new capture
+ * epoch for every change of scene as well as every load, and only a load takes
+ * the game's time back. Useful for keeping the frames a screen holds through a
+ * change of scene and dropping them for a load. Used by the Kerbcast data
+ * source as each frame stamp arrives.
+ */
+export class CaptureTimelines {
+  private readonly cameras = new Map<number, { timeline: number; epoch: number; newestUt: number }>();
+
+  /**
+   * The timeline `stamp` of `flightId` is on, named by the capture epoch it
+   * began in. A new epoch begins one only when the stamp is from before the
+   * newest instant stamped so far. A withheld stamp dates no frame, so it
+   * stays on the timeline before it.
+   */
+  note(
+    flightId: number,
+    stamp: FrameStampHistoryFields & { captureUt: number; captureEpoch: number },
+  ): number {
+    const { captureUt: ut, captureEpoch: epoch } = stamp;
+    const camera = this.cameras.get(flightId);
+    if (!stampDatesFrame(stamp)) return camera?.timeline ?? epoch;
+    if (!camera || (epoch !== camera.epoch && ut < camera.newestUt)) {
+      this.cameras.set(flightId, { timeline: epoch, epoch, newestUt: ut });
+      return epoch;
+    }
+    camera.epoch = epoch;
+    camera.newestUt = Math.max(camera.newestUt, ut);
+    return camera.timeline;
+  }
+
+  forget(): void {
+    this.cameras.clear();
+  }
+}
+
+/**
  * The run of frames a stamp dates: one number that changes with either the
- * capture epoch or the restart counter. The delay drops what it holds from the
- * old run as it reads the first stamp of a new one, so nothing that arrives
+ * capture timeline or the restart counter. The delay drops what it holds from
+ * the old run as it reads the first stamp of a new one, so nothing that arrives
  * after that stamp is thrown away with it. A feed's first stamp starts no new
  * run, whatever its counter.
  */
-export function stampRun(
-  stamp: FrameStampHistoryFields & { captureEpoch: number },
-): number {
-  return stamp.captureEpoch + (stamp.restartCounter ?? 0) * 2 ** 32;
+export function stampRun(stamp: FrameStampHistoryFields, timeline: number): number {
+  return timeline + (stamp.restartCounter ?? 0) * 2 ** 32;
 }
 
 /**
@@ -84,26 +119,27 @@ export class RestartCounters {
  * Used by the Kerbcast data source as each frame stamp arrives.
  */
 export class HeldPresent {
-  private readonly newest = new Map<number, { ut: number; epoch: number; run: number }>();
+  private readonly newest = new Map<number, { ut: number; timeline: number; run: number }>();
 
   /**
    * Whether `stamp` is a record frame with no picture, of an instant before the
-   * newest present picture of `flightId` on the same capture epoch. A caller
+   * newest present picture of `flightId` on the same capture `timeline`. A caller
    * that passes such a stamp on would have the delay drop the pictures it
    * holds. A withheld record frame never counts, and neither does one after a
    * load. A black frame of the present, such as the ones sent for a part that
-   * has just gone, leaves what is held covered unless it starts a new capture
-   * epoch or restart count.
+   * has just gone, leaves what is held covered unless it starts a new timeline
+   * or restart count.
    */
   covers(
     flightId: number,
-    stamp: FrameStampHistoryFields & { captureUt: number; captureEpoch: number },
+    stamp: FrameStampHistoryFields & { captureUt: number },
+    timeline: number,
   ): boolean {
     const held = this.newest.get(flightId);
     if (!stamp.fromRecord) {
-      const run = stampRun(stamp);
+      const run = stampRun(stamp, timeline);
       if (undrawnOf(stamp) === null) {
-        this.newest.set(flightId, { ut: stamp.captureUt, epoch: stamp.captureEpoch, run });
+        this.newest.set(flightId, { ut: stamp.captureUt, timeline, run });
       } else if (held && held.run !== run) this.newest.delete(flightId);
       return false;
     }
@@ -111,7 +147,7 @@ export class HeldPresent {
     const waiting =
       undrawnOf(stamp) !== null &&
       stampDatesFrame(stamp) &&
-      stamp.captureEpoch === held.epoch &&
+      timeline === held.timeline &&
       stamp.captureUt < held.ut;
     if (!waiting) this.newest.delete(flightId);
     return waiting;

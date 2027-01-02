@@ -6,7 +6,6 @@ import {
   interpolateCaptureUt,
 } from "@ksp-gonogo/sitrep-sdk/media";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
-import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import { useGroundFeedClock } from "./groundFeedClock.js";
 import { useCaptureClockHealth } from "./useCaptureClockHealth.js";
 import { useRestartGeneration } from "./useRestartGeneration.js";
@@ -227,12 +226,7 @@ export function useDelayedKerbcastStream(
     isDark(site) || (site.kind === "pending" && sharedView !== undefined);
   const { captureUt, epoch, warpRate } = useKerbcastClock();
   const restartGeneration = useRestartGeneration(flightId);
-  const sourceGeneration = useSourceGeneration(
-    flightId,
-    useKerbcastCameras(),
-    captureUt,
-    epoch,
-  ) + restartGeneration;
+  const sourceGeneration = useSourceGeneration(flightId, captureUt, epoch) + restartGeneration;
 
   // Latch each ~1Hz clock sample with the wall-clock instant we saw it, so the
   // per-frame `liveCaptureUt` can interpolate forward between samples. Kept in

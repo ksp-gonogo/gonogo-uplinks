@@ -503,6 +503,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
     path: "script" | "streams" | null;
     state?: unknown;
     slotBinding?: () => object | null;
+    stamps?: boolean;
   }) {
     const installs: Array<Factory | null> = [];
     const options: Array<{ holdMs?: () => number } | undefined> = [];
@@ -538,6 +539,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       id: "kerbcast",
       getClient: () => client,
       slotBinding: opts.slotBinding,
+      stampsOffered: () => opts.stamps === true,
       subscribeCamera: () => {},
       unsubscribeCamera: () => {},
     });
@@ -821,7 +823,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
   });
 
   describe("when Kerbcast asks for the transform of a network again", () => {
-    async function networkFeed() {
+    async function networkFeed({ stamps = true } = {}) {
       const Transform = stubTransforms();
       FakeWorker.posted = [];
       let slot: object = {};
@@ -836,6 +838,7 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
         path: "script",
         state,
         slotBinding: () => slot,
+        stamps,
       });
       render(<CameraProbe flightId={7} clock={manualClock()} onResult={() => {}} />);
       await waitFor(() => {
@@ -879,6 +882,27 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       expect(feed.ask()).toBe(feed.first);
     });
 
+    it.each([
+      ["the network under the same name", {}],
+      [
+        "it on another member",
+        { commandCentre: { stationId: "ground:vessel:2", network: { state: "ok", vantages: [] } } },
+      ],
+      ["a camera that is no network", { vesselName: "Kerbal X", commandCentre: undefined }],
+    ])("hands it back when a change of scene attaches %s again", async (_, change) => {
+      const feed = await networkFeed();
+      feed.now({ attach: 2, ...change });
+      expect(feed.ask()).toBe(feed.first);
+      expect(feed.disposed()).toBe(false);
+    });
+
+    it("makes a new one when no stamp would say that the game has gone back", async () => {
+      const feed = await networkFeed({ stamps: false });
+      feed.now({ attach: 2 });
+      expect(feed.ask()).not.toBe(feed.first);
+      expect(feed.disposed()).toBe(true);
+    });
+
     it("makes a new one in a browser that refuses the running one", async () => {
       const feed = await networkFeed();
       feed.now({ attach: 2, vesselName: "Relay eye" });
@@ -900,20 +924,8 @@ describe("useEncodedDelayTarget, through Kerbcast's setEncodedTransform", () => 
       expect(feed.installs).toHaveLength(before);
     });
 
-    it.each([
-      ["nothing decoded through the last", {}],
-      ["the network was rebuilt under the same name", { attach: 2 }],
-      [
-        "it was rebuilt under the same name on another member",
-        {
-          attach: 2,
-          commandCentre: { stationId: "ground:vessel:2", network: { state: "ok", vantages: [] } },
-        },
-      ],
-      ["the camera is no network", { attach: 2, vesselName: "Kerbal X", commandCentre: undefined }],
-    ])("makes a new one when %s", async (_, change) => {
+    it("makes a new one when nothing decoded through the last", async () => {
       const feed = await networkFeed();
-      feed.now(change);
       expect(feed.ask()).not.toBe(feed.first);
       expect(feed.disposed()).toBe(true);
     });

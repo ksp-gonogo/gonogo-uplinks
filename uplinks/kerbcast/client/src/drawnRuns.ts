@@ -25,9 +25,9 @@ const notBefore = (a: number, b: number) => ((a - b) | 0) >= 0;
 export class DrawnRuns {
   private readonly runs = new Map<number, Run[]>();
 
-  /* Each camera's dated frames by RTP timestamp, oldest first, and the capture epoch of the newest. */
-  private readonly instants = new Map<number, Map<number, { ut: number; epoch: number }>>();
-  private readonly newestEpoch = new Map<number, number>();
+  /* Each camera's dated frames by RTP timestamp, oldest first, and the capture timeline of the newest. */
+  private readonly instants = new Map<number, Map<number, { ut: number; timeline: number }>>();
+  private readonly newestTimeline = new Map<number, number>();
 
   /** The first timestamp stamped since each camera was last put on a track. */
   private readonly since = new Map<number, number | null>();
@@ -75,26 +75,26 @@ export class DrawnRuns {
     this.runs.set(flightId, runs);
   }
 
-  /** Notes the instant the frame carrying `rtpTimestamp` shows, on capture epoch `epoch`. */
-  date(flightId: number, rtpTimestamp: number, ut: number, epoch: number): void {
-    const dated = this.instants.get(flightId) ?? new Map<number, { ut: number; epoch: number }>();
+  /** Notes the instant the frame carrying `rtpTimestamp` shows, on capture timeline `timeline`. */
+  date(flightId: number, rtpTimestamp: number, ut: number, timeline: number): void {
+    const dated = this.instants.get(flightId) ?? new Map<number, { ut: number; timeline: number }>();
     this.instants.set(flightId, dated);
-    this.newestEpoch.set(flightId, epoch);
+    this.newestTimeline.set(flightId, timeline);
     /* Set again rather than over, so a timestamp that has wrapped round is the newest. */
     dated.delete(rtpTimestamp);
-    dated.set(rtpTimestamp, { ut, epoch });
+    dated.set(rtpTimestamp, { ut, timeline });
     if (dated.size > MAX_INSTANTS) dated.delete(dated.keys().next().value as number);
   }
 
   /** The instant that frame shows, or `null` when no stamp dates it. */
   instant(flightId: number, rtpTimestamp: number): FrameInstant | null {
     const at = this.instants.get(flightId)?.get(rtpTimestamp);
-    return at ? { ut: at.ut, current: at.epoch === this.newestEpoch.get(flightId) } : null;
+    return at ? { ut: at.ut, current: at.timeline === this.newestTimeline.get(flightId) } : null;
   }
 
   /** Whether a stamp has dated any frame of camera `flightId` on this connection. */
   dates(flightId: number): boolean {
-    return this.newestEpoch.has(flightId);
+    return this.newestTimeline.has(flightId);
   }
 
   /** `null` when no stamp covers that frame; `false` for one from before the camera was on its track. */
@@ -111,7 +111,7 @@ export class DrawnRuns {
   clear(): void {
     this.runs.clear();
     this.instants.clear();
-    this.newestEpoch.clear();
+    this.newestTimeline.clear();
     this.since.clear();
     this.unheard.clear();
     this.stamping = false;

@@ -297,5 +297,11 @@ export async function delayedFeedRig({ delaySeconds = 4, camera: init = KERBAL, 
 
   const change = (state: Partial<CameraState>) => act(async () => sidecar.updateCamera(42, state));
 
-  return { change, ut: () => now, stamp, frame, mount, arrive, deliver, pass, quickload, link, shown, drawn, shownAfterTheDelay };
+  /* The ~1 Hz capture clock, which a scene change or a load moves to a new epoch. */
+  const captureClock = (captureUt: number, captureEpoch: number) =>
+    act(async () => {
+      sidecar.fireSettingsState({ throttleMainScreen: false, captureUt, captureEpoch, timeWarpRate: 1 });
+    });
+
+  return { change, captureClock, ut: () => now, stamp, frame, mount, arrive, deliver, pass, quickload, link, shown, drawn, shownAfterTheDelay };
 }
