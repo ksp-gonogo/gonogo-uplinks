@@ -56,6 +56,7 @@ namespace GonogoKerbcastUplink.Tests
                 nameof(KerbcastCraftKnowledgeEntry),
                 nameof(KerbcastFlownCraft),
                 nameof(KerbcastCameraSite),
+                nameof(KerbcastSiteDelay),
                 nameof(KerbcastNetworks),
                 nameof(KerbcastNetworkCraft),
                 nameof(KerbcastNetwork),

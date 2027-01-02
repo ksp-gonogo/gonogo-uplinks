@@ -126,6 +126,10 @@
           "unit": "s"
         },
         {
+          "name": "delays",
+          "shape": "KerbcastSiteDelay[]"
+        },
+        {
           "name": "lostUt",
           "unit": "ut"
         },
@@ -283,6 +287,19 @@
         {
           "name": "state",
           "unit": "text"
+        }
+      ]
+    },
+    {
+      "name": "KerbcastSiteDelay",
+      "fields": [
+        {
+          "name": "fromUt",
+          "unit": "ut"
+        },
+        {
+          "name": "seconds",
+          "unit": "s"
         }
       ]
     }

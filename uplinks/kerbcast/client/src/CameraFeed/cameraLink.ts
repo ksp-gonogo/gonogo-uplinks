@@ -3,7 +3,7 @@ import { CameraKind } from "@ksp-gonogo/kerbcast";
 import type { TopicPayload, Value } from "@ksp-gonogo/sitrep-sdk";
 import { value } from "@ksp-gonogo/sitrep-sdk";
 import type { KerbcastCameraSite } from "../__generated__/contract.js";
-import { comesFromHome, delayToHome, isCraftSite, pathLostAt, siteKeyOf } from "./networkRelease.js";
+import { comesFromHome, delayToHome, isCraftSite, pathSeenLost, siteKeyOf } from "./networkRelease.js";
 
 /** The link a feed's signal level, badge and control mode are read from. */
 export interface CameraLink {
@@ -63,7 +63,7 @@ export function resolveCameraLink(
     const heardFrom = (key: string): boolean | undefined => {
       const way = delayToHome(key, roster, separation, sites);
       const site = sites?.find((entry) => entry.siteKey === key);
-      if (way !== null) return nowUt === undefined || !pathLostAt(site, nowUt - way - onward);
+      if (way !== null) return nowUt === undefined || !pathSeenLost(site, nowUt - onward, way);
       if (!isCraftSite(key)) return separation ? false : undefined;
       return site?.lostUt != null && site.returnedUt == null ? false : undefined;
     };

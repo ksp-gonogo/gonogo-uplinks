@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
+using Sitrep.Contract;
 
 namespace Gonogo.KerbcastUplink
 {
@@ -80,20 +80,17 @@ namespace Gonogo.KerbcastUplink
         }
     }
 
-    /// <summary>
-    /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.recordEnds</c>:
-    /// the wire entries for the standing ends, and whether they differ from the
-    /// last ones sent.
-    /// </summary>
+    /// <summary>What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.recordEnds</c>.</summary>
     public sealed class KerbcastRecordEndFeed
     {
-        private string? _lastSignature;
+        private readonly IChannelPublisher _publisher;
 
-        /// <summary>The entries to publish for <paramref name="ends"/>, or null when they are the ones already sent.</summary>
-        public List<object>? Next(IReadOnlyList<RecordEnd> ends)
+        public KerbcastRecordEndFeed(IChannelPublisher publisher) => _publisher = publisher;
+
+        /// <summary>Offers a tick's standing <paramref name="ends"/>, changed or not, as <see cref="KerbcastCameraSitesFeed.Offer"/> does.</summary>
+        public void Offer(IReadOnlyList<RecordEnd> ends, double ut)
         {
             var entries = new List<object>(ends.Count);
-            var signature = new StringBuilder();
             foreach (var end in ends)
             {
                 entries.Add(new Dictionary<string, object?>
@@ -101,16 +98,8 @@ namespace Gonogo.KerbcastUplink
                     ["flightId"] = (long)end.FlightId,
                     ["endUt"] = end.EndUt,
                 });
-                signature.Append(end.FlightId).Append('|')
-                    .Append(end.EndUt.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(';');
             }
-            var text = signature.ToString();
-            if (text == _lastSignature) return null;
-            _lastSignature = text;
-            return entries;
+            _publisher.Publish(entries, ut);
         }
-
-        /// <summary>Forgets what was sent, so the next tick publishes whatever it holds.</summary>
-        public void Reset() => _lastSignature = null;
     }
 }

@@ -596,6 +596,147 @@ public class KerbcastNetworkDelayTests
     }
 
     [Theory]
+    [InlineData(20.0)]
+    [InlineData(100.0)]
+    public void APictureSentBeforeTheRouteGrewArrivesByTheRouteItLeftOnAndNothingIsSaidToBeLost(double added)
+    {
+        Fly(1000.0, 1200.0);
+        _pathSeconds = PathSeconds + added;
+
+        for (var ut = 1201.0; ut <= 1500.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.Null(SiteOf(MemberPid).LostUt);
+            Assert.NotNull(Shown(MemberScope));
+            Assert.Equal(new[] { PathSeconds, _pathSeconds }, SiteOf(MemberPid).Delays.Select(d => d.Seconds));
+            Assert.Equal(1201.0, SiteOf(MemberPid).Delays[1].FromUt);
+            var behind = Math.Max(PathSeconds, Math.Min(_pathSeconds, ut - 1201.0));
+            Assert.Equal((ut, behind), (ut, _model.DelayHome("vessel:" + MemberPid)));
+            Assert.Equal(_pathSeconds, _model.LongestDelayHome);
+        }
+        Assert.Equal(_pathSeconds, DelayOf(MemberPid));
+    }
+
+    [Fact]
+    public void PicturesSentBeforeTheRouteGotShorterPlayOutBeforeTheNextAreShown()
+    {
+        Fly(1000.0, 1200.0);
+        _pathSeconds = 20.0;
+
+        for (var ut = 1201.0; ut <= 1300.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.Equal((ut, ut < 1201.0 + PathSeconds ? PathSeconds : 20.0), (ut, _model.DelayHome("vessel:" + MemberPid)));
+            Assert.Null(SiteOf(MemberPid).LostUt);
+        }
+        Assert.Equal(20.0, DelayOf(MemberPid));
+    }
+
+    /* A craft leaving at 2 km/s with light at 3 km/s, read twenty times a second as the game draws. */
+    [Fact]
+    public void EveryPictureOfACraftRecedingAtMostOfTheSpeedOfLightIsShownOnceInOrderAndOnTime()
+    {
+        const double light = 3000.0, speed = 2000.0, tick = 0.05, start = 1200.0;
+        double WayAt(double ut) => 1.0 + Math.Max(0.0, ut - start) * speed / light;
+        _pathSeconds = 1.0;
+        Fly(1000.0, start);
+        var arrivals = new Queue<(double Sent, double DueBy)>();
+        var shown = start - 1.0;
+        var lists = new List<int>();
+        for (var i = 1; i <= 60 / tick; i++)
+        {
+            var ut = start + i * tick;
+            _pathSeconds = WayAt(ut);
+            Fly(ut, ut);
+            var delays = SiteOf(MemberPid).Delays;
+            lists.Add(delays.Count);
+            arrivals.Enqueue((ut, ut + _pathSeconds * 1.05 + 0.1));
+
+            var newest = ut - _model.DelayHome("vessel:" + MemberPid)!.Value;
+            Assert.InRange(newest - shown, -1e-6, tick + 1e-6);
+            shown = newest;
+            /* At a step the picture on screen is the last one sent before it. */
+            Assert.True(newest - tick + WayAt(newest - tick) <= ut + 1e-6, $"at {ut} a picture sent at {newest} is shown before it can have arrived");
+            while (arrivals.Count > 0 && arrivals.Peek().DueBy < ut - tick)
+            {
+                Assert.True(arrivals.Peek().Sent <= newest + 1e-6, $"at {ut} the picture sent at {arrivals.Peek().Sent} is not shown yet");
+                arrivals.Dequeue();
+            }
+            Assert.True(delays.Last().Seconds >= _pathSeconds - 1e-6);
+            Assert.True(delays[0].FromUt + delays[0].Seconds <= ut || delays[0].FromUt <= start, $"at {ut} pictures from before {delays[0].FromUt} are still on their way");
+        }
+        Assert.InRange(lists.Max(), 2, 64);
+        Assert.InRange(SiteOf(MemberPid).Delays.Count(d => d.FromUt > start + 50.0), 1, 8);
+
+        /* Another route is taken at its own length from its own moment, however fast the delay was growing. */
+        _pathSeconds = 70.0;
+        Fly(1261.0, 1261.0);
+        Assert.Equal((1261.0, 70.0), (SiteOf(MemberPid).Delays.Last().FromUt, SiteOf(MemberPid).Delays.Last().Seconds));
+    }
+
+    [Fact]
+    public void TheDelaysOfACraftComingBackAtMostOfTheSpeedOfLightStayFewAndNothingGoesBack()
+    {
+        const double tick = 0.05;
+        _pathSeconds = 400.0;
+        Fly(1.0, 1200.0);
+        var shown = 800.0;
+        var most = 0;
+        for (var i = 1; i <= 590 / tick; i++)
+        {
+            var ut = 1200.0 + i * tick;
+            _pathSeconds = 400.0 - i * tick * 2.0 / 3.0;
+            Fly(ut, ut);
+            most = Math.Max(most, SiteOf(MemberPid).Delays.Count);
+            var newest = ut - _model.DelayHome("vessel:" + MemberPid)!.Value;
+            Assert.True(newest >= shown - 1e-6);
+            shown = newest;
+        }
+        Assert.InRange(most, 2, 64);
+        Assert.InRange(SiteOf(MemberPid).Delays.Last().Seconds, _pathSeconds, _pathSeconds * 1.06 + 0.6);
+    }
+
+    [Theory]
+    [InlineData(1210.0)]
+    [InlineData(1300.0)]
+    public void ARouteThatGrewWhileNobodyWatchedIsNotSaidToHaveBeenLost(double openedUt)
+    {
+        _onShow = false;
+        Fly(1000.0, 1200.0);
+        _pathSeconds = PathSeconds + 20.0;
+        Fly(1201.0, openedUt - 1.0);
+        _onShow = true;
+
+        for (var ut = openedUt; ut <= 1400.0; ut += 1.0)
+        {
+            Fly(ut, ut);
+            Assert.Equal((ut, (double?)null), (ut, SiteOf(MemberPid).LostUt));
+            Assert.InRange(SiteOf(MemberPid).Delays[1].FromUt, 1200.0, 1201.0);
+        }
+    }
+
+    [Fact]
+    public void ALossWhileNobodyWatchedIsOverOnceTheLinkIsSeenToStandAndEndsWhenTheCraftCameBack()
+    {
+        _onShow = false;
+        Fly(1000.0, 1200.0);
+        _sites.Lost = true;
+        Fly(1201.0, 1300.0);
+        Assert.Null(SiteOf(MemberPid).ReturnedUt);
+        _sites.Lost = false;
+        Fly(1301.0, 1320.0);
+        _onShow = true;
+
+        Fly(1321.0, 1321.0);
+        Assert.Equal(1321.0, SiteOf(MemberPid).ReturnedUt);
+        Assert.NotNull(Shown(MemberScope));
+
+        Fly(1322.0, 1400.0);
+        Assert.Equal(1301.0, SiteOf(MemberPid).ReturnedUt);
+        Assert.Equal(1200.0, SiteOf(MemberPid).LostUt);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void WhileACameraFeedIsOpenALostMemberOfANetworkNobodyWatchesReadsNoPath(bool delay)
@@ -892,7 +1033,7 @@ public class KerbcastNetworkDelayTests
     {
         var host = new HostChannel();
         var feed = new KerbcastCameraSitesFeed(host);
-        var sites = new[] { new CameraSiteFact("vessel:202", MemberScope, delaySeconds, lostUt) };
+        var sites = new[] { new CameraSiteFact("vessel:202", MemberScope, delaySeconds, lostUt, delays: new[] { new SiteDelay(1100.0, delaySeconds) }) };
         feed.Offer(sites, 1300.0);
         feed.Offer(sites, 1301.0);
         Assert.Null(host.Shown);
@@ -906,21 +1047,9 @@ public class KerbcastNetworkDelayTests
         Assert.Equal(delaySeconds, entry["delaySeconds"]);
         Assert.Equal(lostUt, entry["lostUt"]);
         Assert.Null(entry["returnedUt"]);
-    }
-
-    /* A channel as Gonogo keeps it: a value published while no screen reads it is dropped. */
-    private sealed class HostChannel : IChannelPublisher
-    {
-        public bool Read;
-        public List<object>? Shown;
-
-        public void Publish(object? payload, double ut)
-        {
-            if (Read)
-            {
-                Shown = (List<object>?)payload;
-            }
-        }
+        var delay = Assert.IsType<Dictionary<string, object?>>(Assert.Single(Assert.IsType<List<object>>(entry["delays"])));
+        Assert.Equal(1100.0, delay["fromUt"]);
+        Assert.Equal(delaySeconds, delay["seconds"]);
     }
 
     [Fact]

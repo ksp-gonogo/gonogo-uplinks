@@ -73,6 +73,7 @@ public static class KerbcastRtConfig
             typeof(KerbcastCraftKnowledgeEntry),
             typeof(KerbcastFlownCraft),
             typeof(KerbcastCameraSite),
+            typeof(KerbcastSiteDelay),
             typeof(KerbcastNetworks),
             typeof(KerbcastNetworkCraft),
             typeof(KerbcastNetwork),

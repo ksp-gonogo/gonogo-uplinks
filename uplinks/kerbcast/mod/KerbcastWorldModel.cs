@@ -105,6 +105,15 @@ namespace Gonogo.KerbcastUplink
         /// <summary>How much shorter a craft's delay home has to read before the figure said comes down, so a tick's jitter does not move the picture.</summary>
         private const double DelaySlackSeconds = 0.5;
 
+        /// <summary>How much of itself a delay that changes as fast as light travels is noted in steps of; a slower change takes smaller steps.</summary>
+        private const double DelayStepShare = 0.05;
+
+        /// <summary>How many of a path's latest delays are kept whatever their age, for a command centre on another body, whose way from home is not known here.</summary>
+        private const int DelaysAlwaysKept = 16;
+
+        /// <summary>How many delays a path may have before those are dropped whose pictures are home but may still be on their way on from there.</summary>
+        private const int DelaysKeptPastHome = 64;
+
         /// <summary>What Kerbcast starts a craft's site key with; the craft's persistentId follows.</summary>
         private const string VesselSitePrefix = "vessel:";
 
@@ -559,7 +568,7 @@ namespace Gonogo.KerbcastUplink
                     FollowPath(centre, sites?.KnowledgeUt(centre), nowUt, realSeconds, lightSpeed);
                 }
             }
-            ReadDelaysHome(sites, bindings, home);
+            ReadDelaysHome(sites, bindings, home, nowUt);
             _onCameraSites?.Invoke(CameraSites(bindings), nowUt);
 
             var scopes = new List<string>();
@@ -1658,8 +1667,9 @@ namespace Gonogo.KerbcastUplink
             var takesTime = lightSpeed.HasValue;
             /* Until the host has taken in a revert its frontier is still the abandoned timeline's, ahead of the present, and says nothing. */
             var frontier = takesTime && deliveredUt <= nowUt ? deliveredUt : null;
-            var route = !(lightSpeed is double speed) ? 0.0
-                : asked && _routeMetres?.Invoke(craft) is double metres ? SaidDelay(metres / speed) : (double?)null;
+            var wayHome = !(lightSpeed is double speed) ? 0.0
+                : asked && _routeMetres?.Invoke(craft) is double metres ? metres / speed : (double?)null;
+            var route = wayHome is double exact ? SaidDelay(exact) : (double?)null;
 
             if (!known)
             {
@@ -1679,6 +1689,9 @@ namespace Gonogo.KerbcastUplink
 
             path.Unsettled = lostInTheSave;
             var wasLost = path.Lost;
+            var said = path.DelaySeconds;
+            /* A route not asked about until now changed when the frontier stopped, and one that is followed changes as it is read. */
+            var changedUt = path.Linked == true && linked == true ? nowUt : Math.Min(path.StoodUt, nowUt);
             var paused = nowUt <= path.SeenUt;
             path.SeenUt = nowUt;
             path.SeenRealSeconds = realSeconds;
@@ -1709,8 +1722,9 @@ namespace Gonogo.KerbcastUplink
             {
                 path.StoodRealSeconds = realSeconds;
             }
-            else if (path.DelaySeconds.HasValue && realSeconds - path.StoodRealSeconds >= PathLostSeconds)
+            else if (linked != true && path.DelaySeconds.HasValue && realSeconds - path.StoodRealSeconds >= PathLostSeconds)
             {
+                /* With a link that stands, the frontier waits only because the route has grown. */
                 path.Lost = true;
             }
             if (!path.Moved && route is double way)
@@ -1728,7 +1742,7 @@ namespace Gonogo.KerbcastUplink
             {
                 path.Lost = true;
             }
-            else if (path.Linked == false && linked == true && (path.Lost || wasLost))
+            else if (path.Linked != true && linked == true && (path.Lost || wasLost))
             {
                 /* The frontier is not due to move again until what is sent now arrives. */
                 path.Lost = false;
@@ -1739,9 +1753,16 @@ namespace Gonogo.KerbcastUplink
             {
                 path.LostUt = path.Linked == true && linked == false ? nowUt : path.StoodUt;
                 path.ReturnedUt = null;
+                path.ReturnSupposed = false;
+            }
+            else if (wasLost && !path.Lost && path.Linked == null && OnlyGrew(path, said, route, nowUt))
+            {
+                path.LostUt = null;
+                path.ReturnedUt = null;
             }
             else if (wasLost && !path.Lost)
             {
+                path.ReturnSupposed = path.Linked == null && linked == true;
                 path.ReturnedUt = path.Moved && path.DeliveredUt > path.LostUt ? path.DeliveredUt : nowUt;
                 if (!path.Moved)
                 {
@@ -1749,7 +1770,67 @@ namespace Gonogo.KerbcastUplink
                     path.LostUt = Math.Min(path.LostUt ?? nowUt, nowUt - (path.DelaySeconds ?? 0.0));
                 }
             }
+            else if (path.ReturnSupposed && path.Moved && path.StoodUt == nowUt && path.DeliveredUt is double heard)
+            {
+                path.ReturnedUt = Math.Min(path.ReturnedUt ?? heard, Math.Max(path.LostUt ?? heard, heard));
+                path.ReturnSupposed = false;
+            }
             path.Linked = linked;
+            if (route.HasValue || path.Delays.Count == 0 || path.DelaySeconds != said)
+            {
+                NoteDelay(path, wayHome ?? path.DelaySeconds, changedUt, nowUt);
+            }
+        }
+
+        /*
+         * Whether a loss taken from a frontier that stood still, with no word of the link, was only a route that grew. A
+         * frontier that moves again after a loss has passed the moment of it, and one that waited out a longer route has
+         * not. Where it has not moved yet, the route now read says how long it had to wait.
+         */
+        private static bool OnlyGrew(SitePath path, double? said, double? route, double nowUt) =>
+            path.LostUt is double lost
+            && (path.Moved && path.StoodUt == nowUt
+                ? path.DeliveredUt < lost
+                : route is double way && said is double before && nowUt - lost <= way - before);
+
+        /*
+         * Pictures sent before a change of route still take as long as the route they left on. A change of route is noted
+         * as it is. A delay that grows or shrinks steadily is noted in steps, each at least as long as the delay it stands
+         * for, or a craft moving at near the speed of light would add a delay with every reading.
+         */
+        private void NoteDelay(SitePath path, double? delay, double fromUt, double nowUt)
+        {
+            if (!(delay is double seconds))
+            {
+                return;
+            }
+            var step = path.SteadyStep(seconds, nowUt);
+            var said = SaidDelay(seconds);
+            var delays = path.Delays;
+            if (delays.Count > 0)
+            {
+                var last = delays[delays.Count - 1];
+                if (said <= last.Seconds && said >= path.LongestSinceNoted - Math.Max(DelaySlackSeconds, step))
+                {
+                    path.LongestSinceNoted = Math.Max(path.LongestSinceNoted, said);
+                    return;
+                }
+                if (fromUt <= last.FromUt)
+                {
+                    fromUt = last.FromUt;
+                    delays.RemoveAt(delays.Count - 1);
+                }
+                else if (said > last.Seconds)
+                {
+                    said = SaidDelay(seconds + step);
+                }
+            }
+            delays.Add(new SiteDelay(fromUt, said));
+            path.LongestSinceNoted = SaidDelay(seconds);
+            while (delays.Count > DelaysAlwaysKept && path.FirstDelayIsOver(nowUt - (delays.Count > DelaysKeptPastHome ? 0.0 : _longestDelayHome)))
+            {
+                delays.RemoveAt(0);
+            }
         }
 
         /*
@@ -1772,9 +1853,13 @@ namespace Gonogo.KerbcastUplink
         }
 
         /* A path first seen, or one the switch of signal delay has given another delay. What was lost before is news already shown. */
-        private static void Restart(SitePath path, double? frontier, double? route, bool? linked, double nowUt, double realSeconds, bool takesTime)
+        private void Restart(SitePath path, double? frontier, double? route, bool? linked, double nowUt, double realSeconds, bool takesTime)
         {
             path.TakesTime = takesTime;
+            path.Delays.Clear();
+            path.ReadUt = null;
+            NoteDelay(path, route, nowUt, nowUt);
+            path.ReturnSupposed = false;
             path.DeliveredUt = frontier;
             path.DelaySeconds = route;
             path.Moved = false;
@@ -1798,6 +1883,7 @@ namespace Gonogo.KerbcastUplink
         }
 
         private readonly Dictionary<string, double> _delaysHome = new Dictionary<string, double>(StringComparer.Ordinal);
+        private double _longestDelayHome;
         private readonly HashSet<string> _besideHome = new HashSet<string>(StringComparer.Ordinal);
         private (string Home, IReadOnlyList<GroundNode> Nodes)? _besideHomeRead;
 
@@ -1805,39 +1891,34 @@ namespace Gonogo.KerbcastUplink
         public Func<IReadOnlyList<GroundNode>>? GroundNodes { get; set; }
 
         /// <summary>
-        /// One way from a site to home in game seconds as the last governed tick had it, by the
-        /// site's own key. A craft out of contact keeps the delay it had, a ground station on
-        /// home's own body counts as none, and it is null for one on another body and for a craft
-        /// whose delay has never been known.
+        /// How old a site's picture is once it is at home, in game seconds, at the last governed
+        /// tick and by the site's own key: one way home by the route the picture left on. A craft
+        /// out of contact keeps the delay it had, a ground station on home's own body counts as
+        /// none, and it is null for one on another body and for a craft whose delay has never
+        /// been known.
         /// </summary>
         public double? DelayHome(string siteKey) => _delaysHome.TryGetValue(siteKey, out var delay) ? delay : (double?)null;
 
-        /// <summary>The longest of every site's delay to home at the last governed tick, in game seconds.</summary>
-        public double LongestDelayHome
-        {
-            get
-            {
-                var longest = 0.0;
-                foreach (var delay in _delaysHome.Values)
-                {
-                    longest = Math.Max(longest, delay);
-                }
-                return longest;
-            }
-        }
+        /// <summary>
+        /// The longest of every site's delay to home at the last governed tick, in game seconds,
+        /// counting a longer route that no picture has come home by yet.
+        /// </summary>
+        public double LongestDelayHome => _longestDelayHome;
 
         /* No capability gives the way from one ground station to another. On one body it is a fraction of a second, too
            short to draw a picture in the past for, and the browser still holds the picture for it. */
-        private void ReadDelaysHome(ILensSites? sites, Dictionary<string, string> bindings, string? home)
+        private void ReadDelaysHome(ILensSites? sites, Dictionary<string, string> bindings, string? home, double nowUt)
         {
             _delaysHome.Clear();
+            _longestDelayHome = 0.0;
             ReadBesideHome(sites, home);
             foreach (var binding in bindings)
             {
-                var delay = !IsCraft(binding.Value) ? (_besideHome.Contains(binding.Value) ? 0.0 : (double?)null)
-                    : _sitePaths.TryGetValue(binding.Value, out var path) ? path.DelaySeconds : null;
+                var path = IsCraft(binding.Value) && _sitePaths.TryGetValue(binding.Value, out var found) ? found : null;
+                var delay = IsCraft(binding.Value) ? path?.PictureDelay(nowUt) : _besideHome.Contains(binding.Value) ? 0.0 : (double?)null;
                 if (delay.HasValue)
                 {
+                    _longestDelayHome = Math.Max(_longestDelayHome, Math.Max(delay.Value, path?.Delays[path.Delays.Count - 1].Seconds ?? 0.0));
                     _delaysHome[binding.Key] = delay.Value;
                 }
             }
@@ -2006,7 +2087,7 @@ namespace Gonogo.KerbcastUplink
         }
 
         private CameraSiteFact SiteFact(string siteKey, string scope) => _sitePaths.TryGetValue(scope, out var path)
-            ? new CameraSiteFact(siteKey, scope, path.DelaySeconds, path.LostUt, path.ReturnedUt)
+            ? new CameraSiteFact(siteKey, scope, path.DelaySeconds, path.LostUt, path.ReturnedUt, path.Delays.ToArray())
             : new CameraSiteFact(siteKey, scope, null);
 
         private static bool IsCraft(string scope) => scope.StartsWith(VesselCentrePrefix, StringComparison.Ordinal);
@@ -2057,6 +2138,59 @@ namespace Gonogo.KerbcastUplink
             /// <summary>One way home, kept through a loss for what was sent before it; null while nothing gives it.</summary>
             public double? DelaySeconds;
 
+            /// <summary>The delays the path has had, oldest first, each from the game time it began; the first also covers what was sent before it.</summary>
+            public readonly List<SiteDelay> Delays = new List<SiteDelay>();
+
+            /// <summary>
+            /// How old the newest picture home can show at <paramref name="nowUt"/> is: each picture
+            /// takes as long as the route it left on, and those sent before a change play out first.
+            /// </summary>
+            public double? PictureDelay(double nowUt)
+            {
+                for (var i = 0; i < Delays.Count; i++)
+                {
+                    if (i + 1 == Delays.Count)
+                    {
+                        return Delays[i].Seconds;
+                    }
+                    var change = Delays[i + 1].FromUt;
+                    if (nowUt - Math.Max(Delays[i].Seconds, Delays[i + 1].Seconds) < change)
+                    {
+                        return Math.Max(Delays[i].Seconds, nowUt - change);
+                    }
+                }
+                return null;
+            }
+
+            /// <summary>Whether every picture sent under the first of several delays was home by <paramref name="ut"/>, and the next delay's had begun to arrive.</summary>
+            public bool FirstDelayIsOver(double ut) => ut - Math.Max(Delays[0].Seconds, Delays[1].Seconds) >= Delays[1].FromUt;
+
+            /// <summary>The longest the delay has read since the last of <see cref="Delays"/> was noted, which may be a step longer.</summary>
+            public double LongestSinceNoted;
+
+            /// <summary>The game time the delay was last read at for <see cref="Delays"/>; null before the first reading.</summary>
+            public double? ReadUt;
+
+            private double _readSeconds;
+            private double _readRate;
+
+            /// <summary>
+            /// Takes a reading of the delay and gives the step to note it in: none for a change of
+            /// route, which one reading shows and the one before it does not.
+            /// </summary>
+            public double SteadyStep(double seconds, double nowUt)
+            {
+                var change = seconds - _readSeconds;
+                var passed = nowUt - ReadUt ?? 0.0;
+                var rate = passed > 0.0 ? change / passed : 0.0;
+                var steady = rate * _readRate > 0.0 ? Math.Min(Math.Abs(rate), Math.Abs(_readRate)) : 0.0;
+                ReadUt = nowUt;
+                _readSeconds = seconds;
+                _readRate = rate;
+                var step = DelayStepShare * Math.Min(1.0, steady) * seconds;
+                return Math.Abs(change) > step ? 0.0 : step;
+            }
+
             /// <summary>Whether signal delay was on when the path was last looked at.</summary>
             public bool TakesTime;
 
@@ -2076,6 +2210,9 @@ namespace Gonogo.KerbcastUplink
 
             /// <summary>The game time that path came back at; null while it is lost.</summary>
             public double? ReturnedUt;
+
+            /// <summary>Whether <see cref="ReturnedUt"/> is only when the link was found to stand; the frontier moving again tells when it came back.</summary>
+            public bool ReturnSupposed;
 
             /// <summary>What the game last said of the link home; null when it cannot be asked.</summary>
             public bool? Linked;

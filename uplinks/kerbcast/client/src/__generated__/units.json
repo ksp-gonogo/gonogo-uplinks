@@ -130,6 +130,10 @@
       "lensKey": "text",
       "pitch": "°",
       "yaw": "°"
+    },
+    "KerbcastSiteDelay": {
+      "fromUt": "ut",
+      "seconds": "s"
     }
   },
   "topics": {
@@ -180,6 +184,9 @@
     }
   },
   "typeShapes": {
+    "KerbcastCameraSite": {
+      "delays": "KerbcastSiteDelay[]"
+    },
     "KerbcastNetwork": {
       "members": "KerbcastNetworkMember[]"
     },
@@ -189,6 +196,9 @@
     }
   },
   "topicShapes": {
+    "kerbcast.cameraSites": {
+      "delays": "KerbcastSiteDelay[]"
+    },
     "kerbcast.networks": {
       "craft": "KerbcastNetworkCraft[]",
       "networks": "KerbcastNetwork[]"

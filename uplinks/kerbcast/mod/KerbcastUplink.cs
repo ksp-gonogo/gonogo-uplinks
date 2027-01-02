@@ -51,7 +51,7 @@ namespace Gonogo.KerbcastUplink
     /// stock KSP and Kerbcast.API.</para>
     /// </summary>
     [SitrepUplink("kerbcast")]
-    public sealed class KerbcastUplink : ISitrepUplink, IUplinkSettingsDeclarer, IModSettingsSource, IModSettingsWriter, IUplinkTimelineListener
+    public sealed class KerbcastUplink : ISitrepUplink, IUplinkSettingsDeclarer, IModSettingsSource, IModSettingsWriter
     {
         public const string AvailableTopic = KerbcastManifest.AvailableTopic;
         public const string CamerasTopic = KerbcastManifest.CamerasTopic;
@@ -83,13 +83,11 @@ namespace Gonogo.KerbcastUplink
         private readonly KerbcastLensSites _lensSites = new KerbcastLensSites();
         private IDynamicChannelSource? _lensSource;
         private IChannelPublisher? _cameras;
-        private IChannelPublisher? _craftKnowledge;
+        private KerbcastCraftKnowledgeFeed? _craftKnowledge;
         private IChannelPublisher? _networks;
         private IChannelPublisher? _flownCraft;
         private KerbcastCameraSitesFeed? _cameraSites;
-        private IChannelPublisher? _recordEnds;
-        private readonly KerbcastRecordEndFeed _recordEndFeed = new KerbcastRecordEndFeed();
-        private readonly KerbcastCraftKnowledgeFeed _craftKnowledgeFeed = new KerbcastCraftKnowledgeFeed();
+        private KerbcastRecordEndFeed? _recordEnds;
         private readonly KerbcastModSettings _modSettings;
 
         // Health state, written by the MAIN-THREAD capture and read by Health()
@@ -185,11 +183,11 @@ namespace Gonogo.KerbcastUplink
 
             host.AddChannelSource(AvailableTopic, _ => true);
             _cameras = host.Publisher(CamerasTopic);
-            _craftKnowledge = host.Publisher(CraftKnowledgeTopic);
+            _craftKnowledge = new KerbcastCraftKnowledgeFeed(host.Publisher(CraftKnowledgeTopic));
             _networks = host.Publisher(KerbcastManifest.NetworksTopic);
             _flownCraft = host.Publisher(FlownCraftTopic);
             _cameraSites = new KerbcastCameraSitesFeed(host.Publisher(CameraSitesTopic));
-            _recordEnds = host.Publisher(RecordEndsTopic);
+            _recordEnds = new KerbcastRecordEndFeed(host.Publisher(RecordEndsTopic));
 
             // The UNGATED AddSampledSource overload, deliberately. The gated
             // overload skips the capture when nobody is subscribed to the
@@ -426,29 +424,14 @@ namespace Gonogo.KerbcastUplink
             }
         }
 
-        /* Sent only when it differs from what was last sent: the channel is lossy-latest, so a repeat carries nothing a screen has not got. */
-        private void PublishCraftKnowledge(IReadOnlyList<CraftKnowledgeFact> facts, double ut)
-        {
-            var entries = _craftKnowledgeFeed.Next(facts);
-            if (entries != null)
-            {
-                _craftKnowledge?.Publish(entries, ut);
-            }
-        }
+        private void PublishCraftKnowledge(IReadOnlyList<CraftKnowledgeFact> facts, double ut) => _craftKnowledge?.Offer(facts, ut);
 
         private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut) => _cameraSites?.Offer(sites, ut);
 
         private void PublishNetworks(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks, double ut) =>
             _networks?.Publish(KerbcastNetworksFeed.Value(craft, networks), ut);
 
-        private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut)
-        {
-            var entries = _recordEndFeed.Next(ends);
-            if (entries != null)
-            {
-                _recordEnds?.Publish(entries, ut);
-            }
-        }
+        private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut) => _recordEnds?.Offer(ends, ut);
 
         /* The body's gravitational parameter, which Kerbcast moves a record's craft by between snapshots. */
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -609,13 +592,6 @@ namespace Gonogo.KerbcastUplink
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool ReadCraftExists(uint persistentId) =>
             FlightGlobals.FindVessel(persistentId, out var vessel) && vessel != null && vessel.state != Vessel.State.DEAD;
-
-        /// <summary>Forgets the craft knowledge, networks and record ends already sent, so the next tick publishes them again.</summary>
-        public void OnTimelineReset(bool saveChanged)
-        {
-            _craftKnowledgeFeed.Reset();
-            _recordEndFeed.Reset();
-        }
 
         /* The camera history a save keeps is only what was asked for when it was made, so the
            longest delay rides in the save and is asked for again before the next save. */

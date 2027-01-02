@@ -112,7 +112,7 @@ export function useGroundCameraClock(
  * stay with a held picture. Used by the camera feed widget.
  *
  * It stays at the last time released while no route reaches the camera, and
- * while the delay has grown and that picture is held until later ones arrive.
+ * while a picture that left on a longer route has yet to arrive.
  * It starts over when `cameraId` changes, and when the game goes back to before
  * the picture on screen. `undefined` with no `clock`, and until the clock has
  * released anything.

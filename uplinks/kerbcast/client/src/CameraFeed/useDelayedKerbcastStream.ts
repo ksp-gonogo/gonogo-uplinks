@@ -226,7 +226,7 @@ export function useDelayedKerbcastStream(
     isDark(site) || (site.kind === "pending" && sharedView !== undefined);
   const { captureUt, epoch, warpRate } = useKerbcastClock();
   const restartGeneration = useRestartGeneration(flightId);
-  const sourceGeneration = useSourceGeneration(flightId, captureUt, epoch) + restartGeneration;
+  const sourceGeneration = useSourceGeneration(flightId, captureUt, epoch, warpRate) + restartGeneration;
 
   // Latch each ~1Hz clock sample with the wall-clock instant we saw it, so the
   // per-frame `liveCaptureUt` can interpolate forward between samples. Kept in

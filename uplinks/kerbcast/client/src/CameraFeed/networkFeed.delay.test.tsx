@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { type CameraLink, resolveCameraLink } from "./cameraLink.js";
 import { type SiteRun, SiteRuns } from "../siteRuns.js";
 import { useGroundCameraClock } from "./groundFeedClock.js";
-import { delayToHome, releaseBySite } from "./networkRelease.js";
+import { delayToHome, releaseBySite, releaseViaHome } from "./networkRelease.js";
 
 const HOME = "ground:KSC";
 const FAR = "ground:Duna Base";
@@ -212,6 +212,113 @@ describe("a camera network cutting between members", () => {
   });
 });
 
+describe("a craft's route home changing under its picture", () => {
+  const CHANGE = 1000;
+  const mount = (before: number, after: number, runs: SiteRun[] = [{ fromUt: 0, toUt: CHANGE, siteKey: "vessel:202" }], fromHome = 0) => {
+    const clock = { now: CHANGE };
+    const sites = [
+      {
+        siteKey: "vessel:202",
+        centre: MEMBER,
+        delaySeconds: value("s", after),
+        delays: [
+          { fromUt: value("ut", 0), seconds: value("s", before) },
+          { fromUt: value("ut", CHANGE), seconds: value("s", after) },
+        ],
+      },
+      { siteKey: "vessel:303", centre: "vessel:3", delaySeconds: value("s", NEAR_CRAFT), delays: [] },
+    ] as never;
+    const { result } = renderHook(() =>
+      useGroundCameraClock(viewAt(() => clock.now), after, true, (nowUt) =>
+        releaseViaHome(runs, nowUt, fromHome, roster, separation, sites),
+      ),
+    );
+    return (now: number) => {
+      clock.now = now;
+      const edge = result.current?.confirmedEdgeUt() ?? Number.NaN;
+      expect(computeConfirmedEdgeUt(result.current?.snapshot() as ClockFormulaSnapshot, now)).toBeCloseTo(edge, 6);
+      return edge;
+    };
+  };
+
+  it("goes on showing what left before the route got longer, then stops for the added delay", () => {
+    const edgeAt = mount(40, 60);
+
+    for (let now = CHANGE; now < CHANGE + 40; now += 1) expect(edgeAt(now)).toBe(now - 40);
+    for (let now = CHANGE + 40; now < CHANGE + 60; now += 1) expect(edgeAt(now)).toBeCloseTo(CHANGE, 2);
+    for (let now = CHANGE + 60; now < CHANGE + 100; now += 1) expect(edgeAt(now)).toBe(now - 60);
+  });
+
+  it("shows nothing that left on a far longer route before it has arrived", () => {
+    const edgeAt = mount(5, 60);
+
+    for (let now = CHANGE + 5; now < CHANGE + 60; now += 1) expect(edgeAt(now)).toBeLessThan(CHANGE);
+    expect(edgeAt(CHANGE + 61)).toBe(CHANGE + 1);
+  });
+
+  it("plays out what left before the route got shorter and never goes back", () => {
+    const edgeAt = mount(60, 20);
+    let last = Number.NEGATIVE_INFINITY;
+    for (let now = CHANGE; now < CHANGE + 120; now += 1) {
+      const edge = edgeAt(now);
+      expect(edge).toBe(now < CHANGE + 60 ? now - 60 : now - 20);
+      expect(edge).toBeGreaterThan(last);
+      last = edge;
+    }
+  });
+
+  it("adds the way on from home to a centre farther out", () => {
+    const edgeAt = mount(40, 60, undefined, 100);
+
+    expect(edgeAt(CHANGE + 139)).toBe(CHANGE - 1);
+    expect(edgeAt(CHANGE + 150)).toBeCloseTo(CHANGE, 2);
+    expect(edgeAt(CHANGE + 161)).toBe(CHANGE + 1);
+  });
+
+  it("shows each picture of a craft receding at most of the speed of light once, in order and within a step of its own delay", () => {
+    const wayAt = (ut: number) => 1 + (Math.max(0, ut - CHANGE) * 2) / 3;
+    const delays = [{ fromUt: 0, seconds: 1 }];
+    for (let ut = CHANGE; ut <= CHANGE + 60; ut += 0.05) {
+      if (wayAt(ut) > delays[delays.length - 1].seconds) delays.push({ fromUt: ut, seconds: wayAt(ut) * 1.03 + 0.1 });
+    }
+    const sites = [
+      {
+        siteKey: "vessel:202",
+        centre: MEMBER,
+        delaySeconds: value("s", wayAt(CHANGE + 60)),
+        delays: delays.map((delay) => ({ fromUt: value("ut", delay.fromUt), seconds: value("s", delay.seconds) })),
+      },
+    ] as never;
+    const clock = { now: CHANGE };
+    const { result } = renderHook(() =>
+      useGroundCameraClock(viewAt(() => clock.now), 1, true, (nowUt) =>
+        releaseViaHome([{ fromUt: 0, siteKey: "vessel:202" }], nowUt, 0, roster, separation, sites),
+      ),
+    );
+    let last = CHANGE - 1;
+    for (let now = CHANGE + 0.05; now <= CHANGE + 100; now += 0.05) {
+      clock.now = now;
+      const edge = result.current?.confirmedEdgeUt() ?? Number.NaN;
+      expect(edge).toBeGreaterThanOrEqual(last - 1e-6);
+      expect(edge - last).toBeLessThan(0.07);
+      expect(edge + wayAt(edge)).toBeLessThanOrEqual(now + 0.1);
+      const due = CHANGE + (now - CHANGE - 1) / (5 / 3);
+      if (due > CHANGE && due < CHANGE + 60) expect(edge).toBeGreaterThanOrEqual(due - wayAt(due) * 0.03 - 0.3);
+      last = edge;
+    }
+  });
+
+  it("does not keep back the next member for a change after the last frame of this one", () => {
+    const edgeAt = mount(40, 300, [
+      { fromUt: 0, toUt: CHANGE - 10, siteKey: "vessel:202" },
+      { fromUt: CHANGE - 9, siteKey: "vessel:303" },
+    ]);
+
+    expect(edgeAt(CHANGE + 29)).toBe(CHANGE + 29 - 40);
+    expect(edgeAt(CHANGE + 30)).toBe(CHANGE + 30 - NEAR_CRAFT);
+  });
+});
+
 describe("where a camera's frames were seen from", () => {
   it("is kept as one run per site, and forgotten when the capture starts again", () => {
     const sites = new SiteRuns();
@@ -275,6 +382,28 @@ describe("a member the roster never lists", () => {
     expect(connectedAt(1000 + FAR_DELAY + 1.9)).toBe(false);
     expect(connectedAt(2000 + FAR_DELAY)).toBe(false);
     expect(connectedAt(2000 + FAR_DELAY + 1.9)).toBe(true);
+  });
+
+  it("loses its link once the last picture sent before the loss has come by the route it left on", () => {
+    const lost = [
+      {
+        ...(RELAY_SITES as unknown as object[])[0],
+        delaySeconds: value("s", 60),
+        lostUt: value("ut", 1000),
+        returnedUt: value("ut", 1100),
+        delays: [
+          { fromUt: value("ut", 0), seconds: value("s", 20) },
+          { fromUt: value("ut", 1100), seconds: value("s", 60) },
+        ],
+      },
+    ] as never;
+    const connectedAt = (nowUt: number) =>
+      resolveCameraLink(RELAY, CRAFT, roster, separation, HOME, lost, nowUt).connected;
+
+    expect(connectedAt(1019)).toBe(true);
+    expect(connectedAt(1020)).toBe(false);
+    expect(connectedAt(1159)).toBe(false);
+    expect(connectedAt(1160)).toBe(true);
   });
 
   it("keeps its link while another member can still be heard from", () => {

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using GonogoKerbcastUplink;
 using Sitrep.Contract;
 
@@ -28,23 +27,23 @@ namespace Gonogo.KerbcastUplink
     }
 
     /// <summary>
-    /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.craftKnowledge</c>:
-    /// the wire entries for a tick's knowledge, and whether it differs from the last
-    /// one sent. Kept apart from the Uplink so it tests headless.
+    /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.craftKnowledge</c>.
+    /// Kept apart from the Uplink so it tests headless.
     /// </summary>
     public sealed class KerbcastCraftKnowledgeFeed
     {
-        private string? _lastSignature;
+        private readonly IChannelPublisher _publisher;
+
+        public KerbcastCraftKnowledgeFeed(IChannelPublisher publisher) => _publisher = publisher;
 
         /// <summary>
-        /// The entries to publish for <paramref name="facts"/>, or null when they are the
-        /// ones already sent. A craft the centre knows nothing of is not listed, so it has
-        /// no entry.
+        /// Offers a tick's <paramref name="facts"/>, changed or not, as
+        /// <see cref="KerbcastCameraSitesFeed.Offer"/> does. A craft the centre knows
+        /// nothing of is not listed, so it has no entry.
         /// </summary>
-        public List<object>? Next(IReadOnlyList<CraftKnowledgeFact> facts)
+        public void Offer(IReadOnlyList<CraftKnowledgeFact> facts, double ut)
         {
             var entries = new List<object>(facts.Count);
-            var signature = new StringBuilder();
             foreach (var fact in facts)
             {
                 var state = Word(fact.State);
@@ -59,20 +58,9 @@ namespace Gonogo.KerbcastUplink
                     ["knowledge"] = state,
                     ["lastKnownUt"] = fact.LastKnownUt,
                 });
-                signature.Append(fact.Centre).Append('|').Append(fact.PersistentId).Append('|').Append(state)
-                    .Append('|').Append(fact.LastKnownUt?.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(';');
             }
-            var text = signature.ToString();
-            if (text == _lastSignature)
-            {
-                return null;
-            }
-            _lastSignature = text;
-            return entries;
+            _publisher.Publish(entries, ut);
         }
-
-        /// <summary>Forgets what was sent, so the next tick publishes whatever it holds.</summary>
-        public void Reset() => _lastSignature = null;
 
         internal static string? Word(CraftKnowledgeState state) => state switch
         {

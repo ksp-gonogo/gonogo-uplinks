@@ -6,7 +6,7 @@ using Xunit;
 
 namespace GonogoKerbcastUplink.Tests;
 
-/// <summary>What the Uplink publishes on kerbcast.craftKnowledge, and when.</summary>
+/// <summary>What the Uplink publishes on kerbcast.craftKnowledge.</summary>
 public class KerbcastCraftKnowledgeFeedTests
 {
     private const string Ksc = "ground:KSC";
@@ -14,10 +14,17 @@ public class KerbcastCraftKnowledgeFeedTests
     private static CraftKnowledgeFact Fact(uint pid, CraftKnowledgeState state, double? ut) =>
         new CraftKnowledgeFact(Ksc, pid, state, ut);
 
+    private static List<object> Sent(params CraftKnowledgeFact[] facts)
+    {
+        var host = new HostChannel { Read = true };
+        new KerbcastCraftKnowledgeFeed(host).Offer(facts, 1000.0);
+        return host.Shown!;
+    }
+
     [Fact]
     public void AnEntryNamesTheCentreTheCraftTheStateAndWhenItWasLastKnown()
     {
-        var entries = new KerbcastCraftKnowledgeFeed().Next(new[] { Fact(7, CraftKnowledgeState.Modelled, 40.0) })!;
+        var entries = Sent(new[] { Fact(7, CraftKnowledgeState.Modelled, 40.0) });
 
         var entry = Assert.IsType<Dictionary<string, object?>>(Assert.Single(entries));
         Assert.Equal(Ksc, entry["centre"]);
@@ -33,7 +40,7 @@ public class KerbcastCraftKnowledgeFeedTests
     [InlineData(CraftKnowledgeState.Held, "held")]
     public void EachWayOfKnowingHasItsOwnWord(CraftKnowledgeState state, string word)
     {
-        var entries = new KerbcastCraftKnowledgeFeed().Next(new[] { Fact(7, state, 1.0) })!;
+        var entries = Sent(new[] { Fact(7, state, 1.0) });
 
         Assert.Equal(word, ((Dictionary<string, object?>)entries.Single())["knowledge"]);
     }
@@ -41,53 +48,34 @@ public class KerbcastCraftKnowledgeFeedTests
     [Fact]
     public void ACraftTheCentreKnowsNothingOfHasNoEntry()
     {
-        var entries = new KerbcastCraftKnowledgeFeed().Next(new[] { Fact(7, CraftKnowledgeState.Unknown, null) })!;
+        var entries = Sent(new[] { Fact(7, CraftKnowledgeState.Unknown, null) });
 
         Assert.Empty(entries);
     }
 
     [Fact]
-    public void AfterAResetWhatWasSentIsSentAgain()
+    public void AScreenOpenedWhileNothingChangesIsToldWhatIsKnown()
     {
-        var feed = new KerbcastCraftKnowledgeFeed();
-        var facts = new[] { Fact(7, CraftKnowledgeState.Seen, 5.0) };
-        Assert.NotNull(feed.Next(facts));
-        Assert.Null(feed.Next(facts));
+        var host = new HostChannel();
+        var feed = new KerbcastCraftKnowledgeFeed(host);
+        var facts = new[] { Fact(7, CraftKnowledgeState.Held, 5.0) };
+        feed.Offer(facts, 1000.0);
 
-        feed.Reset();
+        host.Read = true;
+        feed.Offer(facts, 1001.0);
 
-        Assert.NotNull(feed.Next(facts));
-    }
-
-    [Fact]
-    public void ARepeatOfWhatWasSentIsNotSentAgain()
-    {
-        var feed = new KerbcastCraftKnowledgeFeed();
-        var facts = new[] { Fact(7, CraftKnowledgeState.Heard, 5.0) };
-
-        Assert.NotNull(feed.Next(facts));
-        Assert.Null(feed.Next(facts));
-    }
-
-    [Fact]
-    public void AChangeOfStateOrOfLastKnownInstantIsSent()
-    {
-        var feed = new KerbcastCraftKnowledgeFeed();
-        feed.Next(new[] { Fact(7, CraftKnowledgeState.Heard, 5.0) });
-
-        Assert.NotNull(feed.Next(new[] { Fact(7, CraftKnowledgeState.Modelled, 5.0) }));
-        Assert.NotNull(feed.Next(new[] { Fact(7, CraftKnowledgeState.Modelled, 6.0) }));
+        Assert.Single(host.Shown!);
     }
 
     [Fact]
     public void KnowingNothingAfterKnowingSomethingIsSentAsAnEmptyList()
     {
-        var feed = new KerbcastCraftKnowledgeFeed();
-        feed.Next(new[] { Fact(7, CraftKnowledgeState.Heard, 5.0) });
+        var host = new HostChannel { Read = true };
+        var feed = new KerbcastCraftKnowledgeFeed(host);
+        feed.Offer(new[] { Fact(7, CraftKnowledgeState.Heard, 5.0) }, 1000.0);
 
-        var entries = feed.Next(new List<CraftKnowledgeFact>());
+        feed.Offer(new List<CraftKnowledgeFact>(), 1001.0);
 
-        Assert.NotNull(entries);
-        Assert.Empty(entries!);
+        Assert.Empty(host.Shown!);
     }
 }

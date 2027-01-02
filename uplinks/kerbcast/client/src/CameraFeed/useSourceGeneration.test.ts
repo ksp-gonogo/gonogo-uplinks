@@ -6,11 +6,12 @@ interface Props {
   flightId: number | null;
   ut: number | null;
   epoch: number;
+  warp?: number;
 }
 
 function setup(initial: Props) {
   return renderHook(
-    (p: Props) => useSourceGeneration(p.flightId, p.ut, p.epoch),
+    (p: Props) => useSourceGeneration(p.flightId, p.ut, p.epoch, p.warp),
     { initialProps: initial },
   );
 }
@@ -40,6 +41,26 @@ describe("useSourceGeneration", () => {
     const { result, rerender } = setup(base);
     act(() => rerender({ ...base, ut: 1000.5 }));
     expect(result.current).toBe(0);
+  });
+
+  it("ignores the clock correcting itself as time warp drops, by less than a second of real time", () => {
+    const { result, rerender } = setup({ ...base, warp: 100 });
+    act(() => rerender({ ...base, ut: 960, warp: 1 }));
+    expect(result.current).toBe(0);
+    act(() => rerender({ ...base, ut: 958, warp: 1 }));
+    expect(result.current).toBe(1);
+  });
+
+  it("moves on under time warp when the capture time goes back by more than that", () => {
+    const { result, rerender } = setup({ ...base, warp: 100 });
+    act(() => rerender({ ...base, ut: 850, warp: 1 }));
+    expect(result.current).toBe(1);
+  });
+
+  it("moves on for a load under time warp, however small", () => {
+    const { result, rerender } = setup({ ...base, warp: 100 });
+    act(() => rerender({ ...base, ut: 960, warp: 1, epoch: 2 }));
+    expect(result.current).toBe(1);
   });
 
   it("stays put when a new epoch carries on in time, as a change of scene does", () => {

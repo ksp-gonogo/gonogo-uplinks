@@ -481,6 +481,36 @@ public class KerbcastCameraSite
     /// </summary>
     [SitrepUnit(Units.UniversalTime)]
     public double? ReturnedUt { get; set; }
+
+    /// <summary>
+    /// The latest delays of a craft's way home, oldest first, one for each change
+    /// of its route. A delay that grows or shrinks steadily is given in steps, each
+    /// at least as long as the way home while it stands. A picture takes the delay
+    /// that stood when it left the craft, whatever the route does later. What was sent before the first entry has
+    /// the first entry's delay. Empty for a ground station, and while no delay is
+    /// known.
+    /// </summary>
+    public List<KerbcastSiteDelay> Delays { get; set; } = new List<KerbcastSiteDelay>();
+}
+
+/// <summary>
+/// One delay a craft's way home has had and when it began, an entry of a
+/// camera site's <c>delays</c>. Useful for holding each picture by the route it
+/// left on.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbcastSiteDelay
+{
+    /// <summary>The game time this delay began, at the craft.</summary>
+    [SitrepUnit(Units.UniversalTime)]
+    public double FromUt { get; set; }
+
+    /// <summary>The one-way signal delay to home of what the craft sends from then on, in seconds.</summary>
+    [SitrepUnit(Units.Seconds)]
+    public double Seconds { get; set; }
 }
 
 /// <summary>

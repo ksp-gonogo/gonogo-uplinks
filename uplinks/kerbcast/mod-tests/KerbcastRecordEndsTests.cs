@@ -134,17 +134,21 @@ public class KerbcastRecordEndsTests
     }
 
     [Fact]
-    public void The_list_is_sent_only_when_it_changes()
+    public void A_screen_opened_after_a_record_ended_is_told_it_ended()
     {
-        var feed = new KerbcastRecordEndFeed();
+        var host = new HostChannel();
+        var feed = new KerbcastRecordEndFeed(host);
         var one = new[] { new RecordEnd(Camera, 100) };
+        feed.Offer(one, 1000);
 
-        Assert.Empty(feed.Next(Array.Empty<RecordEnd>())!);
-        Assert.Null(feed.Next(Array.Empty<RecordEnd>()));
-        Assert.Single(feed.Next(one)!);
-        Assert.Null(feed.Next(one));
-        Assert.Empty(feed.Next(Array.Empty<RecordEnd>())!);
-        feed.Reset();
-        Assert.NotNull(feed.Next(Array.Empty<RecordEnd>()));
+        host.Read = true;
+        feed.Offer(one, 1001);
+
+        var entry = Assert.IsType<Dictionary<string, object?>>(Assert.Single(host.Shown!));
+        Assert.Equal((long)Camera, entry["flightId"]);
+        Assert.Equal(100.0, entry["endUt"]);
+
+        feed.Offer(Array.Empty<RecordEnd>(), 1002);
+        Assert.Empty(host.Shown!);
     }
 }

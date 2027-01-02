@@ -309,6 +309,29 @@ export interface KerbcastCameraSite
 	* it has not been.
 	*/
 	returnedUt?: Value<"ut"> | null;
+	/**
+	* The latest delays of a craft's way home, oldest first, one for each change
+	* of its route. A delay that grows or shrinks steadily is given in steps, each
+	* at least as long as the way home while it stands. A picture takes the delay
+	* that stood when it left the craft, whatever the route does later. What was
+	* sent before the first entry has the first entry's delay. Empty for a ground
+	* station, and while no delay is known.
+	*/
+	delays: KerbcastSiteDelay[];
+}
+/**
+* One delay a craft's way home has had and when it began, an entry of a camera
+* site's `delays`. Useful for holding each picture by the route it left on.
+*/
+export interface KerbcastSiteDelay
+{
+	/** The game time this delay began, at the craft. */
+	fromUt: Value<"ut">;
+	/**
+	* The one-way signal delay to home of what the craft sends from then on, in
+	* seconds.
+	*/
+	seconds: Value<"s">;
 }
 /**
 * The camera networks that are running and the craft that could join one, the

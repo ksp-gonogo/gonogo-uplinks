@@ -171,6 +171,10 @@ export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
     pitch: "°",
     yaw: "°",
   },
+  "KerbcastSiteDelay": {
+    fromUt: "ut",
+    seconds: "s",
+  },
 };
 
 /**
@@ -254,6 +258,9 @@ export type ShapesByField = Readonly<Record<string, string>>;
  * sample reaches an `agent` under it.
  */
 export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "KerbcastCameraSite": {
+    delays: "KerbcastSiteDelay[]",
+  },
   "KerbcastNetwork": {
     members: "KerbcastNetworkMember[]",
   },
@@ -265,6 +272,9 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
 
 /** The same, keyed by Topic id. */
 export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
+  "kerbcast.cameraSites": {
+    delays: "KerbcastSiteDelay[]",
+  },
   "kerbcast.networks": {
     craft: "KerbcastNetworkCraft[]",
     networks: "KerbcastNetwork[]",

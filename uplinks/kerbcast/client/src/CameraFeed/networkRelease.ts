@@ -69,14 +69,55 @@ export function delayToHome(
 }
 
 /**
- * Whether a craft's site had lost its path to home at game time `atUt`, by the
- * craft's own clock. A screen asks about the instant the news now reaching it
- * was sent, so a picture still on its way when the path went plays out first.
+ * Whether home sees a craft's site as having lost its path, at game time
+ * `nowUt`. The loss and the return are each seen after the delay that stood
+ * when they happened, `delaySeconds` where the site gives none, so a picture
+ * still on its way when the path went plays out first.
  */
-export function pathLostAt(site: KerbcastCameraSite | undefined, atUt: number): boolean {
+export function pathSeenLost(
+  site: KerbcastCameraSite | undefined,
+  nowUt: number,
+  delaySeconds: number,
+): boolean {
+  const seen = (ut: number) => nowUt - (delayAt(site, ut) ?? delaySeconds) >= ut;
   const lost = site?.lostUt?.magnitude;
   const returned = site?.returnedUt?.magnitude;
-  return lost !== undefined && atUt >= lost && (returned === undefined || atUt < returned);
+  return lost !== undefined && seen(lost) && (returned === undefined || !seen(returned));
+}
+
+/** The delay home of what `site` sent at game time `ut`; `undefined` where the site lists no delays. */
+function delayAt(site: KerbcastCameraSite | undefined, ut: number): number | undefined {
+  const delays = site?.delays ?? [];
+  const then = delays.filter((delay) => delay.fromUt.magnitude <= ut).at(-1) ?? delays[0];
+  return then?.seconds.magnitude;
+}
+
+/** A run of frames that all left on the same route. */
+interface RouteRun extends SiteRun {
+  /** Seconds these frames take to be at home; without it, the site's delay now. */
+  toHome?: number;
+}
+
+/** `runs` parted wherever the delay home of their site changed, so each part has one delay. */
+function partedByDelay(
+  runs: readonly SiteRun[],
+  sites: readonly KerbcastCameraSite[] | undefined,
+): RouteRun[] {
+  return runs.flatMap((run, index): RouteRun[] => {
+    const site = sites?.find((entry) => entry.siteKey === run.siteKey);
+    /* The last run goes on, so a change after its newest frame is still to come in it. */
+    const lastUt = index + 1 < runs.length ? (run.toUt ?? runs[index + 1].fromUt) : Number.POSITIVE_INFINITY;
+    const changes = (site?.delays ?? [])
+      .map((delay) => delay.fromUt.magnitude)
+      .filter((ut) => ut > run.fromUt && ut <= lastUt);
+    const starts = [run.fromUt, ...changes];
+    return starts.map((fromUt, part) => ({
+      siteKey: run.siteKey,
+      fromUt,
+      toUt: part + 1 < starts.length ? undefined : run.toUt,
+      toHome: delayAt(site, fromUt),
+    }));
+  });
 }
 
 /**
@@ -89,16 +130,16 @@ export function pathLostAt(site: KerbcastCameraSite | undefined, atUt: number): 
  * of a site with no path are passed over once a later site has frames to show.
  * `undefined` when no run is known.
  */
-export function releaseBySite(
-  runs: readonly SiteRun[],
+export function releaseBySite<Run extends SiteRun>(
+  runs: readonly Run[],
   nowUt: number,
-  delayOf: (siteKey: string) => number | null,
+  delayOf: (siteKey: string, run: Run) => number | null,
 ): FrameRelease | undefined {
   if (runs.length === 0) return undefined;
   const at = runOnScreen(runs, nowUt, delayOf);
   const cut = runs[at + 1]?.fromUt;
   return {
-    delaySeconds: delayOf(runs[at].siteKey),
+    delaySeconds: delayOf(runs[at].siteKey, runs[at]),
     notAfterUt: cut === undefined ? undefined : cut - BEFORE_CUT_SECONDS,
   };
 }
@@ -106,7 +147,9 @@ export function releaseBySite(
 /**
  * {@link releaseBySite} for a picture that comes by way of home: each frame is
  * held for the way from its site to home and the `fromHome` seconds on to the
- * command centre the screen views from. Used by the camera feed widget to
+ * command centre the screen views from. The way home is the one that stood when
+ * the frame left, so a route that gets longer makes a gap one delay later, and
+ * one that gets shorter shows nothing twice. Used by the camera feed widget to
  * release the picture, and by the camera end keeper to know when it has played.
  */
 export function releaseViaHome(
@@ -117,8 +160,8 @@ export function releaseViaHome(
   separation: TopicPayload<"commandCentre.separation"> | undefined,
   sites: readonly KerbcastCameraSite[] | undefined,
 ): FrameRelease | undefined {
-  return releaseBySite(runs, nowUt, (siteKey) => {
-    const toHome = delayToHome(siteKey, roster, separation, sites);
+  return releaseBySite(partedByDelay(runs, sites), nowUt, (siteKey, run) => {
+    const toHome = run.toHome ?? delayToHome(siteKey, roster, separation, sites);
     return toHome === null ? null : toHome + fromHome;
   });
 }
@@ -128,16 +171,16 @@ export function releaseViaHome(
  * {@link releaseBySite}: a run gives way once all its frames have been shown
  * and the first of the next has arrived.
  */
-export function runOnScreen(
-  runs: readonly SiteRun[],
+export function runOnScreen<Run extends SiteRun>(
+  runs: readonly Run[],
   nowUt: number,
-  delayOf: (siteKey: string) => number | null,
+  delayOf: (siteKey: string, run: Run) => number | null,
 ): number {
   let at = 0;
   for (; at + 1 < runs.length; at += 1) {
     const cutUt = runs[at + 1].fromUt;
-    const delay = delayOf(runs[at].siteKey);
-    const next = delayOf(runs[at + 1].siteKey);
+    const delay = delayOf(runs[at].siteKey, runs[at]);
+    const next = delayOf(runs[at + 1].siteKey, runs[at + 1]);
     const allReleased = delay === null || nowUt - delay >= (runs[at].toUt ?? cutUt);
     if (!allReleased || next === null || nowUt - next < cutUt) break;
   }
