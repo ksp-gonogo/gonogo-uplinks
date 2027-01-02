@@ -23,6 +23,9 @@ import { kosSource } from "../dataSource/kos.js";
 import { sentCommand, sentCommands } from "../test/recordedCommands.js";
 import { KosTerminalComponent } from "./index.js";
 
+/** The two lists of the command queue that every supported Gonogo sends. */
+type CommandQueue = Pick<PendingUplinkQueue, "pending" | "settled">;
+
 // xterm.js needs a canvas-capable DOM jsdom doesn't provide. Mock it at the
 // library boundary: the real component logic, stream hooks, and command
 // dispatch all run, only the renderer is stubbed.
@@ -1596,7 +1599,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
             },
           ],
           settled: [],
-        } satisfies WireOf<PendingUplinkQueue>,
+        } satisfies WireOf<CommandQueue>,
         { validAt: 100, deliveredAt: 100 },
       ),
     );
@@ -1660,7 +1663,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
             },
           ],
           settled: [],
-        } satisfies WireOf<PendingUplinkQueue>,
+        } satisfies WireOf<CommandQueue>,
         { validAt: 100, deliveredAt: 100 },
       ),
     );
@@ -1738,7 +1741,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
           },
         ],
         settled: [],
-      } satisfies WireOf<PendingUplinkQueue>),
+      } satisfies WireOf<CommandQueue>),
     );
 
     await waitFor(() =>
@@ -1781,7 +1784,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
             },
           ],
           settled: [],
-        } satisfies WireOf<PendingUplinkQueue>,
+        } satisfies WireOf<CommandQueue>,
         { validAt: 100, deliveredAt: 100 },
       ),
     );
@@ -1835,7 +1838,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
           },
         ],
         settled: [],
-      } satisfies WireOf<PendingUplinkQueue>),
+      } satisfies WireOf<CommandQueue>),
     );
 
     await waitFor(() =>
@@ -1912,7 +1915,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
             },
           ],
           settled: [],
-        } satisfies WireOf<PendingUplinkQueue>,
+        } satisfies WireOf<CommandQueue>,
         { validAt: 25, deliveredAt: 25 },
       ),
     );
@@ -1945,7 +1948,7 @@ describe("KosTerminal: in-transit uplink queue strip (prediction-only, never exe
     act(() =>
       fixture.emit(
         "system.uplink.pending",
-        { pending: [], settled: [] } satisfies WireOf<PendingUplinkQueue>,
+        { pending: [], settled: [] } satisfies WireOf<CommandQueue>,
         { validAt: 26, deliveredAt: 26 },
       ),
     );
