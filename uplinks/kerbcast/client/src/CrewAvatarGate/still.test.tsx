@@ -116,14 +116,39 @@ function driven(stream: ReturnType<typeof setupStreamFixture>) {
       stream.store.beginFrame();
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-  const hear = (ut: number) =>
+  const hear = (ut: number, timelineEpoch = 0) =>
     act(() => {
-      stream.emit("comms.link", { connected: true }, { validAt: ut, deliveredAt: ut });
+      stream.emit("comms.link", { connected: true }, { validAt: ut, deliveredAt: ut, timelineEpoch });
     });
   return { advance, hear };
 }
 
+/** Catches the frame callbacks of every `<video>`, and returns what puts the frame stamped at `ut` on one of them. */
+function presentedFrames() {
+  const waiting = new Map<HTMLVideoElement, Map<number, (now: number, metadata: object) => void>>();
+  let asked = 0;
+  Object.assign(HTMLVideoElement.prototype, {
+    requestVideoFrameCallback(this: HTMLVideoElement, cb: (now: number, metadata: object) => void) {
+      const own = waiting.get(this) ?? new Map();
+      waiting.set(this, own.set(++asked, cb));
+      return asked;
+    },
+    cancelVideoFrameCallback(this: HTMLVideoElement, handle: number) {
+      waiting.get(this)?.delete(handle);
+    },
+  });
+  return (video: HTMLVideoElement | null, ut?: number) =>
+    act(async () => {
+      const due = video ? [...(waiting.get(video)?.values() ?? [])] : [];
+      if (video) waiting.delete(video);
+      for (const cb of due) cb(performance.now(), ut === undefined ? {} : { rtpTimestamp: ut * 90_000 });
+    });
+}
+
 afterEach(() => {
+  for (const name of ["requestVideoFrameCallback", "cancelVideoFrameCallback"]) {
+    Reflect.deleteProperty(HTMLVideoElement.prototype, name);
+  }
   clearUplinkHandles();
   act(() => forgetHistoryFrames());
   vi.restoreAllMocks();
@@ -404,6 +429,102 @@ describe("the crew face, frame by frame", () => {
 
     act(() => camera._setHasSource(false));
     expect(screen.getByTestId("crew-avatar-placeholder").textContent).toBe("J");
+  });
+
+  describe("after a quickload", () => {
+    /* A face on screen four seconds late, then the game taken back to UT 50. The stamp of the first frame since is due. */
+    async function reloaded(fields: Partial<Stamp> = LIVE) {
+      const present = presentedFrames();
+      const stream = setupStreamFixture({ delaySeconds: 4 });
+      const face = await openFace(CrewLocation.Seat, stream.Provider);
+      const { advance, hear } = driven(stream);
+      const video = () => face.cell.querySelector("video");
+      await advance(100.5);
+      hear(100.5);
+      const before = face.send(LIVE);
+      await advance(4.1);
+      await present(video(), before);
+      expect(screen.queryByTestId("crew-avatar-placeholder")).toBeNull();
+
+      hear(50, 1);
+      await advance(0.1);
+      expect(screen.getByTestId("crew-avatar-placeholder").textContent).toBe("J");
+      const after = face.send({ captureUt: 50, captureEpoch: 2, ...fields });
+      await advance(4.1);
+      let heard = 54.2;
+      /* The link as the telemetry of the loaded game says it, heard and then shown one delay later. */
+      const link = async (connected: boolean) => {
+        heard += 0.1;
+        act(() => {
+          stream.emit("comms.link", { connected }, { validAt: heard, deliveredAt: heard, timelineEpoch: 1 });
+        });
+        await advance(4.2);
+        heard += 4.2;
+      };
+      return { ...face, present, video, before, after, advance, link };
+    }
+    const initials = () => screen.queryAllByTestId("crew-avatar-placeholder").length;
+
+    it("shows the initial until a frame of the loaded game is on screen, not the face from before it", async () => {
+      const { cell, present, video, before, after } = await reloaded();
+      expect(initials()).toBe(1);
+      expect(screen.queryByRole("button", { name: /face camera/i })).toBeNull();
+      await present(video(), before);
+      expect(initials()).toBe(1);
+
+      await present(video(), after);
+      expect(initials()).toBe(0);
+      expect(screen.getByRole("button", { name: /face camera/i })).toBe(cell);
+    });
+
+    it("does the same in the spotlight, on the spotlight's own video", async () => {
+      const { openSpotlight, present, video, before, after } = await reloaded();
+      const dialog = openSpotlight();
+      const large = dialog.querySelector("video");
+      await present(large, before);
+      await present(video(), after);
+      expect(within(dialog).getByTestId("crew-avatar-placeholder").textContent).toBe("J");
+
+      await present(large, after);
+      expect(initials()).toBe(0);
+    });
+
+    it("shows the still of the loaded game once it is on screen", async () => {
+      const { present, video, before, after } = await reloaded(STILL);
+      await present(video(), before);
+      expect(initials()).toBe(1);
+      await present(video(), after);
+      expect(initials()).toBe(0);
+    });
+
+    it("gives the spotlight its message when the loaded game's first frame has no picture", async () => {
+      const { openSpotlight, present, after } = await reloaded(NO_RECORD);
+      const dialog = openSpotlight();
+      await present(dialog.querySelector("video"), after);
+      expect(within(dialog).getByRole("status").textContent).toBe(
+        "RECORD: CANNOT DISPLAY THIS CRAFT'S FEED",
+      );
+    });
+
+    it("holds the spotlight's initial through a loss of link that replaces its video", async () => {
+      const { openSpotlight, present, before, after, advance, link } = await reloaded();
+      const dialog = openSpotlight();
+      await link(false);
+      expect(within(dialog).getByTestId("crew-spotlight-static")).not.toBeNull();
+      await link(true);
+      await advance(0.1);
+      const large = dialog.querySelector("video");
+      await present(large, before);
+      expect(within(dialog).getByTestId("crew-avatar-placeholder").textContent).toBe("J");
+      await present(large, after);
+      expect(within(dialog).queryByTestId("crew-avatar-placeholder")).toBeNull();
+    });
+
+    it("keeps the video painted under the initial, so a browser goes on reporting its frames", async () => {
+      const { cell, video } = await reloaded();
+      expect(getComputedStyle(cell).visibility).toBe("hidden");
+      expect(getComputedStyle(video() as HTMLVideoElement).visibility).toBe("visible");
+    });
   });
 
   it("raises no stale or stalled label on two stills a second", async () => {

@@ -19,7 +19,7 @@ import {
 } from "@ksp-gonogo/sitrep-sdk";
 import { Badge, TextButton, useModal } from "@ksp-gonogo/ui-kit";
 import type { CSSProperties } from "react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { UNDRAWN_LABEL, WAITING_LABEL_AFTER_SECONDS } from "../CameraFeed/feedFault.js";
 import {
   type HistoryFrameFacts,
@@ -38,6 +38,7 @@ import { useKerbcastCameras } from "../hooks/useKerbcastCameras.js";
 import type { KerbcastDataSource } from "../KerbcastDataSource.js";
 import { KERBCAST } from "../uplink.js";
 import { selectKerbalCamera } from "./selectKerbalCamera.js";
+import { useUndoneFace } from "./useUndoneFace.js";
 
 /**
  * kerbcast crew-avatar augment: fills CrewStatus's `crew-status.avatar`
@@ -71,7 +72,9 @@ import { selectKerbalCamera } from "./selectKerbalCamera.js";
  * with no seat or no portrait at that instant shows the initial, and any other
  * black frame shows the initial in the cell and its message in the spotlight.
  * A face shows the initial, in the cell and in the spotlight, until the signal
- * delay has brought its first frame here and Kerbcast has decoded it.
+ * delay has brought its first frame here and Kerbcast has decoded it, and
+ * again after a load takes the game back, until a frame of the loaded game is
+ * on screen.
  */
 export function KerbcastAvatarAugment({
   crewName,
@@ -152,7 +155,8 @@ function FacecamAvatarFeed({
   const { open } = useModal();
   const history = useHistoryFrame(flightId);
   const location = locationShown(history, crewLocation, useFramesDated(flightId));
-  const unseen = useFaceUnseen(flightId);
+  const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
+  const unseen = useFaceUnseen(flightId, wrap);
   // `useModal`'s dialog renders through a `createPortal` mounted at the
   // `ModalProvider` call site: OUTSIDE this component's own
   // `KerbcastProvider` ancestor. React context resolves by render-tree
@@ -184,17 +188,19 @@ function FacecamAvatarFeed({
       }
       aria-label={spotlightName(crewName, location)}
     >
-      <KerbalFaceFeed
-        flightId={flightId}
-        showActions={false}
-        reportSize={false}
-        useStream={useDelayedKerbcastStream}
-      >
-        {history.undrawn !== null && <InitialPlaceholder crewName={crewName} />}
-        {location && (
-          <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="avatar" />
-        )}
-      </KerbalFaceFeed>
+      <div ref={setWrap} style={PAINTED_FACE_STYLE}>
+        <KerbalFaceFeed
+          flightId={flightId}
+          showActions={false}
+          reportSize={false}
+          useStream={useDelayedKerbcastStream}
+        >
+          {history.undrawn !== null && !unseen && <InitialPlaceholder crewName={crewName} />}
+          {location && !unseen && (
+            <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="avatar" />
+          )}
+        </KerbalFaceFeed>
+      </div>
     </TextButton>
   );
   /* The feed runs behind the initial, because its first frame only arrives once it is mounted. */
@@ -233,13 +239,19 @@ function useFramesDated(flightId: number): boolean {
   return view !== undefined && ds?.frameStampFeed?.(flightId) != null;
 }
 
-/** Whether there is no face to show here: no picture of the kerbal has reached the instant this screen shows yet, or Kerbcast has none to draw. */
-function useFaceUnseen(flightId: number): boolean {
-  const noPicture = useNoFacePicture(useKerbcastClient(), flightId);
+/**
+ * Whether there is no face to show in the `<video>` inside `wrap`: no picture
+ * of the kerbal has reached the instant this screen shows yet, Kerbcast has
+ * none to draw, or the one there is from before a load took the game back.
+ */
+function useFaceUnseen(flightId: number, wrap: HTMLElement | null): boolean {
+  const client = useKerbcastClient();
+  const noPicture = useNoFacePicture(client, flightId);
+  const undone = useUndoneFace(client, flightId, wrap);
   const view = useViewClockOptional() as DelayClockLike | undefined;
   const { captureUt } = useKerbcastClock();
   const awaited = usePictureAwaited(flightId, view, useFramesDated(flightId), captureUt);
-  return awaited || noPicture;
+  return awaited || noPicture || undone;
 }
 
 /** The avatar button's accessible name. */
@@ -311,7 +323,8 @@ function SpotlightFace({
   const linkLost = useCraftLinkLost();
   const history = useHistoryFrame(flightId);
   const location = locationShown(history, crewLocation, useFramesDated(flightId));
-  const unseen = useFaceUnseen(flightId);
+  const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
+  const unseen = useFaceUnseen(flightId, wrap);
   if (linkLost) {
     return (
       <div
@@ -325,22 +338,24 @@ function SpotlightFace({
     );
   }
   return (
-    <KerbalFaceFeed
-      flightId={flightId}
-      size={320}
-      useStream={useDelayedKerbcastStream}
-    >
-      {unseen ? (
-        <div style={UNSEEN_COVER_STYLE}>
-          <InitialPlaceholder crewName={crewName} />
-        </div>
-      ) : (
-        <SpotlightPictureState flightId={flightId} crewName={crewName} history={history} />
-      )}
-      {location && !unseen && (
-        <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="spotlight" />
-      )}
-    </KerbalFaceFeed>
+    <div ref={setWrap}>
+      <KerbalFaceFeed
+        flightId={flightId}
+        size={320}
+        useStream={useDelayedKerbcastStream}
+      >
+        {unseen ? (
+          <div style={UNSEEN_COVER_STYLE}>
+            <InitialPlaceholder crewName={crewName} />
+          </div>
+        ) : (
+          <SpotlightPictureState flightId={flightId} crewName={crewName} history={history} />
+        )}
+        {location && !unseen && (
+          <LocationBadge isEva={location === CrewLocationEnum.Eva} corner="spotlight" />
+        )}
+      </KerbalFaceFeed>
+    </div>
   );
 }
 
@@ -394,6 +409,9 @@ const AVATAR_BUTTON_STYLE: CSSProperties = {
 };
 
 const UNSEEN_BUTTON_STYLE: CSSProperties = { ...AVATAR_BUTTON_STYLE, visibility: "hidden" };
+
+/* A hidden face is still painted under the initial, since a browser may report no frames for a video it does not paint. */
+const PAINTED_FACE_STYLE: CSSProperties = { visibility: "visible" };
 
 const FACE_FRAME_STYLE: CSSProperties = { position: "relative", width: "100%", height: "100%" };
 
