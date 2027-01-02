@@ -27,6 +27,20 @@ describe("AimQueue", () => {
     return { sent, msg };
   };
 
+  it("leaves no unhandled rejection when a message sent at once fails and its caller ignores it", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    vi.useRealTimers();
+    const failed = new AimQueue(now).enqueue(0, () =>
+      Promise.reject(new Error("control channel did not open")),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    process.off("unhandledRejection", unhandled);
+
+    expect(unhandled).not.toHaveBeenCalled();
+    await expect(failed).rejects.toThrow("control channel did not open");
+  });
+
   it("sends nothing before the delay, and the message after it", async () => {
     const q = new AimQueue(now);
     const { sent, msg } = recorder();

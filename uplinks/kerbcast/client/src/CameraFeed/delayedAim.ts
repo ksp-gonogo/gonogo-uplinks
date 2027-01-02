@@ -45,7 +45,12 @@ export class AimQueue {
     send: () => Promise<void>,
     stops = false,
   ): Promise<void> {
-    if (this.pending.length === 0 && delaySeconds <= 0) return send();
+    if (this.pending.length === 0 && delaySeconds <= 0) {
+      const sent = send();
+      /* A nudge of the pad ignores what it is answered, and with no connection the send fails. */
+      sent.catch(() => {});
+      return sent;
+    }
     const due = Math.max(this.now() + delaySeconds * 1000, this.lastDue);
     this.lastDue = due;
     return new Promise<void>((done) => {
