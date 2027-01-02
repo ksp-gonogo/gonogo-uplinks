@@ -115,6 +115,7 @@ import {
   useCameraSite,
   useCraftStanding,
   useFlownCraft,
+  useNoneFlown,
 } from "./cameraSite.js";
 import { borderedFrameBox } from "./frameShape.js";
 import { FullscreenExit } from "./FullscreenExit.js";
@@ -122,6 +123,7 @@ import { useTrackUnheard, useUnheardCameras } from "./unheardCameras.js";
 import { useCameraAway } from "./useCameraAway.js";
 import { useVideoEmpty } from "./useVideoEmpty.js";
 import { useFullscreen } from "./useFullscreen.js";
+import { useLinkHeardSince } from "./useLinkHeardSince.js";
 import { useSwitchPick } from "./useSwitchPick.js";
 import {
   useDelayedKerbcastStream,
@@ -501,6 +503,7 @@ function CameraFeedBody({
     effectiveFlightId,
     cameras,
     flownCraft,
+    useNoneFlown(),
   );
   const activeCamera =
     effectiveFlightId === null
@@ -651,6 +654,28 @@ function CameraFeedBody({
   const linkLost =
     recordEnded ||
     (site.kind === "elsewhere" ? isDark(site) && !unheardPin : commConnected === false);
+  const onFlownCraft =
+    effectiveFlightId !== null && flownCraft?.cameraIds.includes(effectiveFlightId) === true;
+  /* Just after a switch the reading can still be the craft left behind's. */
+  const linkOf = observedValue(craftLink)?.meta?.source;
+  const linkHeard = useLinkHeardSince(
+    flownCraft?.vesselId,
+    onFlownCraft &&
+      craftConnected === true &&
+      (!linkOf?.startsWith("vessel:") || linkOf === flownCraft?.vesselId),
+  );
+  /*
+   * For the first moments after a switch a lost link may only be one not heard
+   * of yet, so static stands alone. A camera pinned on any other craft takes no
+   * part in the switch, and its loss is said at once.
+   */
+  const switchQuiet =
+    switchMove.recent &&
+    linkLost &&
+    !linkHeard &&
+    (pinned === null || onFlownCraft) &&
+    (!recordEnded || switchMove.waiting) &&
+    unavailableReason === null;
   /*
    * Kerbcast's own controls and held inputs reach the camera outside the
    * command path, so they are only in charge of a craft that is linked, within
@@ -1077,11 +1102,12 @@ function CameraFeedBody({
   const neverShown = !firstPicture.shown && !firstPicture.returning;
   /* Static says enough for the first moments of a camera going or coming back. */
   const stillQuiet =
-    cameraAway.recent &&
-    (cameraAway.away || firstPicture.again) &&
-    !linkLost &&
-    !powerLost &&
-    unavailableReason === null;
+    switchQuiet ||
+    (cameraAway.recent &&
+      (cameraAway.away || firstPicture.again) &&
+      !linkLost &&
+      !powerLost &&
+      unavailableReason === null);
   /*
    * The one rule on the static: until a drawn frame of the selected camera has
    * been on screen it stands, whatever Kerbcast reports. A stall in that time
@@ -1263,7 +1289,7 @@ function CameraFeedBody({
               "",
           );
   const qualityBadge =
-    effectiveFlightId === null || gone || unheardPin || fault === NO_CAMERA
+    effectiveFlightId === null || gone || unheardPin || switchQuiet || fault === NO_CAMERA
       ? null
       : recordEnded
         ? describeSignalQuality(false, undefined)

@@ -23,11 +23,13 @@ export interface SwitchMove {
   left: ReadonlySet<number>;
   /** The new craft's camera is still awaited, for no longer than {@link WAITING_LABEL_AFTER_SECONDS}. */
   waiting: boolean;
+  /** Another craft has been flown for less than {@link WAITING_LABEL_AFTER_SECONDS}, whether or not the tile moves. */
+  recent: boolean;
 }
 
-const SETTLED: SwitchMove = { pick: null, left: NONE_LEFT, waiting: false };
+const SETTLED: Omit<SwitchMove, "recent"> = { pick: null, left: NONE_LEFT, waiting: false };
 
-function sameMove(a: SwitchMove, b: SwitchMove): boolean {
+function sameMove(a: typeof SETTLED, b: typeof SETTLED): boolean {
   return (
     a.pick === b.pick &&
     a.waiting === b.waiting &&
@@ -42,16 +44,19 @@ function sameMove(a: SwitchMove, b: SwitchMove): boolean {
  * camera stays listed for one signal delay, and goes to the camera it last
  * showed on the new craft while that one is live, else to a live one of the new
  * craft. The move ends once the tile shows a camera of that craft, and there is
- * none for a pinned tile. Used by {@link CameraFeed}.
+ * none for a pinned tile. The first craft flown after `noneFlown`, which says no
+ * craft is flown, counts as a change too. Used by {@link CameraFeed}.
  */
 export function useSwitchPick(
   pinned: number | null,
   displayed: number | null,
   cameras: readonly CameraState[],
   flown: { vesselId: string; cameraIds: readonly number[] } | undefined,
+  noneFlown: boolean,
 ): SwitchMove {
-  const [move, setMove] = useState<SwitchMove>(SETTLED);
-  const craft = useRef<string | undefined>(undefined);
+  const [move, setMove] = useState(SETTLED);
+  /* `null` while no craft has been flown yet, `undefined` while nothing has said. */
+  const craft = useRef<string | null | undefined>(undefined);
   const moving = useRef(false);
   const lastShown = useRef(new Map<string, number>());
   /* Every camera heard of on each craft flown so far. */
@@ -61,7 +66,10 @@ export function useSwitchPick(
 
   /* Before the paint, so the old craft's picture is not drawn once more. */
   useLayoutEffect(() => {
-    if (flown === undefined) return;
+    if (flown === undefined) {
+      if (noneFlown) craft.current ??= null;
+      return;
+    }
     if (craft.current !== undefined && craft.current !== flown.vesselId) {
       moving.current = true;
       setSwitches((n) => n + 1);
@@ -90,13 +98,13 @@ export function useSwitchPick(
     for (const ids of carried.current.values()) {
       for (const id of ids) if (!flown.cameraIds.includes(id)) left.add(id);
     }
-    const next: SwitchMove = {
+    const next = {
       pick: goal ?? NO_CAMERA,
       left,
       waiting: displayed === null || left.has(displayed),
     };
     setMove((shown) => (sameMove(shown, next) ? shown : next));
-  }, [pinned, displayed, cameras, flown]);
+  }, [pinned, displayed, cameras, flown, noneFlown]);
 
   useEffect(() => {
     if (switches === 0) return;
@@ -107,5 +115,6 @@ export function useSwitchPick(
     return () => clearTimeout(timer);
   }, [switches]);
 
-  return move.waiting && waitedOut === switches ? { ...move, waiting: false } : move;
+  const recent = waitedOut !== switches;
+  return { ...move, waiting: move.waiting && recent, recent };
 }

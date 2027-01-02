@@ -104,6 +104,12 @@ export function useFlownCraft():
     : undefined;
 }
 
+/** Whether the game has said that no craft is flown, as at the Space Center. */
+export function useNoneFlown(): boolean {
+  const reading = useTelemetry("kerbcast.flownCraft");
+  return (reading.state === "observed" || reading.state === "held") && !reading.value.vesselId;
+}
+
 /**
  * The camera ids that count as the flown craft's: the ones it carries now, and
  * any the delayed list still names on that same craft. A delayed list for a
