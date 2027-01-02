@@ -601,6 +601,153 @@ public class KerbcastRelayOnlyNetworkTests
         Assert.DoesNotContain(_kc.Calls, c => c.StartsWith("SetAim ", StringComparison.Ordinal));
     }
 
+    /* A Kerbcast that keeps its orders by time, with a saved network both of whose members see both craft. */
+    private void OrdersKeptByTime(bool standing = true)
+    {
+        _kc.Command.KeepsAimsByTime = true;
+        _kc.Command.KeepsStandingOrders = standing;
+        _model.ChosenCraft = _kc.Command.ChosenCraft;
+        _model.KeepsOrders = () => true;
+        foreach (var craft in new[] { ProbePid, OtherPid })
+        {
+            _sight.Add((East, craft));
+            _sight.Add((West, craft));
+        }
+        _kc.Command.NowUt = _ut;
+        SavedNetworkWatching(ProbePid);
+        Fly(5);
+    }
+
+    private void Fly(int seconds)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            _kc.Command.NowUt = _ut + 1.0;
+            Tick();
+        }
+    }
+
+    private void StartScene()
+    {
+        _kc.Command.NowUt = _ut;
+        _kc.Command.ChangeScene();
+    }
+
+    private void Quickload(double ut)
+    {
+        _ut = ut;
+        _model.OnGameLoaded();
+        _kc.Command.LoadGame(ut);
+    }
+
+    private uint Pictured(double ut) => _kc.Command.AimedAt(SavedNetwork, ut);
+
+    [Theory]
+    [InlineData(true, ProbePid)]
+    [InlineData(false, OtherPid)]
+    public void AnOrderStillOnItsWayAtAChangeOfSceneCountsFromItsArrivalWhereKerbcastKeepsTheStandingOne(bool standing, uint beforeArrival)
+    {
+        OrdersKeptByTime(standing);
+        _kc.Command.StoreWatch(SavedNetwork, OtherPid);
+        Fly(5);
+
+        StartScene();
+        var back = _ut;
+        Fly(20);
+        var arrival = _ut;
+        Assert.Equal("Ok", Aim(SavedNetwork, OtherPid));
+        Fly(5);
+
+        Assert.Equal(ProbePid, Pictured(back - 1.0));
+        Assert.Equal(beforeArrival, Pictured(back + 1.0));
+        Assert.Equal(beforeArrival, Pictured(arrival - 1.0));
+        /* The members look for the craft for a tick or two before one of them knows it. */
+        Assert.Equal(OtherPid, Pictured(arrival + 3.0));
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData(true, ProbePid)]
+    [InlineData(false, OtherPid)]
+    public void AQuickloadToBeforeAnOrderShowsTheCraftWatchedThenWhereKerbcastKeepsTheStandingOrder(bool standing, uint afterLoad)
+    {
+        OrdersKeptByTime(standing);
+        var saved = _ut;
+        Fly(5);
+        _kc.Command.StoreWatch(SavedNetwork, OtherPid);
+        Aim(SavedNetwork, OtherPid);
+        Fly(5);
+
+        Quickload(saved);
+        Fly(20);
+
+        Assert.Equal(afterLoad, Pictured(saved + 1.0));
+        Assert.Equal(afterLoad, Pictured(_ut));
+        Assert.Equal(afterLoad, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData(true, ProbePid)]
+    [InlineData(false, OtherPid)]
+    public void AnOrderWaitingForAMemberToSeeItsCraftIsGoneAfterAQuickloadToBeforeIt(bool keepsOrders, uint watched)
+    {
+        OrdersKeptByTime();
+        _model.KeepsOrders = () => keepsOrders;
+        _sight.Remove((East, OtherPid));
+        _sight.Remove((West, OtherPid));
+        Fly(5);
+        var saved = _ut;
+        Fly(5);
+        Assert.Equal("Ok", Aim(SavedNetwork, OtherPid));
+        Fly(5);
+        Assert.Equal(OtherPid, Awaited(SavedNetwork));
+
+        Quickload(saved);
+        _sight.Add((West, OtherPid));
+        Fly(10);
+
+        Assert.Equal(watched, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void AnOrderWaitingForAMemberToSeeItsCraftStillWaitsAfterAQuickloadToAfterIt()
+    {
+        OrdersKeptByTime();
+        _sight.Remove((East, OtherPid));
+        _sight.Remove((West, OtherPid));
+        Fly(5);
+        Aim(SavedNetwork, OtherPid);
+        Fly(5);
+        var saved = _ut;
+        Fly(5);
+
+        Quickload(saved);
+        Fly(3);
+        Assert.Equal(OtherPid, Awaited(SavedNetwork));
+        _sight.Add((West, OtherPid));
+        Fly(5);
+
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData("target", ProbePid)]
+    [InlineData("follow", OtherPid)]
+    public void AnOrderDeliveredJustBeforeAQuickloadToBeforeItIsNotCarriedOut(string order, uint active)
+    {
+        OrdersKeptByTime();
+        _active = active;
+        var saved = _ut;
+        Fly(5);
+        if (order == "follow") _model.SayViewerFollow(SavedNetwork);
+        else Assert.True(_model.KeepAim(_kc, SavedNetwork, OtherPid));
+
+        Quickload(saved);
+        Fly(10);
+
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
     private sealed class Sites : ILensSites
     {
         public readonly Dictionary<string, double> Delivered = new();

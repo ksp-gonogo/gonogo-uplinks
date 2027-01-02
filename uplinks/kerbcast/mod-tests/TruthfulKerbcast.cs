@@ -54,7 +54,7 @@ public sealed class TruthfulCommand : ICommand
     private readonly RecordingKerbcast _kc;
     private readonly RecordingCommand _inner;
     private readonly Dictionary<uint, uint> _savedWatches = new();
-    private readonly HashSet<uint> _watchesApplied = new();
+    private readonly Dictionary<uint, uint> _watchesApplied = new();
     private readonly Dictionary<uint, string> _onAir = new();
     private readonly HashSet<uint> _removed = new();
     private int _publishedBefore;
@@ -93,13 +93,52 @@ public sealed class TruthfulCommand : ICommand
         {
             return;
         }
-        foreach (var id in _savedWatches.Keys)
+        foreach (var saved in _savedWatches)
         {
-            if (!_inner.Aims.ContainsKey(id))
+            if (_inner.Aims.ContainsKey(saved.Key) || _watchesApplied.ContainsKey(saved.Key))
             {
-                _watchesApplied.Add(id);
+                continue;
             }
+            var craft = _startsOnStandingOrders && StandingOrder(saved.Key) is { } standing ? standing : saved.Value;
+            _watchesApplied[saved.Key] = craft;
+            Note(saved.Key, craft);
         }
+    }
+
+    /// <summary>Changes the craft a saved network is to watch without aiming it, as saving its form does while the lock is held.</summary>
+    public void StoreWatch(uint flightId, uint craft) => _savedWatches[flightId] = craft;
+
+    /// <summary>
+    /// Whether a saved network starts a scene on the order that stood, as long as the lock was held
+    /// from the scene's start. Off, it starts on its saved watch, given as a new order.
+    /// </summary>
+    public bool KeepsStandingOrders { get; set; }
+
+    private bool _startsOnStandingOrders;
+
+    private uint? StandingOrder(uint flightId)
+    {
+        var last = _aimsByTime.FindLastIndex(a => a.Feed == flightId && a.Ut <= NowUt);
+        return last < 0 ? null : _aimsByTime[last].Craft;
+    }
+
+    /* An order at the time of the last one replaces it, and one equal to the last adds nothing. */
+    private void Note(uint flightId, uint craft)
+    {
+        _aimsByTime.RemoveAll(a => a.Feed == flightId && a.Ut == NowUt);
+        var last = _aimsByTime.FindLastIndex(a => a.Feed == flightId);
+        if (last < 0 || _aimsByTime[last].Craft != craft)
+        {
+            _aimsByTime.Add((flightId, NowUt, craft));
+        }
+    }
+
+    /// <summary>The game loads a save made at <paramref name="ut"/>: the scene starts again and every order given later is gone.</summary>
+    public void LoadGame(double ut)
+    {
+        NowUt = ut;
+        _aimsByTime.RemoveAll(a => a.Ut > ut);
+        ChangeScene();
     }
 
     private readonly Dictionary<uint, double> _deletedAt = new();
@@ -150,7 +189,7 @@ public sealed class TruthfulCommand : ICommand
 
     private uint AimedAt(uint flightId) =>
         _inner.Aims.TryGetValue(flightId, out var aim) ? aim.SubjectPersistentId
-        : _watchesApplied.Contains(flightId) ? _savedWatches[flightId]
+        : _watchesApplied.TryGetValue(flightId, out var watched) ? watched
         : 0u;
 
     private bool Knows(string? siteKey, uint craft)
@@ -180,7 +219,7 @@ public sealed class TruthfulCommand : ICommand
             {
                 feed.Saved = false;
             }
-            if (_watchesApplied.Contains(feed.FlightId))
+            if (_watchesApplied.ContainsKey(feed.FlightId))
             {
                 feed.FollowsActiveVessel = false;
             }
@@ -236,7 +275,7 @@ public sealed class TruthfulCommand : ICommand
             if (result == AimResult.Ok)
             {
                 _watchesApplied.Remove(flightId);
-                _aimsByTime.Add((flightId, NowUt, aim?.SubjectPersistentId ?? 0u));
+                Note(flightId, aim?.SubjectPersistentId ?? 0u);
             }
             return result;
         }
@@ -258,6 +297,7 @@ public sealed class TruthfulCommand : ICommand
         {
             _publishedBefore = _inner.Published.Count;
             _watchesApplied.Clear();
+            _startsOnStandingOrders = false;
             ApplySavedWatches();
         }
         return result;
@@ -269,6 +309,12 @@ public sealed class TruthfulCommand : ICommand
         _publishedBefore = _inner.Published.Count;
         _watchesApplied.Clear();
         _onAir.Clear();
+        _commandClocks.Clear();
+        _startsOnStandingOrders = KeepsStandingOrders && _inner.LockOwner != null;
+        if (_inner.LockOwner != null)
+        {
+            ApplySavedWatches();
+        }
     }
 
     public LineOfSightResult LineOfSight(NetworkVantage vantage, double ut, int bodyIndex, Vec3d position, double radiusM = double.NaN)
@@ -326,8 +372,12 @@ public sealed class TruthfulCommand : ICommand
 
     private readonly List<(uint Feed, double Ut, uint Craft)> _aimsByTime = new();
 
-    /// <summary>The craft a command feed's picture of instant <paramref name="ut"/> is turned to, 0 for none.</summary>
-    public uint AimedAt(uint flightId, double ut) => _aimsByTime.LastOrDefault(a => a.Feed == flightId && a.Ut <= ut).Craft;
+    /// <summary>The craft a command feed's picture of instant <paramref name="ut"/> is turned to, 0 for none. An instant before the first order is turned to where that order points.</summary>
+    public uint AimedAt(uint flightId, double ut)
+    {
+        var last = _aimsByTime.FindLastIndex(a => a.Feed == flightId && a.Ut <= ut);
+        return last >= 0 ? _aimsByTime[last].Craft : _aimsByTime.Find(a => a.Feed == flightId).Craft;
+    }
 
     /// <summary>The clock each command feed was last told, null for the present; a feed told nothing is not in it.</summary>
     public IReadOnlyDictionary<uint, ShownTime?> CommandClocks => _commandClocks;

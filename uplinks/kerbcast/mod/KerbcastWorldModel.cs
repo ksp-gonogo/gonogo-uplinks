@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using Kerbcast.Api;
 using Sitrep.Contract;
 
@@ -264,10 +265,13 @@ namespace Gonogo.KerbcastUplink
         public void CancelLaunchCountdown() => _framing.Cancel();
 
         /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at <paramref name="craft"/>, so a tracking network no longer follows the active craft for the rest of this lock tenure.</summary>
-        public void SayViewerAim(uint flightId, uint craft) => _viewerAims.Enqueue(new ViewerAim(flightId, craft, false));
+        public void SayViewerAim(uint flightId, uint craft) => Say(flightId, craft, false);
 
         /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
-        public void SayViewerFollow(uint flightId) => _viewerAims.Enqueue(new ViewerAim(flightId, 0u, false));
+        public void SayViewerFollow(uint flightId) => Say(flightId, 0u, false);
+
+        private void Say(uint flightId, uint craft, bool kept) =>
+            _viewerAims.Enqueue(new ViewerAim(flightId, craft, kept, Volatile.Read(ref _notedUt)));
 
         /// <summary>
         /// Main thread: keeps an aim Kerbcast refused because no member of the network knows
@@ -286,7 +290,7 @@ namespace Gonogo.KerbcastUplink
             {
                 if (feed != null && feed.FlightId == flightId && IsNetwork(feed))
                 {
-                    _viewerAims.Enqueue(new ViewerAim(flightId, craft, true));
+                    Say(flightId, craft, true);
                     return true;
                 }
             }
@@ -302,17 +306,65 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Whether a network has been deleted and its picture still plays, by its <c>FlightId</c>: it is given no aim. Unset, none has.</summary>
         public Func<uint, bool>? Deleted { get; set; }
 
+        /// <summary>Whether an order stands from the game time it arrived at, so that a load to before it drops it. Unset, it does not.</summary>
+        public Func<bool>? KeepsOrders { get; set; }
+
+        /// <summary>Main thread, on every tick of any scene: the game time now.</summary>
+        public void NoteTime(double nowUt) => Volatile.Write(ref _notedUt, nowUt);
+
+        /* NaN from a load until the next tick, so that an order arriving between them is not taken for one of the time before it. */
+        private double _notedUt = double.NaN;
+
+        /* An order that arrived after the time the game is now at was undone by a load. */
+        private bool Undone(double arrivedUt, double nowUt) => arrivedUt > nowUt && KeepsOrders?.Invoke() == true;
+
+        private void DropUndoneWatches(double nowUt)
+        {
+            foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
+            {
+                if (entry.Value.Kept && Undone(entry.Value.ArrivedUt, nowUt))
+                {
+                    _watches.Remove(entry.Key);
+                }
+            }
+        }
+
+        private void TakeViewerAims(IKerbcast kerbcast, double nowUt)
+        {
+            while (_viewerAims.TryDequeue(out var said))
+            {
+                if (Deleted?.Invoke(said.Feed) == true || Undone(said.ArrivedUt, nowUt))
+                {
+                    continue;
+                }
+                if (said.Craft == 0u)
+                {
+                    _watches.Remove(said.Feed);
+                    StartFollowing(kerbcast, said.Feed);
+                    continue;
+                }
+                if (_networksFollowing.Remove(said.Feed))
+                {
+                    _followed.Remove(said.Feed);
+                }
+                _watches[said.Feed] = new NetworkWatch(said.Craft, said.Kept, said.ArrivedUt);
+            }
+        }
+
         /* A player's choice for a feed: a craft, or 0 for the active one. Kept is one Kerbcast has yet to take. */
         private readonly struct ViewerAim
         {
-            public ViewerAim(uint feed, uint craft, bool kept)
+            public ViewerAim(uint feed, uint craft, bool kept, double arrivedUt)
             {
                 Feed = feed;
                 Craft = craft;
                 Kept = kept;
+                ArrivedUt = arrivedUt;
             }
 
             public uint Feed { get; }
+
+            public double ArrivedUt { get; }
 
             public uint Craft { get; }
 
@@ -337,6 +389,7 @@ namespace Gonogo.KerbcastUplink
             _aliases.Clear();
             _aliasVersion++;
             _lastUt = null;
+            NoteTime(double.NaN);
             _places.Clear();
             _logged.Clear();
             _recordRadius.Clear();
@@ -419,6 +472,7 @@ namespace Gonogo.KerbcastUplink
                 }
             }
             _lastUt = nowUt;
+            NoteTime(nowUt);
             _realSeconds = realSeconds;
 
             if (tenure != _followTenure)
@@ -431,24 +485,8 @@ namespace Gonogo.KerbcastUplink
                 _followTenure = tenure;
             }
             _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
-            while (_viewerAims.TryDequeue(out var said))
-            {
-                if (Deleted?.Invoke(said.Feed) == true)
-                {
-                    continue;
-                }
-                if (said.Craft == 0u)
-                {
-                    _watches.Remove(said.Feed);
-                    StartFollowing(kerbcast, said.Feed);
-                    continue;
-                }
-                if (_networksFollowing.Remove(said.Feed))
-                {
-                    _followed.Remove(said.Feed);
-                }
-                _watches[said.Feed] = new NetworkWatch(said.Craft, said.Kept);
-            }
+            DropUndoneWatches(nowUt);
+            TakeViewerAims(kerbcast, nowUt);
             var active = _activeCraft?.Invoke();
             DropEndedWatches(kerbcast);
             var bindings = Bindings(kerbcast, sites, out var feedSites);

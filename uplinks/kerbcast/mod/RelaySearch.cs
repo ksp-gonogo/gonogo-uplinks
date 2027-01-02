@@ -146,10 +146,11 @@ namespace Gonogo.KerbcastUplink
     /// <summary>The craft one network was last known to watch, remembered because Kerbcast names it only while the member on air knows it.</summary>
     internal sealed class NetworkWatch
     {
-        public NetworkWatch(uint craft, bool kept)
+        public NetworkWatch(uint craft, bool kept, double arrivedUt = double.NaN)
         {
             Craft = craft;
             Kept = kept;
+            ArrivedUt = arrivedUt;
             Certain = true;
         }
 
@@ -157,6 +158,9 @@ namespace Gonogo.KerbcastUplink
 
         /// <summary>Whether Kerbcast has yet to take this aim, because no member saw the craft when the player chose it.</summary>
         public bool Kept { get; set; }
+
+        /// <summary>The game time a player's order for the craft arrived at; NaN when that is not known.</summary>
+        public double ArrivedUt { get; }
 
         /// <summary>False once the network may be watching another craft, as after a load; its relays then also look for others.</summary>
         public bool Certain { get; set; }

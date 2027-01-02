@@ -162,6 +162,7 @@ namespace Gonogo.KerbcastUplink
             {
                 _model.ChosenCraft = feed => DrawsNetworksInThePast ? chosenCraft(feed) : 0u;
             }
+            _model.KeepsOrders = () => DrawsNetworksInThePast;
             _model.GroundNodes = groundNodes;
             KerbcastApi.Identity += _model.OnIdentity;
         }
@@ -175,6 +176,7 @@ namespace Gonogo.KerbcastUplink
 
         public void Tick(double nowUt, double realSeconds)
         {
+            _model.NoteTime(nowUt);
             var speed = Query<ISignalSpeed>(SignalSpeedCapability.Id)?.Current?.MetresPerSecond;
             var state = _authority.Tick(realSeconds, speed);
             var kerbcast = _kerbcast();
