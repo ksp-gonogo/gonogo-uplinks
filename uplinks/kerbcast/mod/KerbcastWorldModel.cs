@@ -277,11 +277,18 @@ namespace Gonogo.KerbcastUplink
         /// Main thread: keeps an aim Kerbcast refused because no member of the network knows
         /// the craft yet, and sends it again once one does. A newer aim, the network's
         /// deletion or the craft's end drops it. Returns false, keeping nothing, for a feed
-        /// that is no tracking network and for a craft the game does not have.
+        /// that is no tracking network and for a craft the game does not have. A saved
+        /// network that is not there, as in a scene <paramref name="kerbcast"/> does not run
+        /// in (null), keeps any aim for the next scene, where orders are kept.
         /// </summary>
-        public bool KeepAim(IKerbcast kerbcast, uint flightId, uint craft)
+        public bool KeepAim(IKerbcast? kerbcast, uint flightId, uint craft)
         {
-            if (!_supports(ApiFeature.CommandFeeds) || !_supports(ApiFeature.CraftIdentity)
+            if (RemembersNetwork(flightId) && (kerbcast == null || !HasFeed(kerbcast, flightId)))
+            {
+                Say(flightId, craft, true);
+                return true;
+            }
+            if (kerbcast == null || !_supports(ApiFeature.CommandFeeds) || !_supports(ApiFeature.CraftIdentity)
                 || !kerbcast.Cameras.TryVessel(craft, out _) || _craftExists?.Invoke(craft) == false)
             {
                 return false;
@@ -306,7 +313,7 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Whether a network has been deleted and its picture still plays, by its <c>FlightId</c>: it is given no aim. Unset, none has.</summary>
         public Func<uint, bool>? Deleted { get; set; }
 
-        /// <summary>Whether an order stands from the game time it arrived at, so that a load to before it drops it. Unset, it does not.</summary>
+        /// <summary>Whether an order stands from the game time it arrived at, so that one arriving while the scene has no Kerbcast waits for the next, and a load to before one drops it. Unset, it does not.</summary>
         public Func<bool>? KeepsOrders { get; set; }
 
         /// <summary>Main thread, on every tick of any scene: the game time now.</summary>
@@ -314,6 +321,44 @@ namespace Gonogo.KerbcastUplink
 
         /* NaN from a load until the next tick, so that an order arriving between them is not taken for one of the time before it. */
         private double _notedUt = double.NaN;
+
+        /* The saved networks of the last scene Kerbcast ran in, which the next one has again. */
+        private readonly HashSet<uint> _savedNetworks = new HashSet<uint>();
+
+        /// <summary>Whether network <paramref name="flightId"/> is saved and comes back with the next scene, so that an order for it can wait.</summary>
+        public bool RemembersNetwork(uint flightId) => _savedNetworks.Contains(flightId);
+
+        private static bool HasFeed(IKerbcast kerbcast, uint flightId)
+        {
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed != null && feed.FlightId == flightId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void RememberNetworks(IKerbcast kerbcast)
+        {
+            /* A scene still loading may not have its networks yet. */
+            if (SceneHasSettled)
+            {
+                _savedNetworks.Clear();
+            }
+            if (KeepsOrders?.Invoke() != true || !_supports(ApiFeature.CommandFeeds))
+            {
+                return;
+            }
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed != null && IsNetwork(feed) && KerbcastApiMinor5.IsSaved(feed))
+                {
+                    _savedNetworks.Add(feed.FlightId);
+                }
+            }
+        }
 
         /* An order that arrived after the time the game is now at was undone by a load. */
         private bool Undone(double arrivedUt, double nowUt) => arrivedUt > nowUt && KeepsOrders?.Invoke() == true;
@@ -331,6 +376,7 @@ namespace Gonogo.KerbcastUplink
 
         private void TakeViewerAims(IKerbcast kerbcast, double nowUt)
         {
+            var early = new List<ViewerAim>();
             while (_viewerAims.TryDequeue(out var said))
             {
                 if (Deleted?.Invoke(said.Feed) == true || Undone(said.ArrivedUt, nowUt))
@@ -340,14 +386,22 @@ namespace Gonogo.KerbcastUplink
                 if (said.Craft == 0u)
                 {
                     _watches.Remove(said.Feed);
-                    StartFollowing(kerbcast, said.Feed);
+                    if (!StartFollowing(kerbcast, said.Feed) && RemembersNetwork(said.Feed))
+                    {
+                        early.Add(said);
+                    }
                     continue;
                 }
+                early.RemoveAll(e => e.Feed == said.Feed);
                 if (_networksFollowing.Remove(said.Feed))
                 {
                     _followed.Remove(said.Feed);
                 }
                 _watches[said.Feed] = new NetworkWatch(said.Craft, said.Kept, said.ArrivedUt);
+            }
+            foreach (var said in early)
+            {
+                _viewerAims.Enqueue(said);
             }
         }
 
@@ -485,6 +539,7 @@ namespace Gonogo.KerbcastUplink
                 _followTenure = tenure;
             }
             _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
+            RememberNetworks(kerbcast);
             DropUndoneWatches(nowUt);
             TakeViewerAims(kerbcast, nowUt);
             var active = _activeCraft?.Invoke();
@@ -970,7 +1025,7 @@ namespace Gonogo.KerbcastUplink
             || (listed.TryGetValue(relay, out var told) && told.Exists(c => c.PersistentId == craft));
 
         /* The aim is dropped first, so the network does not hold its old craft while the active one is unknown to every member. */
-        private void StartFollowing(IKerbcast kerbcast, uint flightId)
+        private bool StartFollowing(IKerbcast kerbcast, uint flightId)
         {
             foreach (var feed in kerbcast.Command.Feeds())
             {
@@ -981,8 +1036,9 @@ namespace Gonogo.KerbcastUplink
                 kerbcast.Command.SetAim(flightId, null, KerbcastAuthority.Owner);
                 _followed.Remove(flightId);
                 _networksFollowing.Add(flightId);
-                return;
+                return true;
             }
+            return false;
         }
 
         private uint AwaitedCraft(uint network) =>

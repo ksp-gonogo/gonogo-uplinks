@@ -627,6 +627,14 @@ public class KerbcastRelayOnlyNetworkTests
         }
     }
 
+    /* A scene in which Kerbcast does not run. */
+    private void Away(int seconds)
+    {
+        _ut += seconds;
+        _real += seconds;
+        _model.NoteTime(_ut);
+    }
+
     private void StartScene()
     {
         _kc.Command.NowUt = _ut;
@@ -746,6 +754,95 @@ public class KerbcastRelayOnlyNetworkTests
         Fly(10);
 
         Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("follow")]
+    public void AnOrderThatArrivesInASceneWithoutKerbcastTakesEffectInTheNext(string order)
+    {
+        OrdersKeptByTime();
+        _active = OtherPid;
+
+        Away(10);
+        if (order == "follow") _model.SayViewerFollow(SavedNetwork);
+        else Assert.True(_model.KeepAim(null, SavedNetwork, OtherPid));
+        Away(10);
+        StartScene();
+        var back = _ut;
+        Fly(5);
+
+        Assert.Equal(ProbePid, Pictured(back - 1.0));
+        Assert.Equal(OtherPid, Pictured(_ut));
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+        Assert.Equal(0u, Awaited(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("follow")]
+    public void AnOrderThatArrivesBeforeTheSceneHasItsNetworksWaitsForThem(string order)
+    {
+        OrdersKeptByTime();
+        _active = OtherPid;
+        StartScene();
+        _sceneSettled = false;
+        _kc.Command.RemoveFeed(SavedNetwork);
+        Fly(1);
+
+        if (order == "follow") _model.SayViewerFollow(SavedNetwork);
+        else Assert.True(_model.KeepAim(_kc, SavedNetwork, OtherPid));
+        Fly(2);
+        AddNetwork(SavedNetwork, saved: true);
+        _sceneSettled = true;
+        Fly(5);
+
+        Assert.Equal(OtherPid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void TheLastOfTwoOrdersThatArriveWithoutKerbcastStands()
+    {
+        OrdersKeptByTime();
+
+        Away(10);
+        _model.KeepAim(null, SavedNetwork, OtherPid);
+        _model.KeepAim(null, SavedNetwork, ProbePid);
+        StartScene();
+        Fly(5);
+
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Fact]
+    public void AnOrderThatArrivesWithoutKerbcastIsGoneAfterALoadToBeforeIt()
+    {
+        OrdersKeptByTime();
+        var saved = _ut;
+        Away(10);
+        _model.KeepAim(null, SavedNetwork, OtherPid);
+
+        Quickload(saved);
+        Fly(5);
+
+        Assert.Equal(ProbePid, Named(SavedNetwork));
+    }
+
+    [Theory]
+    [InlineData("not saved")]
+    [InlineData("deleted")]
+    [InlineData("orders not kept")]
+    public void AnOrderThatArrivesWithoutKerbcastIsRefusedForANetworkTheNextSceneWillNotHave(string what)
+    {
+        if (what == "orders not kept") SavedNetworkWatching(ProbePid);
+        else OrdersKeptByTime();
+        AddNetwork(Network);
+        if (what == "deleted") _kc.Command.RemoveFeed(SavedNetwork);
+        Fly(5);
+
+        Away(10);
+
+        Assert.False(_model.KeepAim(null, what == "not saved" ? Network : SavedNetwork, OtherPid));
     }
 
     private sealed class Sites : ILensSites

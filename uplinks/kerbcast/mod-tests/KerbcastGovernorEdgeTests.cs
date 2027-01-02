@@ -250,6 +250,27 @@ public class KerbcastGovernorEdgeTests
         Assert.Equal(delay * 1.25 + ShownTimePlanner.AfterEndSeconds, kc.Command.KeptHistoryS, 0);
     }
 
+    [Theory]
+    [InlineData(17, true)]
+    [InlineData(16, false)]
+    public void A_target_that_arrives_in_a_scene_without_kerbcast_waits_for_the_next_where_orders_are_kept_by_time(int newest, bool kept)
+    {
+        var kc = WithNetworkOnACraft();
+        kc.Command.AddFeed(new CommandFeed { FlightId = NetworkId, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99, Network = true, Saved = true });
+        kc.SetSupported(feature => (int)feature <= newest);
+        var runs = true;
+        using var governor = new KerbcastGovernor(() => runs ? kc : null, kc.Supports, new CraftLabels(), () => KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true));
+        for (var i = 0; i < 5; i++) governor.Tick(10000 + i, i);
+
+        runs = false;
+        Assert.Equal(kept, governor.KeepAim(NetworkId, 55));
+        governor.Tick(10010, 10);
+        Assert.Equal(AuthorityState.Absent, governor.State);
+
+        Assert.Equal(kept, governor.KeepAim(NetworkId, 55));
+        Assert.False(governor.KeepAim(4, 55));
+    }
+
     [Fact]
     public void A_target_no_member_sees_is_kept_only_while_gonogo_controls_the_command_cameras()
     {

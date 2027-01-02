@@ -42,7 +42,7 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Any thread: an operator aimed command feed <paramref name="flightId"/> at <paramref name="craft"/>.</summary>
         void SayViewerAim(uint flightId, uint craft);
 
-        /// <summary>Main thread: whether an aim Kerbcast refused, because no member of network <paramref name="flightId"/> knows <paramref name="craft"/> yet, is kept to be sent again once one does.</summary>
+        /// <summary>Main thread: whether an aim Kerbcast refused, because no member of network <paramref name="flightId"/> knows <paramref name="craft"/> yet or because the network is not in this scene, is kept to be sent again once one does.</summary>
         bool KeepAim(uint flightId, uint craft);
 
         /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
@@ -306,7 +306,13 @@ namespace Gonogo.KerbcastUplink
         public void SayViewerAim(uint flightId, uint craft) => _model.SayViewerAim(flightId, craft);
 
         public bool KeepAim(uint flightId, uint craft) =>
-            _authority.State == AuthorityState.Governing && _kerbcast() is { } kerbcast && _model.KeepAim(kerbcast, flightId, craft);
+            _authority.State switch
+            {
+                AuthorityState.Governing => _model.KeepAim(_kerbcast(), flightId, craft),
+                /* No Kerbcast at the last tick: one that has come since has been told nothing yet, so it knows no craft. */
+                AuthorityState.Absent => _model.RemembersNetwork(flightId) && _model.KeepAim(_kerbcast(), flightId, craft),
+                _ => false,
+            };
 
         public void SayViewerFollow(uint flightId) => _model.SayViewerFollow(flightId);
 

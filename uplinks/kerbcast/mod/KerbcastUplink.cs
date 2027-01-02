@@ -1007,7 +1007,8 @@ namespace Gonogo.KerbcastUplink
             {
                 _governor?.SayViewerAim(cameraId, subject);
             }
-            else if (answer == "UnknownCraft" && _governor?.KeepAim(cameraId, subject) == true)
+            /* No answer, or no such feed, is a scene Kerbcast does not run in or has not finished loading. */
+            else if ((answer == null || answer == "UnknownCraft" || answer == "NotCommandFeed") && _governor?.KeepAim(cameraId, subject) == true)
             {
                 return CommandResult.Ok();
             }
