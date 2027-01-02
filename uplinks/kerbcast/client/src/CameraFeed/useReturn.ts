@@ -27,7 +27,8 @@ export interface Return {
   /**
    * How a frame dated `instant` stands to the last loss of the link or the
    * power: `new` when it is from the return or later, or nothing was lost,
-   * `old` when it is from before or from a timeline a load has abandoned. With
+   * `old` when it is from before. One from a timeline a load has abandoned is
+   * `old` whether or not anything was lost. With
    * no `instant`, the instant of the newest stamp released to this screen,
    * `releasedUt`, decides: `old` until that has reached the return, then
    * `undated`, as the video may still trail it.
@@ -99,6 +100,7 @@ export function useReturn(
 
   const age = useCallback((instant: FrameInstant | null, releasedUt: number | undefined) => {
     dateReturn(ref.current);
+    if (instant?.current === false) return "old";
     const { flightId: id, returnedUt, lostTimeline, returnedTimeline, causes: lost } = ref.current;
     if (id === null || lost.size === 0) return "new";
     if (returnedUt === null) return "old";
@@ -110,7 +112,7 @@ export function useReturn(
       (loadedSince(returnedTimeline) || ut >= returnedUt) &&
       /* A picture held since before a load reads later than the instant now shown. */
       (!loadedSince(lostTimeline) || edge === undefined || ut <= edge.ut + edge.margin);
-    if (instant) return instant.current && from(instant.ut) ? "new" : "old";
+    if (instant) return from(instant.ut) ? "new" : "old";
     return releasedUt !== undefined && from(releasedUt) ? "undated" : "old";
   }, []);
   const met = useCallback(() => {

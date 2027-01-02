@@ -1390,6 +1390,7 @@ describe("CameraFeed: camera selection", () => {
             stream.emit("comms.delay", { oneWaySeconds: 0 }, at);
           });
           await link(true, ut, 1);
+          await tile.wait(50);
         };
         return { ...tile, stream, frames, link, charge, frame, clock, load };
       }
@@ -1586,6 +1587,39 @@ describe("CameraFeed: camera selection", () => {
         await frame(LOST_UT + 0.26);
         expect(staticDrawn()).toBe(true);
         await frame(1800.04);
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("keeps static after a quickload while the video still presents a frame from before it", async () => {
+        const { load, frame, frames, wait, staticDrawn } = await flying();
+        await load(500);
+        expect(staticDrawn()).toBe(true);
+        /* The element still holds the last picture, and presents it again as its stream comes back. */
+        await frames.stampAt(500_000, 500.0, { captureEpoch: 1 });
+        await frames.present({ rtpTimestamp: 9000 + 2 * TICKS });
+        await wait(PICTURE_TRAILS_STAMPS_MS * 2);
+        expect(staticDrawn()).toBe(true);
+        await frame(500.04, { captureEpoch: 1 });
+        expect(staticDrawn()).toBe(false);
+      });
+
+      it("draws no copy of the picture from before a quickload while the video has stalled", async () => {
+        const { load, stalled, wait, staticDrawn, view } = await flying();
+        copyableVideo(view.container);
+        await wait(3000);
+        await load(500);
+        await stalled(42, true);
+        await wait(10_000);
+        expect(blackShows(view.container)).toBe(false);
+        expect(staticDrawn()).toBe(true);
+      });
+
+      it("keeps the picture through a change of scene, which takes no time back", async () => {
+        const { load, frame, clock, staticDrawn } = await flying();
+        await clock(LOST_UT + 1);
+        await load(LOST_UT + 1);
+        expect(staticDrawn()).toBe(false);
+        await frame(LOST_UT + 1, { captureEpoch: 1 });
         expect(staticDrawn()).toBe(false);
       });
 

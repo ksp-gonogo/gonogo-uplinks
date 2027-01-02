@@ -138,12 +138,15 @@ const heldEpoch = new Map<number, number>();
    would read as a change of timeline on the clock a camera follows. */
 const screenClocks = new Map<number, DelayClockLike>();
 
-/** How far ahead of the instant now shown one camera's picture may stay. */
-function earlyMargin(flightId: number, view: DelayClockLike): number {
+/* How many times the game has gone back to before the picture each camera had on screen. */
+const undone = new Map<number, number>();
+
+/* Whether the screen's clock is on another timeline than when one camera was last asked about. */
+function timelineChanged(flightId: number, view: DelayClockLike): boolean {
   const epoch = epochOf(screenClocks.get(flightId) ?? view);
   const held = heldEpoch.get(flightId);
   if (epoch !== undefined) heldEpoch.set(flightId, epoch);
-  return held === undefined || epoch === undefined || held === epoch ? edgeWobble(view) : 0;
+  return held !== undefined && epoch !== undefined && held !== epoch;
 }
 
 function epochOf(clock: DelayClockLike): number | undefined {
@@ -161,14 +164,15 @@ function edgeWobble(view: DelayClockLike): number {
 }
 
 /* A frame taken before the signal delay was known is newer than the instant
-   now shown, so its facts wait again. */
-function recallEarly(flightId: number, edge: number, margin: number): void {
+   now shown, so its facts wait again. Returns whether there was one. */
+function recallEarly(flightId: number, edge: number, margin: number): boolean {
   const ut = factsUt.get(flightId);
   const early = facts.get(flightId);
-  if (ut === undefined || !early || ut <= edge + margin) return;
+  if (ut === undefined || !early || ut <= edge + margin) return false;
   const endUt = Math.max(ut, runEndUt.get(flightId) ?? ut);
   pending.set(flightId, [{ ut, endUt, facts: early }, ...(pending.get(flightId) ?? [])]);
   noteHistoryFrame(flightId, null);
+  return true;
 }
 
 /* The picture on the screen moves on through its run as the time shown does. */
@@ -183,7 +187,13 @@ function releaseDue(flightId: number): void {
   const view = releaseClocks.get(flightId)?.at(-1);
   if (!view) return;
   const edge = view.confirmedEdgeUt();
-  if (Number.isFinite(edge)) recallEarly(flightId, edge, earlyMargin(flightId, view));
+  if (Number.isFinite(edge)) {
+    const reloaded = timelineChanged(flightId, view);
+    if (recallEarly(flightId, edge, reloaded ? 0 : edgeWobble(view)) && reloaded) {
+      undone.set(flightId, (undone.get(flightId) ?? 0) + 1);
+      for (const listener of listeners) listener();
+    }
+  }
   releaseQueued(flightId, edge);
   followRun(flightId, edge);
 }
@@ -359,6 +369,19 @@ export function useFrameReleased(flightId: number | null): boolean {
     subscribe,
     () => flightId !== null && facts.has(flightId),
     () => false,
+  );
+}
+
+/**
+ * A number that goes up each time the game goes back to before the picture one
+ * camera has on screen, as a load does, so that picture is of a game that no
+ * longer happened. Used by the camera feed to take it off the screen.
+ */
+export function useUndonePicture(flightId: number | null): number {
+  return useSyncExternalStore(
+    subscribe,
+    () => (flightId === null ? 0 : (undone.get(flightId) ?? 0)),
+    () => 0,
   );
 }
 

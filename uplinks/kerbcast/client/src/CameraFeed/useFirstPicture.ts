@@ -20,7 +20,7 @@ export interface PictureProgress {
   blank: boolean;
   /** The camera went away and no drawn picture of it has been on screen since. */
   again: boolean;
-  /** One had been on screen when the link or the power was lost, and none from after the return has been since. */
+  /** One had been on screen when the link or the power was lost or the game went back, and none from after that has been since. */
   returning: boolean;
   /** There has been no such picture for {@link WAITING_LABEL_AFTER_SECONDS}, a loss of link or power not counted. */
   waited: boolean;
@@ -62,6 +62,8 @@ interface Progress {
   switched: boolean;
   again: boolean;
   returning: boolean;
+  /** The value of `undone` this was last judged at. */
+  undone: number;
 }
 
 /**
@@ -86,6 +88,10 @@ interface Progress {
  * picture counts only for a frame of the return or later, as `presented.age`
  * says, so an older one leaves the static up however long it lasts.
  *
+ * A change of `undone` says the game has gone back to before the picture on
+ * screen. It is taken off as at a loss, until a frame of the game as it is now
+ * is presented.
+ *
  * Once shown, `blank` follows the frame on screen: set by one whose stamp says
  * undrawn and cleared by one that says drawn. Where a frame cannot be
  * identified it is set while `undrawn` gives a reason, and cleared
@@ -100,6 +106,7 @@ export function useFirstPicture(
   presented: PresentedFrames,
   away: boolean,
   covered: boolean,
+  undone: number,
 ): PictureProgress {
   const [held, setHeld] = useState<Progress>({
     flightId,
@@ -108,10 +115,11 @@ export function useFirstPicture(
     switched: false,
     again: false,
     returning: false,
+    undone,
   });
   const changed = held.flightId !== flightId;
   const rebuilt = changed || undrawn === "withheld" || away;
-  const restarted = rebuilt || covered;
+  const restarted = rebuilt || covered || held.undone !== undone;
   const switched = held.switched || (changed && held.flightId !== null);
   const shown = !restarted && held.shown;
   const undrawnFirst = !shown && ((!restarted && held.undrawnFirst) || undrawn !== null);
@@ -122,9 +130,10 @@ export function useFirstPicture(
     held.returning !== returning ||
     held.shown !== shown ||
     held.undrawnFirst !== undrawnFirst ||
-    held.again !== again
+    held.again !== again ||
+    held.undone !== undone
   ) {
-    setHeld({ flightId, shown, undrawnFirst, switched, again, returning });
+    setHeld({ flightId, shown, undrawnFirst, switched, again, returning, undone });
   }
 
   const frames = useRef(presented);
@@ -178,7 +187,7 @@ export function useFirstPicture(
               show("frame", rtp);
               return;
             }
-            /* A frame known to have no picture, or to be from before a loss, holds the static however long the video lags. */
+            /* A frame known to have no picture, or to be from before a loss or a load, holds the static however long the video lags. */
             if (drawn === false || age === "old") stopWaiting();
             else wait(PICTURE_TRAILS_STAMPS_MS, "fallback");
           }

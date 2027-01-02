@@ -132,6 +132,7 @@ import { HistoryMark } from "./HistoryMark.js";
 import {
   releasedInstant,
   useFrameReleased,
+  useUndonePicture,
   useHistoryFrame,
   useUndrawnStamps,
   useRecordEndReached,
@@ -1066,6 +1067,7 @@ function CameraFeedBody({
     },
     cameraAway.away,
     covered,
+    useUndonePicture(effectiveFlightId),
   );
   const { met: returnMet } = returned;
   useEffect(() => {
@@ -1131,7 +1133,7 @@ function CameraFeedBody({
       unavailableReason === null &&
       history.undrawn === null &&
       !firstPicture.blank,
-    /* A copy from before a loss is an old picture after it. */
+    /* A copy from before a loss or a load is an old picture after it. */
     history.undrawn === "withheld" || firstPicture.returning,
   );
   const onFeedBlur = useCallback((e: ReactFocusEvent<HTMLDivElement>) => {
