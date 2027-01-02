@@ -2,7 +2,7 @@ import { NetworkRequestError } from "@ksp-gonogo/kerbcast";
 import { useKerbcastClient, useNetworks, useSiteCatalog } from "@ksp-gonogo/kerbcast-react";
 import { observedValue, useCommand, useTelemetry } from "@ksp-gonogo/sitrep-sdk";
 import { useEffect, useState } from "react";
-import { knownCraft, memberChoices, toCameraNetwork, toSaveSpec } from "./definitions.js";
+import { knownCraft, memberChoices, ruleCraft, toCameraNetwork, toSaveSpec } from "./definitions.js";
 import { useNetworkNews } from "./networkNews.js";
 import { NetworksButton, type NetworksSource } from "./NetworksButton.js";
 
@@ -57,6 +57,7 @@ export function FeedNetworks({
     editable: client.networksEditable !== false,
     choices,
     craft: craft.filter((c) => !c.lost),
+    ruleCraft: client.supportsNetworkRules ? ruleCraft(catalog, craft) : null,
     targetDelaySeconds: (network) => newsOf(network.flightId)?.delaySeconds || null,
     save: (network, draft, attempt) =>
       codeOf(async () => {

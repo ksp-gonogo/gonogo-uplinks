@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { CommandAimKind, CommandVantageKind, type NetworkDefinition } from "@ksp-gonogo/kerbcast";
+import { CommandAimKind, CommandVantageKind, KerbcastClient, type NetworkDefinition, NetworkNameMatch } from "@ksp-gonogo/kerbcast";
 import { KerbcastProvider } from "@ksp-gonogo/kerbcast-react";
 import { type MockNetworkOptions, MockSidecar } from "@ksp-gonogo/kerbcast/testing";
 import { CatalogContact, CommandErrorCode, VesselType } from "@ksp-gonogo/sitrep-sdk";
@@ -171,6 +171,7 @@ describe("FeedNetworks", () => {
     await press("New network");
 
     const offered = screen.getAllByRole("checkbox").map((s) => s.getAttribute("aria-label") ?? s.textContent);
+    /* Three places and the rule's own switch. */
     expect(offered).toHaveLength(3);
     for (const hidden of ["Secret craft", "Closed station"]) {
       expect(screen.queryByText(hidden)).toBeNull();
@@ -310,5 +311,185 @@ describe("FeedNetworks", () => {
 
     expect(screen.getByText("Made by SomeMod")).toBeDefined();
     expect(screen.queryByRole("button", { name: /Edit|Delete/ })).toBeNull();
+  });
+});
+
+const craftMember = (persistentId: number) => ({
+  vantage: { kind: CommandVantageKind.Vessel, persistentId },
+});
+
+const relays = { vesselTypes: ["Relay"] };
+
+const ruleOnly = (over: Partial<NetworkDefinition> = {}) =>
+  saved({ name: "Every relay", vantages: [], rule: relays, ruleMembers: [craftMember(RELAY)], ...over });
+
+describe("FeedNetworks with a rule", () => {
+  const toggle = (name: string, role = "checkbox") =>
+    act(async () => {
+      fireEvent.click(screen.getByRole(role, { name }));
+    });
+  const choose = (name: string, value: string) =>
+    act(async () => {
+      fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } });
+    });
+  const enter = (name: string, value: string) =>
+    act(async () => {
+      fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+    });
+  const create = () => screen.getByRole<HTMLButtonElement>("button", { name: "Create" });
+  const group = (name: string) => screen.getByRole("group", { name }).textContent;
+
+  it("saves a network that has only a rule, even one that matches nothing yet", async () => {
+    const { sidecar, press } = await mount([], { editable: true });
+    await press("New network");
+    await press(/Matching rules/);
+    expect(create().disabled).toBe(true);
+    await press("Station");
+    expect(group("Matches now")).toContain("0 craft");
+    await expectNoA11yViolations(document.body);
+    await press("Create");
+
+    await waitFor(() => expect(sidecar.networks).toHaveLength(1));
+    expect(sidecar.networks[0].rule).toEqual({ vesselTypes: ["Station"] });
+    expect(sidecar.networks[0].vantages).toEqual([]);
+  });
+
+  it("keeps the rule while the section is folded, and says what is set", async () => {
+    const { press } = await mount([]);
+    await press("New network");
+    const section = () => screen.getByRole("button", { name: /Matching rules/ });
+    expect(section().textContent).toContain("None");
+    await press(/Matching rules/);
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    await press("Relay");
+    await press(/Matching rules/);
+
+    expect(screen.queryByRole("button", { name: "Relay" })).toBeNull();
+    expect(section().textContent).toContain("relays");
+    expect(create().disabled).toBe(false);
+
+    await press(/Matching rules/);
+    await press("Clear");
+    await press(/Matching rules/);
+    expect(section().textContent).toContain("None");
+    expect(create().disabled).toBe(true);
+  });
+
+  it("says why a half-filled name cannot be saved, with the section folded", async () => {
+    const { press } = await mount([]);
+    await press("New network");
+    await press(/Matching rules/);
+    await choose("Craft name", NetworkNameMatch.Contains);
+    await press(/Matching rules/);
+
+    expect(create().disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /Matching rules/ }).textContent).toContain("No name text");
+  });
+
+  it("counts each term and the whole rule over the craft the command centre lists", async () => {
+    const { press } = await mount([]);
+    await press("New network");
+    await press(/Matching rules/);
+    await press("Relay");
+    await press("Lander");
+    expect(group("Craft types")).toContain("2 craft");
+    await choose("Craft name", NetworkNameMatch.StartsWith);
+    expect(create().disabled).toBe(true);
+    expect(group("Matches now")).toContain("No name text");
+    await enter("Name text", "kerbin");
+
+    expect(group("Matches now")).toContain("1 craft");
+    expect(group("Matches now")).toContain("Kerbin Relay");
+    expect(group("Matches now")).not.toContain("Mun Lander");
+  });
+
+  it("says at least where Kerbcast's list of antennas was cut short", async () => {
+    const { sidecar, press } = await mount([]);
+    await act(async () => {
+      sidecar.fireSiteCatalog({
+        stations: [],
+        vessels: [{ persistentId: RELAY, name: "Kerbin Relay", vesselType: "Relay", relayAntenna: true }],
+        vesselsOmitted: 12,
+      } as never);
+    });
+    await press("New network");
+    await press(/Matching rules/);
+    await choose("Relay antenna", "true");
+
+    expect(group("Matches now")).toContain("at least 1 craft");
+  });
+
+  it("lists the craft a rule has taken apart from the named ones", async () => {
+    const { press } = await mount([
+      saved({ vantages: [saved().vantages[0]], rule: relays, ruleMembers: [craftMember(RELAY)] }),
+    ]);
+    await screen.findByRole("button", { name: /2 members/ });
+    await press(/2 members/);
+
+    expect(screen.getByText("Matched")).toBeDefined();
+    expect(screen.getByText("Takes relays")).toBeDefined();
+    expect(screen.getByText("ON AIR")).toBeDefined();
+    expect(screen.queryByText("No member can see it")).toBeNull();
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("holds a craft the rule has taken until word of it is in, and never names one home does not know", async () => {
+    const { stream, press } = await mount([ruleOnly({ ruleMembers: [craftMember(LANDER), craftMember(999)] })]);
+    expect(screen.getByText("Waiting for craft")).toBeDefined();
+    expect(screen.queryByText("No member can see it")).toBeNull();
+
+    await act(async () => {
+      stream.emit("kerbcast.networks", news([{ siteKey: "vessel:303", craftId: LANDER, state: "noPath" }]));
+    });
+    await screen.findByRole("button", { name: /1 member/ });
+    await press(/1 member/);
+
+    expect(screen.getByText("Mun Lander")).toBeDefined();
+    expect(screen.queryByText("Unknown craft")).toBeNull();
+  });
+
+  it("says how many more match than a network can hold", async () => {
+    await mount([ruleOnly({ ruleMembersOmitted: 3 })]);
+
+    expect(screen.getByText("3 more match, past the 64 member limit")).toBeDefined();
+  });
+
+  it("leaves an untouched rule out of a save, and sends null to take it away", async () => {
+    const { sidecar, press, type } = await mount([ruleOnly()]);
+    const sent: unknown[] = [];
+    const client = source?.getClient();
+    if (!client) throw new Error("no client");
+    const save = client.saveNetwork.bind(client);
+    vi.spyOn(client, "saveNetwork").mockImplementation((spec, options) => {
+      sent.push(spec);
+      return save(spec, options);
+    });
+    await press("Edit Every relay");
+    await type("Relays");
+    await press("Save");
+    await waitFor(() => expect(sidecar.networks[0].name).toBe("Relays"));
+    expect(sent[0]).not.toHaveProperty("rule");
+    expect(sidecar.networks[0].rule).toEqual(relays);
+
+    await press("Edit Relays");
+    await press("Relay");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+    await toggle("KSC");
+    await press("Save");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ rule: null });
+    await waitFor(() => expect(sidecar.networks[0].rule).toBeUndefined());
+  });
+
+  it("offers no rule against a Kerbcast that takes none, and keeps one made elsewhere", async () => {
+    vi.spyOn(KerbcastClient.prototype, "supportsNetworkRules", "get").mockReturnValue(false);
+    const { sidecar, press, type } = await mount([saved({ rule: relays })]);
+    await press("Edit Kerbin relays");
+    expect(screen.queryByRole("button", { name: /Matching rules/ })).toBeNull();
+    await type("Relays");
+    await press("Save");
+
+    await waitFor(() => expect(sidecar.networks[0].name).toBe("Relays"));
+    expect(sidecar.networks[0].rule).toEqual(relays);
   });
 });

@@ -2,6 +2,7 @@ import {
   type CommandVantage,
   CommandAimKind,
   CommandVantageKind,
+  type CatalogVessel,
   type NetworkDefinition,
   type NetworkVantageSpec,
   type SaveNetworkSpec,
@@ -10,21 +11,27 @@ import {
 import { CatalogContact, type CatalogEntry, VesselType } from "@ksp-gonogo/sitrep-sdk";
 import type { KerbcastNetworks } from "../__generated__/contract.js";
 import type { NetworkNews } from "./networkNews.js";
-import type { CameraNetwork, MemberChoice, NetworkDraft, WatchedCraft } from "./model.js";
+import {
+  type CameraNetwork,
+  type MemberChoice,
+  type NetworkDraft,
+  type NetworkMember,
+  sameRule,
+  toRule,
+  toRuleDraft,
+  typeLabel,
+  type WatchedCraft,
+} from "./model.js";
 
 /** A craft the command centre knows of, by the id Kerbcast names it with. */
 export interface KnownCraft {
   persistentId: number;
   name: string;
+  /** The game's name for the craft type. */
   type: string;
   silent: boolean;
   lost: boolean;
 }
-
-/* As the game writes a vessel type where the member's own name would run together. */
-const TYPE_NAMES: Partial<Record<VesselType, string>> = {
-  [VesselType.DeployedScienceController]: "Deployed science",
-};
 
 /**
  * Every craft the command centre lists that can be named to Kerbcast, by name.
@@ -45,7 +52,7 @@ export function knownCraft(
         {
           persistentId,
           name: entry.name,
-          type: TYPE_NAMES[entry.vesselType] ?? VesselType[entry.vesselType] ?? "Craft",
+          type: VesselType[entry.vesselType] ?? "Unknown",
           silent: entry.contact === CatalogContact.Silent || entry.contact === CatalogContact.Overdue,
           lost,
         },
@@ -68,6 +75,39 @@ export function memberKey(vantage: CommandVantage): string {
   }
 }
 
+/** What a rule is counted over: the craft the command centre knows of, and which of them Kerbcast lists with their antennas. */
+export interface RuleCraft {
+  /** Every craft known of and not lost, under the command centre's name and type for it. */
+  known: CatalogVessel[];
+  /** Those whose relay antenna is known. */
+  listed: CatalogVessel[];
+  /** Kerbcast cut its list short, so a count that asks about antennas may be low. */
+  cutShort: boolean;
+}
+
+/** The craft a rule is counted over. Kerbcast's list only supplies the antenna: which craft exist is the command centre's word. */
+export function ruleCraft(
+  catalog: SiteCatalogPayload | null,
+  craft: readonly KnownCraft[],
+): RuleCraft {
+  const antennas = new Map(catalog?.vessels?.map((v) => [v.persistentId, v]));
+  const known: CatalogVessel[] = [];
+  const listed: CatalogVessel[] = [];
+  for (const c of craft) {
+    if (c.lost) continue;
+    const own = antennas.get(c.persistentId);
+    const seen = {
+      ...own,
+      persistentId: c.persistentId,
+      name: c.name,
+      vesselType: c.type,
+    } as CatalogVessel;
+    known.push(seen);
+    if (own) listed.push(seen);
+  }
+  return { known, listed, cutShort: (catalog?.vesselsOmitted ?? 0) > 0 };
+}
+
 /** Every ground station the game has turned on, then every craft the command centre knows of. */
 export function memberChoices(
   catalog: SiteCatalogPayload | null,
@@ -80,7 +120,7 @@ export function memberChoices(
     ...craft.filter((c) => !c.lost).map((c) => ({
       key: vesselKey(c.persistentId),
       name: c.name,
-      type: c.type,
+      type: typeLabel(c.type),
       silent: c.silent,
     })),
   ];
@@ -101,6 +141,23 @@ export function toCameraNetwork(
           persistentId: watched,
           name: craft.find((c) => c.persistentId === watched)?.name ?? "Unknown craft",
         };
+  const member = (spec: NetworkVantageSpec): NetworkMember => {
+    const key = memberKey(spec.vantage);
+    const listed = choices.find((c) => c.key === key);
+    const station = spec.vantage.kind === CommandVantageKind.Station;
+    return {
+      key,
+      name: spec.label ?? listed?.name ?? (station ? (spec.vantage.station ?? "") : "Unknown craft"),
+      type: listed?.type ?? (station ? "Ground station" : "Craft"),
+      silent: listed?.silent,
+      ...memberView(spec.vantage, craft, running),
+    };
+  };
+  const named = definition.vantages.map(member);
+  const taken = new Set(named.map((m) => m.key));
+  const byRule = (definition.ruleMembers ?? [])
+    .filter((spec) => !taken.has(memberKey(spec.vantage)) && hasReached(spec.vantage, craft, running))
+    .map((spec) => ({ ...member(spec), byRule: true }));
   return {
     id: definition.networkId,
     revision: definition.revision ?? 0,
@@ -108,19 +165,27 @@ export function toCameraNetwork(
     watch,
     flightId: definition.flightId,
     owner: definition.owner,
-    members: definition.vantages.map((spec) => {
-      const key = memberKey(spec.vantage);
-      const listed = choices.find((c) => c.key === key);
-      const station = spec.vantage.kind === CommandVantageKind.Station;
-      return {
-        key,
-        name: spec.label ?? listed?.name ?? (station ? (spec.vantage.station ?? "") : "Unknown craft"),
-        type: listed?.type ?? (station ? "Ground station" : "Craft"),
-        silent: listed?.silent,
-        ...memberView(spec.vantage, craft, running),
-      };
-    }),
+    rule: definition.rule,
+    ruleOmitted: definition.ruleMembersOmitted,
+    members: [...named, ...byRule],
   };
+}
+
+/*
+ * A craft the rule has taken joins the list once the command centre knows of
+ * it and, where the network is running, once word of it as a member is in.
+ */
+function hasReached(
+  vantage: CommandVantage,
+  craft: readonly KnownCraft[],
+  running: NetworkNews | undefined,
+): boolean {
+  if (vantage.kind !== CommandVantageKind.Vessel) return true;
+  if (!craft.some((c) => c.persistentId === vantage.persistentId)) return false;
+  return (
+    running === undefined ||
+    running.members.some((m) => m.craftId === vantage.persistentId && m.state !== undefined)
+  );
 }
 
 /** What the command centre knows of one member's view, from the running network. */
@@ -150,7 +215,10 @@ export function toSaveSpec(
   edited: Pick<CameraNetwork, "id" | "revision"> | null,
 ): SaveNetworkSpec {
   const kept = new Map(definition?.vantages.map((spec) => [memberKey(spec.vantage), spec]));
+  /* A rule the operator has not touched is not sent, so Kerbcast keeps what it has. */
+  const ruleChanged = !sameRule(draft.rule, toRuleDraft(definition?.rule));
   return {
+    ...(ruleChanged ? { rule: draft.rule ? toRule(draft.rule) : null } : {}),
     networkId: edited?.id,
     baseRevision: edited?.revision,
     name: draft.name.trim() || undefined,

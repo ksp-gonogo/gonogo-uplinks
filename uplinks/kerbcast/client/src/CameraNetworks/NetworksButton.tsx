@@ -1,6 +1,8 @@
 import { NetworkIcon } from "@ksp-gonogo/kerbcast-react";
 import { Button, IconButton, ModalProvider, useModal, useModalChrome } from "@ksp-gonogo/ui-kit";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { RuleCraft } from "./definitions.js";
+import { toRuleDraft } from "./model.js";
 import type { CameraNetwork, MemberChoice, NetworkDraft, WatchedCraft } from "./model.js";
 import { NetworkForm } from "./NetworkForm.js";
 import { NetworkList } from "./NetworkList.js";
@@ -18,6 +20,8 @@ export interface NetworksSource {
    * Kerbcast's code when it is refused, else null. Tries of one form share an
    * `attempt`, so a network made by a try that got no answer is not made twice.
    */
+  /** What a rule is counted over; null where Kerbcast takes no rules. */
+  ruleCraft: RuleCraft | null;
   save: (network: CameraNetwork | null, draft: NetworkDraft, attempt: string) => Promise<string | null>;
   remove: (network: CameraNetwork) => Promise<string | null>;
 }
@@ -148,7 +152,8 @@ function FormDialog({
       network && {
         name: network.name,
         watch: network.watch?.persistentId ?? null,
-        members: network.members.map((m) => m.key),
+        members: network.members.filter((m) => !m.byRule).map((m) => m.key),
+        rule: toRuleDraft(network.rule),
       },
     [network],
   );
@@ -157,7 +162,7 @@ function FormDialog({
   const cancel = useRef(() => closeRef.current());
   /* A member the command centre no longer lists stays in the form, so saving does not drop it unseen. */
   const listed = new Set(source.choices.map((c) => c.key));
-  const unlisted = network?.members.filter((m) => !listed.has(m.key)) ?? [];
+  const unlisted = network?.members.filter((m) => !m.byRule && !listed.has(m.key)) ?? [];
   const watch = network?.watch;
   const craft =
     watch && !source.craft.some((c) => c.persistentId === watch.persistentId)
@@ -168,6 +173,7 @@ function FormDialog({
       saved={saved}
       choices={[...source.choices, ...unlisted]}
       craft={craft}
+      ruleCraft={source.ruleCraft}
       targetDelaySeconds={network ? source.targetDelaySeconds(network) : null}
       onSave={async (draft) => {
         const code = await source.save(network, draft, attempt.current);
