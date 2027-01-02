@@ -9,7 +9,7 @@ import {
   type SiteCatalogPayload,
 } from "@ksp-gonogo/kerbcast";
 import { CatalogContact, type CatalogEntry, VesselType } from "@ksp-gonogo/sitrep-sdk";
-import type { KerbcastNetworks } from "../__generated__/contract.js";
+import type { KerbcastNetwork, KerbcastNetworks } from "../__generated__/contract.js";
 import type { NetworkNews } from "./networkNews.js";
 import {
   type CameraNetwork,
@@ -126,16 +126,36 @@ export function memberChoices(
   ];
 }
 
-/** A saved network as the operator sees it. A craft the command centre does not know of is not named. */
+/**
+ * The craft a running network watches, by `Vessel.persistentId`, or null for the
+ * active craft. Undefined while the mod does not say, as for a network that does
+ * not run.
+ */
+export function watchedNow(
+  networks: KerbcastNetworks | undefined,
+  cameraId: number | undefined,
+): number | null | undefined {
+  const running: Partial<KerbcastNetwork> | undefined = networks?.networks.find(
+    (n) => n.cameraId === cameraId,
+  );
+  return running?.watchesActiveCraft ? null : (running?.watchedCraftId ?? undefined);
+}
+
+/** What Kerbcast has saved the network to watch: a craft by `Vessel.persistentId`, or null for the active craft. */
+export function savedWatch(definition: NetworkDefinition): number | null {
+  return definition.watch?.kind === CommandAimKind.Vessel ? (definition.watch.persistentId ?? null) : null;
+}
+
+/** A saved network as the operator sees it, watching `watched`. A craft the command centre does not know of is not named. */
 export function toCameraNetwork(
   definition: NetworkDefinition,
   choices: readonly MemberChoice[],
   craft: readonly KnownCraft[],
   running?: NetworkNews,
+  watched: number | null = savedWatch(definition),
 ): CameraNetwork {
-  const watched = definition.watch?.kind === CommandAimKind.Vessel ? definition.watch.persistentId : undefined;
   const watch: WatchedCraft | null =
-    watched === undefined
+    watched === null
       ? null
       : {
           persistentId: watched,

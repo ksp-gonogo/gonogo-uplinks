@@ -100,9 +100,53 @@ public sealed class TruthfulCommand : ICommand
                 continue;
             }
             var craft = _startsOnStandingOrders && StandingOrder(saved.Key) is { } standing ? standing : saved.Value;
+            if (craft == 0)
+            {
+                continue;
+            }
             _watchesApplied[saved.Key] = craft;
             Note(saved.Key, craft);
         }
+        if (!_startsOnStandingOrders)
+        {
+            return;
+        }
+        /* One saved to watch the active craft is given the last aim as well, whoever sent it. */
+        foreach (var feed in _inner.Feeds())
+        {
+            if (feed.Network && feed.Saved && !_savedWatches.ContainsKey(feed.FlightId) && !_inner.Aims.ContainsKey(feed.FlightId)
+                && !_watchesApplied.ContainsKey(feed.FlightId) && StandingOrder(feed.FlightId) is { } standing && standing != 0)
+            {
+                _watchesApplied[feed.FlightId] = standing;
+            }
+        }
+    }
+
+    /// <summary>Aims a feed without the lock's owner having asked, as when the aim of the scene before comes back late.</summary>
+    public void BringBackAim(uint flightId, uint craft)
+    {
+        _inner.SetAim(flightId, Aim.Vessel(craft, 0.0, false), _inner.LockOwner!);
+        _watchesApplied.Remove(flightId);
+        Note(flightId, craft);
+    }
+
+    /// <summary>The game is closed and started again: no order is remembered, only what each network was saved to watch.</summary>
+    public void RestartGame()
+    {
+        _aimsByTime.Clear();
+        ChangeScene();
+    }
+
+    /* A lock taken or released within a scene drops every aim, and each network goes back to what it was saved to watch. */
+    private void ResetAims()
+    {
+        foreach (var feed in _aimsByTime.Select(a => a.Feed).Distinct().ToList())
+        {
+            Note(feed, 0);
+        }
+        _watchesApplied.Clear();
+        _startsOnStandingOrders = false;
+        ApplySavedWatches();
     }
 
     /// <summary>Changes the craft a saved network is to watch without aiming it, as saving its form does while the lock is held.</summary>
@@ -296,9 +340,7 @@ public sealed class TruthfulCommand : ICommand
         if (result == LockResult.Taken)
         {
             _publishedBefore = _inner.Published.Count;
-            _watchesApplied.Clear();
-            _startsOnStandingOrders = false;
-            ApplySavedWatches();
+            ResetAims();
         }
         return result;
     }
@@ -351,9 +393,25 @@ public sealed class TruthfulCommand : ICommand
 
     public void SetLineOfSight(LineOfSightResult answer) => _inner.SetLineOfSight(answer);
     public void SetTargets(uint flightId, IEnumerable<CommandTarget> list) => _inner.SetTargets(flightId, list);
-    public void ReleaseByPlayer() => _inner.ReleaseByPlayer();
+    public void ReleaseByPlayer()
+    {
+        var held = _inner.LockOwner != null;
+        _inner.ReleaseByPlayer();
+        if (held)
+        {
+            ResetAims();
+        }
+    }
 
-    public void ReleaseLock(string owner) => _inner.ReleaseLock(owner);
+    public void ReleaseLock(string owner)
+    {
+        var held = _inner.LockOwner != null && _inner.LockOwner == owner;
+        _inner.ReleaseLock(owner);
+        if (held)
+        {
+            ResetAims();
+        }
+    }
     public void Reserve(string owner, string ownerAssembly) => _inner.Reserve(owner, ownerAssembly);
     public void ClearReservation(string owner) => _inner.ClearReservation(owner);
     public bool SetLightSpeed(string owner, double? metresPerSecond) => _inner.SetLightSpeed(owner, metresPerSecond);

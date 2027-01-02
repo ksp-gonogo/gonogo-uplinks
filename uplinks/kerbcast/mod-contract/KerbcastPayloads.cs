@@ -618,6 +618,24 @@ public class KerbcastNetwork
     /// </summary>
     [SitrepUnit(Units.Id)]
     public long? AwaitedCraftId { get; set; }
+
+    /// <summary>
+    /// Whether the operator has the network watch whichever craft is active, as
+    /// it is now and not <c>BehindSeconds</c> ago. It stays so across scenes,
+    /// loads and restarts until the operator changes it. <c>null</c> when it is
+    /// not known.
+    /// </summary>
+    [SitrepUnit(Units.Flag)]
+    public bool? WatchesActiveCraft { get; set; }
+
+    /// <summary>
+    /// The <c>Vessel.persistentId</c> of the craft the operator chose for the
+    /// network to watch, as it is now and not <c>BehindSeconds</c> ago.
+    /// <c>null</c> while it watches whichever craft is active, and when it is
+    /// not known.
+    /// </summary>
+    [SitrepUnit(Units.Id)]
+    public long? WatchedCraftId { get; set; }
 }
 
 /// <summary>One member of a camera network.</summary>

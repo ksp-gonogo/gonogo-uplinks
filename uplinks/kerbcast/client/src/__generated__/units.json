@@ -103,7 +103,9 @@
     "KerbcastNetwork": {
       "awaitedCraftId": "id",
       "behindSeconds": "s",
-      "cameraId": "id"
+      "cameraId": "id",
+      "watchedCraftId": "id",
+      "watchesActiveCraft": "flag"
     },
     "KerbcastNetworkCraft": {
       "craftId": "id",

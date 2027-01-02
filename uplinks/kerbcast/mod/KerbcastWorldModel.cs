@@ -169,7 +169,13 @@ namespace Gonogo.KerbcastUplink
         private readonly HashSet<(uint Feed, uint Craft)> _refusedSincePublish = new HashSet<(uint Feed, uint Craft)>();
         private int _followTenure = -1;
         private readonly HashSet<uint> _networksSeen = new HashSet<uint>();
-        private readonly HashSet<uint> _networksFollowing = new HashSet<uint>();
+        private readonly NetworkChoices _choices = new NetworkChoices();
+        /* The networks whose aim in Kerbcast has been held against the operator's choice since the lock was taken or a game loaded. */
+        private readonly HashSet<uint> _aimsChecked = new HashSet<uint>();
+        /* The craft each network was aimed at when last read, 0 for none. */
+        private readonly Dictionary<uint, uint> _lastAimed = new Dictionary<uint, uint>();
+        /* The craft each network was aimed at when the lock was last taken or a game loaded, which is the aim Kerbcast may bring back. */
+        private readonly Dictionary<uint, uint> _aimedBefore = new Dictionary<uint, uint>();
         private readonly ConcurrentQueue<ViewerAim> _viewerAims = new ConcurrentQueue<ViewerAim>();
         private readonly Dictionary<uint, NetworkWatch> _watches = new Dictionary<uint, NetworkWatch>();
         private readonly RelaySearch _search = new RelaySearch();
@@ -470,14 +476,23 @@ namespace Gonogo.KerbcastUplink
                     _watches.Remove(said.Feed);
                     if (!StartFollowing(kerbcast, said.Feed) && RemembersNetwork(said.Feed))
                     {
+                        _choices.Set(said.Feed, NetworkChoices.ActiveCraft, saved: true);
                         early.Add(said);
                     }
                     continue;
                 }
                 early.RemoveAll(e => e.Feed == said.Feed);
-                if (_networksFollowing.Remove(said.Feed))
+                if (_choices.FollowsActive(said.Feed))
                 {
                     _followed.Remove(said.Feed);
+                }
+                if (NetworkFeed(kerbcast, said.Feed) is { } network)
+                {
+                    _choices.Set(said.Feed, said.Craft, KerbcastApiMinor5.IsSaved(network));
+                }
+                else if (RemembersNetwork(said.Feed))
+                {
+                    _choices.Set(said.Feed, said.Craft, saved: true);
                 }
                 _watches[said.Feed] = new NetworkWatch(said.Craft, said.Kept, said.ArrivedUt);
             }
@@ -485,6 +500,102 @@ namespace Gonogo.KerbcastUplink
             {
                 _viewerAims.Enqueue(said);
             }
+        }
+
+        private CommandFeed? NetworkFeed(IKerbcast kerbcast, uint flightId)
+        {
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed != null && feed.FlightId == flightId && IsNetwork(feed))
+                {
+                    return feed;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Main thread: what each saved network was told to watch, by its <c>FlightId</c>, to store
+        /// with the game: a craft, or <see cref="NetworkChoices.ActiveCraft"/>. An order that has
+        /// arrived and waits to be carried out is counted.
+        /// </summary>
+        public IReadOnlyDictionary<uint, uint> ChoicesToSave()
+        {
+            var choices = _choices.ToSave();
+            foreach (var said in _viewerAims)
+            {
+                if (choices.ContainsKey(said.Feed) || RemembersNetwork(said.Feed))
+                {
+                    choices[said.Feed] = said.Craft;
+                }
+            }
+            return choices;
+        }
+
+        /// <summary>Main thread: which game is played, by its save folder; null when it is not known.</summary>
+        public void EnterGame(string? game) => _choices.EnterGame(game);
+
+        /// <summary>
+        /// Main thread, on a tick Gonogo does not govern: reads what each saved network watches
+        /// from Kerbcast. With no lock held that is what the player saved it to watch, or last
+        /// aimed it at.
+        /// </summary>
+        /// <param name="lockFree">False while another mod holds the lock: the aims are that mod's then, and no choice of the operator's.</param>
+        public void ReadChoices(IKerbcast kerbcast, double realSeconds, bool lockFree)
+        {
+            _choices.ForgetUnsaved();
+            NoteScene(realSeconds);
+            if (!lockFree || !_supports(ApiFeature.CommandFeeds))
+            {
+                return;
+            }
+            foreach (var said in TakeOrders())
+            {
+                if (said.Craft != 0u && !said.Kept && NetworkFeed(kerbcast, said.Feed) != null)
+                {
+                    /* Kerbcast has it already, and says so below; kept, it would undo whatever the player does next. */
+                    continue;
+                }
+                _viewerAims.Enqueue(said);
+            }
+            foreach (var feed in kerbcast.Command.Feeds())
+            {
+                if (feed == null || !IsNetwork(feed) || !KerbcastApiMinor5.IsSaved(feed))
+                {
+                    continue;
+                }
+                var craft = AimedCraft(feed);
+                if (KerbcastApiMinor5.FollowsActive(feed))
+                {
+                    /* Kerbcast also shows the active craft while the scene loads, and once the chosen one is gone. */
+                    if (!SceneHasSettled || (_choices.TryGet(feed.FlightId, out var chosen) && chosen != NetworkChoices.ActiveCraft && _craftExists?.Invoke(chosen) == false))
+                    {
+                        continue;
+                    }
+                }
+                else if (craft == 0u)
+                {
+                    continue;
+                }
+                _choices.Set(feed.FlightId, KerbcastApiMinor5.FollowsActive(feed) ? NetworkChoices.ActiveCraft : craft, saved: true);
+                if (_watches.TryGetValue(feed.FlightId, out var watch) && watch.Craft != craft)
+                {
+                    _watches.Remove(feed.FlightId);
+                }
+            }
+        }
+
+        private void NoteScene(double realSeconds)
+        {
+            _realSeconds = realSeconds;
+            _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
+        }
+
+        /* A feed drawn in the past goes on naming the craft before for a whole delay after an aim, so the aim itself is asked for first. */
+        private uint AimedCraft(CommandFeed feed)
+        {
+            var chosen = ChosenCraft?.Invoke(feed) ?? 0u;
+            return chosen != 0u ? chosen : feed.SubjectPersistentId;
         }
 
         /* A player's choice for a feed: a craft, or 0 for the active one. Kept is one Kerbcast has yet to take. */
@@ -518,8 +629,20 @@ namespace Gonogo.KerbcastUplink
         /// snapshot under a newer epoch, and nothing the old timeline merged
         /// carries over.
         /// </summary>
-        public void OnGameLoaded()
+        /// <param name="savedChoices">What the loaded save says each network was told to watch; null when it says nothing.</param>
+        public void OnGameLoaded(IReadOnlyDictionary<uint, uint>? savedChoices = null)
         {
+            _choices.Load(savedChoices);
+            foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
+            {
+                if (savedChoices != null && savedChoices.TryGetValue(entry.Key, out var craft) && craft != entry.Value.Craft)
+                {
+                    _watches.Remove(entry.Key);
+                }
+            }
+            _networksSeen.Clear();
+            _aimsChecked.Clear();
+            ForgetAims();
             _epoch++;
             _pending.Clear();
             _aliases.Clear();
@@ -609,18 +732,19 @@ namespace Gonogo.KerbcastUplink
             }
             _lastUt = nowUt;
             NoteTime(nowUt);
-            _realSeconds = realSeconds;
 
             if (tenure != _followTenure)
             {
                 _followed.Clear();
                 _refusedSincePublish.Clear();
                 _networksSeen.Clear();
-                _networksFollowing.Clear();
+                _aimsChecked.Clear();
+                ForgetAims();
+                _choices.ForgetUnsaved();
                 DoubtWatches();
                 _followTenure = tenure;
             }
-            _sceneSettledSince = _sceneSettled?.Invoke() == false ? (double?)null : _sceneSettledSince ?? realSeconds;
+            NoteScene(realSeconds);
             RememberNetworks(kerbcast);
             DropUndoneWatches(nowUt);
             TakeViewerAims(kerbcast, nowUt);
@@ -822,10 +946,9 @@ namespace Gonogo.KerbcastUplink
          *
          * Under the lock a feed with no aim has no subject, so a tracking network that
          * follows the active craft is only ever shown by being aimed at it here, and that
-         * aim clears FollowsActiveVessel. So which networks follow is read once, the first
-         * time each is seen in a lock tenure, and a network that was watching a chosen
-         * craft then is never aimed; a viewer's aim takes a network out of the set. The
-         * network chooses its own vantage per craft, so the on-air site's Targets says
+         * aim clears FollowsActiveVessel. So which networks follow is the operator's choice
+         * as _choices has it, and a network told to watch a chosen craft is never aimed
+         * here. The network chooses its own vantage per craft, so the on-air site's Targets says
          * nothing about it: a network is aimed once any of its vantages' scopes hears the
          * active craft or a relay among them sees it.
          *
@@ -849,7 +972,7 @@ namespace Gonogo.KerbcastUplink
                     continue;
                 }
                 var network = IsNetwork(feed);
-                if (network && (!_networksFollowing.Contains(feed.FlightId) || Deleted?.Invoke(feed.FlightId) == true))
+                if (network && (!_choices.FollowsActive(feed.FlightId) || Deleted?.Invoke(feed.FlightId) == true))
                 {
                     continue;
                 }
@@ -974,6 +1097,7 @@ namespace Gonogo.KerbcastUplink
 
         private void WatchInstead(uint craft, uint becomes)
         {
+            _choices.Renumber(craft, becomes);
             foreach (var watch in _watches.Values)
             {
                 if (watch.Craft == craft && becomes != 0u)
@@ -987,7 +1111,7 @@ namespace Gonogo.KerbcastUplink
 
         private void DropEndedWatches(IKerbcast kerbcast)
         {
-            if (_watches.Count == 0 || !_supports(ApiFeature.CommandFeeds))
+            if (!_supports(ApiFeature.CommandFeeds))
             {
                 return;
             }
@@ -997,6 +1121,13 @@ namespace Gonogo.KerbcastUplink
                 if (feed != null)
                 {
                     feeds.Add(feed.FlightId);
+                }
+            }
+            foreach (var network in _networksSeen)
+            {
+                if (!feeds.Contains(network))
+                {
+                    _choices.Remove(network);
                 }
             }
             foreach (var entry in new List<KeyValuePair<uint, NetworkWatch>>(_watches))
@@ -1121,7 +1252,7 @@ namespace Gonogo.KerbcastUplink
                 }
                 kerbcast.Command.SetAim(flightId, null, KerbcastAuthority.Owner);
                 _followed.Remove(flightId);
-                _networksFollowing.Add(flightId);
+                _choices.Set(flightId, NetworkChoices.ActiveCraft, KerbcastApiMinor5.IsSaved(feed));
                 return true;
             }
             return false;
@@ -1171,7 +1302,7 @@ namespace Gonogo.KerbcastUplink
                 {
                     members = new List<NetworkMemberFact>();
                     behind = BehindSeconds?.Invoke(network) ?? 0.0;
-                    networks.Add(new NetworkFact { FlightId = network, BehindSeconds = behind, Members = members, AwaitedCraftId = AwaitedCraftAt(network, nowUt - behind, nowUt) });
+                    networks.Add(new NetworkFact { FlightId = network, BehindSeconds = behind, Members = members, AwaitedCraftId = AwaitedCraftAt(network, nowUt - behind, nowUt), Watches = _choices.TryGet(network, out var craft) ? craft : (uint?)null });
                 }
                 var member = new NetworkMemberFact { SiteKey = vantage.SiteKey, CraftId = vantage.VantagePersistentId, OnAir = vantage.Active };
                 var path = centre != null && IsCraft(centre) && _sitePaths.TryGetValue(centre, out var found) ? found : null;
@@ -2463,28 +2594,76 @@ namespace Gonogo.KerbcastUplink
         }
 
         /*
-         * Which networks follow is read once in a lock tenure. A saved network's own aim
-         * waits for the scene's craft after the lock is taken, and until then the network
-         * reads as following, so one that reads so is believed only once they are in place.
+         * What a network was told to watch is remembered, and Kerbcast is asked only for one
+         * nothing is remembered of: made in Kerbcast's own window, or from a save made by an
+         * older version. Its aim is no answer for any other, since an aim that follows the
+         * active craft is brought back in the next scene as if that craft had been chosen.
          */
         private void ReadWatch(CommandFeed feed)
         {
             var id = feed.FlightId;
             _watches.TryGetValue(id, out var watch);
-            if (!_networksSeen.Contains(id))
+            var aimed = AimedCraft(feed);
+            NoteMovedAim(feed, aimed);
+            /* A saved network's own aim waits for the scene's craft after the lock is taken, and until then it reads as following. */
+            var unaimed = KerbcastApiMinor5.FollowsActive(feed);
+            var mayBeAimedYet = unaimed && KerbcastApiMinor5.IsSaved(feed) && !SceneHasSettled;
+            if (!_choices.TryGet(id, out var choice))
             {
-                var follows = KerbcastApiMinor5.FollowsActive(feed) && watch?.Kept != true;
-                if (follows && KerbcastApiMinor5.IsSaved(feed) && !SceneHasSettled)
+                if (unaimed && watch?.Kept != true)
                 {
-                    return;
+                    if (mayBeAimedYet)
+                    {
+                        return;
+                    }
+                    if (!_networksSeen.Contains(id))
+                    {
+                        _choices.Set(id, NetworkChoices.ActiveCraft, KerbcastApiMinor5.IsSaved(feed));
+                    }
                 }
-                _networksSeen.Add(id);
-                if (follows)
+                else if ((watch?.Kept == true ? watch.Craft : aimed) is var craft && craft != 0u)
                 {
-                    _networksFollowing.Add(id);
+                    _choices.Set(id, craft, KerbcastApiMinor5.IsSaved(feed));
+                }
+                _aimsChecked.Add(id);
+                if (_networksSeen.Add(id))
+                {
+                    LogChoice(id, "read from Kerbcast", aimed);
                 }
             }
-            if (_networksFollowing.Contains(id))
+            else
+            {
+                if (_networksSeen.Add(id))
+                {
+                    LogChoice(id, "remembered", aimed);
+                }
+                if (choice != NetworkChoices.ActiveCraft && watch?.Kept != true && !_aimsChecked.Contains(id) && Deleted?.Invoke(id) != true)
+                {
+                    if (mayBeAimedYet)
+                    {
+                        return;
+                    }
+                    if (aimed != 0u || unaimed)
+                    {
+                        _aimsChecked.Add(id);
+                        if (aimed != 0u && aimed != choice && _craftExists?.Invoke(choice) == false)
+                        {
+                            /* Kerbcast names the craft the chosen one became part of. */
+                            _choices.Set(id, aimed, KerbcastApiMinor5.IsSaved(feed));
+                        }
+                        else if (aimed != choice)
+                        {
+                            _watches[id] = new NetworkWatch(choice, true);
+                            return;
+                        }
+                    }
+                    else if (watch == null)
+                    {
+                        _watches[id] = watch = new NetworkWatch(choice, false) { Certain = false };
+                    }
+                }
+            }
+            if (_choices.FollowsActive(id))
             {
                 _watches.Remove(id);
                 return;
@@ -2493,16 +2672,9 @@ namespace Gonogo.KerbcastUplink
             {
                 return;
             }
-            /* A feed drawn in the past goes on naming the craft before for a whole delay after an aim, and the relays have to look for the new one at once. */
-            var chosen = ChosenCraft?.Invoke(feed) ?? 0u;
-            if (chosen != 0u)
+            if (aimed != 0u)
             {
-                _watches[id] = new NetworkWatch(chosen, false);
-                return;
-            }
-            if (feed.SubjectPersistentId != 0u)
-            {
-                _watches[id] = new NetworkWatch(feed.SubjectPersistentId, false);
+                _watches[id] = new NetworkWatch(aimed, false);
                 return;
             }
             _unnamed.Add(id);
@@ -2510,6 +2682,57 @@ namespace Gonogo.KerbcastUplink
             {
                 _searching.Add(id);
             }
+        }
+
+        /*
+         * Kerbcast brings the last aim of the scene before back at a moment of its own, before the
+         * lock is taken or after. Such an aim at a craft the network is not to watch is answered
+         * with the right one, once for each move. A network on a chosen craft that moves to any
+         * other was given its new target in Kerbcast itself.
+         */
+        private void NoteMovedAim(CommandFeed feed, uint aimed)
+        {
+            var network = feed.FlightId;
+            var moved = _lastAimed.TryGetValue(network, out var before) && before != aimed && aimed != 0u;
+            _lastAimed[network] = aimed;
+            if (!moved)
+            {
+                return;
+            }
+            if (_followed.TryGetValue(network, out var sent) && sent != aimed)
+            {
+                _followed.Remove(network);
+            }
+            if (!_choices.TryGet(network, out var choice) || choice == NetworkChoices.ActiveCraft || choice == aimed
+                || (_watches.TryGetValue(network, out var watch) && watch.Kept))
+            {
+                return;
+            }
+            if (_aimedBefore.TryGetValue(network, out var old) && old == aimed)
+            {
+                _aimsChecked.Remove(network);
+            }
+            else if (_aimsChecked.Contains(network))
+            {
+                _choices.Set(network, aimed, KerbcastApiMinor5.IsSaved(feed));
+            }
+        }
+
+        private void ForgetAims()
+        {
+            _aimedBefore.Clear();
+            foreach (var entry in _lastAimed)
+            {
+                _aimedBefore[entry.Key] = entry.Value;
+            }
+            _lastAimed.Clear();
+        }
+
+        /* Said once for each network in each lock tenure and after each load. */
+        private void LogChoice(uint network, string source, uint aimed)
+        {
+            var watches = !_choices.TryGet(network, out var craft) ? "nothing known" : craft == NetworkChoices.ActiveCraft ? "the active craft" : "craft " + craft;
+            _log?.Invoke("[Kerbcast][WORLD] network feed=" + network + " watches " + watches + ", " + source + "; Kerbcast has it aimed at " + (aimed == 0u ? "no craft it names" : aimed.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         /* A vantage no command centre stands at is left out of the network's scopes, so the network never hears a craft through it; the line says which one, once. */
@@ -2532,7 +2755,7 @@ namespace Gonogo.KerbcastUplink
         private void AddSubject(string centre, CommandFeed feed)
         {
             AddSubject(centre, feed.SubjectPersistentId);
-            if (!IsNetwork(feed) || _networksFollowing.Contains(feed.FlightId))
+            if (!IsNetwork(feed) || _choices.FollowsActive(feed.FlightId))
             {
                 AddSubject(centre, _activeCraft?.Invoke() ?? 0u);
             }

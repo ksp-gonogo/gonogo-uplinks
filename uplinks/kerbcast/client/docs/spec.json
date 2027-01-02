@@ -266,6 +266,14 @@
         {
           "name": "members",
           "shape": "KerbcastNetworkMember[]"
+        },
+        {
+          "name": "watchedCraftId",
+          "unit": "id"
+        },
+        {
+          "name": "watchesActiveCraft",
+          "unit": "flag"
         }
       ]
     },

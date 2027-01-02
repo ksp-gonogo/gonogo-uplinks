@@ -77,7 +77,7 @@ A live view from a camera on the active craft.
 | Payload | Fields |
 | --- | --- |
 | `KerbcastAwaitingCamera` | `awaitedCraftId` id, `behindSeconds` s, `cameraId` id |
-| `KerbcastNetwork` | `awaitedCraftId` id, `behindSeconds` s, `cameraId` id, `members` KerbcastNetworkMember[] |
+| `KerbcastNetwork` | `awaitedCraftId` id, `behindSeconds` s, `cameraId` id, `members` KerbcastNetworkMember[], `watchedCraftId` id, `watchesActiveCraft` flag |
 | `KerbcastNetworkCraft` | `craftId` id, `vesselId` id |
 | `KerbcastNetworkMember` | `craftId` id, `occluder` text, `onAir` flag, `siteKey` id, `state` text |
 | `KerbcastSiteDelay` | `fromUt` ut, `seconds` s |

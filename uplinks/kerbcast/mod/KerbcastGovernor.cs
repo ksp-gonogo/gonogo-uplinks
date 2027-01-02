@@ -15,8 +15,8 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Main thread: one capture tick.</summary>
         void Tick(double nowUt, double realSeconds);
 
-        /// <summary>Main thread: a game state was read, as a load, a revert or a craft switch does. It stored <paramref name="savedLongestDelay"/> as the longest delay its camera history covers, or null for none.</summary>
-        void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null);
+        /// <summary>Main thread: a game state was read, as a load, a revert or a craft switch does. It stored <paramref name="savedLongestDelay"/> as the longest delay its camera history covers, or null for none, and what it stored of the delays and of what each camera network was told to watch.</summary>
+        void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null, IReadOnlyDictionary<uint, uint>? savedNetworkChoices = null);
 
         /// <summary>Main thread: a game was loaded or a flight reverted, after its state was read. A craft switch never calls this.</summary>
         void OnGameStatePostLoad();
@@ -29,6 +29,9 @@ namespace Gonogo.KerbcastUplink
 
         /// <summary>The delay each camera was last shown at, for saving with the game.</summary>
         IReadOnlyDictionary<uint, CameraDelay> CameraDelays { get; }
+
+        /// <summary>Main thread: what each saved camera network was told to watch, by its <c>FlightId</c>, for saving with the game: a craft's persistentId, or <see cref="Gonogo.KerbcastUplink.NetworkChoices.ActiveCraft"/>.</summary>
+        IReadOnlyDictionary<uint, uint> NetworkChoices { get; }
 
         /// <summary>Main thread: the delay in game seconds the cameras of a craft are shown at, by its <c>Vessel.id</c>, or null when none is being shown.</summary>
         double? DelayOf(Guid vessel);
@@ -98,6 +101,7 @@ namespace Gonogo.KerbcastUplink
         /// <param name="onNetworks">Told on every tick which craft home knows of that could join a network, each running network as it is now, and each camera of a craft's own that waits for its target.</param>
         /// <param name="sceneSettled">Whether the scene's craft are in place; null means they always are.</param>
         /// <param name="craftExists">Whether the game still has a craft, by its persistentId; null means it has every one.</param>
+        /// <param name="game">The save folder of the game being played; null, or a null answer, when it is not known.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
         public KerbcastGovernor(
             Func<IKerbcast?> kerbcast,
@@ -129,9 +133,11 @@ namespace Gonogo.KerbcastUplink
             Func<bool>? networksRead = null,
             Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, IReadOnlyList<AwaitingCameraFact>, double>? onNetworks = null,
             Func<bool>? sceneSettled = null,
-            Func<uint, bool>? craftExists = null)
+            Func<uint, bool>? craftExists = null,
+            Func<string?>? game = null)
         {
             _log = log;
+            _game = game ?? (() => null);
             _onCameraSites = onCameraSites;
             _onRecordEnds = onRecordEnds;
             _supports = supports;
@@ -167,6 +173,7 @@ namespace Gonogo.KerbcastUplink
             KerbcastApi.Identity += _model.OnIdentity;
         }
 
+        private readonly Func<string?> _game;
         private double? _savedLongestDelay;
         private IReadOnlyDictionary<uint, CameraDelay>? _savedCameraDelays;
 
@@ -177,6 +184,7 @@ namespace Gonogo.KerbcastUplink
         public void Tick(double nowUt, double realSeconds)
         {
             _model.NoteTime(nowUt);
+            _model.EnterGame(_game());
             var speed = Query<ISignalSpeed>(SignalSpeedCapability.Id)?.Current?.MetresPerSecond;
             var state = _authority.Tick(realSeconds, speed);
             var kerbcast = _kerbcast();
@@ -194,6 +202,7 @@ namespace Gonogo.KerbcastUplink
                 if (kerbcast != null)
                 {
                     Attempt("passing on the orders kept for this scene", () => _model.PassOnOrders(kerbcast, nowUt));
+                    Attempt("reading what each camera network watches", () => _model.ReadChoices(kerbcast, realSeconds, state != AuthorityState.HeldByOther));
                     Attempt("listing where the command cameras stand", () =>
                         cameraSites = _model.UngovernedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id), nowUt, realSeconds, speed,
                             Query<ICraftKnowledge>(CraftKnowledgeCapability.Id) as IBulkCraftKnowledge));
@@ -281,11 +290,14 @@ namespace Gonogo.KerbcastUplink
 
         public IReadOnlyDictionary<uint, CameraDelay> CameraDelays => _shown.CameraDelays;
 
-        public void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null)
+        public IReadOnlyDictionary<uint, uint> NetworkChoices => _model.ChoicesToSave();
+
+        public void OnGameStateLoad(double? savedLongestDelay, IReadOnlyDictionary<uint, CameraDelay>? savedCameraDelays = null, IReadOnlyDictionary<uint, uint>? savedNetworkChoices = null)
         {
             _savedLongestDelay = savedLongestDelay;
             _savedCameraDelays = savedCameraDelays;
-            _model.OnGameLoaded();
+            _model.EnterGame(_game());
+            _model.OnGameLoaded(savedNetworkChoices);
         }
 
         public void OnGameStatePostLoad()

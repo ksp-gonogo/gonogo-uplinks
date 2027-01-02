@@ -50,6 +50,9 @@ namespace Gonogo.KerbcastUplink
         /// <summary>The craft the network has been told to watch and no member can see yet, by <c>Vessel.persistentId</c>; 0 for none.</summary>
         public uint AwaitedCraftId { get; set; }
 
+        /// <summary>The craft the operator told the network to watch, by <c>Vessel.persistentId</c>, or <see cref="NetworkChoices.ActiveCraft"/>, as it is now; null when it is not known.</summary>
+        public uint? Watches { get; set; }
+
         public IReadOnlyList<NetworkMemberFact> Members { get; set; } = Array.Empty<NetworkMemberFact>();
     }
 
@@ -108,6 +111,8 @@ namespace Gonogo.KerbcastUplink
                     ["behindSeconds"] = network.BehindSeconds,
                     ["members"] = members,
                     ["awaitedCraftId"] = network.AwaitedCraftId == 0 ? (long?)null : network.AwaitedCraftId,
+                    ["watchesActiveCraft"] = network.Watches.HasValue ? network.Watches == NetworkChoices.ActiveCraft : (bool?)null,
+                    ["watchedCraftId"] = network.Watches > NetworkChoices.ActiveCraft ? network.Watches : (long?)null,
                 });
             }
             var awaitingEntries = new List<object?>(awaiting.Count);

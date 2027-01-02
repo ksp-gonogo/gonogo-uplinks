@@ -72,6 +72,7 @@
     <Compile Include="..\mod\LaunchSitePlace.cs" />
     <Compile Include="..\mod\ShownTimePlanner.cs" />
     <Compile Include="..\mod\KeptHistoryRecord.cs" />
+    <Compile Include="..\mod\NetworkChoices.cs" />
     <Compile Include="..\mod\KerbcastShownTime.cs" />
     <!-- The manifest, so CommandSubjectTests can check what it declares. -->
     <Compile Include="..\mod\KerbcastManifest.cs" />

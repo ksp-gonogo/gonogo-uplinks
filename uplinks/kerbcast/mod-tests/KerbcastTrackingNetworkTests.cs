@@ -52,7 +52,7 @@ public class KerbcastTrackingNetworkTests
 
     private void AddNetwork(uint subject = 0, uint flightId = Network)
     {
-        _kc.Command.AddFeed(new CommandFeed { FlightId = flightId, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true, SubjectPersistentId = subject });
+        _kc.Command.AddFeed(new CommandFeed { FlightId = flightId, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true, Saved = flightId == SavedNetwork, SubjectPersistentId = subject });
         _kc.Command.SetNetworkStatus(flightId, new[]
         {
             new NetworkVantageStatus { SiteKey = "KSC", SiteKind = SiteKind.Station, Active = true, State = "ok" },
@@ -189,6 +189,7 @@ public class KerbcastTrackingNetworkTests
         AddNetwork();
         Heard();
         Publish(100.0, 0.0);
+        _kc.Command.SetAim(Network, Aim.Vessel(OtherPid), KerbcastAuthority.Owner);
         _model.SayViewerAim(Network, OtherPid);
         _kc.ClearCalls();
 
@@ -299,19 +300,20 @@ public class KerbcastTrackingNetworkTests
     }
 
     [Fact]
-    public void WhetherANetworkFollowsIsReadAgainInANewLockTenure()
+    public void ASavedNetworkThatFollowsGoesOnFollowingInANewLockTenure()
     {
-        AddNetwork();
+        AddNetwork(flightId: SavedNetwork);
         Heard();
         Publish(100.0, 0.0);
+        Publish(101.0, 1.0);
         _kc.ClearCalls();
 
-        // The aim made in the old tenure reads as a chosen watch in the new one.
+        /* The aim made in the old tenure reads as a chosen watch in the new one. */
         _active = OtherPid;
         Heard(OtherPid);
-        Publish(101.0, 1.0, tenure: _authority.Tenure + 1);
+        Publish(102.0, 2.0, tenure: _authority.Tenure + 1);
 
-        Assert.Equal(0, Aims());
+        Assert.Contains($"SetAim {SavedNetwork} Vessel({OtherPid}) gonogo", _kc.Calls);
     }
 
     [Fact]

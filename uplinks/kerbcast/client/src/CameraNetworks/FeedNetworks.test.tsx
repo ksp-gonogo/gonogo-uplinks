@@ -42,13 +42,13 @@ const entry = (vesselId: string, name: string, vesselType: VesselType, contact =
   contact,
 });
 
-const news = (members: object[]) => ({
+const news = (members: object[], watches: object = {}) => ({
   craft: [
     { craftId: RELAY, vesselId: "vessel:relay" },
     { craftId: LANDER, vesselId: "vessel:lander" },
     { craftId: UNHEARD, vesselId: "vessel:unheard" },
   ],
-  networks: [{ cameraId: CAMERA, members }],
+  networks: [{ cameraId: CAMERA, members, ...watches }],
 });
 
 /* "stub" is the command centre the fixture stamps on every frame. */
@@ -164,6 +164,66 @@ describe("FeedNetworks", () => {
 
     expect(screen.getByText("No member can see it")).toBeDefined();
     expect(screen.queryByText("ON AIR")).toBeNull();
+  });
+
+  it("says what the network watches as the mod has it, whatever Kerbcast has saved", async () => {
+    const { stream } = await mount([
+      saved({ watch: { kind: CommandAimKind.Vessel, persistentId: LANDER } }),
+    ]);
+    expect(await screen.findByText("Watches Mun Lander")).toBeDefined();
+    const say = (watches: object) =>
+      act(async () => {
+        stream.emit("kerbcast.networks", news([], watches));
+      });
+
+    await say({ watchesActiveCraft: true, watchedCraftId: null });
+    expect(await screen.findByText("Watches the active craft")).toBeDefined();
+
+    await say({ watchesActiveCraft: false, watchedCraftId: RELAY });
+    expect(await screen.findByText("Watches Kerbin Relay")).toBeDefined();
+
+    await say({ watchesActiveCraft: null, watchedCraftId: null });
+    expect(await screen.findByText("Watches Mun Lander")).toBeDefined();
+  });
+
+  it.each([true, false])("names a new target at once, and goes back only when the order fails: %s", async (fails) => {
+    const { stream, press, watch, aims } = await mount();
+    const say = (watches: object) =>
+      act(async () => {
+        stream.emit("kerbcast.networks", news([], watches));
+      });
+    await say({ watchesActiveCraft: true, watchedCraftId: null });
+    if (fails) {
+      stream.transport.setCommandHandler(() => ({ success: false, errorCode: CommandErrorCode.Range }));
+    }
+    await press("Edit Kerbin relays");
+    await watch(String(LANDER));
+    await press("Save");
+    await waitFor(() => expect(aims()).toHaveLength(1));
+
+    await waitFor(() =>
+      expect(screen.getByText(fails ? "Watches the active craft" : "Watches Mun Lander")).toBeDefined(),
+    );
+    if (fails) return;
+
+    await say({ watchesActiveCraft: false, watchedCraftId: LANDER });
+    expect(await screen.findByText("Watches Mun Lander")).toBeDefined();
+    await say({ watchesActiveCraft: true, watchedCraftId: null });
+    expect(await screen.findByText("Watches the active craft")).toBeDefined();
+  });
+
+  it("sends no order when the form is saved with its target unchanged", async () => {
+    const { stream, sidecar, press, aims } = await mount([
+      saved({ watch: { kind: CommandAimKind.Vessel, persistentId: LANDER } }),
+    ]);
+    await act(async () => {
+      stream.emit("kerbcast.networks", news([], { watchesActiveCraft: true, watchedCraftId: null }));
+    });
+    await press("Edit Kerbin relays");
+    await press("Save");
+
+    await waitFor(() => expect(sidecar.networks[0].watch).toBeUndefined());
+    expect(aims()).toEqual([]);
   });
 
   it("offers only the craft the command centre lists and stations that are on", async () => {

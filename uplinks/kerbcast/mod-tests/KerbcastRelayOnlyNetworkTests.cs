@@ -754,7 +754,7 @@ public class KerbcastRelayOnlyNetworkTests
     [Theory]
     [InlineData(true, ProbePid)]
     [InlineData(false, OtherPid)]
-    public void AnOrderStillOnItsWayAtAChangeOfSceneCountsFromItsArrivalWhereKerbcastKeepsTheStandingOne(bool standing, uint beforeArrival)
+    public void AnOrderStillOnItsWayAtAChangeOfSceneCountsFromItsArrival(bool standing, uint asTheSceneStarts)
     {
         OrdersKeptByTime(standing);
         _kc.Command.StoreWatch(SavedNetwork, OtherPid);
@@ -768,8 +768,10 @@ public class KerbcastRelayOnlyNetworkTests
         Fly(5);
 
         Assert.Equal(ProbePid, Pictured(back - 1.0));
-        Assert.Equal(beforeArrival, Pictured(back + 1.0));
-        Assert.Equal(beforeArrival, Pictured(arrival - 1.0));
+        Assert.Equal(asTheSceneStarts, Pictured(back + 1.0));
+        /* A Kerbcast that keeps no order across scenes is given the craft watched before within a few ticks. */
+        Assert.Equal(ProbePid, Pictured(back + 5.0));
+        Assert.Equal(ProbePid, Pictured(arrival - 1.0));
         /* The members look for the craft for a tick or two before one of them knows it. */
         Assert.Equal(OtherPid, Pictured(arrival + 3.0));
         Assert.Equal(OtherPid, Named(SavedNetwork));

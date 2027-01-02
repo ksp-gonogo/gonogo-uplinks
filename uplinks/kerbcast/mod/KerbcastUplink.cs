@@ -242,7 +242,8 @@ namespace Gonogo.KerbcastUplink
                 routeMetres: craft => ReadRouteMetres(craft, kernel),
                 onNetworks: onNetworks,
                 sceneSettled: ReadSceneSettled,
-                craftExists: ReadCraftExists);
+                craftExists: ReadCraftExists,
+                game: () => HighLogic.SaveFolder);
 
         private const float GroundNodesSeconds = 5f;
         private static IReadOnlyList<GroundNode> _groundNodes = Array.Empty<GroundNode>();
@@ -600,7 +601,8 @@ namespace Gonogo.KerbcastUplink
             var saved = node?.GetNode(KeptHistoryRecord.NodeName);
             _governor?.OnGameStateLoad(
                 KeptHistoryRecord.Read(saved?.GetValue(KeptHistoryRecord.LongestDelayKey)),
-                KeptHistoryRecord.ReadCameras(saved?.GetValues(KeptHistoryRecord.CameraKey)));
+                KeptHistoryRecord.ReadCameras(saved?.GetValues(KeptHistoryRecord.CameraKey)),
+                NetworkChoices.Read(saved?.GetValues(NetworkChoices.Key)));
         }
 
         private void OnGameStatePostLoad(ConfigNode node) => _governor?.OnGameStatePostLoad();
@@ -613,6 +615,15 @@ namespace Gonogo.KerbcastUplink
             saved.AddValue(KeptHistoryRecord.LongestDelayKey, KeptHistoryRecord.Write(_governor.LongestDelay));
             foreach (var camera in _governor.CameraDelays)
                 saved.AddValue(KeptHistoryRecord.CameraKey, KeptHistoryRecord.WriteCamera(camera.Key, camera.Value));
+            if (HighLogic.LoadedScene == GameScenes.MAINMENU)
+            {
+                /* Resuming a game saves it once before it is loaded, when what is remembered here is of the game played before, or nothing. */
+                foreach (var choice in HighLogic.CurrentGame?.config?.GetNode(KeptHistoryRecord.NodeName)?.GetValues(NetworkChoices.Key) ?? Array.Empty<string>())
+                    saved.AddValue(NetworkChoices.Key, choice);
+                return;
+            }
+            foreach (var choice in _governor.NetworkChoices)
+                saved.AddValue(NetworkChoices.Key, NetworkChoices.Write(choice.Key, choice.Value));
         }
 
         /// <summary>

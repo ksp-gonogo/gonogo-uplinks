@@ -409,6 +409,18 @@ export interface KerbcastNetwork
 	* `BehindSeconds` ago, to be held for what is left of the picture's delay.
 	*/
 	awaitedCraftId?: number | null;
+	/**
+	* Whether the operator has the network watch whichever craft is active, as it
+	* is now and not `BehindSeconds` ago. It stays so across scenes, loads and
+	* restarts until the operator changes it. `null` when it is not known.
+	*/
+	watchesActiveCraft?: boolean | null;
+	/**
+	* The `Vessel.persistentId` of the craft the operator chose for the network to
+	* watch, as it is now and not `BehindSeconds` ago. `null` while it watches
+	* whichever craft is active, and when it is not known.
+	*/
+	watchedCraftId?: number | null;
 }
 /** One member of a camera network. */
 export interface KerbcastNetworkMember
