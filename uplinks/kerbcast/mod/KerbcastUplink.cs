@@ -971,8 +971,7 @@ namespace Gonogo.KerbcastUplink
             }
             if (!args.SubjectPersistentId.HasValue)
             {
-                _governor?.SayViewerFollow(cameraId);
-                return CommandResult.Ok();
+                return KerbcastAimOutcome.ForCommandAim(_governor?.SayViewerFollow(cameraId));
             }
             if (!TryCameraId(args.SubjectPersistentId.Value, out var subject) || subject == 0)
             {

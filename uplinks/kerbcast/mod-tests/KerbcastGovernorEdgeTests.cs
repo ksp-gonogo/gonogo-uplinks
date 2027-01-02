@@ -287,6 +287,72 @@ public class KerbcastGovernorEdgeTests
     }
 
     [Fact]
+    public void With_signal_delay_off_a_network_set_back_to_the_active_craft_turns_at_once_and_is_not_turned_again_later()
+    {
+        var kc = WithNetworkOnACraft();
+        var speed = new Speed { MetresPerSecond = null };
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => KernelWith(null, speed: speed));
+        governor.Tick(10000, 0);
+        kc.Command.SetAim(NetworkId, Aim.Vessel(55, 0.0, false), KerbcastAuthority.Owner);
+        governor.SayViewerAim(NetworkId, 55);
+
+        Assert.Equal("Ok", governor.SayViewerFollow(NetworkId));
+
+        Assert.Equal(0u, Aimed(kc));
+        kc.Command.SetAim(NetworkId, Aim.Vessel(55, 0.0, false), KerbcastAuthority.Owner);
+        var turns = Turns(kc);
+        speed.MetresPerSecond = SignalSpeedCapability.LightSpeedMetresPerSecond;
+        governor.Tick(10001, 1);
+        Assert.Equal(AuthorityState.Governing, governor.State);
+        Assert.Equal(turns, Turns(kc));
+    }
+
+    [Fact]
+    public void A_network_is_not_said_to_be_back_on_the_active_craft_while_another_mod_holds_the_lock()
+    {
+        var kc = WithNetworkOnACraft();
+        kc.Command.TakeLock("someone-else", LockOptions.None);
+        using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => KernelWith(null));
+        governor.Tick(10000, 0);
+        Assert.Equal(AuthorityState.HeldByOther, governor.State);
+
+        Assert.Equal("NotLockHolder", governor.SayViewerFollow(NetworkId));
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(55u)]
+    public void An_order_kept_for_the_next_scene_reaches_kerbcast_there_with_signal_delay_off(uint craft)
+    {
+        var kc = WithNetworkOnACraft();
+        kc.Command.AddFeed(new CommandFeed { FlightId = NetworkId, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99, Network = true, Saved = true });
+        var runs = true;
+        var speed = new Speed();
+        using var governor = new KerbcastGovernor(() => runs ? kc : null, kc.Supports, new CraftLabels(), () => KernelWith(null, sites: new Sites { DeliveredUt = 1.0 }, home: true, speed: speed));
+        for (var i = 0; i < 5; i++) governor.Tick(10000 + i, i);
+        runs = false;
+        governor.Tick(10010, 10);
+        if (craft == 0u) Assert.Equal("Ok", governor.SayViewerFollow(NetworkId));
+        else Assert.True(governor.KeepAim(NetworkId, craft));
+
+        runs = true;
+        speed.MetresPerSecond = null;
+        kc.Command.SetAim(NetworkId, Aim.Vessel(66, 0.0, false), KerbcastAuthority.Owner);
+        governor.Tick(10020, 20);
+        var turns = Turns(kc);
+        governor.Tick(10021, 21);
+
+        Assert.Equal(AuthorityState.DelayOff, governor.State);
+        Assert.Equal(craft, Aimed(kc));
+        Assert.Equal(turns, Turns(kc));
+    }
+
+    private static int Turns(TruthfulKerbcast kc) => kc.Calls.Count(c => c.StartsWith("SetAim", StringComparison.Ordinal));
+
+    private static uint Aimed(TruthfulKerbcast kc) =>
+        kc.Command.Aims.TryGetValue(NetworkId, out var aim) && aim != null ? aim.SubjectPersistentId : 0u;
+
+    [Fact]
     public void With_signal_delay_off_every_site_on_a_command_camera_is_said_to_have_none()
     {
         var kc = WithCameraAndFeed();

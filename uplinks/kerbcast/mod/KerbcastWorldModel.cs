@@ -279,6 +279,76 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
         public void SayViewerFollow(uint flightId) => Say(flightId, 0u, false);
 
+        /// <summary>
+        /// Main thread, while Gonogo does not govern: sets network <paramref name="flightId"/>
+        /// back to following the active craft at once, and forgets any craft chosen for it
+        /// before. Returns Kerbcast's answer as the name of its <c>AimResult</c>, or null when
+        /// it has no command feeds.
+        /// </summary>
+        public string? FollowNow(IKerbcast kerbcast, uint flightId)
+        {
+            if (!_supports(ApiFeature.CommandFeeds))
+            {
+                return null;
+            }
+            var answer = kerbcast.Command.SetAim(flightId, null, KerbcastAuthority.Owner);
+            if (answer == AimResult.Ok)
+            {
+                foreach (var said in TakeOrders())
+                {
+                    if (said.Feed != flightId)
+                    {
+                        _viewerAims.Enqueue(said);
+                    }
+                }
+                _watches.Remove(flightId);
+            }
+            return answer.ToString();
+        }
+
+        /// <summary>
+        /// Main thread, on a tick Gonogo does not govern: hands Kerbcast the orders it has not
+        /// been given, which arrived while it was not running, so none waits for signal delay
+        /// to come on. One for a saved network this scene has not loaded yet is kept.
+        /// </summary>
+        public void PassOnOrders(IKerbcast kerbcast, double nowUt)
+        {
+            if (_viewerAims.IsEmpty || !_supports(ApiFeature.CommandFeeds))
+            {
+                return;
+            }
+            foreach (var said in TakeOrders())
+            {
+                if (Undone(said.ArrivedUt, nowUt))
+                {
+                    continue;
+                }
+                if ((said.Craft != 0u && !said.Kept) || (!HasFeed(kerbcast, said.Feed) && RemembersNetwork(said.Feed)))
+                {
+                    _viewerAims.Enqueue(said);
+                }
+                else if (said.Craft == 0u)
+                {
+                    kerbcast.Command.SetAim(said.Feed, null, KerbcastAuthority.Owner);
+                    _watches.Remove(said.Feed);
+                }
+                else if (kerbcast.Command.SetAim(said.Feed, Aim.Vessel(said.Craft, 0.0, false), KerbcastAuthority.Owner) == AimResult.Ok)
+                {
+                    _viewerAims.Enqueue(new ViewerAim(said.Feed, said.Craft, false, said.ArrivedUt));
+                }
+            }
+        }
+
+        private List<ViewerAim> TakeOrders()
+        {
+            var orders = new List<ViewerAim>();
+            while (_viewerAims.TryDequeue(out var said))
+            {
+                orders.Add(said);
+            }
+            return orders;
+        }
+
         private void Say(uint flightId, uint craft, bool kept) =>
             _viewerAims.Enqueue(new ViewerAim(flightId, craft, kept, Volatile.Read(ref _notedUt)));
 

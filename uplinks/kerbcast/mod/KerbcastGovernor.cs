@@ -45,8 +45,8 @@ namespace Gonogo.KerbcastUplink
         /// <summary>Main thread: whether an aim Kerbcast refused, because no member of network <paramref name="flightId"/> knows <paramref name="craft"/> yet or because the network is not in this scene, is kept to be sent again once one does.</summary>
         bool KeepAim(uint flightId, uint craft);
 
-        /// <summary>Any thread: an operator set network <paramref name="flightId"/> back to following the active craft.</summary>
-        void SayViewerFollow(uint flightId);
+        /// <summary>Main thread: an operator set network <paramref name="flightId"/> back to following the active craft. Returns Kerbcast's answer as the name of its <c>AimResult</c>, "Ok" for an order kept to be carried out on a later tick, or null when Kerbcast is not in this scene.</summary>
+        string? SayViewerFollow(uint flightId);
     }
 
     /// <summary>
@@ -193,6 +193,7 @@ namespace Gonogo.KerbcastUplink
                 IReadOnlyList<CameraSiteFact> cameraSites = Array.Empty<CameraSiteFact>();
                 if (kerbcast != null)
                 {
+                    Attempt("passing on the orders kept for this scene", () => _model.PassOnOrders(kerbcast, nowUt));
                     Attempt("listing where the command cameras stand", () =>
                         cameraSites = _model.UngovernedSites(kerbcast, Query<ILensSites>(LensSitesCapability.Id), nowUt, realSeconds, speed,
                             Query<ICraftKnowledge>(CraftKnowledgeCapability.Id) as IBulkCraftKnowledge));
@@ -314,7 +315,17 @@ namespace Gonogo.KerbcastUplink
                 _ => false,
             };
 
-        public void SayViewerFollow(uint flightId) => _model.SayViewerFollow(flightId);
+        public string? SayViewerFollow(uint flightId)
+        {
+            var kerbcast = _kerbcast();
+            if (_authority.State == AuthorityState.Governing || (_authority.State == AuthorityState.Absent && _model.RemembersNetwork(flightId)))
+            {
+                /* Absent is of the last tick: for a Kerbcast that has come since, the next tick takes the lock, which resets every aim, before it carries this out. */
+                _model.SayViewerFollow(flightId);
+                return "Ok";
+            }
+            return kerbcast == null ? null : _model.FollowNow(kerbcast, flightId);
+        }
 
         public void Dispose()
         {
