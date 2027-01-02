@@ -78,6 +78,7 @@ public static class KerbcastRtConfig
             typeof(KerbcastNetworkCraft),
             typeof(KerbcastNetwork),
             typeof(KerbcastNetworkMember),
+            typeof(KerbcastAwaitingCamera),
             typeof(KerbcastRecordEnd),
             typeof(KerbcastSetFieldOfViewArgs),
             typeof(KerbcastSetPanArgs),

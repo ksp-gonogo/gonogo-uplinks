@@ -213,7 +213,7 @@ namespace Gonogo.KerbcastUplink
         private static int ReadApiMinor() => Kerbcast.Api.KerbcastApi.ApiMinor;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Func<bool> networksRead, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds, Action<IReadOnlyList<CameraSiteFact>, double> onCameraSites, Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double> onNetworks) =>
+        private static IKerbcastGovernor NewGovernor(Action<string> log, CraftLabels labels, CraftPlaces places, Func<Kernel?> kernel, Action<IReadOnlyDictionary<string, string>> onFeedSites, Action<bool> onFollowing, Action<IReadOnlyList<CraftKnowledgeFact>, double> onKnowledge, Func<uint, bool> onShow, Func<bool> networksRead, Action<IReadOnlyList<RecordEnd>, double> onRecordEnds, Action<IReadOnlyList<CameraSiteFact>, double> onCameraSites, Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, IReadOnlyList<AwaitingCameraFact>, double> onNetworks) =>
             new KerbcastGovernor(
                 () => Kerbcast.Api.KerbcastApi.Instance,
                 Kerbcast.Api.KerbcastApi.Supports,
@@ -428,8 +428,8 @@ namespace Gonogo.KerbcastUplink
 
         private void PublishCameraSites(IReadOnlyList<CameraSiteFact> sites, double ut) => _cameraSites?.Offer(sites, ut);
 
-        private void PublishNetworks(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks, double ut) =>
-            _networks?.Publish(KerbcastNetworksFeed.Value(craft, networks), ut);
+        private void PublishNetworks(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks, IReadOnlyList<AwaitingCameraFact> awaiting, double ut) =>
+            _networks?.Publish(KerbcastNetworksFeed.Value(craft, networks, awaiting), ut);
 
         private void PublishRecordEnds(IReadOnlyList<RecordEnd> ends, double ut) => _recordEnds?.Offer(ends, ut);
 

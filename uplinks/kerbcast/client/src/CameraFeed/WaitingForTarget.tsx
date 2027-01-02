@@ -28,9 +28,10 @@ const BADGE: CSSProperties = {
 };
 
 /**
- * The "Waiting for target" line over a camera network's picture while it still
- * shows the craft before the one it was told to watch. Useful for telling the
- * operator that the order has arrived and no member can see the new craft yet.
+ * The "Waiting for target" line over the picture of a camera network or of a
+ * relay's own camera while it still shows the craft before the one it was told
+ * to watch. Useful for telling the operator that the order has arrived and the
+ * new craft cannot be seen yet.
  * Used by the camera feed.
  */
 export function WaitingForTarget() {

@@ -61,6 +61,7 @@ namespace GonogoKerbcastUplink.Tests
                 nameof(KerbcastNetworkCraft),
                 nameof(KerbcastNetwork),
                 nameof(KerbcastNetworkMember),
+                nameof(KerbcastAwaitingCamera),
                 nameof(KerbcastRecordEnd),
                 nameof(KerbcastSetFieldOfViewArgs),
                 nameof(KerbcastSetPanArgs),

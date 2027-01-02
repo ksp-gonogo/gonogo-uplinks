@@ -351,6 +351,34 @@ export interface KerbcastNetworks
 	craft: KerbcastNetworkCraft[];
 	/** One entry for each network that has a camera running. */
 	networks: KerbcastNetwork[];
+	/**
+	* One entry for each command camera on a craft, no part of a network, that has
+	* been told to watch a craft it does not know yet. Empty when none waits.
+	*/
+	awaitingCameras: KerbcastAwaitingCamera[];
+}
+/**
+* A command camera on a craft that has been told to watch another craft and
+* turns to it once it knows where that craft is. Useful for showing the
+* operator that the order arrived while the picture is still of the craft
+* before.
+*/
+export interface KerbcastAwaitingCamera
+{
+	/** The camera, as the id every Kerbcast command takes. */
+	cameraId: number;
+	/**
+	* How long ago, in game seconds, this entry was so. 0 for a camera whose
+	* picture leaves the game at the present, and about one delay for one whose
+	* picture is drawn that much earlier.
+	*/
+	behindSeconds: Value<"s">;
+	/**
+	* The `Vessel.persistentId` of the craft the camera waits for. It is the one
+	* awaited `BehindSeconds` ago, to be held for what is left of the picture's
+	* delay.
+	*/
+	awaitedCraftId: number;
 }
 /** One craft home knows of, by the two ids it goes by. */
 export interface KerbcastNetworkCraft

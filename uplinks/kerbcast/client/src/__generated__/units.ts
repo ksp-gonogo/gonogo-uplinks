@@ -89,6 +89,11 @@ export type UnitsByField = Readonly<Record<string, SitrepUnit>>;
  * payload shapes that no Topic names directly.
  */
 export const GENERATED_TYPE_UNITS: Readonly<Record<string, UnitsByField>> = {
+  "KerbcastAwaitingCamera": {
+    awaitedCraftId: "id",
+    behindSeconds: "s",
+    cameraId: "id",
+  },
   "KerbcastCameraEntry": {
     cameraId: "id",
     cameraName: "text",
@@ -265,6 +270,7 @@ export const GENERATED_TYPE_SHAPES: Readonly<Record<string, ShapesByField>> = {
     members: "KerbcastNetworkMember[]",
   },
   "KerbcastNetworks": {
+    awaitingCameras: "KerbcastAwaitingCamera[]",
     craft: "KerbcastNetworkCraft[]",
     networks: "KerbcastNetwork[]",
   },
@@ -276,6 +282,7 @@ export const GENERATED_TOPIC_SHAPES: Readonly<Record<string, ShapesByField>> = {
     delays: "KerbcastSiteDelay[]",
   },
   "kerbcast.networks": {
+    awaitingCameras: "KerbcastAwaitingCamera[]",
     craft: "KerbcastNetworkCraft[]",
     networks: "KerbcastNetwork[]",
   },

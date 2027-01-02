@@ -66,7 +66,7 @@ namespace Gonogo.KerbcastUplink
         private readonly KerbcastWorldModel _model;
         private readonly Action<bool>? _onFollowing;
         private readonly Action<IReadOnlyList<CraftKnowledgeFact>, double>? _onKnowledge;
-        private readonly Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? _onNetworks;
+        private readonly Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, IReadOnlyList<AwaitingCameraFact>, double>? _onNetworks;
         private readonly Action<IReadOnlyList<RecordEnd>, double>? _onRecordEnds;
         private readonly Action<IReadOnlyList<CameraSiteFact>, double>? _onCameraSites;
         private readonly Func<ApiFeature, bool> _supports;
@@ -95,7 +95,7 @@ namespace Gonogo.KerbcastUplink
         /// <param name="linkedHome">Whether any craft, loaded or not, has a link home now, by its <c>Vessel.id</c> string.</param>
         /// <param name="onCameraSites">Told on every tick each site a command camera can stand at with its delay home, governed or not; no site at all with no Kerbcast in the scene.</param>
         /// <param name="routeMetres">How long the route from a craft to home is now, in metres, by its <c>Vessel.id</c> string; null while it has none.</param>
-        /// <param name="onNetworks">Told on every tick which craft home knows of that could join a network, and each running network as it is now.</param>
+        /// <param name="onNetworks">Told on every tick which craft home knows of that could join a network, each running network as it is now, and each camera of a craft's own that waits for its target.</param>
         /// <param name="sceneSettled">Whether the scene's craft are in place; null means they always are.</param>
         /// <param name="craftExists">Whether the game still has a craft, by its persistentId; null means it has every one.</param>
         /// <param name="onFollowing">Told on every tick whether a command feed is following a craft, so the caller can ask for fresher samples only while one is.</param>
@@ -127,7 +127,7 @@ namespace Gonogo.KerbcastUplink
             Action<IReadOnlyList<CameraSiteFact>, double>? onCameraSites = null,
             Func<string, double?>? routeMetres = null,
             Func<bool>? networksRead = null,
-            Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, double>? onNetworks = null,
+            Action<IReadOnlyList<NetworkCraftFact>, IReadOnlyList<NetworkFact>, IReadOnlyList<AwaitingCameraFact>, double>? onNetworks = null,
             Func<bool>? sceneSettled = null,
             Func<uint, bool>? craftExists = null)
         {
@@ -200,7 +200,7 @@ namespace Gonogo.KerbcastUplink
                 }
                 else
                 {
-                    _onNetworks?.Invoke(Array.Empty<NetworkCraftFact>(), Array.Empty<NetworkFact>(), nowUt);
+                    _onNetworks?.Invoke(Array.Empty<NetworkCraftFact>(), Array.Empty<NetworkFact>(), Array.Empty<AwaitingCameraFact>(), nowUt);
                 }
                 _onCameraSites?.Invoke(cameraSites, nowUt);
                 return;

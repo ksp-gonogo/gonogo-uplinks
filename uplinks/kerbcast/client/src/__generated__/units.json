@@ -49,6 +49,11 @@
     "°"
   ],
   "types": {
+    "KerbcastAwaitingCamera": {
+      "awaitedCraftId": "id",
+      "behindSeconds": "s",
+      "cameraId": "id"
+    },
     "KerbcastCameraEntry": {
       "cameraId": "id",
       "cameraName": "text",
@@ -191,6 +196,7 @@
       "members": "KerbcastNetworkMember[]"
     },
     "KerbcastNetworks": {
+      "awaitingCameras": "KerbcastAwaitingCamera[]",
       "craft": "KerbcastNetworkCraft[]",
       "networks": "KerbcastNetwork[]"
     }
@@ -200,6 +206,7 @@
       "delays": "KerbcastSiteDelay[]"
     },
     "kerbcast.networks": {
+      "awaitingCameras": "KerbcastAwaitingCamera[]",
       "craft": "KerbcastNetworkCraft[]",
       "networks": "KerbcastNetwork[]"
     }

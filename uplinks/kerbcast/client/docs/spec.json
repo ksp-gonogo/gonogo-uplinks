@@ -232,6 +232,23 @@
   ],
   "nestedPayloads": [
     {
+      "name": "KerbcastAwaitingCamera",
+      "fields": [
+        {
+          "name": "awaitedCraftId",
+          "unit": "id"
+        },
+        {
+          "name": "behindSeconds",
+          "unit": "s"
+        },
+        {
+          "name": "cameraId",
+          "unit": "id"
+        }
+      ]
+    },
+    {
       "name": "KerbcastNetwork",
       "fields": [
         {

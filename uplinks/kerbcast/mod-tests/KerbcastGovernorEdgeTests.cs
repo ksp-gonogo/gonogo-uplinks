@@ -155,7 +155,7 @@ public class KerbcastGovernorEdgeTests
         var kernel = KernelWith(new Edges { Edge = 9999 }, sites: new Sites { DeliveredUt = 1.0 }, home: true, speed: speed);
         IReadOnlyList<NetworkFact> said = Array.Empty<NetworkFact>();
         using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => kernel, loadedCraft: () => new[] { Craft },
-            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, onNetworks: (_, networks, _) => said = networks);
+            groundNodes: () => new[] { new GroundNode("KSC", 1, 0.0, 0.0) }, linkedHome: _ => true, routeMetres: _ => delay * SignalSpeedCapability.LightSpeedMetresPerSecond, onNetworks: (_, networks, _, _) => said = networks);
 
         governor.Tick(10000, 0);
         governor.Tick(10001, 2);
@@ -272,18 +272,21 @@ public class KerbcastGovernorEdgeTests
     }
 
     [Fact]
-    public void A_target_no_member_sees_is_kept_only_while_gonogo_controls_the_command_cameras()
+    public void A_target_not_known_yet_is_kept_only_while_gonogo_controls_the_command_cameras()
     {
         var kc = WithCameraAndFeed();
         kc.Cameras.Learn(55, Craft);
+        kc.Command.AddFeed(new CommandFeed { FlightId = 2, SiteKey = "vessel:99", SiteKind = SiteKind.Vessel, VantagePersistentId = 99 });
         kc.Command.AddFeed(new CommandFeed { FlightId = 3, SiteKey = "KSC", SiteKind = SiteKind.Station, Network = true });
         using var governor = new KerbcastGovernor(() => kc, kc.Supports, new CraftLabels(), () => KernelWith(null), networksRead: () => true);
 
         Assert.False(governor.KeepAim(3, 55));
+        Assert.False(governor.KeepAim(2, 55));
         governor.Tick(10000, 0);
         Assert.Equal(AuthorityState.Governing, governor.State);
         Assert.False(governor.KeepAim(4, 55));
         Assert.True(governor.KeepAim(3, 55));
+        Assert.True(governor.KeepAim(2, 55));
     }
 
     [Fact]

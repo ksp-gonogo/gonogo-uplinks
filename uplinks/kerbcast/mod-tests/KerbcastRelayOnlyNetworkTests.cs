@@ -45,6 +45,7 @@ public class KerbcastRelayOnlyNetworkTests
     private uint? _active;
     private bool _sceneSettled = true;
     private IReadOnlyList<NetworkFact> _said = Array.Empty<NetworkFact>();
+    private IReadOnlyList<AwaitingCameraFact> _awaiting = Array.Empty<AwaitingCameraFact>();
 
     /* The clocks of the last tick, in game and in real seconds. */
     private double _ut = 100.0;
@@ -55,7 +56,7 @@ public class KerbcastRelayOnlyNetworkTests
         _authority = new KerbcastAuthority(() => _kc, _kc.Supports);
         _model = new KerbcastWorldModel(new CraftLabels(), _kc.Supports, _places, activeCraft: () => _active, supportsNetworks: () => true,
             homeStation: _ => Ksc, sceneSettled: () => _sceneSettled, craftExists: pid => !_gone.Contains(pid),
-            onNetworks: (_, networks, _) => _said = networks);
+            onNetworks: (_, networks, awaiting, _) => { _said = networks; _awaiting = awaiting; });
         _kc.Command.RefusesUnknownCraft = true;
         _kc.Command.SightJudge = (vantage, position) =>
             new LineOfSightResult(true, _sight.Contains((vantage.PersistentId, _craftAt[position.X])), null, false, 2000.0, false);
@@ -470,10 +471,11 @@ public class KerbcastRelayOnlyNetworkTests
     }
 
     [Fact]
-    public void ATargetIsNotKeptForAMissingNetworkASingleCameraOrACraftThatIsGone()
+    public void ATargetIsNotKeptForAMissingCameraAGroundStationsCameraOrACraftThatIsGone()
     {
         AddNetwork(Network);
-        _kc.Command.AddFeed(new CommandFeed { FlightId = 9, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East });
+        AddRelayCamera();
+        _kc.Command.AddFeed(new CommandFeed { FlightId = 9, SiteKey = "KSC", SiteKind = SiteKind.Station });
         Ticks(2);
         _gone.Add(OtherPid);
 
@@ -481,7 +483,106 @@ public class KerbcastRelayOnlyNetworkTests
         Assert.False(_model.KeepAim(_kc, 9, ProbePid));
         Assert.False(_model.KeepAim(_kc, Network, OtherPid));
         Assert.False(_model.KeepAim(_kc, Network, 4242));
+        Assert.False(_model.KeepAim(_kc, RelayCamera, OtherPid));
+        Assert.False(_model.KeepAim(_kc, RelayCamera, 4242));
         Assert.True(_model.KeepAim(_kc, Network, ProbePid));
+        Assert.True(_model.KeepAim(_kc, RelayCamera, ProbePid));
+    }
+
+    private const uint RelayCamera = 8;
+
+    private void AddRelayCamera() =>
+        _kc.Command.AddFeed(new CommandFeed { FlightId = RelayCamera, SiteKey = "East", SiteKind = SiteKind.Vessel, VantagePersistentId = East });
+
+    private uint AwaitedByRelayCamera() => _awaiting.SingleOrDefault(c => c.FlightId == RelayCamera)?.AwaitedCraftId ?? 0u;
+
+    [Fact]
+    public void ARelaysOwnCameraKeepsATargetItCannotSeeAndTurnsToItOnceItsRelayDoes()
+    {
+        AddRelayCamera();
+        _sight.Add((East, ProbePid));
+        _active = ProbePid;
+        Ticks(3);
+        Assert.Equal(ProbePid, Named(RelayCamera));
+
+        Assert.Equal("Ok", Aim(RelayCamera, OtherPid));
+        _sight.Add((West, OtherPid));
+        Ticks(5);
+        Assert.Equal(ProbePid, Named(RelayCamera));
+        Assert.Equal(OtherPid, AwaitedByRelayCamera());
+
+        _sight.Add((East, OtherPid));
+        Ticks(3);
+        Assert.Equal(OtherPid, Named(RelayCamera));
+        Assert.Equal(0u, AwaitedByRelayCamera());
+
+        Ticks(10);
+        Assert.Equal(OtherPid, Named(RelayCamera));
+    }
+
+    [Theory]
+    [InlineData("another target")]
+    [InlineData("follow")]
+    [InlineData("camera gone")]
+    [InlineData("craft gone")]
+    [InlineData("quickload")]
+    public void ATargetARelaysOwnCameraIsWaitingForIsDroppedBy(string what)
+    {
+        const uint third = 404;
+        Craft(third, Guid.Parse("44444444-4444-4444-4444-444444444444"));
+        _model.KeepsOrders = () => true;
+        AddRelayCamera();
+        _sight.Add((East, third));
+        _active = third;
+        Ticks(3);
+        Assert.Equal("Ok", Aim(RelayCamera, ProbePid));
+        Ticks(3);
+        Assert.Equal(ProbePid, AwaitedByRelayCamera());
+
+        switch (what)
+        {
+            case "another target":
+                Assert.Equal("Ok", Aim(RelayCamera, third));
+                break;
+            case "follow":
+                _model.SayViewerFollow(RelayCamera);
+                break;
+            case "camera gone":
+                _kc.Command.RemoveFeed(RelayCamera);
+                Ticks(3);
+                AddRelayCamera();
+                break;
+            case "craft gone":
+                _gone.Add(ProbePid);
+                break;
+            case "quickload":
+                _ut -= 10.0;
+                LoadGame();
+                break;
+        }
+        Ticks(3);
+        Assert.Equal(0u, AwaitedByRelayCamera());
+
+        _gone.Clear();
+        _sight.Add((East, ProbePid));
+        Ticks(5);
+        Assert.Equal(third, Named(RelayCamera));
+    }
+
+    [Fact]
+    public void TheLaterOfTwoTargetsARelaysOwnCameraWaitsForIsTheOneItTurnsTo()
+    {
+        AddRelayCamera();
+        Ticks(3);
+        Assert.Equal("Ok", Aim(RelayCamera, ProbePid));
+        Assert.Equal("Ok", Aim(RelayCamera, OtherPid));
+        _sight.Add((East, ProbePid));
+        Ticks(3);
+        Assert.Equal(OtherPid, AwaitedByRelayCamera());
+
+        _sight.Add((East, OtherPid));
+        Ticks(3);
+        Assert.Equal(OtherPid, Named(RelayCamera));
     }
 
     [Fact]

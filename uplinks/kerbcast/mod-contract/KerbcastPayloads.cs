@@ -535,6 +535,40 @@ public class KerbcastNetworks
 
     /// <summary>One entry for each network that has a camera running.</summary>
     public List<KerbcastNetwork> Networks { get; set; } = new List<KerbcastNetwork>();
+
+    /// <summary>
+    /// One entry for each command camera on a craft, no part of a network, that has
+    /// been told to watch a craft it does not know yet. Empty when none waits.
+    /// </summary>
+    public List<KerbcastAwaitingCamera> AwaitingCameras { get; set; } = new List<KerbcastAwaitingCamera>();
+}
+
+/// <summary>
+/// A command camera on a craft that has been told to watch another craft and
+/// turns to it once it knows where that craft is. Useful for showing the operator
+/// that the order arrived while the picture is still of the craft before.
+/// </summary>
+[SitrepContract]
+#if SITREP_CODEGEN
+[TsInterface]
+#endif
+public class KerbcastAwaitingCamera
+{
+    /// <summary>The camera, as the id every Kerbcast command takes.</summary>
+    [SitrepUnit(Units.Id)]
+    public long CameraId { get; set; }
+
+    /// <summary>
+    /// How long ago, in game seconds, this entry was so. 0 for a camera whose
+    /// picture leaves the game at the present, and about one delay for one whose
+    /// picture is drawn that much earlier.
+    /// </summary>
+    [SitrepUnit(Units.Seconds)]
+    public double BehindSeconds { get; set; }
+
+    /// <summary>The <c>Vessel.persistentId</c> of the craft the camera waits for. It is the one awaited <c>BehindSeconds</c> ago, to be held for what is left of the picture's delay.</summary>
+    [SitrepUnit(Units.Id)]
+    public long AwaitedCraftId { get; set; }
 }
 
 /// <summary>One craft home knows of, by the two ids it goes by.</summary>

@@ -120,6 +120,7 @@ import {
 import { borderedFrameBox } from "./frameShape.js";
 import { FullscreenExit } from "./FullscreenExit.js";
 import { useTrackUnheard, useUnheardCameras } from "./unheardCameras.js";
+import { useAwaitedByCamera } from "./useAwaitedByCamera.js";
 import { useCameraAway } from "./useCameraAway.js";
 import { useVideoEmpty } from "./useVideoEmpty.js";
 import { useFullscreen } from "./useFullscreen.js";
@@ -579,9 +580,10 @@ function CameraFeedBody({
     upToUt: activeCamera ? ds?.recordedUpTo(activeCamera.flightId) : undefined,
     run: activeCamera ? ds?.frameRun(activeCamera.flightId) : undefined,
   }));
-  /* The order a network has been given and what its picture shows are each as old as the other, so they are compared as they stand on this screen. */
+  /* The order a camera has been given and what its picture shows are each as old as the other, so they are compared as they stand on this screen. */
   const { newsOf } = useNetworkNews();
-  const awaitedCraft = newsOf(activeCamera?.flightId)?.awaitedCraftId;
+  const awaitedByCamera = useAwaitedByCamera(activeCamera?.flightId, pictureUt);
+  const awaitedCraft = newsOf(activeCamera?.flightId)?.awaitedCraftId ?? awaitedByCamera;
   const pictureSubject =
     awaitedCraft === undefined || !activeCamera ? undefined : ds?.frameSubject(activeCamera.flightId, pictureUt);
   const craftKnowledge = observedValue(
@@ -1273,7 +1275,7 @@ function CameraFeedBody({
     !onStatic &&
     !fault?.black &&
     !unavailableReason;
-  /* Empty draws no badge: the network's own line is up and says the same. */
+  /* Empty draws no badge: the waiting line is up and says the same. */
   const feedBadgeWords = waitingForTarget
     ? ""
     : activeCamera && ds?.hadWatchedCraft(activeCamera.flightId, pictureUt)

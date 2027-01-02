@@ -61,7 +61,7 @@ public class KerbcastNetworkDelayTests
             homeStation: sites => HomeStation.Find(sites, _home, new[] { new GroundNode(_sites.Stations.Keys.First(), 1, -0.1, -74.6) }),
             onShow: feed => _onShow && feed == Network, networksRead: () => _feedOpen, linkedHome: craft => Ask(craft) && _routed != null ? _routed(craft) : _frontierOnly ? null : _lastRead is bool read ? CraftLinkHome.Stands(true, true, false, read, () => !_unbuilt && !_sites.Lost) : !_unbuilt && !_sites.Lost, onCameraSites: (sites, _) => _said = sites, onFeedSites: lenses => _lenses = lenses,
             routeMetres: _ => _frontierOnly || _unbuilt || _sites.Lost ? null : _pathSeconds * Light,
-            onNetworks: (craft, networks, _) => { _known = craft.ToArray(); _networks = networks; });
+            onNetworks: (craft, networks, _, _) => { _known = craft.ToArray(); _networks = networks; });
         _kc.Cameras.Learn(ProbePid, ProbeId);
         _kc.Cameras.Learn(MemberPid, MemberId);
         _kc.Cameras.Learn(CandidatePid, CandidateId);

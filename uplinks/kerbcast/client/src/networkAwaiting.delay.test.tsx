@@ -1,6 +1,6 @@
 /**
- * A Camera Feed on a camera network told to watch a craft none of its members
- * can see yet, under signal delay. The real data source, Kerbcast client and
+ * A Camera Feed on a camera network, or on a relay's own camera, told to watch
+ * a craft it cannot see yet, under signal delay. The real data source, Kerbcast client and
  * widget run against the mock sidecar, which stamps each frame with the craft
  * it is aimed at, and the networks reading arrives as the mod publishes it.
  */
@@ -72,11 +72,13 @@ interface Options {
   delay?: number;
   /** The craft the network is told to watch; none for a network that follows the active vessel. */
   watched?: number;
+  /** The camera is a relay's own rather than a network's. */
+  single?: boolean;
 }
 
-async function rig({ station = false, delay = DELAY, watched }: Options = {}) {
+async function rig({ station = false, delay = DELAY, watched, single = false }: Options = {}) {
   const sidecar = new MockSidecar();
-  sidecar.withNetworks([saved(watched)], { editable: true });
+  if (!single) sidecar.withNetworks([saved(watched)], { editable: true });
   sidecar.addCamera(camera(NETWORK));
   const ds = new KerbcastDataSource({ port: 1 }, sidecar.createTransport());
   if (station) ds.attachBroker({ negotiate: (offer) => sidecar.negotiate(offer) });
@@ -124,7 +126,9 @@ async function rig({ station = false, delay = DELAY, watched }: Options = {}) {
   let awaited: number | null | undefined = null;
   const reading = () => ({
     craft: [],
-    networks: [
+    awaitingCameras:
+      single && awaited ? [{ cameraId: NETWORK, behindSeconds: value("s", 0), awaitedCraftId: awaited }] : [],
+    networks: single ? [] : [
       {
         cameraId: NETWORK,
         members: [{ siteKey: "vessel:1", craftId: 1, state: "ok", occluder: null, onAir: true }],
@@ -254,9 +258,11 @@ async function rig({ station = false, delay = DELAY, watched }: Options = {}) {
 }
 
 describe.each([
-  ["the main screen", { station: false }],
-  ["a station", { station: true }],
-])("a network told to watch a craft it cannot see yet, on %s", (_name, on) => {
+  ["a network", "the main screen", { station: false }],
+  ["a network", "a station", { station: true }],
+  ["a relay's own camera", "the main screen", { station: false, single: true }],
+  ["a relay's own camera", "a station", { station: true, single: true }],
+])("%s told to watch a craft it cannot see yet, on %s", (_camera, _screen, on) => {
   it("reads WAITING FOR TARGET from when the order shows until the new craft is in the picture", async () => {
     const r = await rig(on);
 
@@ -369,10 +375,10 @@ describe("a network's waiting line", () => {
     expect(await r.play(5)).not.toMatch(/Waiting for target/i);
   });
 
-  it("goes when the order is cancelled", async () => {
-    const r = await rig({ delay: 0 });
+  it.each([false, true])("goes when the order is cancelled (a relay's own camera: %s)", async (single) => {
+    const r = await rig({ delay: 0, single });
     r.order(NEW);
-    await r.play(3);
+    expect(await r.play(3)).toMatch(/Waiting for target/i);
     r.order(null);
     expect(await r.play(3)).not.toMatch(/Waiting for target/i);
   });

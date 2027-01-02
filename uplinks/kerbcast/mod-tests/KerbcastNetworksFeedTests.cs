@@ -12,7 +12,8 @@ public class KerbcastNetworksFeedTests
 
     private static Dictionary<string, object?> Value(string? state = "ok") => KerbcastNetworksFeed.Value(
         new[] { new NetworkCraftFact(101, Craft) },
-        new[] { new NetworkFact { FlightId = 7, Members = new[] { new NetworkMemberFact { SiteKey = "KSC", State = state, OnAir = true } } } });
+        new[] { new NetworkFact { FlightId = 7, Members = new[] { new NetworkMemberFact { SiteKey = "KSC", State = state, OnAir = true } } } },
+        Array.Empty<AwaitingCameraFact>());
 
     private static Dictionary<string, object?> First(object? list) => (Dictionary<string, object?>)((List<object?>)list!)[0]!;
 
@@ -37,9 +38,26 @@ public class KerbcastNetworksFeedTests
     {
         var value = KerbcastNetworksFeed.Value(
             Array.Empty<NetworkCraftFact>(),
-            new[] { new NetworkFact { FlightId = 7, AwaitedCraftId = 303 } });
+            new[] { new NetworkFact { FlightId = 7, AwaitedCraftId = 303 } },
+            Array.Empty<AwaitingCameraFact>());
 
         Assert.Equal(303L, First(value["networks"])["awaitedCraftId"]);
         Assert.Equal(0.0, First(value["networks"])["behindSeconds"]);
+    }
+
+    [Fact]
+    public void ACameraOfARelaysOwnThatWaitsForItsTargetIsListedApartFromTheNetworks()
+    {
+        var value = KerbcastNetworksFeed.Value(
+            Array.Empty<NetworkCraftFact>(),
+            Array.Empty<NetworkFact>(),
+            new[] { new AwaitingCameraFact(8, 303, 12.5) });
+
+        Assert.Empty((List<object?>)value["networks"]!);
+        var camera = First(value["awaitingCameras"]);
+        Assert.Equal(8L, camera["cameraId"]);
+        Assert.Equal(303L, camera["awaitedCraftId"]);
+        Assert.Equal(12.5, camera["behindSeconds"]);
+        Assert.Empty((List<object?>)KerbcastNetworksFeed.Empty()["awaitingCameras"]!);
     }
 }

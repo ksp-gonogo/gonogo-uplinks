@@ -53,6 +53,23 @@ namespace Gonogo.KerbcastUplink
         public IReadOnlyList<NetworkMemberFact> Members { get; set; } = Array.Empty<NetworkMemberFact>();
     }
 
+    /// <summary>A craft's own command camera, no part of a network, told to watch a craft it does not know yet, as it was <see cref="BehindSeconds"/> ago.</summary>
+    public sealed class AwaitingCameraFact
+    {
+        public AwaitingCameraFact(uint flightId, uint awaitedCraftId, double behindSeconds)
+        {
+            FlightId = flightId;
+            AwaitedCraftId = awaitedCraftId;
+            BehindSeconds = behindSeconds;
+        }
+
+        public uint FlightId { get; }
+
+        public uint AwaitedCraftId { get; }
+
+        public double BehindSeconds { get; }
+    }
+
     /// <summary>
     /// What <see cref="KerbcastUplink"/> publishes on <c>kerbcast.networks</c>: the wire
     /// value for a tick. Published every tick, changed or not: Gonogo sends a value on only
@@ -62,7 +79,7 @@ namespace Gonogo.KerbcastUplink
     public static class KerbcastNetworksFeed
     {
         /// <summary>The value to publish.</summary>
-        public static Dictionary<string, object?> Value(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks)
+        public static Dictionary<string, object?> Value(IReadOnlyList<NetworkCraftFact> craft, IReadOnlyList<NetworkFact> networks, IReadOnlyList<AwaitingCameraFact> awaiting)
         {
             var craftEntries = new List<object?>(craft.Count);
             foreach (var known in craft)
@@ -93,12 +110,22 @@ namespace Gonogo.KerbcastUplink
                     ["awaitedCraftId"] = network.AwaitedCraftId == 0 ? (long?)null : network.AwaitedCraftId,
                 });
             }
-            return Wire(craftEntries, networkEntries);
+            var awaitingEntries = new List<object?>(awaiting.Count);
+            foreach (var camera in awaiting)
+            {
+                awaitingEntries.Add(new Dictionary<string, object?>
+                {
+                    ["cameraId"] = (long)camera.FlightId,
+                    ["behindSeconds"] = camera.BehindSeconds,
+                    ["awaitedCraftId"] = (long)camera.AwaitedCraftId,
+                });
+            }
+            return Wire(craftEntries, networkEntries, awaitingEntries);
         }
 
-        public static Dictionary<string, object?> Empty() => Wire(new List<object?>(), new List<object?>());
+        public static Dictionary<string, object?> Empty() => Wire(new List<object?>(), new List<object?>(), new List<object?>());
 
-        private static Dictionary<string, object?> Wire(List<object?> craft, List<object?> networks) =>
-            new Dictionary<string, object?> { ["craft"] = craft, ["networks"] = networks };
+        private static Dictionary<string, object?> Wire(List<object?> craft, List<object?> networks, List<object?> awaiting) =>
+            new Dictionary<string, object?> { ["craft"] = craft, ["networks"] = networks, ["awaitingCameras"] = awaiting };
     }
 }
